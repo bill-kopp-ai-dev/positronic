@@ -75,7 +75,7 @@ describe("prompt part", () => {
     const input = `before ${marker} after`
     const parts = [pastedTextPart(pasted, marker, Bun.stringWidth("before "), Bun.stringWidth("before " + marker))]
 
-    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts))).toBe(`before ${pasted} after`)
+    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts, input))).toBe(`before ${pasted} after`)
   })
 
   test("expands every paste when two markers are identical", () => {
@@ -88,7 +88,7 @@ describe("prompt part", () => {
       pastedTextPart("beta\nbeta", marker, second, second + Bun.stringWidth(marker)),
     ]
 
-    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts))).toBe(
+    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts, input))).toBe(
       "one alpha\nalpha two beta\nbeta",
     )
   })
@@ -102,15 +102,22 @@ describe("prompt part", () => {
     const start = Bun.stringWidth("edited ")
     const parts = [pastedTextPart(pasted, marker, start, start + Bun.stringWidth(marker))]
 
-    expect(expandTrackedPastedText(edited, trackedPastedTextRanges(parts))).toBe(`edited ${pasted}`)
+    expect(expandTrackedPastedText(edited, trackedPastedTextRanges(parts, edited))).toBe(`edited ${pasted}`)
   })
 
   test("ignores parts that carry no tracked range", () => {
     const marker = "[Pasted ~2 lines]"
     const input = `before ${marker} after`
 
-    expect(trackedPastedTextRanges([{ type: "text", text: "content" }])).toEqual([])
-    expect(trackedPastedTextRanges([{ type: "file", text: "content" }])).toEqual([])
-    expect(expandTrackedPastedText(input, trackedPastedTextRanges([{ type: "text", text: "content" }]))).toBe(input)
+    expect(trackedPastedTextRanges([{ type: "text", text: "content" }], input)).toEqual([])
+    expect(trackedPastedTextRanges([{ type: "file", text: "content" }], input)).toEqual([])
+    expect(expandTrackedPastedText(input, trackedPastedTextRanges([{ type: "text", text: "content" }], input))).toBe(input)
+  })
+
+  test("does not restore pasted content after its marker was removed or edited", () => {
+    const marker = "[Pasted ~2 lines]"
+    const part = pastedTextPart("secret\ncontent", marker, Bun.stringWidth("before "), Bun.stringWidth(`before ${marker}`))
+    expect(trackedPastedTextRanges([part], "before  after")).toEqual([])
+    expect(trackedPastedTextRanges([part], "before [Edited] after")).toEqual([])
   })
 })

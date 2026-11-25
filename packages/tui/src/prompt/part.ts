@@ -39,9 +39,10 @@ export function pastedTextPart(content: string, marker: string, start: number, e
 // part. The extmark sync keeps `source.text.start/end` on the live range of
 // that marker, so the expansion follows the marker the operator typed and
 // edited instead of the position it had when the paste happened.
-export function trackedPastedTextRanges(parts: readonly unknown[]) {
+export function trackedPastedTextRanges(parts: readonly unknown[], input: string) {
   return parts.flatMap((part) => {
     if (!isTrackedTextPart(part)) return []
+    if (part.source.text.end <= part.source.text.start || displaySlice(input, part.source.text.start, part.source.text.end) !== part.source.text.value) return []
     return [{ start: part.source.text.start, end: part.source.text.end, text: part.text }]
   })
 }
@@ -61,7 +62,7 @@ function isTrackedTextPart(
 
 export function expandTrackedPastedText(text: string, ranges: { start: number; end: number; text: string }[]) {
   return ranges
-    .slice()
+    .filter((part) => part.end > part.start)
     .sort((a, b) => b.start - a.start)
     .reduce((result, part) => displaySlice(result, 0, part.start) + part.text + displaySlice(result, part.end), text)
 }

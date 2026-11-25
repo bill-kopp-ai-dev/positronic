@@ -1200,7 +1200,7 @@ export function Prompt(props: PromptProps) {
       }
     }
 
-    const pastedTextRanges = trackedPastedTextRanges(capturedPromptParts)
+    const pastedTextRanges = trackedPastedTextRanges(capturedPromptParts, capturedPromptInput)
     const inputText = expandTrackedPastedText(capturedPromptInput, pastedTextRanges)
 
     // Filter out text parts (pasted content) since they're now expanded inline

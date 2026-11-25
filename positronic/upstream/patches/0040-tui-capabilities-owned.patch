@@ -19584,10 +19584,10 @@ index 0000000000000000000000000000000000000000..c268981d13df67f4e8c047ea0c798d40
 +}
 diff --git c/packages/tui/src/routes/session/streaming-part.tsx i/packages/tui/src/routes/session/streaming-part.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..80e426e879c20e31ec18b419ce7439b1bfc4b8cf
+index 0000000000000000000000000000000000000000..727d94fcaa42838d8f713f4715cab573831f9666
 --- /dev/null
 +++ i/packages/tui/src/routes/session/streaming-part.tsx
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,74 @@
 +/** @jsxImportSource @opentui/solid */
 +import { Show } from "solid-js"
 +import type { RGBA, SyntaxStyle } from "@opentui/core"
@@ -19595,8 +19595,12 @@ index 0000000000000000000000000000000000000000..80e426e879c20e31ec18b419ce7439b1
 +// OpenTUI 0.4.5 rebuilds a styled buffer and re-highlights incomplete markdown
 +// on every content change. Plain text while the part is still growing avoids
 +// that path. Markdown or code runs once, with streaming off, after the part closes.
-+export function assistantPartStillStreaming(message: { time: { completed?: number } }, last: boolean) {
-+  return message.time.completed === undefined && last
++export function assistantPartStillStreaming(
++  message: { time: { completed?: number } },
++  last: boolean,
++  status?: { type?: string },
++) {
++  return message.time.completed === undefined && last && status?.type !== "idle"
 +}
 +
 +export function StreamingAnswer(props: {
@@ -20158,10 +20162,10 @@ index 0000000000000000000000000000000000000000..1988b62f537ca73bf787bf8f7cb75057
 +})
 diff --git c/packages/tui/test/component/streaming-part.test.tsx i/packages/tui/test/component/streaming-part.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..a6ac4309161dbcfe92e15bc6af04ddbf09fb3fd1
+index 0000000000000000000000000000000000000000..44af220c18c9c3d398a721ab97c9d9b76e1dcc47
 --- /dev/null
 +++ i/packages/tui/test/component/streaming-part.test.tsx
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,157 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import { testRender } from "@opentui/solid"
@@ -20285,6 +20289,8 @@ index 0000000000000000000000000000000000000000..a6ac4309161dbcfe92e15bc6af04ddbf
 +test("a closed text part followed by a tool renders markdown while the message is open", async () => {
 +  const message = { time: {} }
 +  expect(assistantPartStillStreaming(message, true)).toBe(true)
++  expect(assistantPartStillStreaming(message, true, { type: "idle" })).toBe(false)
++  expect(assistantPartStillStreaming(message, true, { type: "busy" })).toBe(true)
 +  expect(assistantPartStillStreaming(message, false)).toBe(false)
 +  expect(assistantPartStillStreaming({ time: { completed: 1 } }, true)).toBe(false)
 +

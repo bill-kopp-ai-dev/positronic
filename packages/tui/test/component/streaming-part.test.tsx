@@ -121,6 +121,8 @@ test("closing the text part renders the final phrase as markdown", async () => {
 test("a closed text part followed by a tool renders markdown while the message is open", async () => {
   const message = { time: {} }
   expect(assistantPartStillStreaming(message, true)).toBe(true)
+  expect(assistantPartStillStreaming(message, true, { type: "idle" })).toBe(false)
+  expect(assistantPartStillStreaming(message, true, { type: "busy" })).toBe(true)
   expect(assistantPartStillStreaming(message, false)).toBe(false)
   expect(assistantPartStillStreaming({ time: { completed: 1 } }, true)).toBe(false)
 

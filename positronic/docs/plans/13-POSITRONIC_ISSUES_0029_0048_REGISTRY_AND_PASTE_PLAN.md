@@ -367,6 +367,15 @@ Regras próprias desta etapa:
 
 ## Critérios de conclusão
 
+## Registro de execução
+
+Em 2026-11-25, o checkout passou a diagnosticar campos inválidos do inventário
+MCP com o ID do servidor e o caminho do campo. A TUI só expande texto colado
+quando o marcador ainda está presente, e renderiza mensagens históricas sem
+`time.completed` como Markdown quando a sessão está `idle`. A recuperação
+auditada do registry, snapshots antes de mutação, o subcomando dedicado e a
+qualificação de release permanecem pendentes deste plano.
+
 **0029.**
 
 - [ ] Um registry com campo inválido falha com mensagem que nomeie o campo e o

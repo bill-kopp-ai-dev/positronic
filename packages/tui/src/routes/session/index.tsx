@@ -1615,6 +1615,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
 function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: AssistantMessage }) {
   const { theme } = useTheme()
   const ctx = use()
+  const sync = useSync()
   // Collapsed by default in hide mode: a single line throughout, so the
   // layout never shifts. Click to open the full markdown block, click to close.
   const [expanded, setExpanded] = createSignal(false)
@@ -1662,7 +1663,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
         <Show when={!opaque() && (!inMinimal() || expanded()) && summary().body}>
           <box paddingLeft={inMinimal() ? 2 : 0} marginTop={1}>
             <StreamingReasoningBody
-              streaming={assistantPartStillStreaming(props.message, props.last)}
+              streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
               syntaxStyle={syntax()}
               content={summary().body}
               conceal={ctx.conceal()}
@@ -1712,6 +1713,7 @@ function ReasoningHeader(props: {
 
 function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
   const ctx = use()
+  const sync = useSync()
   const { theme, syntax } = useTheme()
   const text = () => props.part.text.trim()
   return (
@@ -1719,7 +1721,7 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
       <box ref={(el: BoxRenderable) => alwaysSeparate.add(el)} paddingLeft={3} marginTop={1} flexShrink={0}>
         <StreamingAnswer
           syntaxStyle={syntax()}
-          streaming={assistantPartStillStreaming(props.message, props.last)}
+          streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
           content={text()}
           conceal={ctx.conceal()}
           fg={theme.markdownText}

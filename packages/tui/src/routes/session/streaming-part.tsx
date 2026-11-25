@@ -5,8 +5,12 @@ import type { RGBA, SyntaxStyle } from "@opentui/core"
 // OpenTUI 0.4.5 rebuilds a styled buffer and re-highlights incomplete markdown
 // on every content change. Plain text while the part is still growing avoids
 // that path. Markdown or code runs once, with streaming off, after the part closes.
-export function assistantPartStillStreaming(message: { time: { completed?: number } }, last: boolean) {
-  return message.time.completed === undefined && last
+export function assistantPartStillStreaming(
+  message: { time: { completed?: number } },
+  last: boolean,
+  status?: { type?: string },
+) {
+  return message.time.completed === undefined && last && status?.type !== "idle"
 }
 
 export function StreamingAnswer(props: {

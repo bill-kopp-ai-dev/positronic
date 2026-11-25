@@ -454,6 +454,16 @@ describe("managed MCP servers", () => {
     expect(managed.registry()).rejects.toThrow("invalid MCP server registry")
   })
 
+  test("names the broken server field in a corrupt inventory", async () => {
+    const { managed, home } = await setup()
+    await mkdir(join(home, "mcp"), { recursive: true })
+    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{
+      id: "weather", displayName: "Weather", description: "", version: false, transport: "stdio", activated: false,
+      scope: "global", allowedProjects: [], revision: 1, source: { type: "local-image", imageId },
+    }] }))
+    await expect(managed.registry()).rejects.toThrow('server "weather" has invalid field "version" (servers[0].version)')
+  })
+
   test("scope change archives obsolete configuration files and supports recovery", async () => {
     const { managed, first, home } = await setup()
     const global = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })

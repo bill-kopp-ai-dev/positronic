@@ -9369,10 +9369,10 @@ index 0000000000000000000000000000000000000000..d58a90c8d33e7bf049c80f5f1cc79da4
 +export * as MaintenanceJobs from "./maintenance"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac3bcf1820ddd5920ef4c0591c2024ae1546f658
+index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca26a281b7
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,1008 @@
+@@ -0,0 +1,1014 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -9387,6 +9387,7 @@ index 0000000000000000000000000000000000000000..ac3bcf1820ddd5920ef4c0591c2024ae
 +import { Executions, homeIdentity, isManagedCommand } from "./execution"
 +import { dockerEnabled, request } from "./bridge"
 +import { fileLock } from "./file-lock"
++import { diagnoseRegistry } from "./registry-diagnostic"
 +import {
 +  InstalledServer,
 +  McpDockerError,
@@ -9620,12 +9621,16 @@ index 0000000000000000000000000000000000000000..ac3bcf1820ddd5920ef4c0591c2024ae
 +      ("servers" in value && Array.isArray(value.servers) && value.servers.some((server: unknown) =>
 +        server && typeof server === "object" && ("legacy" in server || "legacyEnabled" in server)))
 +    )) throw error("invalid-manifest", "obsolete MCP inventory fields", file)
-+    const decoded = Schema.decodeUnknownOption(RegistryV2)(value)
-+    if (decoded._tag === "Some") {
-+      validateRegistry(decoded.value)
-+      return decoded.value
++    const diagnostics = diagnoseRegistry(value)
++    if (diagnostics.length) {
++      const diagnostic = diagnostics[0]!
++      const subject = diagnostic.server ? `server \"${diagnostic.server}\" has invalid field \"${diagnostic.path.split(".").at(-1)}\" (${diagnostic.path})` : `field \"${diagnostic.path}\" ${diagnostic.reason}`
++      throw error("invalid-manifest", `invalid MCP server registry: ${subject}`, file)
 +    }
-+    throw error("invalid-manifest", "invalid MCP server registry", file)
++    const decoded = Schema.decodeUnknownOption(RegistryV2)(value)
++    if (decoded._tag === "None") throw error("invalid-manifest", "invalid MCP server registry", file)
++    validateRegistry(decoded.value)
++    return decoded.value
 +  }
 +
 +  async list(): Promise<InstalledServer[]> {
@@ -10307,8 +10312,9 @@ index 0000000000000000000000000000000000000000..ac3bcf1820ddd5920ef4c0591c2024ae
 +  // Descriptive fields are part of the registry schema. Writing a value the
 +  // schema rejects would only fail on the next read and take every managed
 +  // server down with it, so they are validated before the write.
-+  if (typeof server.displayName !== "string" || typeof server.description !== "string" ||
-+    typeof server.version !== "string" || !server.version.trim()) throw error("invalid-manifest", "invalid MCP server metadata")
++  if (typeof server.displayName !== "string") throw error("invalid-manifest", "invalid MCP server metadata: displayName must be a string")
++  if (typeof server.description !== "string") throw error("invalid-manifest", "invalid MCP server metadata: description must be a string")
++  if (typeof server.version !== "string" || !server.version.trim()) throw error("invalid-manifest", "invalid MCP server metadata: version must be a non-empty string")
 +  validateSource(server.source)
 +  if (server.scope === "global" && server.allowedProjects.length) throw error("invalid-manifest", "global MCP server cannot have project assignments")
 +  if (new Set(server.allowedProjects.map((project) => project.projectKey)).size !== server.allowedProjects.length ||
@@ -11011,6 +11017,30 @@ index 0000000000000000000000000000000000000000..4692ba0c19288bf6d64a4bf48aa37213
 +export function nameForRoot(value: string) {
 +  const name = value.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63)
 +  return /^[a-z0-9][a-z0-9_-]{0,62}$/.test(name) ? name : undefined
++}
+diff --git c/packages/positronic-mcp-docker/src/registry-diagnostic.ts i/packages/positronic-mcp-docker/src/registry-diagnostic.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5d4304eb4c452f50fb191791bb263acb14a5490
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/registry-diagnostic.ts
+@@ -0,0 +1,18 @@
++import { Schema } from "effect"
++import { InstalledServer } from "./schema"
++
++export type RegistryDiagnostic = { path: string; server?: string; reason: string }
++
++export function diagnoseRegistry(value: unknown): RegistryDiagnostic[] {
++  if (!value || typeof value !== "object") return [{ path: "", reason: "must be an object" }]
++  if (!("schemaVersion" in value) || value.schemaVersion !== 2) return [{ path: "schemaVersion", reason: "must be 2" }]
++  if (!("servers" in value) || !Array.isArray(value.servers)) return [{ path: "servers", reason: "must be an array" }]
++  return value.servers.flatMap((server, index) => {
++    if (Schema.decodeUnknownOption(InstalledServer)(server)._tag === "Some") return []
++    const id = server && typeof server === "object" && "id" in server && typeof server.id === "string" ? server.id : undefined
++    if (!server || typeof server !== "object") return [{ path: `servers[${index}]`, server: id, reason: "must be an object" }]
++    const fields = ["id", "displayName", "description", "version", "transport", "activated", "scope", "allowedProjects", "revision"]
++    const field = fields.find((field) => !(field in server) || (field === "version" && (typeof server.version !== "string" || !server.version.trim())))
++    return [{ path: `servers[${index}]${field ? `.${field}` : ""}`, server: id, reason: field === "version" ? "must be a non-empty string" : "has invalid metadata" }]
++  })
 +}
 diff --git c/packages/positronic-mcp-docker/src/request-policy.ts i/packages/positronic-mcp-docker/src/request-policy.ts
 new file mode 100644
@@ -19923,10 +19953,10 @@ index 0000000000000000000000000000000000000000..89ee5a588c447d6c63715e3e64806aee
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a4881ce697b4acd80fb80d8312eb7934f241101
+index 0000000000000000000000000000000000000000..318e39e110d392fcd6f1ec1e13ce38768b1cb7f5
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,692 @@
+@@ -0,0 +1,702 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -20381,6 +20411,16 @@ index 0000000000000000000000000000000000000000..5a4881ce697b4acd80fb80d8312eb793
 +    await mkdir(join(home, "mcp"), { recursive: true })
 +    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{ id: "broken" }] }))
 +    expect(managed.registry()).rejects.toThrow("invalid MCP server registry")
++  })
++
++  test("names the broken server field in a corrupt inventory", async () => {
++    const { managed, home } = await setup()
++    await mkdir(join(home, "mcp"), { recursive: true })
++    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{
++      id: "weather", displayName: "Weather", description: "", version: false, transport: "stdio", activated: false,
++      scope: "global", allowedProjects: [], revision: 1, source: { type: "local-image", imageId },
++    }] }))
++    await expect(managed.registry()).rejects.toThrow('server "weather" has invalid field "version" (servers[0].version)')
 +  })
 +
 +  test("scope change archives obsolete configuration files and supports recovery", async () => {

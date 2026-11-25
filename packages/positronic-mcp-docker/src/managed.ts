@@ -12,6 +12,7 @@ import { mcpAuditPath, registryPath } from "./paths"
 import { Executions, homeIdentity, isManagedCommand } from "./execution"
 import { dockerEnabled, request } from "./bridge"
 import { fileLock } from "./file-lock"
+import { diagnoseRegistry } from "./registry-diagnostic"
 import {
   InstalledServer,
   McpDockerError,
@@ -245,12 +246,16 @@ export class ManagedServers {
       ("servers" in value && Array.isArray(value.servers) && value.servers.some((server: unknown) =>
         server && typeof server === "object" && ("legacy" in server || "legacyEnabled" in server)))
     )) throw error("invalid-manifest", "obsolete MCP inventory fields", file)
-    const decoded = Schema.decodeUnknownOption(RegistryV2)(value)
-    if (decoded._tag === "Some") {
-      validateRegistry(decoded.value)
-      return decoded.value
+    const diagnostics = diagnoseRegistry(value)
+    if (diagnostics.length) {
+      const diagnostic = diagnostics[0]!
+      const subject = diagnostic.server ? `server \"${diagnostic.server}\" has invalid field \"${diagnostic.path.split(".").at(-1)}\" (${diagnostic.path})` : `field \"${diagnostic.path}\" ${diagnostic.reason}`
+      throw error("invalid-manifest", `invalid MCP server registry: ${subject}`, file)
     }
-    throw error("invalid-manifest", "invalid MCP server registry", file)
+    const decoded = Schema.decodeUnknownOption(RegistryV2)(value)
+    if (decoded._tag === "None") throw error("invalid-manifest", "invalid MCP server registry", file)
+    validateRegistry(decoded.value)
+    return decoded.value
   }
 
   async list(): Promise<InstalledServer[]> {
@@ -932,8 +937,9 @@ function validateServer(server: InstalledServer): void {
   // Descriptive fields are part of the registry schema. Writing a value the
   // schema rejects would only fail on the next read and take every managed
   // server down with it, so they are validated before the write.
-  if (typeof server.displayName !== "string" || typeof server.description !== "string" ||
-    typeof server.version !== "string" || !server.version.trim()) throw error("invalid-manifest", "invalid MCP server metadata")
+  if (typeof server.displayName !== "string") throw error("invalid-manifest", "invalid MCP server metadata: displayName must be a string")
+  if (typeof server.description !== "string") throw error("invalid-manifest", "invalid MCP server metadata: description must be a string")
+  if (typeof server.version !== "string" || !server.version.trim()) throw error("invalid-manifest", "invalid MCP server metadata: version must be a non-empty string")
   validateSource(server.source)
   if (server.scope === "global" && server.allowedProjects.length) throw error("invalid-manifest", "global MCP server cannot have project assignments")
   if (new Set(server.allowedProjects.map((project) => project.projectKey)).size !== server.allowedProjects.length ||

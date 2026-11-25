@@ -839,7 +839,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..e809eda7a2d68d5226485e99f4daae3d
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..916f9ea4152c782238cbb4af1032e01f849edda0 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da229a6692b9 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -24,6 +24,7 @@ import { useSDK } from "../../context/sdk"
@@ -1204,7 +1204,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..916f9ea4152c782238cbb4af1032e01f
 -        return [{ start: extmark.start, end: extmark.end, text: part.text }]
 -      }),
 -    )
-+    const pastedTextRanges = trackedPastedTextRanges(capturedPromptParts)
++    const pastedTextRanges = trackedPastedTextRanges(capturedPromptParts, capturedPromptInput)
 +    const inputText = expandTrackedPastedText(capturedPromptInput, pastedTextRanges)
  
      // Filter out text parts (pasted content) since they're now expanded inline
@@ -4115,10 +4115,10 @@ index 4130ac9be7ce7f7568f82c33835c7fbebd4cd488..41a36bfe0ab62ffae36439c78250b9f1
    }
  }
 diff --git c/packages/tui/src/prompt/part.ts i/packages/tui/src/prompt/part.ts
-index 0027b9aaed778d46aa34b77a20c096299289534e..b2918400f6b2b80d5c30c6decbfb5096b4d3cf62 100644
+index 0027b9aaed778d46aa34b77a20c096299289534e..180bb490a51664a7f8f057c9b284cf3f5224b24c 100644
 --- c/packages/tui/src/prompt/part.ts
 +++ i/packages/tui/src/prompt/part.ts
-@@ -21,6 +21,44 @@ function isPastedTextPart(part: unknown): part is { type: "text"; text: string;
+@@ -21,9 +21,48 @@ function isPastedTextPart(part: unknown): part is { type: "text"; text: string;
    return Boolean(text && typeof text === "object" && "value" in text && typeof text.value === "string")
  }
  
@@ -4140,9 +4140,10 @@ index 0027b9aaed778d46aa34b77a20c096299289534e..b2918400f6b2b80d5c30c6decbfb5096
 +// part. The extmark sync keeps `source.text.start/end` on the live range of
 +// that marker, so the expansion follows the marker the operator typed and
 +// edited instead of the position it had when the paste happened.
-+export function trackedPastedTextRanges(parts: readonly unknown[]) {
++export function trackedPastedTextRanges(parts: readonly unknown[], input: string) {
 +  return parts.flatMap((part) => {
 +    if (!isTrackedTextPart(part)) return []
++    if (part.source.text.end <= part.source.text.start || displaySlice(input, part.source.text.start, part.source.text.end) !== part.source.text.value) return []
 +    return [{ start: part.source.text.start, end: part.source.text.end, text: part.text }]
 +  })
 +}
@@ -4162,7 +4163,11 @@ index 0027b9aaed778d46aa34b77a20c096299289534e..b2918400f6b2b80d5c30c6decbfb5096
 +
  export function expandTrackedPastedText(text: string, ranges: { start: number; end: number; text: string }[]) {
    return ranges
-     .slice()
+-    .slice()
++    .filter((part) => part.end > part.start)
+     .sort((a, b) => b.start - a.start)
+     .reduce((result, part) => displaySlice(result, 0, part.start) + part.text + displaySlice(result, part.end), text)
+ }
 diff --git c/packages/tui/src/routes/home.tsx i/packages/tui/src/routes/home.tsx
 index d4145e2d87be4d36a645e18226824b7bbcf321a6..b8540dcc4a1144093b3057e600665d2306c57a5f 100644
 --- c/packages/tui/src/routes/home.tsx
@@ -4308,7 +4313,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..666e99489fccc248e356d0f0688e0f75
        {props.children}
      </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..ea208d95c94788299b8d4fcecdec0a7417a66412 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1e14a96d49ecf9a87c072c13756cf98b1169c247 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
 @@ -73,6 +73,7 @@ import { setPreLayoutSiblingMargin } from "../../util/layout"
@@ -4413,7 +4418,15 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..ea208d95c94788299b8d4fcecdec0a74
                <Show when={props.message.error?.name === "MessageAbortedError"}>
                  <span style={{ fg: theme.textMuted }}> · interrupted</span>
                </Show>
-@@ -1632,10 +1661,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1586,6 +1615,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
+ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: AssistantMessage }) {
+   const { theme } = useTheme()
+   const ctx = use()
++  const sync = useSync()
+   // Collapsed by default in hide mode: a single line throughout, so the
+   // layout never shifts. Click to open the full markdown block, click to close.
+   const [expanded, setExpanded] = createSignal(false)
+@@ -1632,10 +1662,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
          </box>
          <Show when={!opaque() && (!inMinimal() || expanded()) && summary().body}>
            <box paddingLeft={inMinimal() ? 2 : 0} marginTop={1}>
@@ -4422,13 +4435,15 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..ea208d95c94788299b8d4fcecdec0a74
 -              drawUnstyledText={false}
 -              streaming={true}
 +            <StreamingReasoningBody
-+              streaming={assistantPartStillStreaming(props.message, props.last)}
++              streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
                syntaxStyle={syntax()}
                content={summary().body}
                conceal={ctx.conceal()}
-@@ -1686,15 +1713,14 @@ function ReasoningHeader(props: {
+@@ -1685,16 +1713,16 @@ function ReasoningHeader(props: {
+ 
  function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
    const ctx = use()
++  const sync = useSync()
    const { theme, syntax } = useTheme()
 +  const text = () => props.part.text.trim()
    return (
@@ -4442,12 +4457,12 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..ea208d95c94788299b8d4fcecdec0a74
 -          internalBlockMode="top-level"
 -          content={props.part.text.trim()}
 -          tableOptions={{ style: "grid" }}
-+          streaming={assistantPartStillStreaming(props.message, props.last)}
++          streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
 +          content={text()}
            conceal={ctx.conceal()}
            fg={theme.markdownText}
            bg={theme.background}
-@@ -2220,7 +2246,7 @@ function Task(props: ToolProps) {
+@@ -2220,7 +2248,7 @@ function Task(props: ToolProps) {
  
    onMount(() => {
      const sessionID = stringValue(props.metadata.sessionId)
@@ -6279,7 +6294,7 @@ index d1cf3c7dfc2af1c548598bd6c9fc8bdf6f6a3c04..267b8b85a05e72a4a701356c3b9b9371
      if (url.pathname === "/session") return json([])
      if (url.pathname === "/vcs") return json({ branch: "main" })
 diff --git c/packages/tui/test/prompt/part.test.ts i/packages/tui/test/prompt/part.test.ts
-index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..0f626ef515b1f616e590a903382c56d2e6c44a74 100644
+index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..90dbf0dd514bdd517cb3e8ae19c00f28d78f2f02 100644
 --- c/packages/tui/test/prompt/part.test.ts
 +++ i/packages/tui/test/prompt/part.test.ts
 @@ -1,5 +1,10 @@
@@ -6294,7 +6309,7 @@ index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..0f626ef515b1f616e590a903382c56d2
  
  describe("prompt part", () => {
    test("strips persisted IDs from reused parts", () => {
-@@ -50,4 +55,62 @@ describe("prompt part", () => {
+@@ -50,4 +55,69 @@ describe("prompt part", () => {
        ]),
      ).toBe(`keep ${marker} then alpha\nbeta\ngamma tail`)
    })
@@ -6318,7 +6333,7 @@ index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..0f626ef515b1f616e590a903382c56d2
 +    const input = `before ${marker} after`
 +    const parts = [pastedTextPart(pasted, marker, Bun.stringWidth("before "), Bun.stringWidth("before " + marker))]
 +
-+    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts))).toBe(`before ${pasted} after`)
++    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts, input))).toBe(`before ${pasted} after`)
 +  })
 +
 +  test("expands every paste when two markers are identical", () => {
@@ -6331,7 +6346,7 @@ index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..0f626ef515b1f616e590a903382c56d2
 +      pastedTextPart("beta\nbeta", marker, second, second + Bun.stringWidth(marker)),
 +    ]
 +
-+    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts))).toBe(
++    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts, input))).toBe(
 +      "one alpha\nalpha two beta\nbeta",
 +    )
 +  })
@@ -6345,16 +6360,23 @@ index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..0f626ef515b1f616e590a903382c56d2
 +    const start = Bun.stringWidth("edited ")
 +    const parts = [pastedTextPart(pasted, marker, start, start + Bun.stringWidth(marker))]
 +
-+    expect(expandTrackedPastedText(edited, trackedPastedTextRanges(parts))).toBe(`edited ${pasted}`)
++    expect(expandTrackedPastedText(edited, trackedPastedTextRanges(parts, edited))).toBe(`edited ${pasted}`)
 +  })
 +
 +  test("ignores parts that carry no tracked range", () => {
 +    const marker = "[Pasted ~2 lines]"
 +    const input = `before ${marker} after`
 +
-+    expect(trackedPastedTextRanges([{ type: "text", text: "content" }])).toEqual([])
-+    expect(trackedPastedTextRanges([{ type: "file", text: "content" }])).toEqual([])
-+    expect(expandTrackedPastedText(input, trackedPastedTextRanges([{ type: "text", text: "content" }]))).toBe(input)
++    expect(trackedPastedTextRanges([{ type: "text", text: "content" }], input)).toEqual([])
++    expect(trackedPastedTextRanges([{ type: "file", text: "content" }], input)).toEqual([])
++    expect(expandTrackedPastedText(input, trackedPastedTextRanges([{ type: "text", text: "content" }], input))).toBe(input)
++  })
++
++  test("does not restore pasted content after its marker was removed or edited", () => {
++    const marker = "[Pasted ~2 lines]"
++    const part = pastedTextPart("secret\ncontent", marker, Bun.stringWidth("before "), Bun.stringWidth(`before ${marker}`))
++    expect(trackedPastedTextRanges([part], "before  after")).toEqual([])
++    expect(trackedPastedTextRanges([part], "before [Edited] after")).toEqual([])
 +  })
  })
 diff --git c/packages/tui/test/util/session.test.ts i/packages/tui/test/util/session.test.ts

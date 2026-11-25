@@ -71,6 +71,8 @@ Os números nos nomes indicam a precedência recomendada, não bloqueiam trabalh
 
 ## Arquivo e operação
 
+- [Plano 13 — issues 0029 e 0048](./13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md): diagnóstico e recuperação do registry MCP e contratos de colagem/renderização da TUI.
+
 - [closed](./closed/): planos concluídos ou encerrados no escopo e ambiente documentados; os planos 0035/0036 e VCS foram encerrados administrativamente com pendências transferidas aos planos 1 e 3. A conclusão histórica não comprova qualificação nativa.
 - [deprecated](./deprecated/): planos substituídos, com histórico preservado. O plano 0035 foi consolidado no de 0036; as issues 0035 e 0036 foram encerradas em 2026-11-24 pelo ciclo de auditoria. As pendências MCP do plano de reconexão foram incorporadas ao plano 3 e o diagnóstico causal ao plano de memória.
 - [Runbook de recuperação P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md): procedimento para a instalação Docker P6 existente, quando aplicável; não é um plano ativo nem um procedimento de rollback nativo.
