@@ -26,6 +26,6 @@ As instruções de implantação pressupõem identificação da instalação e p
 
 O código da aplicação e seus workspaces estão em `packages/`; documentação e suporte Positronic estão em [`positronic/`](positronic/README.md). O catálogo em `positronic/upstream/` registra a base e os patches auditados; metadados upstream ficam em `vendor/opencode/`. A [ADR 0001](positronic/docs/decisions/0001-fork-strategy.md) explica a incorporação seletiva, e o [índice de documentação](positronic/docs/README.md) reúne referências, decisões e histórico.
 
-Os arquivos `README.*.md` herdados são traduções do material OpenCode, com comandos e links para aquele projeto. [README.br.md](README.br.md) identifica essa origem; a revisão do destino das traduções está no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+Os arquivos `README.*.md` herdados são traduções do material OpenCode, com comandos e links para aquele projeto. [README.br.md](README.br.md) identifica essa origem; a revisão do destino das traduções está no [Plano 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 
 Licença: [MIT](LICENSE); materiais incorporados conservam seus avisos e atribuição aplicáveis.

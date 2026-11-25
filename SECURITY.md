@@ -11,4 +11,4 @@ O Positronic executa tarefas com as permissões e credenciais disponibilizadas a
 
 ## Divulgação de problemas
 
-O canal oficial e o escopo público de suporte para relatos de segurança do Positronic ainda não foram definidos. Essa decisão está registrada no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md#4-decisões-de-produto-e-trabalho-que-pode-avançar). Os canais do OpenCode atendem ao projeto upstream e não são o canal do Positronic.
+O canal oficial e o escopo público de suporte para relatos de segurança do Positronic ainda não foram definidos. Essa decisão está registrada no [Plano 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md#4-decisões-de-produto-e-trabalho-que-pode-avançar). Os canais do OpenCode atendem ao projeto upstream e não são o canal do Positronic.

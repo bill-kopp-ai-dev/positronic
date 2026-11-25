@@ -59,7 +59,7 @@ As entradas de contribuição e segurança passam a descrever o Positronic e o
 fluxo de seu owner. `README.br.md` identifica seu conteúdo e comandos como
 OpenCode e remete à entrada do produto. A origem dos arquivos e os patches
 continuam auditáveis na família `documentation-assets`; a classificação das
-demais traduções permanece no [Plano 14](../plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+demais traduções permanece no [Plano 14](../plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 
 
 ## Adendo — navegação e vocabulário de sessão (2026-11-25)

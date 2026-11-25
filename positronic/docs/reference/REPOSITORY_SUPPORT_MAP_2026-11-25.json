@@ -384,7 +384,7 @@
         "package.json",
         "positronic/AGENTS.md",
         "positronic/docs/decisions/0033-session-context.md",
-        "positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md",
+        "positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md",
         "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
         "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md",
         "positronic/docs/plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md",
@@ -398,7 +398,7 @@
       "referencias_exemplos": [
         "AGENTS.md",
         "positronic/docs/decisions/0050-slash-command-surface.md",
-        "positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md",
+        "positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md",
         "positronic/docs/plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md",
         "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
         "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md",

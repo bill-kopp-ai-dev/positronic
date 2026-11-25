@@ -593,12 +593,12 @@ index a9c545efb896596b6fe2d586b7407942246aeda7..7710dd2d13c75fa762f85e1535934087
 -If you believe your issue was incorrectly flagged, let a maintainer know.
 +Use nomes curtos de branch e commits no formato convencional `type(scope): resumo`, conforme [AGENTS.md](AGENTS.md#commits-and-pr-titles). Commit e push seguem o escopo solicitado pelo owner; PR ou aprovação adicional não são exigidos para a mesma decisão.
 diff --git c/README.ar.md i/README.ar.md
-index 43618930fe8f881aa0eb053900baecba14d1779d..bb12cd8603145de07d7a2131a391b856153b3472 100644
+index 43618930fe8f881aa0eb053900baecba14d1779d..cc93dafb55735355dacee60914f726b030ef325b 100644
 --- c/README.ar.md
 +++ i/README.ar.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -622,12 +622,12 @@ index 43618930fe8f881aa0eb053900baecba14d1779d..bb12cd8603145de07d7a2131a391b856
  ### البناء فوق OpenCode
  
 diff --git c/README.bn.md i/README.bn.md
-index ce00a416eee55df62c69c7160ddc4639cece631e..f3dfa2668b9b8bfdb98a61c3be066dce472e0a93 100644
+index ce00a416eee55df62c69c7160ddc4639cece631e..98cea217eca21d3f27fcf0b1d2cc812fe6acd51e 100644
 --- c/README.bn.md
 +++ i/README.bn.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -651,7 +651,7 @@ index ce00a416eee55df62c69c7160ddc4639cece631e..f3dfa2668b9b8bfdb98a61c3be066dce
  ### OpenCode এর উপর বিল্ডিং (Building on OpenCode)
  
 diff --git c/README.br.md i/README.br.md
-index 976738cfaed22e61786ac81357cb2528ac27bca9..463ec8b374c6f0dafcfac5550fd922c023053dcd 100644
+index 976738cfaed22e61786ac81357cb2528ac27bca9..1bb9fe41ee62520fbea8d14600b74017b1b82ff3 100644
 --- c/README.br.md
 +++ i/README.br.md
 @@ -1,3 +1,9 @@
@@ -659,7 +659,7 @@ index 976738cfaed22e61786ac81357cb2528ac27bca9..463ec8b374c6f0dafcfac5550fd922c0
 +> Este documento é uma tradução herdada do **OpenCode**. Os links, downloads
 +> e comandos abaixo referem-se ao OpenCode, inclusive sua instalação, e não
 +> instalam o Positronic. Para este projeto, consulte o [README do Positronic](README.md).
-+> A triagem e as decisões de manutenção pendentes estão no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> A triagem e as decisões de manutenção pendentes estão no [Plano 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -683,12 +683,12 @@ index 976738cfaed22e61786ac81357cb2528ac27bca9..463ec8b374c6f0dafcfac5550fd922c0
  ### Construindo com OpenCode
  
 diff --git c/README.bs.md i/README.bs.md
-index 0adf8ebfa0d4a04cd71e72f334a74224c2bcb281..e8c314f604ad9e84f4cf962705f25429c836073b 100644
+index 0adf8ebfa0d4a04cd71e72f334a74224c2bcb281..0158b71d2ba70cf686e535fedd6039b09a2ad2e1 100644
 --- c/README.bs.md
 +++ i/README.bs.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -712,12 +712,12 @@ index 0adf8ebfa0d4a04cd71e72f334a74224c2bcb281..e8c314f604ad9e84f4cf962705f25429
  ### Gradnja na OpenCode-u
  
 diff --git c/README.da.md i/README.da.md
-index e8932e0ae1c6665cb9886cef60c26ed5c486be8e..02c3e2253c7181db82c54426e79442be18ecd3db 100644
+index e8932e0ae1c6665cb9886cef60c26ed5c486be8e..0b8f25ca79d24d0f8d374a22240f55cb2e014d3d 100644
 --- c/README.da.md
 +++ i/README.da.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -741,12 +741,12 @@ index e8932e0ae1c6665cb9886cef60c26ed5c486be8e..02c3e2253c7181db82c54426e79442be
  ### Bygget på OpenCode
  
 diff --git c/README.de.md i/README.de.md
-index 958386ccf367dd4015228c407c5acfce3f425611..8d65197ed1032092ae583aa5f195584aed9a4c70 100644
+index 958386ccf367dd4015228c407c5acfce3f425611..2e00a64750f3e502e066fe485fa656e56a847dd0 100644
 --- c/README.de.md
 +++ i/README.de.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -770,12 +770,12 @@ index 958386ccf367dd4015228c407c5acfce3f425611..8d65197ed1032092ae583aa5f195584a
  ### Auf OpenCode aufbauen
  
 diff --git c/README.es.md i/README.es.md
-index 39540bc5a5bb70fab7b1aab0b0c1b65e8fef250e..a6d47aab1466d6c16aec5b05fb450239b30e5ad8 100644
+index 39540bc5a5bb70fab7b1aab0b0c1b65e8fef250e..384c70bff4c232a3ae38710c0f5a0b63810a9fd7 100644
 --- c/README.es.md
 +++ i/README.es.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -799,12 +799,12 @@ index 39540bc5a5bb70fab7b1aab0b0c1b65e8fef250e..a6d47aab1466d6c16aec5b05fb450239
  ### Proyectos basados en OpenCode
  
 diff --git c/README.fr.md i/README.fr.md
-index d19c89d3f823c26c47577a1aff698e4c74395bb1..c772f2ba4d81f8922109feb477215ce5989b08d6 100644
+index d19c89d3f823c26c47577a1aff698e4c74395bb1..018312dfd9bcdfde76de8592af382f13699a8568 100644
 --- c/README.fr.md
 +++ i/README.fr.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -828,12 +828,12 @@ index d19c89d3f823c26c47577a1aff698e4c74395bb1..c772f2ba4d81f8922109feb477215ce5
  ### Construire avec OpenCode
  
 diff --git c/README.gr.md i/README.gr.md
-index a8412b35bdac6d6d474c702aac7c7dcd38612f16..5941c5401a2b21f5efe42eff7e4978146f16ee79 100644
+index a8412b35bdac6d6d474c702aac7c7dcd38612f16..027f488b41f7d2b2d6a6e297f7d44387a5d336a3 100644
 --- c/README.gr.md
 +++ i/README.gr.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -857,12 +857,12 @@ index a8412b35bdac6d6d474c702aac7c7dcd38612f16..5941c5401a2b21f5efe42eff7e497814
  ### Δημιουργία πάνω στο OpenCode
  
 diff --git c/README.it.md i/README.it.md
-index 2ed4aeb5ec0a2de9bc36bcdd1a59abf10a64fbe1..f489875bde74713488a2d91be37e7c060e3222b5 100644
+index 2ed4aeb5ec0a2de9bc36bcdd1a59abf10a64fbe1..4dba282c83f0c7c6c756e1d09984a9e248a0528f 100644
 --- c/README.it.md
 +++ i/README.it.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -886,12 +886,12 @@ index 2ed4aeb5ec0a2de9bc36bcdd1a59abf10a64fbe1..f489875bde74713488a2d91be37e7c06
  ### Costruire su OpenCode
  
 diff --git c/README.ja.md i/README.ja.md
-index 75a017fd91cba7c843c5490962f90da61f3830fe..d225f4167b06e240457f7d1bac81098947661878 100644
+index 75a017fd91cba7c843c5490962f90da61f3830fe..aebe86ef4a728ca016b6ebcd451fb77b6f5c281f 100644
 --- c/README.ja.md
 +++ i/README.ja.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -915,12 +915,12 @@ index 75a017fd91cba7c843c5490962f90da61f3830fe..d225f4167b06e240457f7d1bac810989
  ### OpenCode の上に構築する
  
 diff --git c/README.ko.md i/README.ko.md
-index aa21a736433ea61e0aa759590b23d277365cbd4e..a16c65e76b5a5378ea86551da1c085af83e8d592 100644
+index aa21a736433ea61e0aa759590b23d277365cbd4e..95a6fe4e35e7c6017a2cdc0875ed8003bbe4781a 100644
 --- c/README.ko.md
 +++ i/README.ko.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -944,12 +944,12 @@ index aa21a736433ea61e0aa759590b23d277365cbd4e..a16c65e76b5a5378ea86551da1c085af
  ### OpenCode 기반으로 만들기
  
 diff --git c/README.no.md i/README.no.md
-index 246e1dbb32d47ec5e75cf2c1f45e033cb344e906..f7c9f02c9cd075e66bc9a4b7ab3544223c07776e 100644
+index 246e1dbb32d47ec5e75cf2c1f45e033cb344e906..6f35322b5ca6bad145bdabcf0d2e0d7c4bea1346 100644
 --- c/README.no.md
 +++ i/README.no.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -973,12 +973,12 @@ index 246e1dbb32d47ec5e75cf2c1f45e033cb344e906..f7c9f02c9cd075e66bc9a4b7ab354422
  ### Bygge på OpenCode
  
 diff --git c/README.pl.md i/README.pl.md
-index 6b86de4ca3e0116f1255ff449674c4a907a4b256..f222283d4056182256c3ab49aba2ed076755ea3a 100644
+index 6b86de4ca3e0116f1255ff449674c4a907a4b256..12071c4a8f286e7c691489ea5bd68460b4412814 100644
 --- c/README.pl.md
 +++ i/README.pl.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1002,12 +1002,12 @@ index 6b86de4ca3e0116f1255ff449674c4a907a4b256..f222283d4056182256c3ab49aba2ed07
  ### Budowanie na OpenCode
  
 diff --git c/README.ru.md i/README.ru.md
-index c679ce6b472003e8f1a0d4ee92ceacb0826cb8d8..64acd2abfbeeb53697ed6d2e3ccb659f4e354daa 100644
+index c679ce6b472003e8f1a0d4ee92ceacb0826cb8d8..b575f4ec3ded415f8b5f8b836005f684a5927275 100644
 --- c/README.ru.md
 +++ i/README.ru.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1031,12 +1031,12 @@ index c679ce6b472003e8f1a0d4ee92ceacb0826cb8d8..64acd2abfbeeb53697ed6d2e3ccb659f
  ### Разработка на базе OpenCode
  
 diff --git c/README.th.md i/README.th.md
-index a70144d99ff6eab4c97cefed6e528bcc88f29457..87fdacb5d9967d3449d3b43f712ebab54128224d 100644
+index a70144d99ff6eab4c97cefed6e528bcc88f29457..d607614d6eab3b9b2f58a9c3c2da07b8d0e2e4e7 100644
 --- c/README.th.md
 +++ i/README.th.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1060,12 +1060,12 @@ index a70144d99ff6eab4c97cefed6e528bcc88f29457..87fdacb5d9967d3449d3b43f712ebab5
  ### การสร้างบน OpenCode
  
 diff --git c/README.tr.md i/README.tr.md
-index aaab8f0cf2ec138cc17b1be245e65dc6ea9013f2..ac5a886447f6010ce831a23bd56399c10a9f1ceb 100644
+index aaab8f0cf2ec138cc17b1be245e65dc6ea9013f2..470faa380bb48e2199969105ff84b9b16ca88bde 100644
 --- c/README.tr.md
 +++ i/README.tr.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1089,12 +1089,12 @@ index aaab8f0cf2ec138cc17b1be245e65dc6ea9013f2..ac5a886447f6010ce831a23bd56399c1
  ### OpenCode Üzerine Geliştirme
  
 diff --git c/README.uk.md i/README.uk.md
-index 7cd50afbb43ed28509a8b5b5cd6836071213100b..d89fe032b46abd0d10a3bb003d3d2d8dfd9f3cdc 100644
+index 7cd50afbb43ed28509a8b5b5cd6836071213100b..6994510cc332134bc719c78b68f9563743ed8063 100644
 --- c/README.uk.md
 +++ i/README.uk.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1118,12 +1118,12 @@ index 7cd50afbb43ed28509a8b5b5cd6836071213100b..d89fe032b46abd0d10a3bb003d3d2d8d
  ### Проєкти на базі OpenCode
  
 diff --git c/README.vi.md i/README.vi.md
-index 7d1a4f3ca81392ee6012e477852c75706d54a364..c66856629b1bd8b9f40ff7c301f0bebbe56a03c1 100644
+index 7d1a4f3ca81392ee6012e477852c75706d54a364..263b1b7ac2075b55b2b9d379e4efd4c06c5e538e 100644
 --- c/README.vi.md
 +++ i/README.vi.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1147,12 +1147,12 @@ index 7d1a4f3ca81392ee6012e477852c75706d54a364..c66856629b1bd8b9f40ff7c301f0bebb
  ### Xây dựng trên nền tảng OpenCode
  
 diff --git c/README.zh.md i/README.zh.md
-index 352e13ccaa1d64044ad84c21fb131a698d602b1c..5d6d760fad0026fd309a028e05ee67ee19650573 100644
+index 352e13ccaa1d64044ad84c21fb131a698d602b1c..f7955342ebc800eac5226a9abf046937cfb64a94 100644
 --- c/README.zh.md
 +++ i/README.zh.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1176,12 +1176,12 @@ index 352e13ccaa1d64044ad84c21fb131a698d602b1c..5d6d760fad0026fd309a028e05ee67ee
  ### 基于 OpenCode 进行开发
  
 diff --git c/README.zht.md i/README.zht.md
-index f09358b1330b3999b2e434c071d12e4ddb59cc60..bf2c87a7796a308336812a713548ea7c14a0d62e 100644
+index f09358b1330b3999b2e434c071d12e4ddb59cc60..86be4a262260ec80e7394c175b7f8b9f69753a1a 100644
 --- c/README.zht.md
 +++ i/README.zht.md
 @@ -1,3 +1,6 @@
 +> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">
@@ -1205,7 +1205,7 @@ index f09358b1330b3999b2e434c071d12e4ddb59cc60..bf2c87a7796a308336812a713548ea7c
  ### 基於 OpenCode 進行開發
  
 diff --git c/SECURITY.md i/SECURITY.md
-index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..530ff718caef58562ae2f8eca66aafe7cf91f478 100644
+index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..6aa6430058fb798b7dfd770157566e68438da161 100644
 --- c/SECURITY.md
 +++ i/SECURITY.md
 @@ -1,47 +1,14 @@
@@ -1264,7 +1264,7 @@ index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..530ff718caef58562ae2f8eca66aafe7
 -## Escalation
 -
 -If you do not receive an acknowledgement of your report within 6 business days, you may send an email to security@anoma.ly
-+O canal oficial e o escopo público de suporte para relatos de segurança do Positronic ainda não foram definidos. Essa decisão está registrada no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md#4-decisões-de-produto-e-trabalho-que-pode-avançar). Os canais do OpenCode atendem ao projeto upstream e não são o canal do Positronic.
++O canal oficial e o escopo público de suporte para relatos de segurança do Positronic ainda não foram definidos. Essa decisão está registrada no [Plano 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md#4-decisões-de-produto-e-trabalho-que-pode-avançar). Os canais do OpenCode atendem ao projeto upstream e não são o canal do Positronic.
 diff --git c/packages/app/README.md i/packages/app/README.md
 index 304e272cd0a9a6bb0374d48f5907bbe9f017487c..67a5f7ef6e8ec3623028c781217027ecdc9611d8 100644
 --- c/packages/app/README.md
