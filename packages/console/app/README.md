@@ -1,3 +1,6 @@
+> [!NOTE]
+> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../../README.md).
+
 # SolidStart
 
 Everything you need to build a Solid project, powered by [`solid-start`](https://start.solidjs.com);

@@ -7,11 +7,11 @@ that the CLI and slash commands already exercise.
 
 This document is the entry point for operators and contributors who
 land in the source tree. For the original design rationale see
-[`projects-TUI.md`](../../../../../../positronic/docs/TUIs/projects-TUI.md);
+[`projects-TUI.md`](../../../../../../positronic/docs/reference/tui/projects-TUI.md);
 for the formal implementation plan see
-[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../../../../../../positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 and
-[`projects-TUI-layout.md`](../../../../../../positronic/docs/TUIs/projects-TUI-layout.md).
+[`projects-TUI-layout.md`](../../../../../../positronic/docs/reference/tui/projects-TUI-layout.md).
 
 ## Preview
 
@@ -35,7 +35,7 @@ Positronic Projects                                       q close
 ```
 
 The full ASCII preview (state `browse + project selected`) lives in
-[`projects-TUI-preview.txt`](../../../../../../positronic/docs/TUIs/projects-TUI-preview.txt).
+[`projects-TUI-preview.txt`](../../../../../../positronic/docs/reference/tui/projects-TUI-preview.txt).
 
 ## What the TUI does (v1)
 
@@ -248,9 +248,9 @@ The HTTP surface is covered in `packages/positronic-projects/test/`:
 
 ## Related documents
 
-- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
-- [Wireframes by state](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/projects-TUI-layout.md)
-- [ASCII preview](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/projects-TUI-preview.txt)
-- [Capability document](file:///home/bill/Projects/alternative-positronic/positronic/docs/capabilities/project.md)
-- [ADR 0007 — Projects registry](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0007-projects-registry.md)
-- [TEST-GUIDE §TUI de projetos](file:///home/bill/Projects/alternative-positronic/TEST-GUIDE.md#tui-de-projetos)
+- [Plan formal](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+- [Wireframes by state](../../../../../../positronic/docs/reference/tui/projects-TUI-layout.md)
+- [ASCII preview](../../../../../../positronic/docs/reference/tui/projects-TUI-preview.txt)
+- [Capability document](../../../../../../positronic/docs/capabilities/project.md)
+- [ADR 0007 — Projects registry](../../../../../../positronic/docs/decisions/0007-projects-registry.md)
+- [TEST-GUIDE §TUI de projetos](../../../../../../TEST-GUIDE.md#tui-de-projetos-entrada-e-smoke)

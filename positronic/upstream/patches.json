@@ -13371,7 +13371,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "281b8976222a0703a06cf24c13c04ea044a0eed2c63aeaa0940c9c5804e3ebb2",
+      "sha256": "1f539232e91ec02a5528b143e87238d5198aa8d91873f715810b98653a59bc88",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -13532,7 +13532,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "ac5b595e0a7e67a7cfd625815476adc2f38bd3edb0b63e023226314efa3df38c",
+          "sha256": "c99f53ab89dcee3050c1b391e0ef5e6d7e34024617100ac61b5b5df475a70d62",
           "mode": "100644"
         },
         {
@@ -13809,7 +13809,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "b04406ff11dfd39ba67f30dc138f33cc80bbf016dfbeab862ad6a34aede3f985",
+      "sha256": "d501f401b9d1ee1051a40aca14eaf77a8eb9f9412559ea8de1ac94352777363b",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -13952,13 +13952,13 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/projects/README.md",
           "status": "A",
-          "sha256": "54d6a03b15a53c4c629ac23b1b664de00f12974887c38e6e705d67549957be60",
+          "sha256": "de41b19b573ad1c00eb18c50e6da16e48a967ab786184bd9d29922f0fc29860b",
           "mode": "100644"
         },
         {
           "path": "packages/tui/src/feature-plugins/positronic/skills/README.md",
           "status": "A",
-          "sha256": "d35479215df68ae87435abbbbbd68cf361bd1102d412f4832eb7a4c2dd661e97",
+          "sha256": "ca710f1277ddf563100ca529feb1f875f9031483b9dc33a9e11d788a53cd3d81",
           "mode": "100644"
         }
       ]
@@ -13968,12 +13968,18 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "upstream",
       "path": "patches/0045-documentation-assets-upstream.patch",
-      "sha256": "663ff04f56b04be20f96e73430169c2899df85cc6d48af6567614f561ebaf17d",
+      "sha256": "f92131d887e174454d0f9f8b5cc97c9b80328f459f42ac1b182b51a80d786213",
       "files": [
         {
           "path": "AGENTS.md",
           "status": "M",
-          "sha256": "1fda4a709deca0b8284918fea65862babf5d76cb6ea6bc083225fc7e86bf57dd",
+          "sha256": "b6820bf240b7d56f1450142af62129516c6123736957899e5431caf5ebb1297d",
+          "mode": "100644"
+        },
+        {
+          "path": "CONTEXT.md",
+          "status": "M",
+          "sha256": "6a18598b8b8eb9c5a73b9dbab8e0d964719ef20990fd2de26c3d7e6bf8f5807e",
           "mode": "100644"
         },
         {
@@ -13983,9 +13989,129 @@
           "mode": "100644"
         },
         {
+          "path": "README.ar.md",
+          "status": "M",
+          "sha256": "4d46301c12f2d1fd06dc6fe8cb9da10d57128fe9c5d6bbfb18060b9f865056ec",
+          "mode": "100644"
+        },
+        {
+          "path": "README.bn.md",
+          "status": "M",
+          "sha256": "5e11b87e2f6109acab04c08e71a5fe16b7271c2bb2f6bf817a831f923703c5e8",
+          "mode": "100644"
+        },
+        {
           "path": "README.br.md",
           "status": "M",
           "sha256": "4ac65dc02a3ef444c69752920d69e0cd12e913d21bd2450b216459355f5a1832",
+          "mode": "100644"
+        },
+        {
+          "path": "README.bs.md",
+          "status": "M",
+          "sha256": "6b14ed7a4c4d009daee13fefefde1e74723c55f519ddec2c4cbcef3d333e62d8",
+          "mode": "100644"
+        },
+        {
+          "path": "README.da.md",
+          "status": "M",
+          "sha256": "d50dc397695f9b3f3971c00fc1f399c679bc26032313b4021b6a32f3de17aac4",
+          "mode": "100644"
+        },
+        {
+          "path": "README.de.md",
+          "status": "M",
+          "sha256": "44e7c9931d32b6f2c70f615eea19ef0bacffadcbf6d652019fc38ba7a502ba46",
+          "mode": "100644"
+        },
+        {
+          "path": "README.es.md",
+          "status": "M",
+          "sha256": "5a0513b19af3acf3152308b56451500c612735ce72f86d397125a375ed2d86c5",
+          "mode": "100644"
+        },
+        {
+          "path": "README.fr.md",
+          "status": "M",
+          "sha256": "d957f3e5e783b774216da222e4cf39d2610b7ada11cc7403dfeea3948c90da8b",
+          "mode": "100644"
+        },
+        {
+          "path": "README.gr.md",
+          "status": "M",
+          "sha256": "c14c17a6cdccbb8fa5f5ec9853018b5db6a5276edf3e8795bf44bfa102e70484",
+          "mode": "100644"
+        },
+        {
+          "path": "README.it.md",
+          "status": "M",
+          "sha256": "4d2ae314cf550db53e025ea9d23da6281dcf51956c8008084854158c70e335a1",
+          "mode": "100644"
+        },
+        {
+          "path": "README.ja.md",
+          "status": "M",
+          "sha256": "37098759c01a1e930249b08633e4624892793f70d94d7a8c1258bc39b4bc9263",
+          "mode": "100644"
+        },
+        {
+          "path": "README.ko.md",
+          "status": "M",
+          "sha256": "10260845539be8b3b2455e0cd21a45a3924dcc381c9678d4462fef7c198fb4bb",
+          "mode": "100644"
+        },
+        {
+          "path": "README.no.md",
+          "status": "M",
+          "sha256": "65f6d256c1a8c156a83d81a82f07f04fd1bfae4d12a186ed681fc1e2d8d7856d",
+          "mode": "100644"
+        },
+        {
+          "path": "README.pl.md",
+          "status": "M",
+          "sha256": "39042582864a46a2cd43533dd354a6f023c96ae34288d77e32dd475a14a28412",
+          "mode": "100644"
+        },
+        {
+          "path": "README.ru.md",
+          "status": "M",
+          "sha256": "a1081ccf07d22c35ea96f36db0f38e574ac4ef6ca0b83b3defaf7d400e96ec04",
+          "mode": "100644"
+        },
+        {
+          "path": "README.th.md",
+          "status": "M",
+          "sha256": "5a7c692751bd7931897c0f3a7834d5c0b27fe1d3b0af150b4754098c7e6589cc",
+          "mode": "100644"
+        },
+        {
+          "path": "README.tr.md",
+          "status": "M",
+          "sha256": "8fdcaedd20ef01bbd7d10093bafd18c590c9833e93114a8fa6d4258a56ebbcf8",
+          "mode": "100644"
+        },
+        {
+          "path": "README.uk.md",
+          "status": "M",
+          "sha256": "9e2233e7b66566133d17e584c20eac35b0f69dcbaf604dbb8ce603635762b4fd",
+          "mode": "100644"
+        },
+        {
+          "path": "README.vi.md",
+          "status": "M",
+          "sha256": "fdd2acbd1d9a44cb565ea0a0bdc531ac6a3f113b107bae29e6ac51e2fb3f09c2",
+          "mode": "100644"
+        },
+        {
+          "path": "README.zh.md",
+          "status": "M",
+          "sha256": "73f080634cc5b36eea6f2bd41074f5bb85bb2bf6b0621a00532700a45c0e2598",
+          "mode": "100644"
+        },
+        {
+          "path": "README.zht.md",
+          "status": "M",
+          "sha256": "9204e9da25b7d148df6c3d41db1de0b7c392454dd77610dade3fb774b821790e",
           "mode": "100644"
         },
         {
@@ -13995,9 +14121,57 @@
           "mode": "100644"
         },
         {
+          "path": "packages/app/README.md",
+          "status": "M",
+          "sha256": "cbe9f03197d539334e95da267ddc0fa5c71c377760d460b21c6351297fa84150",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/console/app/README.md",
+          "status": "M",
+          "sha256": "c688714c0cbe62ed0afafcfca4002fbcd8e7ec1b65fb1eb211a669d04bf4afa2",
+          "mode": "100644"
+        },
+        {
           "path": "packages/core/src/tool/AGENTS.md",
           "status": "M",
           "sha256": "8d032c66b717e51996d10a3b14254a386955e5f352d7bb77493e8b3900fd64f4",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/desktop/README.md",
+          "status": "M",
+          "sha256": "6017b71e2ad4d5e0f6ad447c24ec2943fc44268afa7252a3b04f7c9ff1195d2e",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/docs/README.md",
+          "status": "M",
+          "sha256": "e511a1c2224fa8dfa3328120e098ec00b85d05e3c5a3f26c747a206c3331cd04",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/enterprise/README.md",
+          "status": "M",
+          "sha256": "9f6fbd4d20979fd5e8e68c07cb57b16ca468a723de7b2be7f69f75b5dbbb38a6",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/slack/README.md",
+          "status": "M",
+          "sha256": "2bb67a4c4f8ea7a457e5bbb8c7fb9c426f1779b6dbf14816e02ee00a703488a9",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/stats/README.md",
+          "status": "M",
+          "sha256": "155ed2d089aab265b407753b4f684eb94a947fee09c057c1348bbae1369f700e",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/web/README.md",
+          "status": "M",
+          "sha256": "126d685cad89a35352425adca62565b0dae0c2c83040e3cbd40c0df7c1b51e05",
           "mode": "100644"
         },
         {

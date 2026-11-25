@@ -13,15 +13,11 @@ A tese central:
 
 ## Decisões vigentes (leia antes de implementar)
 
-A [ADR 0057](./docs/decisions/0057-native-agent-runtime.md) define o agente
-nativo como alvo; a transição e a qualificação ainda estão pendentes. O
-[índice de planos](./docs/plans/README.md) distingue o trabalho ativo da
-evidência histórica Docker. A instalação Docker existente continua operacional
-até uma transição autorizada. MCPs e Percival permanecem Dockerizados; a
-[ADR 0055](./docs/decisions/0055-trusted-host-docker-access.md) preserva o
-acesso autorizado ao Engine e os contratos da ponte host permanecem até sua
-integração nativa ser qualificada. IaC específica do agente será revista
-após a refatoração.
+A [ADR 0057](./docs/decisions/0057-native-agent-runtime.md) define execução
+nativa como direção. MCPs e Percival continuam em Docker; a [ADR 0055](./docs/decisions/0055-trusted-host-docker-access.md)
+preserva a autorização do Engine. Identifique a instalação antes de operá-la;
+os [guias](./docs/README.md#operar-e-recuperar) e o [índice de planos](./docs/plans/README.md)
+distinguem procedimentos, histórico e pendências.
 
 | # | Decisão | Implicação prática |
 |---|---|---|
@@ -38,21 +34,12 @@ após a refatoração.
 | [ADR 0043](./docs/decisions/0043-core-boundary.md) | Fachada e adapters com identidade upstream preservada | Capabilities não importam internals diretamente; sem ciclos com aplicação |
 | [ADR 0044](./docs/decisions/0044-build-support.md) | Monorepo e catálogo por SHA | Sync isolado, todos os arquivos auditados rastreados e origem OCI monorepo |
 
-## Status atual
+## Estado e navegação
 
-Os registros datados abaixo descrevem o estado observado à época; para a direção e pendências atuais prevalecem ADR 0057 e o índice de planos.
-
-- **Base entregue:** F1.1–F1.8, F2.1–F2.8 e o refactor histórico “Skills F4” (lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13). Esse aceite não conclui a nova fase F5.0 de distribuição.
-- **Entregue:** packages, CLI, HTTP V2, rotas TUI, broker MCP, Skills/Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`, nos limites dos relatórios existentes.
-- **F3.A local entregue (2026-10-19):** imagem `positronic:dev-07c54d5e6c7f`,
-  seed/config/assets, health, TUI e smokes conforme o [relatório F3.A](./docs/reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
-  Esse registro é anterior ao corte. F3.8 revalidou a candidata monorepo `positronic:dev-b1b3eed535b8`; ver [relatório](./docs/reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md). F3.4 e F3.8 concluídas localmente; F3.0 segue com gates próprios.
-- **Issue 0015 (2026-10-20):** lifecycle MCP com ownership/CID e recuperação, fixtures sem sobras e ponte nativa systemd implantada sob a [ADR 0046](./docs/decisions/0046-mcp-execution-ownership.md). Stop/start, crash e attach foram validados naquele registro; seus gates W.b/reboot são próprios. A autoridade operacional local mudou para Docker na [migração de 2026-11-05](../docs/plans/2026-11-04-native-to-docker-migration-plan.md); a refatoração P7 qualificou CLI/socket direto e manteve a ponte host somente para VCS, policy e manutenção tipada.
-- **Issue 0016 (2026-10-20):** attach nativo transmite `--dir <config.home>`, caminhos relativos usam cwd do chamador e fixtures descartam/verificam contextos exclusivos. Release corrigida instalada; contexto indevido removido com preservação dos seis MCPs pretendidos e dos containers alheios. [Relatório](./docs/reports/POSITRONIC_ISSUE_0016_2026-10-20.md). Aceite humano W.b e reboot mantêm seus gates próprios.
-- **Migração nativo→Docker (2026-11-05):** a imagem aprovada foi promovida localmente por digest. `positronic-docker.service` inicia agente/reconciliador no boot e `positronic-docker-executor.service` mantém o executor MCP; os seis MCPs ativados iniciaram prontos após reboot real. `positronic-broker-native.service` está desabilitado e preservado para rollback. Bill confirmou que o launcher habitual `positronic` abriu a TUI Docker após o reboot. Veja o [plano de migração](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
-- **Próximas fases:** [F3](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) — reestruturação/fork patched, imagem Docker, seed/HOME, skills locais e aceites herdados; [F4.0](./docs/plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md) — arquivada em 2026-10-22; P1–P7 e G-4.0-B aprovados em 2026-10-21 com `positronic-broker-native.service` como autoridade naquele momento e boot frio revalidado após reboot real em 2026-10-22; [F5.0](./docs/plans/closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md) — encerrada administrativamente em 2026-11-24, com lacunas de distribuição, operação e IaC registradas no plano; [F6.0](./docs/plans/05-POSITRONIC_F6_0_EXECUTION_PLAN.md) — MCP App Store aberta e Native MCP Manager. A ponte host permanece para VCS, policy e manutenção tipada, enquanto Docker geral usa acesso direto no deployment local; o encerramento administrativo de F5.0 não conclui F6.0. O gate G-4.0-B, pré-requisito para aceitar o installer de F5.0, foi aprovado.
-- **Em execução:** capability MCP sob a [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) e o [plano MCP](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md): imagens locais, inventário v2, classes Global/Local e gestão pela TUI. O plano F5 Docker MCP Catalog/Gateway é histórico e não define o runtime do agente.
-- **TUI MCP:** `/mcp` organiza Overview, Installed, Global, Local e Discover; `mcp server` oferece gestão CLI. Catalogs/Profiles F5 permanecem como superfícies arquivadas de leitura, fora do caminho de invocação.
+Consulte o [índice de planos](./docs/plans/README.md) para trabalho ativo,
+encerramentos e evidência datada, e o [índice de documentação](./docs/README.md)
+para contratos, operação e recuperação. A presença de código ou resultado de
+fixture não comprova a versão ou o estado da instalação em execução.
 
 ## Workflow do agente
 

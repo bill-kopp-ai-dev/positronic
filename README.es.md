@@ -1,3 +1,6 @@
+> [!NOTE]
+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+
 <p align="center">
   <a href="https://opencode.ai">
     <picture>
@@ -15,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> |
+  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
   <a href="README.zh.md">简体中文</a> |
   <a href="README.zht.md">繁體中文</a> |
   <a href="README.ko.md">한국어</a> |
@@ -118,7 +121,7 @@ Para más información sobre cómo configurar OpenCode, [**ve a nuestra document
 
 ### Contribuir
 
-Si te interesa contribuir a OpenCode, lee nuestras [docs de contribución](./CONTRIBUTING.md) antes de enviar un pull request.
+Si te interesa contribuir a OpenCode, lee nuestras [docs de contribución](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) antes de enviar un pull request.
 
 ### Proyectos basados en OpenCode
 

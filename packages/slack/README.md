@@ -1,3 +1,6 @@
+> [!NOTE]
+> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
+
 # @opencode-ai/slack
 
 Slack bot integration for opencode that creates threaded conversations.

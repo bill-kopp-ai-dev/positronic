@@ -1,0 +1,1226 @@
+{
+  "metodo": "Busca literal do caminho completo ou nome de arquivo com mais de 12 caracteres em arquivos rastreados textuais; exemplos limitados a 12. Referências incluem documentação, testes e homônimos e não provam chamada executável; não alcançam referências montadas, calculadas ou externas. Arquivos binários e patches upstream excluídos da busca.",
+  "entradas": [
+    {
+      "caminho": "positronic/build/debian-snapshot.sh",
+      "grupo": "build",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/Dockerfile"
+      ]
+    },
+    {
+      "caminho": "positronic/build/debian-snapshot.txt",
+      "grupo": "build",
+      "referencias_literais_arquivos": 5,
+      "referencias_exemplos": [
+        "positronic/Dockerfile",
+        "positronic/build/debian-snapshot.sh",
+        "positronic/docs/decisions/0044-build-support.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/scripts/positronic-docker-build.py"
+      ]
+    },
+    {
+      "caminho": "positronic/build/models.dev.json.gz",
+      "grupo": "build",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/Dockerfile",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/scripts/positronic-native-build.py"
+      ]
+    },
+    {
+      "caminho": "positronic/build/models.dev.sha256",
+      "grupo": "build",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/Dockerfile"
+      ]
+    },
+    {
+      "caminho": "positronic/build/native-audit.ts",
+      "grupo": "build",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/Dockerfile"
+      ]
+    },
+    {
+      "caminho": "positronic/build/origin.json",
+      "grupo": "build",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/scripts/positronic-docker-build.py"
+      ]
+    },
+    {
+      "caminho": "positronic/build/package.ts",
+      "grupo": "build",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        "positronic/Dockerfile",
+        "positronic/docs/plans/06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md",
+        "positronic/docs/reports/POSITRONIC_REPOSITORY_ORGANIZATION_ASSESSMENT_2026-11-25.md"
+      ]
+    },
+    {
+      "caminho": "positronic/build/tar-cve-2026-5704.patch",
+      "grupo": "build",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/Dockerfile",
+        "positronic/docs/decisions/0044-build-support.md"
+      ]
+    },
+    {
+      "caminho": "positronic/compose/core.compose.yml",
+      "grupo": "compose",
+      "referencias_literais_arquivos": 15,
+      "referencias_exemplos": [
+        "docs/plans/2026-11-04-native-to-docker-migration-plan.md",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/compose/core.host-test.override.yml",
+        "positronic/docs/guides/deprecated/f40-core-host-proof.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/guides/native-broker.md",
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md",
+        "positronic/docs/plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md",
+        "positronic/docs/plans/deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/deprecated/POSITRONIC_F6_0_EXECUTION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/compose/core.host-test.override.yml",
+      "grupo": "compose",
+      "referencias_literais_arquivos": 5,
+      "referencias_exemplos": [
+        "positronic/docs/guides/deprecated/f40-core-host-proof.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/deprecated/POSITRONIC_F6_0_EXECUTION_PLAN.md",
+        "positronic/scripts/positronic-core-proof.py",
+        "positronic/systemd/positronic-core.service"
+      ]
+    },
+    {
+      "caminho": "positronic/runtime/common.ts",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/runtime/deployment-authority-launch.c",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/Dockerfile",
+        "positronic/tests/deployment-authority-launch-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/runtime/entrypoint.ts",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 6,
+      "referencias_exemplos": [
+        "positronic/Dockerfile",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md",
+        "positronic/tests/native-smoke.py"
+      ]
+    },
+    {
+      "caminho": "positronic/runtime/healthcheck.ts",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/Dockerfile",
+        "positronic/scripts/positronic-docker-placement-install.py",
+        "positronic/tests/probe-fixture.ts"
+      ]
+    },
+    {
+      "caminho": "positronic/runtime/mcp-reconcile.ts",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 6,
+      "referencias_exemplos": [
+        "positronic/docs/issues/closed/0032-host-executor-failures-are-not-diagnosable-by-the-agent.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md",
+        "positronic/docs/plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md",
+        "positronic/scripts/positronic-native-build.py",
+        "positronic/tests/docker-deployment-fixture.py"
+      ]
+    },
+    {
+      "caminho": "positronic/runtime/mcp-stdio.ts",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "packages/positronic-mcp-docker/src/execution.ts"
+      ]
+    },
+    {
+      "caminho": "positronic/runtime/package.json",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/runtime/seed.c",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        "positronic/Dockerfile",
+        "positronic/docs/plans/06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/scripts/positronic-native-build.py"
+      ]
+    },
+    {
+      "caminho": "positronic/runtime/tsconfig.json",
+      "grupo": "runtime",
+      "referencias_literais_arquivos": 68,
+      "referencias_exemplos": [
+        "packages/app/e2e/regression/session-timeline-projection.spec.ts",
+        "packages/app/e2e/tsconfig.json",
+        "packages/app/package.json",
+        "packages/cli/script/build.ts",
+        "packages/cli/tsconfig.json",
+        "packages/client/tsconfig.json",
+        "packages/codemode/tsconfig.json",
+        "packages/console/core/tsconfig.json",
+        "packages/console/function/tsconfig.json",
+        "packages/console/resource/tsconfig.json",
+        "packages/containers/tsconfig.json",
+        "packages/core/tsconfig.json"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-check-fork.sh",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        ".github/workflows/check.yml",
+        "package.json",
+        "positronic/docs/plans/closed/POSITRONIC_F0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-cherry-pick.sh",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/scripts/positronic-core-pause.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/scripts/positronic-core-proof.py",
+        "positronic/tests/core-proof-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-core-proof.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        "positronic/docs/guides/deprecated/f40-core-host-proof.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md",
+        "positronic/systemd/positronic-core.service",
+        "positronic/tests/core-proof-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-core-state.ts",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/scripts/positronic-core-proof.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-deployment-authority-launch.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "packages/opencode/test/deployment-authority.test.ts",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-dev.sh",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 16,
+      "referencias_exemplos": [
+        "TEST-GUIDE.md",
+        "positronic/AGENTS.md",
+        "positronic/docs/issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-access.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 13,
+      "referencias_exemplos": [
+        "packages/positronic-mcp-docker/README.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md",
+        "positronic/scripts/positronic-docker-launch.py",
+        "positronic/scripts/positronic-docker-placement-install.py",
+        "positronic/tests/docker-access-config-test.py",
+        "positronic/tests/docker-access-fixture.py",
+        "positronic/tests/docker-deployment-fixture.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-build.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 19,
+      "referencias_exemplos": [
+        "AGENTS.md",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/docs/decisions/0050-slash-command-surface.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-cli.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/tests/docker-cli-dispatch-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-cutover-plan.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/tests/docker-cutover-plan-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-launch.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 6,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md",
+        "positronic/scripts/positronic-docker-placement-install.py",
+        "positronic/tests/docker-launch-engine-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-placement-install.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-qualification.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/scripts/positronic-docker-cutover-plan.py",
+        "positronic/tests/docker-qualification-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-docker-session-proof.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/tests/docker-session-proof-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-fork.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 44,
+      "referencias_exemplos": [
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "docs/plans/2026-11-04-a007-mcp-session-v2-plan.md",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "package.json",
+        "positronic/AGENTS.md",
+        "positronic/docs/decisions/0033-session-context.md",
+        "positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md",
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md",
+        "positronic/docs/plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-native-build.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 11,
+      "referencias_exemplos": [
+        "AGENTS.md",
+        "positronic/docs/decisions/0050-slash-command-surface.md",
+        "positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md",
+        "positronic/docs/plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0016_ATTACH_CONTEXT_AND_MCP_TEARDOWN_PLAN.md",
+        "positronic/docs/reports/POSITRONIC_ISSUE_0016_2026-10-20.md",
+        "positronic/docs/reports/POSITRONIC_NATIVE_DISTRIBUTION_STRATEGY_2026-11-24.md",
+        "positronic/docs/reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md",
+        "positronic/docs/reports/POSITRONIC_REPOSITORY_ORGANIZATION_ASSESSMENT_2026-11-25.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-native-install.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 15,
+      "referencias_exemplos": [
+        "AGENTS.md",
+        "positronic/docs/plans/06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0016_ATTACH_CONTEXT_AND_MCP_TEARDOWN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md",
+        "positronic/docs/reports/POSITRONIC_NATIVE_DISTRIBUTION_STRATEGY_2026-11-24.md",
+        "positronic/docs/reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md",
+        "positronic/scripts/positronic-update-controller-install.py",
+        "positronic/tests/native-attach-smoke.py",
+        "positronic/tests/native-attach-test.py",
+        "positronic/tests/native-chatgpt-oauth-fixture.py",
+        "positronic/tests/native-install-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-p6-failpoint-matrix.sh",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-placement-channel.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-policy-authority-launch.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 7,
+      "referencias_exemplos": [
+        "packages/opencode/test/runtime-policy-authority.test.ts",
+        "positronic/docs/decisions/0054-oci-mcp-executor.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/scripts/positronic-native-build.py",
+        "positronic/scripts/positronic-serve-native.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-serve-native.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 18,
+      "referencias_exemplos": [
+        "positronic/docs/guides/native-broker.md",
+        "positronic/docs/plans/06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md",
+        "positronic/docs/plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0016_ATTACH_CONTEXT_AND_MCP_TEARDOWN_PLAN.md",
+        "positronic/docs/reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md",
+        "positronic/docs/reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md",
+        "positronic/scripts/positronic-native-build.py",
+        "positronic/scripts/positronic-native-install.py",
+        "positronic/scripts/positronic_native_package.py",
+        "positronic/systemd/positronic-broker-native.service"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-setup-fork.sh",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        "CONTRIBUTING.md",
+        "TEST-GUIDE.md",
+        "package.json",
+        "positronic/AGENTS.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-sync-upstream.sh",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        "package.json",
+        "positronic/AGENTS.md",
+        "positronic/docs/decisions/0001-fork-strategy.md",
+        "positronic/docs/plans/closed/POSITRONIC_F0_EXECUTION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-typecheck.sh",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 35,
+      "referencias_exemplos": [
+        ".githooks/pre-push",
+        "TEST-GUIDE.md",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "package.json",
+        "positronic/AGENTS.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PRESETS_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-update-controller-build.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md",
+        "positronic/tests/update-controller-install-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic-update-controller-install.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/tests/update-controller-install-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic_native_docker.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/scripts/positronic-native-build.py",
+        "positronic/scripts/positronic-native-install.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic_native_lock.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/scripts/positronic-native-build.py"
+      ]
+    },
+    {
+      "caminho": "positronic/scripts/positronic_native_package.py",
+      "grupo": "scripts",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/docker-desktop/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/journaling-dream-worker/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/journaling-workflow/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 7,
+      "referencias_exemplos": [
+        "AGENTS.md",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/docs/issues/closed/0047-managed-mcp-container-duplicated-per-client-context.md",
+        "positronic/docs/plans/06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md",
+        "positronic/docs/plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/memory-care/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/memory-maintenance/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/memory-navigation-workflow/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md",
+        "tests/integration/memory-navigation-skill-seed/run.sh"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/project-bootstrap/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 6,
+      "referencias_exemplos": [
+        "TEST-GUIDE.md",
+        "packages/positronic-skill-workshop/src/meta-skill.ts",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/runtime-policy-management/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/skill-creator/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "packages/positronic-skill-workshop/src/meta-skill.ts"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/global-skills/vcs-publication/SKILL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/identity/AGENTS.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/identity/SOUL.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/tests/docker-smoke.py"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/identity/USER.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/project/.gitignore",
+      "grupo": "share",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "TEST-GUIDE.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/project/AGENTS.template.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 7,
+      "referencias_exemplos": [
+        "packages/positronic-projects/src/capsule.ts",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md",
+        "positronic/runtime/entrypoint.ts"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/project/PROJECT.md",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/share/templates/project/policy.json",
+      "grupo": "share",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/scripts/positronic-dev.sh"
+      ]
+    },
+    {
+      "caminho": "positronic/share/templates/project/project.json",
+      "grupo": "share",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/systemd/positronic-broker-native.service",
+      "grupo": "systemd",
+      "referencias_literais_arquivos": 31,
+      "referencias_exemplos": [
+        "AGENTS.md",
+        "docs/plans/2026-11-04-native-to-docker-migration-plan.md",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/docs/guides/native-broker.md",
+        "positronic/docs/issues/closed/0041-native-tui-chat-provider-requests-fail.md",
+        "positronic/docs/issues/closed/0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md",
+        "positronic/docs/issues/closed/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md",
+        "positronic/docs/issues/closed/0044-native-tui-misses-v2-permission-prompt.md",
+        "positronic/docs/issues/closed/0045-session-list-stays-on-global-instance.md",
+        "positronic/docs/plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/systemd/positronic-core.service",
+      "grupo": "systemd",
+      "referencias_literais_arquivos": 5,
+      "referencias_exemplos": [
+        "positronic/docs/guides/deprecated/f40-core-host-proof.md",
+        "positronic/docs/plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md",
+        "positronic/docs/plans/deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md",
+        "positronic/scripts/positronic-core-proof.py"
+      ]
+    },
+    {
+      "caminho": "positronic/systemd/positronic-update-controller.service",
+      "grupo": "systemd",
+      "referencias_literais_arquivos": 10,
+      "referencias_exemplos": [
+        "packages/positronic-mcp-docker/test/update-host-compose.test.ts",
+        "packages/positronic-mcp-docker/test/update-host-executor.test.ts",
+        "packages/positronic-mcp-docker/test/update-host-rollback.test.ts",
+        "packages/positronic-mcp-docker/test/update-host-systemd.test.ts",
+        "positronic/docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md",
+        "positronic/scripts/positronic-update-controller-install.py",
+        "positronic/tests/update-controller-install-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/bunfig.toml",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/tests/core-proof-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/core-state.test.ts",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/tests/dependency-compat.test.ts",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        ".github/workflows/check.yml",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/docs/decisions/0044-build-support.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/deployment-authority-launch-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/tests/docker-access-config-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-access-fixture.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 5,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md",
+        "positronic/tests/docker-fixture-guard-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-build-manifest-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-cli-dispatch-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-cutover-plan-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-daemon-restart.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-deployment-fixture.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 7,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md",
+        "positronic/docs/plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md",
+        "positronic/tests/docker-fixture-guard-test.py"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-fixture-guard-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-launch-engine-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-placement-tui.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md",
+        "positronic/tests/native_supervision.py"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-qualification-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-session-proof-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/docker-smoke.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 8,
+      "referencias_exemplos": [
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/docs/decisions/0044-build-support.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md",
+        "positronic/upstream/families.json"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fixtures/docker-access/vm-init.sh",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/tests/docker-daemon-restart.py"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/.dockerignore",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 16,
+      "referencias_exemplos": [
+        "packages/positronic-mcp-docker/src/maintenance.ts",
+        "packages/positronic-mcp-docker/test/image-reference.test.ts",
+        "packages/positronic-mcp-docker/test/maintenance.test.ts",
+        "packages/positronic-mcp-docker/test/runtime-policy.test.ts",
+        "packages/session-ui/src/components/markdown-inline-code-kind.ts",
+        "packages/ui/src/components/file-icon.tsx",
+        "positronic/docs/decisions/0054-oci-mcp-executor.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/Dockerfile",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/README.md",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/check.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/check_send.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/tests/fixtures/mcp-stage2/README.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/patch.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 0,
+      "referencias_exemplos": []
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/research-fixture.ts",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/tests/fixtures/mcp-stage2/README.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/research-http-probe.mjs",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/tests/fixtures/mcp-stage2/README.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fixtures/mcp-stage2/research-upstream.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/tests/fixtures/mcp-stage2/README.md",
+        "positronic/tests/fixtures/mcp-stage2/research-fixture.ts"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/fork-patched.test.ts",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 6,
+      "referencias_exemplos": [
+        ".github/workflows/check.yml",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/docs/decisions/0044-build-support.md",
+        "positronic/docs/decisions/0045-documentation-assets.md",
+        "positronic/docs/plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md",
+        "positronic/upstream/families.json"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/mcp-oci-fixture.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/mcp-profile-qualification.ts",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        "docs/evidence/2026-11-04-a007-e4/proof.json",
+        "docs/plans/2026-11-04-native-to-docker-migration-plan.md",
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/tests/fixtures/mcp-stage2/README.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-attach-smoke.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 5,
+      "referencias_exemplos": [
+        "TEST-GUIDE.md",
+        "positronic/docs/guides/native-broker.md",
+        "positronic/docs/plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-attach-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 3,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_ISSUE_0016_ATTACH_CONTEXT_AND_MCP_TEARDOWN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-chatgpt-oauth-fixture.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-install-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-lock-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-smoke.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 4,
+      "referencias_exemplos": [
+        "positronic/docs/decisions/0050-slash-command-surface.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-tui-chat-fixture.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 8,
+      "referencias_exemplos": [
+        "positronic/docs/issues/closed/0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md",
+        "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md",
+        "positronic/docs/plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md",
+        "positronic/docs/plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md",
+        "positronic/tests/native-chatgpt-oauth-fixture.py",
+        "positronic/tests/native-tui-tool-reopen-fixture.py",
+        "positronic/tests/native-tui-tool-stall-fixture.py"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-tui-tool-reopen-fixture.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native-tui-tool-stall-fixture.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/issues/closed/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md",
+        "positronic/docs/plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/native_supervision.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/probe-fixture.ts",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/tests/docker-smoke.py"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/seed_test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 5,
+      "referencias_exemplos": [
+        "positronic/docs/decisions/0044-build-support.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/plans/closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/upstream/families.json"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/tui-smoke.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 1,
+      "referencias_exemplos": [
+        "positronic/docs/guides/docker-runtime.md"
+      ]
+    },
+    {
+      "caminho": "positronic/tests/update-controller-install-test.py",
+      "grupo": "tests",
+      "referencias_literais_arquivos": 2,
+      "referencias_exemplos": [
+        "positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md"
+      ]
+    },
+    {
+      "caminho": "positronic/Dockerfile",
+      "grupo": "Dockerfile",
+      "referencias_literais_arquivos": 11,
+      "referencias_exemplos": [
+        "docs/plans/closed/2026-10-27-stage-2-remediation-plan.md",
+        "positronic/docs/decisions/0050-slash-command-surface.md",
+        "positronic/docs/guides/docker-runtime.md",
+        "positronic/docs/issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md",
+        "positronic/docs/issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md",
+        "positronic/docs/plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md",
+        "positronic/docs/reports/deprecated/POSITRONIC_F3_DOCKER_2026-10-19.md",
+        "positronic/scripts/positronic-docker-build.py"
+      ]
+    },
+    {
+      "caminho": "positronic/opencode.example.jsonc",
+      "grupo": "opencode.example.jsonc",
+      "referencias_literais_arquivos": 11,
+      "referencias_exemplos": [
+        "docs/plans/2026-11-04-native-to-docker-migration-plan.md",
+        "positronic/Dockerfile",
+        "positronic/Dockerfile.dockerignore",
+        "positronic/build/package.ts",
+        "positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md",
+        "positronic/docs/plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md",
+        "positronic/docs/plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md",
+        "positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md",
+        "positronic/docs/plans/deprecated/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md",
+        "positronic/scripts/positronic-dev.sh",
+        "positronic/scripts/positronic-native-build.py"
+      ]
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..280ec89ebbedf6329a7829d8daacdbdf58e1f626 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..313d7c9d2c0fb43311c079d572e17264b46c49f7 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
-@@ -1,8 +1,250 @@
+@@ -1,8 +1,248 @@
 +# Positronic monorepo
 +
 +Positronic and the related PBLabs projects belong to Positronic Bean Labs
@@ -79,15 +79,12 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..280ec89ebbedf6329a7829d8daacdbdf
 +running deployment before work on it and review agent-specific IaC after the
 +runtime refactor.
 +
-+Use the [active plan index](positronic/docs/plans/README.md) to select work and
-+resolve dependencies. Plans 1 and 2 cover functional stabilization in fixtures
-+and measured native memory behavior. Prepare the native fixture from Plan 3
-+early so Plan 2 can run. Plan 3 uses both results to qualify the local release,
-+MCP and host bridge integration, and recovery before an authorized cutover.
-+Plan 4 covers broader distribution and operations, Plan 5 covers new MCP
-+catalog and management capabilities, and Plan 6 updates the workflow skill
-+once the flows it documents are qualified. Plan numbers express recommended
-+precedence and allow independent work to proceed.
++Use the [plan index](positronic/docs/plans/README.md) to select active work
++and identify the scope and limitations of archived plans. Plans 1–4 and 8
++were administratively closed; their records preserve incomplete qualification
++and do not direct new work by themselves. Plan 5 covers the MCP catalog and
++management; Plan 6 covers the workflow skill. Independent work follows its
++own active plan.
 +
 +Verify the changed behavior with focused checks and reuse results for
 +equivalent artifacts and environments. Extend memory observation when the
@@ -96,7 +93,8 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..280ec89ebbedf6329a7829d8daacdbdf
 +the checkout, a fixture or the installed release. Bill's authorization
 +covers the stated work without separate acceptance at each step.
 +
-+For an authorized OCI-to-native cutover, follow Plan 3. Reconcile running
++For an authorized OCI-to-native cutover, use the applicable recovery and
++qualification evidence in the archived Plan 3 and an active authorized plan. Reconcile running
 +sessions, pending inputs and jobs before stopping the OCI authority. Preserve
 +one writer per Positronic HOME, a consistent backup and a tested path back
 +to the prior release. Check the native service, a newly opened TUI and
@@ -255,7 +253,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..280ec89ebbedf6329a7829d8daacdbdf
  
  ## Branch Names
  
-@@ -150,6 +392,11 @@ const table = sqliteTable("session", {
+@@ -150,6 +390,11 @@ const table = sqliteTable("session", {
  
  ## V2 Session Core
  
@@ -267,6 +265,29 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..280ec89ebbedf6329a7829d8daacdbdf
  - Keep durable prompt admission separate from model execution. `SessionV2.prompt(...)` admits one durable `session_input` row before scheduling advisory `SessionExecution.wake(sessionID)` unless `resume: false` requests admit-only behavior. The serialized runner promotes admitted inputs into visible user messages at safe boundaries.
  - Reusing a Session ID adopts the existing Session. Reusing a prompt message ID reconciles an exact retry only when Session, prompt, and delivery mode match; conflicting reuse fails. Historical projected prompts lazily synthesize promoted inbox records during exact retry.
  - Keep `SessionExecution` process-global and Session-ID based. Its local implementation owns the process-local Session coordinator and discovers placement through `SessionStore` plus `LocationServiceMap.get(session.location)` only when a drain starts; no layer should take a Session ID. V2 interruption targets the active process-local ownership chain for that Session; idle or missing interruption is a no-op.
+diff --git c/CONTEXT.md i/CONTEXT.md
+index 5e5955d344a151afcaa43361e45cf76fd370fc52..30c262f9e137abdd407737388020f12d2789d8d2 100644
+--- c/CONTEXT.md
++++ i/CONTEXT.md
+@@ -1,6 +1,16 @@
+-# OpenCode Session Runtime
++# Positronic / OpenCode Session Runtime
+ 
+-OpenCode sessions preserve durable conversational history while assembling the runtime context an agent needs to act correctly in its current environment.
++This glossary describes the Session V2 and context vocabulary used by the incorporated OpenCode runtime in the Positronic checkout. Its terms follow the implementation in `packages/core/src/session/` and `packages/core/src/system-context/`; deployment and release claims require their own evidence.
++
++| Identity | Meaning |
++|---|---|
++| Positronic / `alternative-positronic` | Product and repository, evolving independently on incorporated OpenCode sources. |
++| Release version | Identifies a built artifact; inspect its build record and running service to identify an installation. |
++| Upstream base | OpenCode commit pinned in `positronic/upstream/patches.json`; a provenance identity, not a release version. |
++| Package names | Names such as `opencode` and `@opencode-ai/*` identify workspaces and compatibility contracts; package versions do not identify the installed product release. |
++| Binary and server | `opencode serve` names the server authority; the installed `positronic` launcher selects the deployment and TUI. Preserve existing CLI and state contracts. |
++
++Sessions preserve durable conversational history while assembling the runtime context an agent needs to act correctly in its current environment.
+ 
+ ## Language
+ 
 diff --git c/CONTRIBUTING.md i/CONTRIBUTING.md
 index a9c545efb896596b6fe2d586b7407942246aeda7..7710dd2d13c75fa762f85e15359340878768c55c 100644
 --- c/CONTRIBUTING.md
@@ -571,6 +592,64 @@ index a9c545efb896596b6fe2d586b7407942246aeda7..7710dd2d13c75fa762f85e1535934087
 -
 -If you believe your issue was incorrectly flagged, let a maintainer know.
 +Use nomes curtos de branch e commits no formato convencional `type(scope): resumo`, conforme [AGENTS.md](AGENTS.md#commits-and-pr-titles). Commit e push seguem o escopo solicitado pelo owner; PR ou aprovação adicional não são exigidos para a mesma decisão.
+diff --git c/README.ar.md i/README.ar.md
+index 43618930fe8f881aa0eb053900baecba14d1779d..bb12cd8603145de07d7a2131a391b856153b3472 100644
+--- c/README.ar.md
++++ i/README.ar.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ XDG_BIN_DIR=$HOME/.local/bin curl -fsSL https://opencode.ai/install | bash
+ 
+ ### المساهمة
+ 
+-اذا كنت مهتما بالمساهمة في OpenCode، يرجى قراءة [contributing docs](./CONTRIBUTING.md) قبل ارسال pull request.
++اذا كنت مهتما بالمساهمة في OpenCode، يرجى قراءة [contributing docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) قبل ارسال pull request.
+ 
+ ### البناء فوق OpenCode
+ 
+diff --git c/README.bn.md i/README.bn.md
+index ce00a416eee55df62c69c7160ddc4639cece631e..f3dfa2668b9b8bfdb98a61c3be066dce472e0a93 100644
+--- c/README.bn.md
++++ i/README.bn.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ OpenCode এ দুটি বিল্ট-ইন এজেন্ট রয়ে
+ 
+ ### অবদান (Contributing)
+ 
+-আপনি যদি OpenCode এ অবদান রাখতে চান, অনুগ্রহ করে একটি পুল রিকোয়েস্ট সাবমিট করার আগে আমাদের [কন্ট্রিবিউটিং ডকস](./CONTRIBUTING.md) পড়ে নিন।
++আপনি যদি OpenCode এ অবদান রাখতে চান, অনুগ্রহ করে একটি পুল রিকোয়েস্ট সাবমিট করার আগে আমাদের [কন্ট্রিবিউটিং ডকস](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) পড়ে নিন।
+ 
+ ### OpenCode এর উপর বিল্ডিং (Building on OpenCode)
+ 
 diff --git c/README.br.md i/README.br.md
 index 976738cfaed22e61786ac81357cb2528ac27bca9..348c962def6aa5d0d887d480d29464be7e5cbda5 100644
 --- c/README.br.md
@@ -602,6 +681,528 @@ index 976738cfaed22e61786ac81357cb2528ac27bca9..348c962def6aa5d0d887d480d29464be
 +Se você tem interesse em contribuir com o OpenCode, consulte as [orientações do projeto upstream](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md).
  
  ### Construindo com OpenCode
+ 
+diff --git c/README.bs.md i/README.bs.md
+index 0adf8ebfa0d4a04cd71e72f334a74224c2bcb281..e8c314f604ad9e84f4cf962705f25429c836073b 100644
+--- c/README.bs.md
++++ i/README.bs.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ Za više informacija o konfiguraciji OpenCode-a, [**pogledaj dokumentaciju**](ht
+ 
+ ### Doprinosi
+ 
+-Ako želiš doprinositi OpenCode-u, pročitaj [upute za doprinošenje](./CONTRIBUTING.md) prije slanja pull requesta.
++Ako želiš doprinositi OpenCode-u, pročitaj [upute za doprinošenje](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) prije slanja pull requesta.
+ 
+ ### Gradnja na OpenCode-u
+ 
+diff --git c/README.da.md i/README.da.md
+index e8932e0ae1c6665cb9886cef60c26ed5c486be8e..02c3e2253c7181db82c54426e79442be18ecd3db 100644
+--- c/README.da.md
++++ i/README.da.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ For mere info om konfiguration af OpenCode, [**se vores docs**](https://opencode
+ 
+ ### Bidrag
+ 
+-Hvis du vil bidrage til OpenCode, så læs vores [contributing docs](./CONTRIBUTING.md) før du sender en pull request.
++Hvis du vil bidrage til OpenCode, så læs vores [contributing docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) før du sender en pull request.
+ 
+ ### Bygget på OpenCode
+ 
+diff --git c/README.de.md i/README.de.md
+index 958386ccf367dd4015228c407c5acfce3f425611..8d65197ed1032092ae583aa5f195584aed9a4c70 100644
+--- c/README.de.md
++++ i/README.de.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ Mehr Infos zur Konfiguration von OpenCode findest du in unseren [**Docs**](https
+ 
+ ### Beitragen
+ 
+-Wenn du zu OpenCode beitragen möchtest, lies bitte unsere [Contributing Docs](./CONTRIBUTING.md), bevor du einen Pull Request einreichst.
++Wenn du zu OpenCode beitragen möchtest, lies bitte unsere [Contributing Docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md), bevor du einen Pull Request einreichst.
+ 
+ ### Auf OpenCode aufbauen
+ 
+diff --git c/README.es.md i/README.es.md
+index 39540bc5a5bb70fab7b1aab0b0c1b65e8fef250e..a6d47aab1466d6c16aec5b05fb450239b30e5ad8 100644
+--- c/README.es.md
++++ i/README.es.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ Para más información sobre cómo configurar OpenCode, [**ve a nuestra document
+ 
+ ### Contribuir
+ 
+-Si te interesa contribuir a OpenCode, lee nuestras [docs de contribución](./CONTRIBUTING.md) antes de enviar un pull request.
++Si te interesa contribuir a OpenCode, lee nuestras [docs de contribución](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) antes de enviar un pull request.
+ 
+ ### Proyectos basados en OpenCode
+ 
+diff --git c/README.fr.md i/README.fr.md
+index d19c89d3f823c26c47577a1aff698e4c74395bb1..c772f2ba4d81f8922109feb477215ce5989b08d6 100644
+--- c/README.fr.md
++++ i/README.fr.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ Pour plus d'informations sur la configuration d'OpenCode, [**consultez notre doc
+ 
+ ### Contribuer
+ 
+-Si vous souhaitez contribuer à OpenCode, lisez nos [docs de contribution](./CONTRIBUTING.md) avant de soumettre une pull request.
++Si vous souhaitez contribuer à OpenCode, lisez nos [docs de contribution](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) avant de soumettre une pull request.
+ 
+ ### Construire avec OpenCode
+ 
+diff --git c/README.gr.md i/README.gr.md
+index a8412b35bdac6d6d474c702aac7c7dcd38612f16..5941c5401a2b21f5efe42eff7e4978146f16ee79 100644
+--- c/README.gr.md
++++ i/README.gr.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ XDG_BIN_DIR=$HOME/.local/bin curl -fsSL https://opencode.ai/install | bash
+ 
+ ### Συνεισφορά
+ 
+-Εάν ενδιαφέρεσαι να συνεισφέρεις στο OpenCode, διαβάστε τα [οδηγό χρήσης συνεισφοράς](./CONTRIBUTING.md) πριν υποβάλεις ένα pull request.
++Εάν ενδιαφέρεσαι να συνεισφέρεις στο OpenCode, διαβάστε τα [οδηγό χρήσης συνεισφοράς](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) πριν υποβάλεις ένα pull request.
+ 
+ ### Δημιουργία πάνω στο OpenCode
+ 
+diff --git c/README.it.md i/README.it.md
+index 2ed4aeb5ec0a2de9bc36bcdd1a59abf10a64fbe1..f489875bde74713488a2d91be37e7c060e3222b5 100644
+--- c/README.it.md
++++ i/README.it.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ Per maggiori informazioni su come configurare OpenCode, [**consulta la nostra do
+ 
+ ### Contribuire
+ 
+-Se sei interessato a contribuire a OpenCode, leggi la nostra [guida alla contribuzione](./CONTRIBUTING.md) prima di inviare una pull request.
++Se sei interessato a contribuire a OpenCode, leggi la nostra [guida alla contribuzione](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) prima di inviare una pull request.
+ 
+ ### Costruire su OpenCode
+ 
+diff --git c/README.ja.md i/README.ja.md
+index 75a017fd91cba7c843c5490962f90da61f3830fe..d225f4167b06e240457f7d1bac81098947661878 100644
+--- c/README.ja.md
++++ i/README.ja.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ OpenCode の設定については [**ドキュメント**](https://opencode.ai/d
+ 
+ ### コントリビュート
+ 
+-OpenCode に貢献したい場合は、Pull Request を送る前に [contributing docs](./CONTRIBUTING.md) を読んでください。
++OpenCode に貢献したい場合は、Pull Request を送る前に [contributing docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) を読んでください。
+ 
+ ### OpenCode の上に構築する
+ 
+diff --git c/README.ko.md i/README.ko.md
+index aa21a736433ea61e0aa759590b23d277365cbd4e..a16c65e76b5a5378ea86551da1c085af83e8d592 100644
+--- c/README.ko.md
++++ i/README.ko.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ OpenCode 설정에 대한 자세한 내용은 [**문서**](https://opencode.ai/d
+ 
+ ### 기여하기
+ 
+-OpenCode 에 기여하고 싶다면, Pull Request 를 제출하기 전에 [contributing docs](./CONTRIBUTING.md) 를 읽어주세요.
++OpenCode 에 기여하고 싶다면, Pull Request 를 제출하기 전에 [contributing docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) 를 읽어주세요.
+ 
+ ### OpenCode 기반으로 만들기
+ 
+diff --git c/README.no.md i/README.no.md
+index 246e1dbb32d47ec5e75cf2c1f45e033cb344e906..f7c9f02c9cd075e66bc9a4b7ab3544223c07776e 100644
+--- c/README.no.md
++++ i/README.no.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ For mer info om hvordan du konfigurerer OpenCode, [**se dokumentasjonen**](https
+ 
+ ### Bidra
+ 
+-Hvis du vil bidra til OpenCode, les [contributing docs](./CONTRIBUTING.md) før du sender en pull request.
++Hvis du vil bidra til OpenCode, les [contributing docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) før du sender en pull request.
+ 
+ ### Bygge på OpenCode
+ 
+diff --git c/README.pl.md i/README.pl.md
+index 6b86de4ca3e0116f1255ff449674c4a907a4b256..f222283d4056182256c3ab49aba2ed076755ea3a 100644
+--- c/README.pl.md
++++ i/README.pl.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ Więcej informacji o konfiguracji OpenCode znajdziesz w [**dokumentacji**](https
+ 
+ ### Współtworzenie
+ 
+-Jeśli chcesz współtworzyć OpenCode, przeczytaj [contributing docs](./CONTRIBUTING.md) przed wysłaniem pull requesta.
++Jeśli chcesz współtworzyć OpenCode, przeczytaj [contributing docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) przed wysłaniem pull requesta.
+ 
+ ### Budowanie na OpenCode
+ 
+diff --git c/README.ru.md i/README.ru.md
+index c679ce6b472003e8f1a0d4ee92ceacb0826cb8d8..64acd2abfbeeb53697ed6d2e3ccb659f4e354daa 100644
+--- c/README.ru.md
++++ i/README.ru.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ XDG_BIN_DIR=$HOME/.local/bin curl -fsSL https://opencode.ai/install | bash
+ 
+ ### Вклад
+ 
+-Если вы хотите внести вклад в OpenCode, прочитайте [contributing docs](./CONTRIBUTING.md) перед тем, как отправлять pull request.
++Если вы хотите внести вклад в OpenCode, прочитайте [contributing docs](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) перед тем, как отправлять pull request.
+ 
+ ### Разработка на базе OpenCode
+ 
+diff --git c/README.th.md i/README.th.md
+index a70144d99ff6eab4c97cefed6e528bcc88f29457..87fdacb5d9967d3449d3b43f712ebab54128224d 100644
+--- c/README.th.md
++++ i/README.th.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ OpenCode รวมเอเจนต์ในตัวสองตัวที
+ 
+ ### การมีส่วนร่วม
+ 
+-หากคุณสนใจที่จะมีส่วนร่วมใน OpenCode โปรดอ่าน [เอกสารการมีส่วนร่วม](./CONTRIBUTING.md) ก่อนส่ง Pull Request
++หากคุณสนใจที่จะมีส่วนร่วมใน OpenCode โปรดอ่าน [เอกสารการมีส่วนร่วม](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) ก่อนส่ง Pull Request
+ 
+ ### การสร้างบน OpenCode
+ 
+diff --git c/README.tr.md i/README.tr.md
+index aaab8f0cf2ec138cc17b1be245e65dc6ea9013f2..ac5a886447f6010ce831a23bd56399c10a9f1ceb 100644
+--- c/README.tr.md
++++ i/README.tr.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ OpenCode'u nasıl yapılandıracağınız hakkında daha fazla bilgi için [**do
+ 
+ ### Katkıda Bulunma
+ 
+-OpenCode'a katkıda bulunmak istiyorsanız, lütfen bir pull request göndermeden önce [katkıda bulunma dokümanlarımızı](./CONTRIBUTING.md) okuyun.
++OpenCode'a katkıda bulunmak istiyorsanız, lütfen bir pull request göndermeden önce [katkıda bulunma dokümanlarımızı](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) okuyun.
+ 
+ ### OpenCode Üzerine Geliştirme
+ 
+diff --git c/README.uk.md i/README.uk.md
+index 7cd50afbb43ed28509a8b5b5cd6836071213100b..d89fe032b46abd0d10a3bb003d3d2d8dfd9f3cdc 100644
+--- c/README.uk.md
++++ i/README.uk.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ OpenCode містить два вбудовані агенти, між яким
+ 
+ ### Внесок
+ 
+-Якщо ви хочете зробити внесок в OpenCode, будь ласка, прочитайте нашу [документацію для контриб'юторів](./CONTRIBUTING.md) перед надсиланням pull request.
++Якщо ви хочете зробити внесок в OpenCode, будь ласка, прочитайте нашу [документацію для контриб'юторів](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) перед надсиланням pull request.
+ 
+ ### Проєкти на базі OpenCode
+ 
+diff --git c/README.vi.md i/README.vi.md
+index 7d1a4f3ca81392ee6012e477852c75706d54a364..c66856629b1bd8b9f40ff7c301f0bebbe56a03c1 100644
+--- c/README.vi.md
++++ i/README.vi.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -118,7 +121,7 @@ Tìm hiểu thêm về [agents](https://opencode.ai/docs/agents).
+ 
+ ### Đóng góp
+ 
+-Nếu bạn muốn đóng góp cho OpenCode, vui lòng đọc [tài liệu hướng dẫn đóng góp](./CONTRIBUTING.md) trước khi gửi pull request.
++Nếu bạn muốn đóng góp cho OpenCode, vui lòng đọc [tài liệu hướng dẫn đóng góp](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) trước khi gửi pull request.
+ 
+ ### Xây dựng trên nền tảng OpenCode
+ 
+diff --git c/README.zh.md i/README.zh.md
+index 352e13ccaa1d64044ad84c21fb131a698d602b1c..5d6d760fad0026fd309a028e05ee67ee19650573 100644
+--- c/README.zh.md
++++ i/README.zh.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -117,7 +120,7 @@ OpenCode 内置两种 Agent，可用 `Tab` 键快速切换：
+ 
+ ### 参与贡献
+ 
+-如有兴趣贡献代码，请在提交 PR 前阅读 [贡献指南 (Contributing Docs)](./CONTRIBUTING.md)。
++如有兴趣贡献代码，请在提交 PR 前阅读 [贡献指南 (Contributing Docs)](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md)。
+ 
+ ### 基于 OpenCode 进行开发
+ 
+diff --git c/README.zht.md i/README.zht.md
+index f09358b1330b3999b2e434c071d12e4ddb59cc60..bf2c87a7796a308336812a713548ea7c14a0d62e 100644
+--- c/README.zht.md
++++ i/README.zht.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++
+ <p align="center">
+   <a href="https://opencode.ai">
+     <picture>
+@@ -15,7 +18,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="README.md">English</a> |
++  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
+   <a href="README.zh.md">简体中文</a> |
+   <a href="README.zht.md">繁體中文</a> |
+   <a href="README.ko.md">한국어</a> |
+@@ -117,7 +120,7 @@ OpenCode 內建了兩種 Agent，您可以使用 `Tab` 鍵快速切換。
+ 
+ ### 參與貢獻
+ 
+-如果您有興趣參與 OpenCode 的開發，請在提交 Pull Request 前先閱讀我們的 [貢獻指南 (Contributing Docs)](./CONTRIBUTING.md)。
++如果您有興趣參與 OpenCode 的開發，請在提交 Pull Request 前先閱讀我們的 [貢獻指南 (Contributing Docs)](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md)。
+ 
+ ### 基於 OpenCode 進行開發
  
 diff --git c/SECURITY.md i/SECURITY.md
 index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..530ff718caef58562ae2f8eca66aafe7cf91f478 100644
@@ -664,6 +1265,28 @@ index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..530ff718caef58562ae2f8eca66aafe7
 -
 -If you do not receive an acknowledgement of your report within 6 business days, you may send an email to security@anoma.ly
 +O canal oficial e o escopo público de suporte para relatos de segurança do Positronic ainda não foram definidos. Essa decisão está registrada no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md#4-decisões-de-produto-e-trabalho-que-pode-avançar). Os canais do OpenCode atendem ao projeto upstream e não são o canal do Positronic.
+diff --git c/packages/app/README.md i/packages/app/README.md
+index 304e272cd0a9a6bb0374d48f5907bbe9f017487c..67a5f7ef6e8ec3623028c781217027ecdc9611d8 100644
+--- c/packages/app/README.md
++++ i/packages/app/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
++
+ ## Usage
+ 
+ Dependencies for these templates are managed with [pnpm](https://pnpm.io) using `pnpm up -Lri`.
+diff --git c/packages/console/app/README.md i/packages/console/app/README.md
+index 9337430cfd31be33675b8e7336b9260906e98440..3f85febfcc80269077f0fcc6c6a50798c286e751 100644
+--- c/packages/console/app/README.md
++++ i/packages/console/app/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../../README.md).
++
+ # SolidStart
+ 
+ Everything you need to build a Solid project, powered by [`solid-start`](https://start.solidjs.com);
 diff --git c/packages/core/src/tool/AGENTS.md i/packages/core/src/tool/AGENTS.md
 index 5e8066e1df9cf186c3fda5bafa3329483e9cfd42..d5102f8d407d0e9a4df58dba3a32205fb3210c48 100644
 --- c/packages/core/src/tool/AGENTS.md
@@ -692,6 +1315,72 @@ index 5e8066e1df9cf186c3fda5bafa3329483e9cfd42..d5102f8d407d0e9a4df58dba3a32205f
 -- MCP and future Session-scoped registrations still need an explicit canonical registration design.
 +- Session-scoped registrations still need an explicit canonical registration design.
  - The public Session result shape currently exposes managed `outputPaths`; full storage encapsulation requires a future opaque managed-output reference design.
+diff --git c/packages/desktop/README.md i/packages/desktop/README.md
+index 6dd9a202ada14cd00f4742bbf0971028654c9277..4efef0aa221bb54c048efd9737770df90904b84b 100644
+--- c/packages/desktop/README.md
++++ i/packages/desktop/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
++
+ # OpenCode Desktop
+ 
+ The OpenCode Desktop app, built with Electron.
+diff --git c/packages/docs/README.md i/packages/docs/README.md
+index 17956df329692f7c69191f42799a81e33dca5a8b..24b07436d7915a639dbdbdf0966848eb86bed519 100644
+--- c/packages/docs/README.md
++++ i/packages/docs/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This is the inherited Mintlify starter, not the Positronic documentation site. The commands and publishing instructions below describe the starter; external integration and its future are unverified. See the [Positronic documentation](../../positronic/docs/README.md) and [repository inventory](../../positronic/docs/reference/REPOSITORY_ORGANIZATION_INVENTORY.md#starter-mintlify-e-documentação-web-herdada).
++
+ # Mintlify Starter Kit
+ 
+ Use the starter kit to get your docs deployed and ready to customize.
+diff --git c/packages/enterprise/README.md i/packages/enterprise/README.md
+index 9337430cfd31be33675b8e7336b9260906e98440..1feb1f8f5d355e610a07334c20fa22e158450e35 100644
+--- c/packages/enterprise/README.md
++++ i/packages/enterprise/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
++
+ # SolidStart
+ 
+ Everything you need to build a Solid project, powered by [`solid-start`](https://start.solidjs.com);
+diff --git c/packages/slack/README.md i/packages/slack/README.md
+index a12978d8a6eac15427164f20f752ffd11950152d..54fd5fd62bc15650ef06b78bc8b3e967a43df23d 100644
+--- c/packages/slack/README.md
++++ i/packages/slack/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
++
+ # @opencode-ai/slack
+ 
+ Slack bot integration for opencode that creates threaded conversations.
+diff --git c/packages/stats/README.md i/packages/stats/README.md
+index 6c66684cc529a5e297ca5277be45f6fe07f76f5d..fb7dee6f490951754888447de7dc9f4e92ea76fe 100644
+--- c/packages/stats/README.md
++++ i/packages/stats/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
++
+ # OpenCode Stats
+ 
+ Stats is a separate site from the console. Runtime, database, and domain services live in `core`; the SolidStart website lives in `app`; deployable Lambda entrypoints live in `function`.
+diff --git c/packages/web/README.md i/packages/web/README.md
+index f9f6d31c6e985a13b434a837b4884e90bd5a1a9c..3d88ee60cbd754a82c399b51ce056f84167845be 100644
+--- c/packages/web/README.md
++++ i/packages/web/README.md
+@@ -1,3 +1,6 @@
++> [!NOTE]
++> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
++
+ # Starlight Starter Kit: Basics
+ 
+ [![Built with Starlight](https://astro.badg.es/v2/built-with-starlight/tiny.svg)](https://starlight.astro.build)
 diff --git c/packages/web/src/content/docs/acp.mdx i/packages/web/src/content/docs/acp.mdx
 index 09c5569986872c9f02114705e52e99ffd1ad31fc..76b8854e0c26f04b58021341479be58c91a9c4cd 100644
 --- c/packages/web/src/content/docs/acp.mdx

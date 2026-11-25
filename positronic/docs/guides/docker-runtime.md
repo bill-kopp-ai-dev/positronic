@@ -2,9 +2,9 @@
 
 > **Direção atual:** a [ADR 0057](../decisions/0057-native-agent-runtime.md)
 > define o agente nativo como alvo. Este documento conserva histórico OCI e
-> informações para a implantação Docker existente durante a transição; não é
-> o procedimento da futura instalação nativa. Sua integração MCP, build e
-> recuperação ainda precisam ser qualificadas. Servidores MCP e Percival
+> informações para instalações Docker existentes; não é
+> o procedimento de uma instalação nativa. A integração e a recuperação têm
+> limites registrados nos planos e nas evidências por ambiente. Servidores MCP e Percival
 > continuam em Docker; a IaC do agente será revista após a refatoração.
 >
 > Na implantação Docker qualificada, a [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
@@ -56,14 +56,16 @@ suporte. Store/driver, restrições e qualificação estão no
 [plano 0033](../plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 Não interpretar `--network none` de RUN como isolamento de toda a build.
 
-Candidata `linux/amd64`, UID/GID `10001:10001`, Bun `1.3.14`, sem checkout
-no runtime. A origem ainda é o gitlink de `source/opencode`; F3.8 revalida
-o layout. [Relatório](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
+Na candidata histórica F3.A de 2026-10-19, `linux/amd64`, UID/GID
+`10001:10001` e Bun `1.3.14` eram os parâmetros registrados, com origem no
+gitlink `source/opencode`. F3.8 revalidou o layout monorepo posteriormente;
+o build atual usa Bun 1.4.2 e a origem e o registro exigidos pelo script.
+[Relatório histórico](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
 
 ## Build e procedência
 
 ```bash
-python3 positronic/scripts/positronic-docker-build.py --output /tmp/positronic-build
+python3 positronic/scripts/positronic-docker-build.py --output "/tmp/positronic-oci-$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 Na versão histórica F3.A, o script inicializava o submódulo pelo gitlink e

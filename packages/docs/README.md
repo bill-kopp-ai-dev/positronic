@@ -1,3 +1,6 @@
+> [!NOTE]
+> This is the inherited Mintlify starter, not the Positronic documentation site. The commands and publishing instructions below describe the starter; external integration and its future are unverified. See the [Positronic documentation](../../positronic/docs/README.md) and [repository inventory](../../positronic/docs/reference/REPOSITORY_ORGANIZATION_INVENTORY.md#starter-mintlify-e-documentação-web-herdada).
+
 # Mintlify Starter Kit
 
 Use the starter kit to get your docs deployed and ready to customize.

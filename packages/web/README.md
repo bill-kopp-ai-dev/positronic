@@ -1,3 +1,6 @@
+> [!NOTE]
+> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
+
 # Starlight Starter Kit: Basics
 
 [![Built with Starlight](https://astro.badg.es/v2/built-with-starlight/tiny.svg)](https://starlight.astro.build)

@@ -11,7 +11,7 @@
 > ponto de partida histórico, ainda sujeito a refatoração e qualificação. MCPs
 > e Percival continuam em Docker; a IaC do agente será revista posteriormente.
 
-A [ADR 0046](../decisions/0046-mcp-execution-ownership.md) registra a ponte
+Em 2026-11-05, a [ADR 0046](../decisions/0046-mcp-execution-ownership.md) registrava a ponte
 Linux nativa que foi a autoridade antes da migração local para Docker. Na
 migração de 2026-11-05, `positronic-docker.service` assumiu a autoridade e
 `positronic-broker-native.service` foi preservado desabilitado. Confirme a
@@ -21,14 +21,14 @@ existente estiver usando a mesma HOME. O histórico dessa migração está no
 
 A instalação qualificada em fixture está descrita a seguir. A seção Operação
 conserva as referências históricas do broker. Para a transição de OCI,
-siga o Plano 3 e a janela de corte autorizada.
+consulte a evidência do Plano 3 arquivado e siga um plano de corte autorizado.
 
-> **Estado operacional em 2026-11-18:** a janela do Plano 3 atingiu o limite
+> **Registro histórico de 2026-11-18:** a janela do Plano 3 atingiu o limite
 > de 5 GiB da candidata nativa após attach e retornou preventivamente ao OCI.
 > `positronic-docker.service` voltou a ser a autoridade e
 > `positronic-broker-native.service` permanece desabilitada. Não inicie o
-> nativo no HOME operacional até a remediação de memória; veja o
-> [registro da etapa 6](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação).
+> nativo no HOME operacional até a remediação de memória, conforme a orientação daquela data; veja o
+> [registro da etapa 6](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md). Uma release nativa posterior foi instalada e observada em 2026-11-25, conforme o [Plano 13](../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução). Inspecione a implantação atual antes de operar.
 
 ## Instalação qualificada na etapa 2
 
@@ -76,7 +76,7 @@ WAL e SHM. Rode `daemon-reload` e confirme a versão, o banco e a política
 esperados antes de retirar o marcador. A cópia da etapa 2 cobre o SQLite
 e os artefatos do instalador. O backup coordenado do HOME para o corte
 continua previsto na etapa 6.
-[Resultados da etapa 2](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#2-produzir-o-release-e-tornar-a-instalação-recuperável)
+[Resultados da etapa 2](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#2-produzir-o-release-e-tornar-a-instalação-recuperável)
 
 ## Operação
 
@@ -182,7 +182,7 @@ com encerramento do CLI e cleanup dirigido de cada execução. ExecStopPost
 reconcilia ownership após saída, inclusive SIGKILL, no perfil Docker.
 O cgroup do servidor inclui seus subprocessos e usa `MemoryMax=5G` e
 `MemorySwapMax=0`. O cliente e os containers MCP têm medição própria.
-[Resultados da etapa 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#3-consolidar-servidor-supervisão-e-launcher)
+[Resultados da etapa 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#3-consolidar-servidor-supervisão-e-launcher)
 
 ## Diagnóstico de cleanup
 
@@ -244,5 +244,5 @@ escritor da mesma HOME. A referência F4 não recebia Docker CLI/socket; a
 implantação Docker posterior adotou acesso direto sob a ADR 0055 e manteve a
 ponte host para contratos tipados. Essa qualificação local não conclui os gates gerais de
 release/distribuição F5.0 nem App Store/Native MCP Manager F6.0. Para a
-implantação Docker existente, consulte as [instruções operacionais](../../../AGENTS.md#docker-release-and-mcp-operations)
+implantação Docker existente, consulte as [instruções operacionais](../../../AGENTS.md#existing-oci-deployments-and-docker-mcp-operations)
 e o [runbook P6](./POSITRONIC_P6_RECOVERY_RUNBOOK.md), quando aplicável.

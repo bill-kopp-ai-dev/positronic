@@ -1,3 +1,6 @@
+> [!NOTE]
+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+
 <p align="center">
   <a href="https://opencode.ai">
     <picture>
@@ -15,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> |
+  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
   <a href="README.zh.md">简体中文</a> |
   <a href="README.zht.md">繁體中文</a> |
   <a href="README.ko.md">한국어</a> |
@@ -118,7 +121,7 @@ Za više informacija o konfiguraciji OpenCode-a, [**pogledaj dokumentaciju**](ht
 
 ### Doprinosi
 
-Ako želiš doprinositi OpenCode-u, pročitaj [upute za doprinošenje](./CONTRIBUTING.md) prije slanja pull requesta.
+Ako želiš doprinositi OpenCode-u, pročitaj [upute za doprinošenje](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) prije slanja pull requesta.
 
 ### Gradnja na OpenCode-u
 

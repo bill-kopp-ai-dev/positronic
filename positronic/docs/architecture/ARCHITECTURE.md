@@ -1,23 +1,12 @@
 # Architecture — alternative-positronic
 
-- **Version:** 0.3 (F2 implementation status)
-- **Date:** 2026-09-19
-- **Status:** F1.1--F1.8 and F2.1--F2.7 implemented
-- **Companions:** [ADRs](../decisions) 0001--0017 and [plans](../plans)
+Esta visão apresenta os componentes do checkout e aponta para os contratos. A descrição original de F2 é de 2026-09-19; os detalhes históricos abaixo devem ser confrontados com código e ADRs antes de orientar uma mudança. Não identificam uma instalação em execução.
 
 ## Direção de runtime
 
-A [ADR 0057](../decisions/0057-native-agent-runtime.md) define a instalação e
-execução nativas do agente em máquina local ou VPS como alvo. `opencode serve`
-continua a autoridade, com TUI conectada ao servidor configurado. A refatoração,
-qualificação e transição ainda estão pendentes; os registros da implantação
-Docker existente continuam aplicáveis até o corte efetivo.
+A [ADR 0057](../decisions/0057-native-agent-runtime.md) define execução nativa do agente em máquina local ou VPS como alvo. `opencode serve` continua a autoridade e a TUI se conecta ao servidor configurado. MCPs gerenciados e Percival continuam em Docker; a [ADR 0055](../decisions/0055-trusted-host-docker-access.md) preserva o acesso autorizado ao Engine. A integração nativa e contratos da ponte têm limites registrados nos planos; a IaC do agente será revista após a refatoração.
 
-Os servidores MCP continuam em containers Docker e Percival conserva sua
-infraestrutura Docker. O agente mantém a autorização de administrar o Engine
-sob a [ADR 0055](../decisions/0055-trusted-host-docker-access.md); a integração
-nativa da gestão MCP e dos contratos da ponte ainda deve ser qualificada. A
-IaC específica do agente será revista após a refatoração.
+A instalação e seu estado devem ser identificados antes de operação. O [índice de planos](../plans/README.md) distingue trabalho ativo de resultados datados, inclusive a qualificação nativa de 2026-11-25. Os [guias nativo e OCI](../README.md#operar-e-recuperar) apontam para o procedimento correspondente ao ambiente.
 
 ## Fontes e dependências (F3.8)
 
@@ -36,6 +25,8 @@ mas seus reexports mantêm vínculo com os serviços incorporados.
 [ADR 0001](../decisions/0001-fork-strategy.md) · [ADR 0043](../decisions/0043-core-boundary.md)
 
 ## Topology
+
+A topologia abaixo é uma visão lógica do alvo; web e clientes remotos não recebem declaração de suporte por aparecerem no diagrama.
 
 ```text
 operator / TUI no host / web / remote client
@@ -86,8 +77,10 @@ Positronic HTTP      OpenCode V2 runtime
 
 ## Storage
 
+A árvore e os detalhes desta seção conservam a visão F2 e devem ser confrontados com os contratos vigentes e código antes de operações sobre dados. O [inventário](../reference/REPOSITORY_ORGANIZATION_INVENTORY.md) e as ADRs são pontos de partida.
+
 Dev e prod usam `$HOME/.positronic` como `POSITRONIC_HOME` padrao.
-O lancador dev e o futuro instalador isolam tambem o estado upstream em
+O lancador dev e o instalador nativo isolam tambem o estado upstream em
 `$POSITRONIC_HOME/runtime/` via XDG/TMPDIR. Overrides absolutos sao preservados.
 Antes desse isolamento, o launcher preserva os quatro diretorios XDG do
 operador em `POSITRONIC_EDITOR_XDG_*`. `openEditor` restaura esses valores
@@ -172,6 +165,8 @@ Detalhes e evidências no [plano Agent Harness](../plans/closed/POSITRONIC_CAPAB
 
 ## Current Limitations
 
+Esta lista registra limitações históricas da visão F2; consulte os planos e o código para seu estado atual.
+
 - Ativação/desativação MCP e aprovação de skills não invalidam caches de uma
   instância aberta; recarregue-a para aplicar a alteração.
 - A TUI Memory Navigator usa o contexto e o backend do servidor via HTTP;
@@ -181,16 +176,4 @@ Detalhes e evidências no [plano Agent Harness](../plans/closed/POSITRONIC_CAPAB
 
 ## Verification
 
-Execute testes e typecheck por pacote, nunca testes da raiz:
-
-```bash
-bun --cwd packages/positronic-mcp-docker test test/service.test.ts
-bun --cwd packages/positronic-memory-graphify test test/service.test.ts
-bun --cwd packages/positronic-global-agent test test/
-bun --cwd packages/tui test test/feature-plugins/positronic/agent-harness- test/editor.test.ts
-bun --cwd packages/opencode test test/server/httpapi-positronic-harness.test.ts test/system-context/positronic.test.ts
-bun --cwd packages/opencode test test/dream.test.ts test/server/httpapi-authorization.test.ts
-bun --cwd packages/opencode typecheck
-```
-
-O [plano F2](../plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md), o [plano MCP](../plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e o [plano F3](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) preservam evidências históricas. Para pendências atuais de instalação nativa e integração MCP, consulte o [índice de planos](../plans/README.md).
+Selecione testes e typechecks existentes por pacote conforme [CONTRIBUTING.md](../../../CONTRIBUTING.md), com checks proporcionais às mudanças. O [plano F2](../plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md), o [plano MCP](../plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e o [plano F3](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) preservam evidências históricas; o [índice de planos](../plans/README.md) apresenta os limites e o trabalho ativo.

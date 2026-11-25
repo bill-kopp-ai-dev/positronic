@@ -1,3 +1,6 @@
+> [!NOTE]
+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+
 <p align="center">
   <a href="https://opencode.ai">
     <picture>
@@ -15,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> |
+  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
   <a href="README.zh.md">简体中文</a> |
   <a href="README.zht.md">繁體中文</a> |
   <a href="README.ko.md">한국어</a> |
@@ -117,7 +120,7 @@ OpenCode 內建了兩種 Agent，您可以使用 `Tab` 鍵快速切換。
 
 ### 參與貢獻
 
-如果您有興趣參與 OpenCode 的開發，請在提交 Pull Request 前先閱讀我們的 [貢獻指南 (Contributing Docs)](./CONTRIBUTING.md)。
+如果您有興趣參與 OpenCode 的開發，請在提交 Pull Request 前先閱讀我們的 [貢獻指南 (Contributing Docs)](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md)。
 
 ### 基於 OpenCode 進行開發
 

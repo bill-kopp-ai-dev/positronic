@@ -1,6 +1,16 @@
-# OpenCode Session Runtime
+# Positronic / OpenCode Session Runtime
 
-OpenCode sessions preserve durable conversational history while assembling the runtime context an agent needs to act correctly in its current environment.
+This glossary describes the Session V2 and context vocabulary used by the incorporated OpenCode runtime in the Positronic checkout. Its terms follow the implementation in `packages/core/src/session/` and `packages/core/src/system-context/`; deployment and release claims require their own evidence.
+
+| Identity | Meaning |
+|---|---|
+| Positronic / `alternative-positronic` | Product and repository, evolving independently on incorporated OpenCode sources. |
+| Release version | Identifies a built artifact; inspect its build record and running service to identify an installation. |
+| Upstream base | OpenCode commit pinned in `positronic/upstream/patches.json`; a provenance identity, not a release version. |
+| Package names | Names such as `opencode` and `@opencode-ai/*` identify workspaces and compatibility contracts; package versions do not identify the installed product release. |
+| Binary and server | `opencode serve` names the server authority; the installed `positronic` launcher selects the deployment and TUI. Preserve existing CLI and state contracts. |
+
+Sessions preserve durable conversational history while assembling the runtime context an agent needs to act correctly in its current environment.
 
 ## Language
 

@@ -1,5 +1,7 @@
 # Migração do Positronic nativo para Docker
 
+> **Registro histórico:** os resultados e o estado de implantação descritos abaixo são datados. Consulte o [índice de planos](../../positronic/docs/plans/README.md) e identifique a instalação antes de qualquer operação.
+
 - **Data:** 2026-11-04.
 - **Estado:** etapas 1–5 concluídas em 2026-11-05; auditoria e limpeza de imagens antigas concluídas no mesmo dia.
 - **Owner e operador:** Bill Kopp, único decisor.

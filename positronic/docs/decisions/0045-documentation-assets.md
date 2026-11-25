@@ -60,3 +60,20 @@ fluxo de seu owner. `README.br.md` identifica seu conteúdo e comandos como
 OpenCode e remete à entrada do produto. A origem dos arquivos e os patches
 continuam auditáveis na família `documentation-assets`; a classificação das
 demais traduções permanece no [Plano 14](../plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+
+
+## Adendo — navegação e vocabulário de sessão (2026-11-25)
+
+O índice de planos e as instruções distinguem trabalho ativo, encerramento
+administrativo e evidência datada. `CONTEXT.md` preserva os termos de sessão
+V2 e explica as identidades de produto, release, base, pacotes e binário. O
+catálogo mantém os diffs das fontes incorporadas; não há mudança de contratos.
+
+## Adendo — identificação de referências herdadas (2026-11-25)
+
+Os READMEs traduzidos mantêm os caminhos e identificam seu conteúdo como
+OpenCode; os READMEs do starter e das superfícies herdadas esclarecem seu
+escopo. Os READMEs TUI de Projects e Skills usam links portáveis para as
+referências preservadas. Os arquivos incorporados e exclusivos do fork
+continuam auditados pela família `documentation-assets`; as licenças e o mapa
+de origem permanecem. Não há mudança de runtime ou publicação.

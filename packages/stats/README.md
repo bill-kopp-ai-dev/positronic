@@ -1,3 +1,6 @@
+> [!NOTE]
+> This component documentation is inherited from OpenCode or its starter templates. It describes this component, not a statement of Positronic product support or deployment. For product documentation, see the [Positronic README](../../README.md).
+
 # OpenCode Stats
 
 Stats is a separate site from the console. Runtime, database, and domain services live in `core`; the SolidStart website lives in `app`; deployable Lambda entrypoints live in `function`.

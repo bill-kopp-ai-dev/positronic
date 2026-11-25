@@ -72,15 +72,12 @@ and recovery procedures available for existing installations. Verify the
 running deployment before work on it and review agent-specific IaC after the
 runtime refactor.
 
-Use the [active plan index](positronic/docs/plans/README.md) to select work and
-resolve dependencies. Plans 1 and 2 cover functional stabilization in fixtures
-and measured native memory behavior. Prepare the native fixture from Plan 3
-early so Plan 2 can run. Plan 3 uses both results to qualify the local release,
-MCP and host bridge integration, and recovery before an authorized cutover.
-Plan 4 covers broader distribution and operations, Plan 5 covers new MCP
-catalog and management capabilities, and Plan 6 updates the workflow skill
-once the flows it documents are qualified. Plan numbers express recommended
-precedence and allow independent work to proceed.
+Use the [plan index](positronic/docs/plans/README.md) to select active work
+and identify the scope and limitations of archived plans. Plans 1–4 and 8
+were administratively closed; their records preserve incomplete qualification
+and do not direct new work by themselves. Plan 5 covers the MCP catalog and
+management; Plan 6 covers the workflow skill. Independent work follows its
+own active plan.
 
 Verify the changed behavior with focused checks and reuse results for
 equivalent artifacts and environments. Extend memory observation when the
@@ -89,7 +86,8 @@ results and limits once in the active plan and identify whether they apply to
 the checkout, a fixture or the installed release. Bill's authorization
 covers the stated work without separate acceptance at each step.
 
-For an authorized OCI-to-native cutover, follow Plan 3. Reconcile running
+For an authorized OCI-to-native cutover, use the applicable recovery and
+qualification evidence in the archived Plan 3 and an active authorized plan. Reconcile running
 sessions, pending inputs and jobs before stopping the OCI authority. Preserve
 one writer per Positronic HOME, a consistent backup and a tested path back
 to the prior release. Check the native service, a newly opened TUI and

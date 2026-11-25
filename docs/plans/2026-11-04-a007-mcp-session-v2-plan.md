@@ -1,5 +1,7 @@
 # A-007 — integração MCP no Session V2 e fechamento
 
+> **Registro histórico:** os resultados e o estado de implantação descritos abaixo são datados. Consulte o [índice de planos](../../positronic/docs/plans/README.md) e identifique a instalação antes de qualquer operação.
+
 **Data:** 2026-11-04; revisão de estado operacional em 2026-11-05.
 **Estado:** E1–E5 concluídas em 2026-11-04; A-007 encerrada tecnicamente no escopo local qualificado. A linha de código foi promovida à candidata Docker local; isso não amplia a prova LLM além dos cenários de E4.
 **Plano principal e registro técnico:** [Stage-2, A-007 e §33](closed/2026-10-27-stage-2-remediation-plan.md#33-a-007-e5--conciliação-e-fechamento-2026-11-04).

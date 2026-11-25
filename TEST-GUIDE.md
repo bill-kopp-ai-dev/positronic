@@ -1,9 +1,9 @@
 # Guia de Testes do `<positronic>`
 
-Este guia configura uma maquina Omarchy Linux de testes sem OpenCode instalado
-para executar o checkout de desenvolvimento do `<positronic>` como agente
-principal. O codigo continua editavel: toda alteracao entra em vigor ao
-reiniciar a TUI, sem build ou reinstalacao.
+> **Classificação:** este guia reúne procedimentos de desenvolvimento para checkout editável (seções iniciais e ciclo de ajuste), roteiros de regressão por feature e fixtures específicas (seções Projects até Memory Navigator, MCP e issues), além de registros históricos com datas e versões. Os cenários são referências para selecionar verificações, não prova do checkout ou instalação atuais. Para setup e checks vigentes use [CONTRIBUTING.md](CONTRIBUTING.md); para release e recuperação identifique o ambiente e siga os [guias nativo ou OCI](positronic/docs/README.md#operar-e-recuperar). Não substitua launcher ou HOME de uma instalação existente ao usar o roteiro histórico.
+
+
+O roteiro original descreve uma máquina Omarchy Linux de testes sem OpenCode instalado, executando o checkout editável. Mudanças no processo de servidor exigem reiniciá-lo; uma TUI aberta também mantém o código carregado até ser reiniciada. As seções abaixo incluem instruções históricas de instalação e não identificam o deployment atual.
 
 > Este guia cobre o checkout editável. Para builds nativos, serviço systemd e
 > attach ao broker, consulte [positronic/AGENTS.md](positronic/AGENTS.md). Em uma instalação nativa,
@@ -63,7 +63,6 @@ git clone git@github.com:bill-kopp-ai-dev/alternative-positronic.git \
 cd "$HOME/Projects/alternative-positronic"
 ./positronic/scripts/positronic-setup-fork.sh
 
-bun install
 bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
 ```
@@ -247,7 +246,6 @@ cd "$HOME/Projects/alternative-positronic"
 git status --short
 git pull --ff-only
 
-bun install
 bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
 ```
@@ -1791,7 +1789,7 @@ nao misture refactors amplos com a correcao em validacao.
 
 **Executado em:** 2026-10-17
 
-**Plano:** [R9 — Percival Bench em sessão Positronic ativa](positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r9-smoke-e2e-mcp-dos-4-servidores-do-percival-bench-em-sessão-positronic-ativa)
+**Plano:** [R9 — Percival Bench em sessão Positronic ativa](positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
 
 **Revisões-base:** superprojeto `3676818e9`; submódulo `source/opencode` `5dd9fea3cb19e4b98112f29173cd1adf549c6fda` (o driver estava no worktree durante a execução).
 
@@ -1842,7 +1840,7 @@ e de escopo por API.
 <a name="f3-0-1-mcp-fixture"></a>
 ## Fixture MCP local sem credenciais (F3.0.1)
 
-**Origem:** [F3.0.1 do plano de execução F3](./positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f301--smoke-e2e-mcp-de-quatro-servidores-antigo-r9) — antiga R9, fechada como entrega agent-driven para o aceite residual. Mantém-se distinta do smoke Percival MCP v2 descrito acima, com **fronteira de credenciais** explícita.
+**Origem:** [F3.0.1 do plano de execução F3](./positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) — antiga R9, fechada como entrega agent-driven para o aceite residual. Mantém-se distinta do smoke Percival MCP v2 descrito acima, com **fronteira de credenciais** explícita.
 
 **Fronteira:** a fixture roda em HOME temporário isolado do operador, com rede `none`, sem registry OCI privado, sem credenciais reais e sem mutação em HOME real. As ferramentas expostas (`mail_get_status`, `khan_get_status`, `notes_get_status`, `ping`) são **stubs determinísticos** da fixture, não provam os clients HTTP nem os providers reais das imagens Percival.
 

@@ -218,7 +218,7 @@ contagens e tratamento de binários são preservados.
 
 A regressão está em `packages/opencode/test/snapshot/snapshot-preview.test.ts`;
 a medição e os limites estão no
-[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+[plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — leitura de branch sem watcher ativo
 
@@ -226,3 +226,11 @@ O estado do watcher serve à emissão de eventos, não é a autoridade para
 leituras de branch. `Vcs.branch()` e a comparação que decide se há diff
 contra a branch padrão consultam o Git diretamente, inclusive depois de
 uma janela sem assinantes. Ver [ADR 0032](0032-context-extension.md).
+
+
+## Adendo — fontes de navegação de capabilities (2026-11-25)
+
+O gerador de capabilities passa a distinguir a direção nativa e a evidência
+OCI datada da identidade de uma instalação atual. O catálogo registra o diff
+de `scripts/generate-capabilities-docs.ts`; a saída é regenerada a partir da
+fonte. A mudança documental não altera runtime ou contratos de deployment.

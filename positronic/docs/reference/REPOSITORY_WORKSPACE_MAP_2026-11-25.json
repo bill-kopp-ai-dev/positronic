@@ -1,0 +1,4260 @@
+{
+  "metodo": "Workspaces expandidos dos globs do package.json; dependências de manifests; imports literais estáticos/dinâmicos e require por regex em arquivos Git rastreados; exemplos limitados a 5 por aresta; não resolve aliases, exports condicionais, strings computadas ou uso externo.",
+  "baseline_head": "059fb97fb3c2cb943de35e51edd606946e913b8c",
+  "workspaces": [
+    {
+      "caminho": "packages/app",
+      "nome": "@opencode-ai/app",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/app/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/client": "file:vendor/opencode-ai-client-1.17.13-v2.tgz",
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/schema": "workspace:*",
+          "@opencode-ai/sdk": "workspace:*",
+          "@opencode-ai/session-ui": "workspace:*",
+          "@opencode-ai/ui": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/desktop",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/client": {
+          "estatico": {
+            "quantidade_arquivos": 32,
+            "exemplos": [
+              "packages/app/src/components/command-palette.ts",
+              "packages/app/src/components/dialog-connect-provider.tsx",
+              "packages/app/src/components/status-popover-indicator.ts",
+              "packages/app/src/context/global-sync/bootstrap.test.ts",
+              "packages/app/src/context/global-sync/event-reducer.ts"
+            ]
+          }
+        },
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 77,
+            "exemplos": [
+              "packages/app/e2e/performance/timeline-stability/fixture.ts",
+              "packages/app/e2e/performance/timeline/session-timeline-benchmark.fixture.ts",
+              "packages/app/e2e/performance/timeline/timeline-test-helpers.ts",
+              "packages/app/e2e/performance/unit/timeline-test-helpers.test.ts",
+              "packages/app/e2e/regression/cross-server-tab-close.spec.ts"
+            ]
+          }
+        },
+        "@opencode-ai/schema": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/app/e2e/performance/timeline-stability/fixture.ts",
+              "packages/app/src/components/prompt-input/submit.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 92,
+            "exemplos": [
+              "packages/app/src/components/command-palette.ts",
+              "packages/app/src/components/dialog-fork.tsx",
+              "packages/app/src/components/dialog-select-directory-v2.tsx",
+              "packages/app/src/components/dialog-select-directory.tsx",
+              "packages/app/src/components/file-tree-v2-model.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/session-ui": {
+          "estatico": {
+            "quantidade_arquivos": 29,
+            "exemplos": [
+              "packages/app/src/app.tsx",
+              "packages/app/src/components/prompt-input-v2.tsx",
+              "packages/app/src/components/prompt-input/image-attachments.tsx",
+              "packages/app/src/components/session/session-context-tab.tsx",
+              "packages/app/src/context/global-sync/bootstrap.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 128,
+            "exemplos": [
+              "packages/app/src/app.tsx",
+              "packages/app/src/components/command-palette.ts",
+              "packages/app/src/components/debug-bar.tsx",
+              "packages/app/src/components/dialog-command-palette-v2.tsx",
+              "packages/app/src/components/dialog-connect-provider.stories.tsx"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/app/src/components/settings-keybinds.tsx",
+              "packages/app/src/context/language.tsx"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./desktop-menu": "./src/desktop-menu.ts",
+        "./i18n/desktop-native": "./src/i18n/desktop-native.ts",
+        "./updater": "./src/updater.ts",
+        "./wsl/types": "./src/wsl/types.ts",
+        "./vite": "./vite.js",
+        "./index.css": "./src/index.css"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo -b",
+        "typecheck:e2e": "tsgo -p e2e/tsconfig.json",
+        "start": "vite",
+        "dev": "vite",
+        "build": "vite build",
+        "serve": "vite preview",
+        "test": "bun run test:unit && bun run test:browser",
+        "test:unit": "bun test --conditions=solid --only-failures --preload ./happydom.ts ./src",
+        "test:browser": "bun test --conditions=browser --preload ./happydom.ts ./test-browser",
+        "test:unit:watch": "bun test --conditions=solid --watch --preload ./happydom.ts ./src",
+        "test:e2e": "playwright test",
+        "test:e2e:local": "playwright test",
+        "test:e2e:ui": "playwright test --ui",
+        "test:e2e:report": "playwright show-report e2e/playwright-report",
+        "test:stability": "bun test ./e2e/performance/unit/visual-stability.test.ts && playwright test --config e2e/performance/timeline-stability/playwright.config.ts",
+        "test:bench": "bun test ./e2e/performance/unit && playwright test --config e2e/performance/playwright.config.ts"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 22,
+      "assets_exemplos": [
+        "packages/app/public/_headers",
+        "packages/app/public/apple-touch-icon-v3.png",
+        "packages/app/public/apple-touch-icon.png",
+        "packages/app/public/assets/Inter.ttf",
+        "packages/app/public/assets/JetBrainsMonoNerdFontMono-Regular.woff2",
+        "packages/app/public/favicon-96x96-v3.png",
+        "packages/app/public/favicon-96x96.png",
+        "packages/app/public/favicon-v3.ico"
+      ],
+      "consumidores_import_observados": [
+        "packages/desktop",
+        "packages/storybook"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/app/package.json; consumidores declarados: packages/desktop; imports literais: packages/desktop, packages/storybook. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/cli",
+      "nome": "@opencode-ai/cli",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/cli/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/sdk": "workspace:*",
+          "@opencode-ai/server": "workspace:*",
+          "@opencode-ai/tui": "workspace:*"
+        },
+        "devDependencies": {
+          "@opencode-ai/script": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/cli/src/commands/handlers/serve.ts",
+              "packages/cli/src/services/daemon.ts",
+              "packages/cli/src/tui.ts"
+            ]
+          }
+        },
+        "@opencode-ai/script": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/cli/script/build.ts",
+              "packages/cli/script/publish.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/cli/src/services/daemon.ts"
+            ]
+          }
+        },
+        "@opencode-ai/server": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/cli/src/commands/handlers/serve.ts",
+              "packages/cli/src/services/daemon.ts"
+            ]
+          }
+        },
+        "@opencode-ai/tui": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/cli/src/tui.ts"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": {
+        "lildax": "./bin/lildax.cjs"
+      },
+      "scripts": {
+        "build": "bun run script/build.ts",
+        "dev": "bun run src/index.ts",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/cli/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/client",
+      "nome": "@opencode-ai/client",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/client/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/schema": "workspace:*",
+          "@opencode-ai/protocol": "workspace:*"
+        },
+        "devDependencies": {
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/httpapi-codegen": "workspace:*",
+          "@opencode-ai/server": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/app",
+          "tipo": "dependencies",
+          "declaracao": "file:vendor/opencode-ai-client-1.17.13-v2.tgz"
+        },
+        {
+          "workspace": "packages/sdk-next",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/session-ui",
+          "tipo": "dependencies",
+          "declaracao": "file:../app/vendor/opencode-ai-client-1.17.13-v2.tgz"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/client/test/contract-identity.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/httpapi-codegen": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/client/script/build.ts",
+              "packages/client/test/contract-identity.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/protocol": {
+          "estatico": {
+            "quantidade_arquivos": 4,
+            "exemplos": [
+              "packages/client/script/build.ts",
+              "packages/client/src/contract.ts",
+              "packages/client/src/effect.ts",
+              "packages/client/src/generated/types.ts"
+            ]
+          }
+        },
+        "@opencode-ai/schema": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/client/src/effect.ts",
+              "packages/client/test/contract-identity.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/server": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/client/test/contract-identity.test.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./effect": "./src/effect.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "generate": "bun run script/build.ts",
+        "check:generated": "bun run generate && git diff --exit-code -- src/generated src/generated-effect",
+        "test": "bun test --timeout 5000",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 9,
+      "gerados_exemplos": [
+        "packages/client/src/generated-effect/.httpapi-codegen.json",
+        "packages/client/src/generated-effect/client-error.ts",
+        "packages/client/src/generated-effect/client.ts",
+        "packages/client/src/generated-effect/index.ts",
+        "packages/client/src/generated/.httpapi-codegen.json",
+        "packages/client/src/generated/client-error.ts",
+        "packages/client/src/generated/client.ts",
+        "packages/client/src/generated/index.ts"
+      ],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/app",
+        "packages/sdk-next",
+        "packages/session-ui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/client/package.json; consumidores declarados: packages/app, packages/sdk-next, packages/session-ui; imports literais: packages/app, packages/sdk-next, packages/session-ui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/codemode",
+      "nome": "@opencode-ai/codemode",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/codemode/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": "./src/index.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/codemode/package.json; consumidores declarados: packages/opencode; imports literais: packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/console/app",
+      "nome": "@opencode-ai/console-app",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/console/app/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/console-core": "workspace:*",
+          "@opencode-ai/console-mail": "workspace:*",
+          "@opencode-ai/console-resource": "workspace:*",
+          "@opencode-ai/ui": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/console-core": {
+          "estatico": {
+            "quantidade_arquivos": 47,
+            "exemplos": [
+              "packages/console/app/src/component/go-referral.tsx",
+              "packages/console/app/src/context/auth.ts",
+              "packages/console/app/src/context/auth.withActor.ts",
+              "packages/console/app/src/lib/inference-proxy.ts",
+              "packages/console/app/src/lib/referral-invite.ts"
+            ]
+          }
+        },
+        "@opencode-ai/console-resource": {
+          "estatico": {
+            "quantidade_arquivos": 25,
+            "exemplos": [
+              "packages/console/app/src/component/email-signup.tsx",
+              "packages/console/app/src/context/auth.ts",
+              "packages/console/app/src/lib/inference-proxy.ts",
+              "packages/console/app/src/lib/salesforce.ts",
+              "packages/console/app/src/lib/stats-proxy.ts"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/console/app/src/app.tsx",
+              "packages/console/app/src/context/i18n.tsx",
+              "packages/console/app/src/context/language.tsx"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "dev": "vite dev --host 0.0.0.0",
+        "dev:remote": "VITE_AUTH_URL=https://auth.dev.opencode.ai VITE_STRIPE_PUBLISHABLE_KEY=pk_test_51RtuLNE7fOCwHSD4mewwzFejyytjdGoSDK7CAvhbffwaZnPbNb2rwJICw6LTOXCmWO320fSNXvb5NzI08RZVkAxd00syfqrW7t bun sst shell --stage=dev bun dev",
+        "build": "bun ./script/generate-sitemap.ts && vite build && bun ../../opencode/script/schema.ts ./.output/public/config.json ./.output/public/tui.json",
+        "start": "vite start"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 82,
+      "assets_exemplos": [
+        "packages/console/app/public/apple-touch-icon-v3.png",
+        "packages/console/app/public/apple-touch-icon.png",
+        "packages/console/app/public/email",
+        "packages/console/app/public/favicon-96x96-v3.png",
+        "packages/console/app/public/favicon-96x96.png",
+        "packages/console/app/public/favicon-v3.ico",
+        "packages/console/app/public/favicon-v3.svg",
+        "packages/console/app/public/favicon.ico"
+      ],
+      "consumidores_import_observados": [
+        "packages/stats/app"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/console/app/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: packages/stats/app. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/console/core",
+      "nome": "@opencode-ai/console-core",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/console/core/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/console-mail": "workspace:*",
+          "@opencode-ai/console-resource": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/console/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/console/function",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/console/support",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/console-mail": {
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/console/core/src/user.ts"
+            ]
+          }
+        },
+        "@opencode-ai/console-resource": {
+          "estatico": {
+            "quantidade_arquivos": 9,
+            "exemplos": [
+              "packages/console/core/script/create-api-key.ts",
+              "packages/console/core/script/reset-db.ts",
+              "packages/console/core/src/aws.ts",
+              "packages/console/core/src/billing.ts",
+              "packages/console/core/src/black.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./*.js": "./src/*.ts",
+        "./*": "./src/*"
+      },
+      "bin": null,
+      "scripts": {
+        "db": "sst shell drizzle-kit",
+        "db-dev": "sst shell --stage dev -- drizzle-kit",
+        "db-prod": "sst shell --stage production -- drizzle-kit",
+        "shell": "sst shell",
+        "shell-dev": "sst shell --stage dev",
+        "shell-prod": "sst shell --stage production",
+        "update-models": "script/update-models.ts",
+        "promote-models-to-dev": "script/promote-models.ts dev",
+        "promote-models-to-prod": "script/promote-models.ts production",
+        "pull-models-from-dev": "script/pull-models.ts dev",
+        "pull-models-from-prod": "script/pull-models.ts production",
+        "update-limits": "script/update-limits.ts",
+        "promote-limits-to-dev": "script/promote-limits.ts dev",
+        "promote-limits-to-prod": "script/promote-limits.ts production",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/console/app",
+        "packages/console/function",
+        "packages/console/support"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/console/core/package.json; consumidores declarados: packages/console/app, packages/console/function, packages/console/support; imports literais: packages/console/app, packages/console/function, packages/console/support. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/console/function",
+      "nome": "@opencode-ai/console-function",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/console/function/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/console-core": "workspace:*",
+          "@opencode-ai/console-resource": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/console-core": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/console/function/src/auth.ts",
+              "packages/console/function/src/stat.ts"
+            ]
+          }
+        },
+        "@opencode-ai/console-resource": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/console/function/src/auth.ts",
+              "packages/console/function/src/log-processor.ts"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/console/function/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/console/mail",
+      "nome": "@opencode-ai/console-mail",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/console/mail/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/console/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/console/core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        "./*": "./emails/templates/*"
+      },
+      "bin": null,
+      "scripts": {
+        "dev": "email preview emails/templates"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 11,
+      "assets_exemplos": [
+        "packages/console/mail/emails/templates/InviteEmail.tsx",
+        "packages/console/mail/emails/templates/static/JetBrainsMono-Medium.woff2",
+        "packages/console/mail/emails/templates/static/JetBrainsMono-Regular.woff2",
+        "packages/console/mail/emails/templates/static/ibm-plex-mono-latin-400.woff2",
+        "packages/console/mail/emails/templates/static/ibm-plex-mono-latin-500.woff2",
+        "packages/console/mail/emails/templates/static/ibm-plex-mono-latin-600.woff2",
+        "packages/console/mail/emails/templates/static/ibm-plex-mono-latin-700.woff2",
+        "packages/console/mail/emails/templates/static/logo.png"
+      ],
+      "consumidores_import_observados": [
+        "packages/console/core"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/console/mail/package.json; consumidores declarados: packages/console/app, packages/console/core; imports literais: packages/console/core. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/console/resource",
+      "nome": "@opencode-ai/console-resource",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/console/resource/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/console/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/console/core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/console/function",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": {
+          "production": {
+            "import": "./resource.cloudflare.ts"
+          },
+          "import": "./resource.node.ts"
+        }
+      },
+      "bin": null,
+      "scripts": {},
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/console/app",
+        "packages/console/core",
+        "packages/console/function"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/console/resource/package.json; consumidores declarados: packages/console/app, packages/console/core, packages/console/function; imports literais: packages/console/app, packages/console/core, packages/console/function. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/console/support",
+      "nome": "@opencode-ai/console-support",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/console/support/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/console-core": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/console-core": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/console/support/src/lib/lookup.ts"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "dev": "sst shell --stage production -- vite dev"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/console/support/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/core",
+      "nome": "@opencode-ai/core",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/core/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/effect-drizzle-sqlite": "workspace:*",
+          "@opencode-ai/effect-sqlite-node": "workspace:*",
+          "@opencode-ai/llm": "workspace:*",
+          "@opencode-ai/schema": "workspace:*",
+          "@opencode-ai/plugin": "workspace:*"
+        },
+        "devDependencies": {
+          "@opencode-ai/http-recorder": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/cli",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/client",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/enterprise",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode-core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/platform",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/runtime",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/sdk-next",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/server",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/session-ui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/tui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 150,
+            "exemplos": [
+              "packages/core/test/agent.test.ts",
+              "packages/core/test/application-tools.test.ts",
+              "packages/core/test/background-job.test.ts",
+              "packages/core/test/catalog.test.ts",
+              "packages/core/test/command.test.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/core/test/shared-schema.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/effect-drizzle-sqlite": {
+          "estatico": {
+            "quantidade_arquivos": 4,
+            "exemplos": [
+              "packages/core/src/database/database.ts",
+              "packages/core/src/database/migration.ts",
+              "packages/core/src/project/directories.ts",
+              "packages/core/test/database-migration.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/http-recorder": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/core/test/session-runner-recorded.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/llm": {
+          "estatico": {
+            "quantidade_arquivos": 28,
+            "exemplos": [
+              "packages/core/src/effect/app-node-platform.ts",
+              "packages/core/src/session/compaction.ts",
+              "packages/core/src/session/runner/context.ts",
+              "packages/core/src/session/runner/index.ts",
+              "packages/core/src/session/runner/model.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/core/test/shared-schema.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/plugin": {
+          "estatico": {
+            "quantidade_arquivos": 15,
+            "exemplos": [
+              "packages/core/src/config/plugin/external.ts",
+              "packages/core/src/plugin.ts",
+              "packages/core/src/plugin/host.ts",
+              "packages/core/src/plugin/internal.ts",
+              "packages/core/src/plugin/promise.ts"
+            ]
+          }
+        },
+        "@opencode-ai/schema": {
+          "estatico": {
+            "quantidade_arquivos": 51,
+            "exemplos": [
+              "packages/core/src/agent.ts",
+              "packages/core/src/catalog.ts",
+              "packages/core/src/command.ts",
+              "packages/core/src/config.ts",
+              "packages/core/src/config/agent.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/core/src/event.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 4,
+            "exemplos": [
+              "packages/core/src/plugin/models-dev.ts",
+              "packages/core/src/plugin/provider/opencode.ts",
+              "packages/core/src/plugin/variant.ts",
+              "packages/core/test/plugin/host.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./effect/layer-node": "./src/effect/layer-node.ts",
+        "./effect/app-node": "./src/effect/app-node.ts",
+        "./session/runner": "./src/session/runner/index.ts",
+        "./system-context": "./src/system-context/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": {
+        "opencode": "./bin/opencode"
+      },
+      "scripts": {
+        "db": "bun drizzle-kit",
+        "migration": "bun run script/migration.ts",
+        "fix-node-pty": "bun run script/fix-node-pty.ts",
+        "test": "bun test --only-failures",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 2,
+      "gerados_exemplos": [
+        "packages/core/src/database/migration.gen.ts",
+        "packages/core/src/database/schema.gen.ts"
+      ],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/app",
+        "packages/cli",
+        "packages/client",
+        "packages/enterprise",
+        "packages/opencode",
+        "packages/opencode-core",
+        "packages/platform",
+        "packages/runtime",
+        "packages/sdk-next",
+        "packages/server",
+        "packages/session-ui",
+        "packages/tui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/core/package.json; consumidores declarados: packages/app, packages/cli, packages/client, packages/enterprise, packages/opencode, packages/opencode-core, packages/platform, packages/runtime, packages/sdk-next, packages/server, packages/session-ui, packages/tui; imports literais: packages/app, packages/cli, packages/client, packages/enterprise, packages/opencode, packages/opencode-core, packages/platform, packages/runtime, packages/sdk-next, packages/server, packages/session-ui, packages/tui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/desktop",
+      "nome": "@opencode-ai/desktop",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/desktop/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {
+          "@opencode-ai/app": "workspace:*",
+          "@opencode-ai/ui": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/app": {
+          "estatico": {
+            "quantidade_arquivos": 10,
+            "exemplos": [
+              "packages/desktop/electron.vite.config.ts",
+              "packages/desktop/src/main/desktop-menu-actions.ts",
+              "packages/desktop/src/main/ipc.ts",
+              "packages/desktop/src/main/updater-controller.ts",
+              "packages/desktop/src/preload/index.ts"
+            ]
+          }
+        },
+        "@opencode-ai/script": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/desktop/scripts/prepare.ts"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/desktop/src/main/windows.ts",
+              "packages/desktop/src/renderer/index.tsx"
+            ]
+          }
+        },
+        "opencode": {
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/desktop/src/main/env.d.ts"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo -b",
+        "predev": "bun ./scripts/predev.ts",
+        "dev": "electron-vite dev",
+        "prebuild": "bun ./scripts/prebuild.ts",
+        "build": "electron-vite build",
+        "preview": "electron-vite preview",
+        "package": "electron-builder --config electron-builder.config.ts",
+        "package:mac": "electron-builder --mac --config electron-builder.config.ts",
+        "package:win": "electron-builder --win --config electron-builder.config.ts",
+        "package:linux": "electron-builder --linux --config electron-builder.config.ts",
+        "native:build": "bun install --cwd native"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/desktop/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/effect-drizzle-sqlite",
+      "nome": "@opencode-ai/effect-drizzle-sqlite",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/effect-drizzle-sqlite/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": "./src/index.ts",
+        "./effect-sqlite": "./src/effect-sqlite/index.ts",
+        "./effect-sqlite/migrator": "./src/effect-sqlite/migrator.ts",
+        "./sqlite-core/effect": "./src/sqlite-core/effect/index.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "test": "bun test --timeout 30000 --only-failures",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/core"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/effect-drizzle-sqlite/package.json; consumidores declarados: packages/core; imports literais: packages/core. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/effect-sqlite-node",
+      "nome": "@opencode-ai/effect-sqlite-node",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/effect-sqlite-node/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": "./src/index.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/effect-sqlite-node/package.json; consumidores declarados: packages/core; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/enterprise",
+      "nome": "@opencode-ai/enterprise",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/enterprise/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/session-ui": "workspace:*",
+          "@opencode-ai/ui": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 4,
+            "exemplos": [
+              "packages/enterprise/src/core/share.ts",
+              "packages/enterprise/src/core/storage.ts",
+              "packages/enterprise/src/routes/share/[shareID].tsx",
+              "packages/enterprise/test/core/share.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/enterprise/src/core/share.ts",
+              "packages/enterprise/src/routes/share/[shareID].tsx"
+            ]
+          }
+        },
+        "@opencode-ai/session-ui": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/enterprise/src/routes/share/[shareID].tsx"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/enterprise/src/routes/share/[shareID].tsx"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/enterprise/src/app.tsx",
+              "packages/enterprise/src/routes/share/[shareID].tsx"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "dev": "vite dev",
+        "build": "vite build",
+        "build:cloudflare": "OPENCODE_DEPLOYMENT_TARGET=cloudflare vite build",
+        "start": "vite start",
+        "shell-prod": "sst shell --target Teams --stage production"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 13,
+      "assets_exemplos": [
+        "packages/enterprise/public/apple-touch-icon-v3.png",
+        "packages/enterprise/public/apple-touch-icon.png",
+        "packages/enterprise/public/favicon-96x96-v3.png",
+        "packages/enterprise/public/favicon-96x96.png",
+        "packages/enterprise/public/favicon-v3.ico",
+        "packages/enterprise/public/favicon-v3.svg",
+        "packages/enterprise/public/favicon.ico",
+        "packages/enterprise/public/favicon.svg"
+      ],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/enterprise/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/function",
+      "nome": "@opencode-ai/function",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/function/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {},
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "test": "bun test"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/function/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/http-recorder",
+      "nome": "@opencode-ai/http-recorder",
+      "classificacao": "suporte de build/teste",
+      "manifesto": "packages/http-recorder/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/core",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/llm",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/http-recorder": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/http-recorder/script/verify-package.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/http-recorder/script/verify-package.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./internal": "./src/internal.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "test": "bun test --timeout 30000 --only-failures",
+        "typecheck": "tsgo --noEmit",
+        "build": "bun ./script/build.ts",
+        "verify:package": "bun ./script/verify-package.ts"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/core",
+        "packages/llm",
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/http-recorder/package.json; consumidores declarados: packages/core, packages/llm, packages/opencode; imports literais: packages/core, packages/llm, packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/httpapi-codegen",
+      "nome": "@opencode-ai/httpapi-codegen",
+      "classificacao": "suporte de build/teste",
+      "manifesto": "packages/httpapi-codegen/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/client",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": "./src/index.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "test": "bun test --timeout 5000 --only-failures",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 6,
+      "gerados_exemplos": [
+        "packages/httpapi-codegen/test/generated/client-error.ts",
+        "packages/httpapi-codegen/test/generated/client.ts",
+        "packages/httpapi-codegen/test/generated/event.ts",
+        "packages/httpapi-codegen/test/generated/index.ts",
+        "packages/httpapi-codegen/test/generated/session.ts",
+        "packages/httpapi-codegen/test/generated/system.ts"
+      ],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/client"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/httpapi-codegen/package.json; consumidores declarados: packages/client; imports literais: packages/client. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/llm",
+      "nome": "@opencode-ai/llm",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/llm/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/schema": "workspace:*"
+        },
+        "devDependencies": {
+          "@opencode-ai/http-recorder": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode-core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/http-recorder": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/llm/test/recorded-golden.ts",
+              "packages/llm/test/recorded-test.ts",
+              "packages/llm/test/recorded-websocket.ts"
+            ]
+          }
+        },
+        "@opencode-ai/llm": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/llm/example/tutorial.ts",
+              "packages/llm/test/exports.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/schema": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/llm/src/schema/ids.ts",
+              "packages/llm/src/schema/messages.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./route": "./src/route/index.ts",
+        "./provider": "./src/provider.ts",
+        "./providers": "./src/providers/index.ts",
+        "./providers/amazon-bedrock": "./src/providers/amazon-bedrock.ts",
+        "./providers/anthropic": "./src/providers/anthropic.ts",
+        "./providers/azure": "./src/providers/azure.ts",
+        "./providers/cloudflare": "./src/providers/cloudflare.ts",
+        "./providers/github-copilot": "./src/providers/github-copilot.ts",
+        "./providers/google": "./src/providers/google.ts",
+        "./providers/openai": "./src/providers/openai.ts",
+        "./providers/openai-compatible": "./src/providers/openai-compatible.ts",
+        "./providers/openai-compatible-profile": "./src/providers/openai-compatible-profile.ts",
+        "./providers/openrouter": "./src/providers/openrouter.ts",
+        "./providers/xai": "./src/providers/xai.ts",
+        "./protocols": "./src/protocols/index.ts",
+        "./protocols/anthropic-messages": "./src/protocols/anthropic-messages.ts",
+        "./protocols/bedrock-converse": "./src/protocols/bedrock-converse.ts",
+        "./protocols/gemini": "./src/protocols/gemini.ts",
+        "./protocols/openai-chat": "./src/protocols/openai-chat.ts",
+        "./protocols/openai-compatible-chat": "./src/protocols/openai-compatible-chat.ts",
+        "./protocols/openai-responses": "./src/protocols/openai-responses.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "setup:recording-env": "bun run script/setup-recording-env.ts",
+        "test": "bun test --timeout 30000 --only-failures",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/core",
+        "packages/opencode",
+        "packages/opencode-core"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/llm/package.json; consumidores declarados: packages/core, packages/opencode, packages/opencode-core; imports literais: packages/core, packages/opencode, packages/opencode-core. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/opencode",
+      "nome": "opencode",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/opencode/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/codemode": "workspace:*",
+          "@opencode-ai/llm": "workspace:*",
+          "@positronic/projects": "workspace:*",
+          "@positronic/journal": "workspace:*",
+          "@positronic/goal": "workspace:*",
+          "@positronic/schedule": "workspace:*",
+          "@positronic/heartbeat": "workspace:*",
+          "@positronic/policy-hierarchy": "workspace:*",
+          "@positronic/global-agent": "workspace:*",
+          "@positronic/mcp-docker": "workspace:*",
+          "@positronic/skill-workshop": "workspace:*",
+          "@positronic/memory-graphify": "workspace:*",
+          "@opencode-ai/plugin": "workspace:*",
+          "@opencode-ai/protocol": "workspace:*",
+          "@opencode-ai/schema": "workspace:*",
+          "@opencode-ai/script": "workspace:*",
+          "@opencode-ai/sdk": "workspace:*",
+          "@opencode-ai/server": "workspace:*",
+          "@opencode-ai/tui": "workspace:*",
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/platform": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/http-recorder": "workspace:*",
+          "@opencode-ai/script": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/web",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/codemode": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/opencode/src/tool/code-mode.ts"
+            ]
+          }
+        },
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 383,
+            "exemplos": [
+              "packages/opencode/script/bench-search.ts",
+              "packages/opencode/script/schema.ts",
+              "packages/opencode/specs/v2/api.ts",
+              "packages/opencode/src/account/account.ts",
+              "packages/opencode/src/account/repo.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/debug/scrap.ts",
+              "packages/opencode/src/provider/provider.ts",
+              "packages/opencode/test/plugin/loader-shared.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/http-recorder": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/opencode/test/session/llm-native-recorded.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/llm": {
+          "estatico": {
+            "quantidade_arquivos": 17,
+            "exemplos": [
+              "packages/opencode/src/provider/error.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/handlers/project-copy.ts",
+              "packages/opencode/src/session/llm.ts",
+              "packages/opencode/src/session/llm/ai-sdk.ts",
+              "packages/opencode/src/session/llm/native-request.ts"
+            ]
+          }
+        },
+        "@opencode-ai/plugin": {
+          "estatico": {
+            "quantidade_arquivos": 21,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/providers.ts",
+              "packages/opencode/src/cli/cmd/run/theme.ts",
+              "packages/opencode/src/control-plane/dev/debug-workspace-plugin.ts",
+              "packages/opencode/src/plugin/azure.ts",
+              "packages/opencode/src/plugin/cerebras.ts"
+            ]
+          }
+        },
+        "@opencode-ai/protocol": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/opencode/src/server/routes/instance/httpapi/api.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts",
+              "packages/opencode/test/server/httpapi-query-schema-drift.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/schema": {
+          "estatico": {
+            "quantidade_arquivos": 20,
+            "exemplos": [
+              "packages/opencode/src/command/index.ts",
+              "packages/opencode/src/control-plane/workspace.ts",
+              "packages/opencode/src/event-manifest.ts",
+              "packages/opencode/src/ide/index.ts",
+              "packages/opencode/src/installation/index.ts"
+            ]
+          }
+        },
+        "@opencode-ai/script": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/opencode/script/build-node.ts",
+              "packages/opencode/script/build.ts",
+              "packages/opencode/script/publish.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 52,
+            "exemplos": [
+              "packages/opencode/src/acp/agent.ts",
+              "packages/opencode/src/acp/permission.ts",
+              "packages/opencode/src/acp/service.ts",
+              "packages/opencode/src/acp/session.ts",
+              "packages/opencode/src/acp/usage.ts"
+            ]
+          }
+        },
+        "@opencode-ai/server": {
+          "estatico": {
+            "quantidade_arquivos": 5,
+            "exemplos": [
+              "packages/opencode/src/plugin/pty-environment.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/api.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/server.ts",
+              "packages/opencode/src/server/server.ts"
+            ]
+          }
+        },
+        "@opencode-ai/tui": {
+          "estatico": {
+            "quantidade_arquivos": 31,
+            "exemplos": [
+              "packages/opencode/parsers-config.ts",
+              "packages/opencode/script/schema.ts",
+              "packages/opencode/src/cli/cmd/attach.ts",
+              "packages/opencode/src/cli/cmd/prompt-display.ts",
+              "packages/opencode/src/cli/cmd/run/footer.prompt.tsx"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/attach.ts",
+              "packages/opencode/src/cli/cmd/run/theme.ts",
+              "packages/opencode/test/cli/tui/plugin-loader.test.ts"
+            ]
+          }
+        },
+        "@positronic/global-agent": {
+          "estatico": {
+            "quantidade_arquivos": 26,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/positronic-token.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts",
+              "packages/opencode/src/positronic/journal/context.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts"
+            ]
+          }
+        },
+        "@positronic/goal": {
+          "estatico": {
+            "quantidade_arquivos": 16,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/positronic-goal.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/server.ts"
+            ]
+          }
+        },
+        "@positronic/heartbeat": {
+          "estatico": {
+            "quantidade_arquivos": 10,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/positronic-heartbeat.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts",
+              "packages/opencode/src/heartbeat/global-adapter.ts",
+              "packages/opencode/src/heartbeat/runtime.ts",
+              "packages/opencode/src/positronic/journal/maintenance-runtime.ts"
+            ]
+          }
+        },
+        "@positronic/journal": {
+          "estatico": {
+            "quantidade_arquivos": 39,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/positronic-journal-note.ts",
+              "packages/opencode/src/cli/cmd/positronic-journal.ts",
+              "packages/opencode/src/command/journal.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts",
+              "packages/opencode/src/positronic/journal/access.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/opencode/src/positronic/journal/access.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts",
+              "packages/opencode/test/journal-access-reconcile.test.ts"
+            ]
+          }
+        },
+        "@positronic/mcp-docker": {
+          "estatico": {
+            "quantidade_arquivos": 37,
+            "exemplos": [
+              "packages/opencode/script/stage2-mcp-smoke.ts",
+              "packages/opencode/src/cli/cmd/positronic-mcp-docker.ts",
+              "packages/opencode/src/cli/cmd/serve.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts",
+              "packages/opencode/src/mcp/catalog.ts"
+            ]
+          }
+        },
+        "@positronic/memory-graphify": {
+          "estatico": {
+            "quantidade_arquivos": 38,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/positronic-memory.ts",
+              "packages/opencode/src/dream.ts",
+              "packages/opencode/src/heartbeat/task-store.ts",
+              "packages/opencode/src/positronic/journal/dream-journal.ts",
+              "packages/opencode/src/positronic/memory/access.ts"
+            ]
+          }
+        },
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 34,
+            "exemplos": [
+              "packages/opencode/src/dream.ts",
+              "packages/opencode/src/positronic/journal/access.ts",
+              "packages/opencode/src/positronic/journal/dream-journal.ts",
+              "packages/opencode/src/positronic/journal/maintenance-runtime.ts",
+              "packages/opencode/src/positronic/journal/tools-v2.ts"
+            ]
+          }
+        },
+        "@positronic/policy-hierarchy": {
+          "estatico": {
+            "quantidade_arquivos": 22,
+            "exemplos": [
+              "packages/opencode/src/dream.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts",
+              "packages/opencode/src/permission/index.ts",
+              "packages/opencode/src/positronic/journal/access.ts",
+              "packages/opencode/src/positronic/journal/dream-journal.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 60,
+            "exemplos": [
+              "packages/opencode/script/stage2-mcp-smoke.ts",
+              "packages/opencode/src/cli/cmd/positronic-goal.ts",
+              "packages/opencode/src/cli/cmd/positronic-heartbeat.ts",
+              "packages/opencode/src/cli/cmd/positronic-journal.ts",
+              "packages/opencode/src/cli/cmd/positronic-mcp-docker.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 30,
+            "exemplos": [
+              "packages/opencode/src/dream.ts",
+              "packages/opencode/src/positronic/agent-stats/collector.ts",
+              "packages/opencode/src/positronic/journal/access.ts",
+              "packages/opencode/src/positronic/journal/dream-journal.ts",
+              "packages/opencode/src/positronic/journal/maintenance-runtime.ts"
+            ]
+          }
+        },
+        "@positronic/schedule": {
+          "estatico": {
+            "quantidade_arquivos": 10,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/positronic-schedule.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts",
+              "packages/opencode/src/schedule/authorization-context.ts",
+              "packages/opencode/src/schedule/runtime.ts",
+              "packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/opencode/test/server/httpapi-positronic-schedule.test.ts"
+            ]
+          }
+        },
+        "@positronic/skill-workshop": {
+          "estatico": {
+            "quantidade_arquivos": 11,
+            "exemplos": [
+              "packages/opencode/src/cli/cmd/positronic-skill.ts",
+              "packages/opencode/src/cli/cmd/positronic-workshop.ts",
+              "packages/opencode/src/command/index.ts",
+              "packages/opencode/src/dream.ts",
+              "packages/opencode/src/effect/positronic-runtime-nodes.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./*": "./src/*.ts"
+      },
+      "bin": {
+        "opencode": "./bin/opencode"
+      },
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures",
+        "test:httpapi": "bun run script/httpapi-exercise.ts --mode coverage --fail-on-missing --fail-on-skip && bun run script/httpapi-exercise.ts --mode auth --fail-on-missing --fail-on-skip && bun run script/httpapi-exercise.ts --mode effect --fail-on-missing --fail-on-skip",
+        "bench:test": "bun run script/bench-test-suite.ts",
+        "profile:test": "bun run script/profile-test-files.ts",
+        "build": "bun run script/build.ts",
+        "dev": "bun run ./src/index.ts",
+        "dev:temporary": "bun run ./src/temporary.ts"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/desktop",
+        "packages/tui",
+        "packages/web"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/opencode/package.json; consumidores declarados: packages/web; imports literais: packages/desktop, packages/tui, packages/web. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/opencode-core",
+      "nome": "@positronic/opencode-core",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/opencode-core/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/llm": "workspace:*",
+          "@opencode-ai/schema": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-global-agent",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-goal",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-journal",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-mcp-docker",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-policy-hierarchy",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-projects",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-skill-workshop",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 30,
+            "exemplos": [
+              "packages/opencode-core/src/agent.ts",
+              "packages/opencode-core/src/cross-spawn-spawner.ts",
+              "packages/opencode-core/src/effect/app-node-builder.ts",
+              "packages/opencode-core/src/effect/layer-node.ts",
+              "packages/opencode-core/src/flag/flag.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/opencode-core/test/exports.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/llm": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/opencode-core/src/llm.ts"
+            ]
+          }
+        },
+        "@opencode-ai/schema": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/opencode-core/src/legacy-event.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./agent": "./src/agent.ts",
+        "./cross-spawn-spawner": "./src/cross-spawn-spawner.ts",
+        "./effect/app-node-builder": "./src/effect/app-node-builder.ts",
+        "./effect/layer-node": "./src/effect/layer-node.ts",
+        "./flag/flag": "./src/flag/flag.ts",
+        "./fs-util": "./src/fs-util.ts",
+        "./installation/version": "./src/installation/version.ts",
+        "./location": "./src/location.ts",
+        "./location-service-map": "./src/location-service-map.ts",
+        "./location-services": "./src/location-services.ts",
+        "./permission": "./src/permission.ts",
+        "./plugin": "./src/plugin.ts",
+        "./project": "./src/project.ts",
+        "./reference": "./src/reference.ts",
+        "./ripgrep": "./src/ripgrep.ts",
+        "./schema": "./src/schema.ts",
+        "./session": "./src/session.ts",
+        "./session/execution": "./src/session/execution.ts",
+        "./session/message": "./src/session/message.ts",
+        "./session/projector": "./src/session/projector.ts",
+        "./session/schema": "./src/session/schema.ts",
+        "./session/store": "./src/session/store.ts",
+        "./system-context": "./src/system-context.ts",
+        "./system-context/extension": "./src/system-context/extension.ts",
+        "./system-context/registry": "./src/system-context/registry.ts",
+        "./tool/registry": "./src/tool/registry.ts",
+        "./tool/tool": "./src/tool/tool.ts",
+        "./tool/tools": "./src/tool/tools.ts",
+        "./util/wildcard": "./src/util/wildcard.ts",
+        "./v1/permission": "./src/v1/permission.ts",
+        "./llm": "./src/llm.ts",
+        "./legacy-event": "./src/legacy-event.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode",
+        "packages/positronic-global-agent",
+        "packages/positronic-goal",
+        "packages/positronic-journal",
+        "packages/positronic-mcp-docker",
+        "packages/positronic-policy-hierarchy",
+        "packages/positronic-projects",
+        "packages/positronic-skill-workshop"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/opencode-core/package.json; consumidores declarados: packages/opencode, packages/positronic-global-agent, packages/positronic-goal, packages/positronic-journal, packages/positronic-mcp-docker, packages/positronic-policy-hierarchy, packages/positronic-projects, packages/positronic-skill-workshop; imports literais: packages/opencode, packages/positronic-global-agent, packages/positronic-goal, packages/positronic-journal, packages/positronic-mcp-docker, packages/positronic-policy-hierarchy, packages/positronic-projects, packages/positronic-skill-workshop. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/platform",
+      "nome": "@positronic/platform",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/platform/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/core": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-global-agent",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-journal",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-memory-graphify",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-skill-workshop",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/platform/src/file-lock.ts",
+              "packages/platform/test/lock-child.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./file-lock": "./src/file-lock.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/positronic-global-agent",
+        "packages/positronic-journal",
+        "packages/positronic-memory-graphify",
+        "packages/positronic-skill-workshop"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/platform/package.json; consumidores declarados: packages/opencode, packages/positronic-global-agent, packages/positronic-journal, packages/positronic-memory-graphify, packages/positronic-skill-workshop; imports literais: packages/positronic-global-agent, packages/positronic-journal, packages/positronic-memory-graphify, packages/positronic-skill-workshop. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/plugin",
+      "nome": "@opencode-ai/plugin",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/plugin/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/sdk": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/tui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/plugin": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/plugin/src/example-workspace.ts"
+            ]
+          }
+        },
+        "@opencode-ai/script": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/plugin/script/publish.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 11,
+            "exemplos": [
+              "packages/plugin/src/index.ts",
+              "packages/plugin/src/v2/effect/agent.ts",
+              "packages/plugin/src/v2/effect/aisdk.ts",
+              "packages/plugin/src/v2/effect/catalog.ts",
+              "packages/plugin/src/v2/effect/command.ts"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/plugin/src/v2/promise/integration.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./tool": "./src/tool.ts",
+        "./tui": "./src/tui.ts",
+        "./v2/effect": "./src/v2/effect/index.ts",
+        "./v2/effect/integration": "./src/v2/effect/integration.ts",
+        "./v2/effect/plugin": "./src/v2/effect/plugin.ts",
+        "./v2/promise": "./src/v2/promise/index.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "build": "tsc"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/core",
+        "packages/opencode",
+        "packages/tui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/plugin/package.json; consumidores declarados: packages/core, packages/opencode, packages/tui; imports literais: packages/core, packages/opencode, packages/tui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-global-agent",
+      "nome": "@positronic/global-agent",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-global-agent/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/projects": "workspace:*",
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/platform": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-global-agent/src/service.ts",
+              "packages/positronic-global-agent/test/service.test.ts"
+            ]
+          }
+        },
+        "@positronic/platform": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-global-agent/src/harness.ts",
+              "packages/positronic-global-agent/test/harness.test.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 4,
+            "exemplos": [
+              "packages/positronic-global-agent/src/service.ts",
+              "packages/positronic-global-agent/src/tokens.ts",
+              "packages/positronic-global-agent/test/harness.test.ts",
+              "packages/positronic-global-agent/test/service.test.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/positronic-global-agent/src/service.ts",
+              "packages/positronic-global-agent/src/tokens.ts",
+              "packages/positronic-global-agent/test/service.test.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-global-agent/package.json; consumidores declarados: packages/opencode; imports literais: packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-goal",
+      "nome": "@positronic/goal",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-goal/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/projects": "workspace:*",
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-goal/src/service.ts",
+              "packages/positronic-goal/test/service.test.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-goal/src/service.ts",
+              "packages/positronic-goal/test/service.test.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-goal/src/service.ts",
+              "packages/positronic-goal/test/service.test.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-goal/package.json; consumidores declarados: packages/opencode; imports literais: packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-heartbeat",
+      "nome": "@positronic/heartbeat",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-heartbeat/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/projects": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-heartbeat/src/service.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-heartbeat/src/service.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-heartbeat/package.json; consumidores declarados: packages/opencode; imports literais: packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-journal",
+      "nome": "@positronic/journal",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-journal/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/projects": "workspace:*",
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/platform": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/tui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-journal/test/fixture/service.ts"
+            ]
+          }
+        },
+        "@positronic/platform": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/positronic-journal/src/bundle-store.ts",
+              "packages/positronic-journal/src/disk.ts",
+              "packages/positronic-journal/src/outbox.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 4,
+            "exemplos": [
+              "packages/positronic-journal/src/paths.ts",
+              "packages/positronic-journal/src/service.ts",
+              "packages/positronic-journal/test/fixture/service.ts",
+              "packages/positronic-journal/test/paths.test.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-journal/src/service.ts",
+              "packages/positronic-journal/test/fixture/service.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode",
+        "packages/tui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-journal/package.json; consumidores declarados: packages/opencode, packages/tui; imports literais: packages/opencode, packages/tui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-mcp-docker",
+      "nome": "@positronic/mcp-docker",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-mcp-docker/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/projects": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 5,
+            "exemplos": [
+              "packages/positronic-mcp-docker/src/project-registry.ts",
+              "packages/positronic-mcp-docker/test/maintenance.test.ts",
+              "packages/positronic-mcp-docker/test/project-registry.test.ts",
+              "packages/positronic-mcp-docker/test/runtime-policy.test.ts",
+              "packages/positronic-mcp-docker/test/vcs.test.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 13,
+            "exemplos": [
+              "packages/positronic-mcp-docker/src/executor.ts",
+              "packages/positronic-mcp-docker/src/maintenance.ts",
+              "packages/positronic-mcp-docker/src/managed.ts",
+              "packages/positronic-mcp-docker/src/paths.ts",
+              "packages/positronic-mcp-docker/src/project-registry.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 6,
+            "exemplos": [
+              "packages/positronic-mcp-docker/src/project-registry.ts",
+              "packages/positronic-mcp-docker/src/service.ts",
+              "packages/positronic-mcp-docker/test/maintenance.test.ts",
+              "packages/positronic-mcp-docker/test/project-registry.test.ts",
+              "packages/positronic-mcp-docker/test/runtime-policy.test.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-mcp-docker/package.json; consumidores declarados: packages/opencode; imports literais: packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-memory-explorer",
+      "nome": "@positronic/memory-explorer",
+      "classificacao": "uso ainda indeterminado",
+      "manifesto": "packages/positronic-memory-explorer/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/memory-graphify": "workspace:*"
+        },
+        "devDependencies": {
+          "@positronic/projects": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@positronic/memory-graphify": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-memory-explorer/src/service.ts",
+              "packages/positronic-memory-explorer/test/service.test.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-memory-explorer/test/service.test.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-memory-explorer/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção. O typecheck do monorepo o inclui; a ligação efetiva ao Memory Navigator não foi encontrada e deve ser reconciliada com ADR 0016 antes de qualquer retirada."
+    },
+    {
+      "caminho": "packages/positronic-memory-graphify",
+      "nome": "@positronic/memory-graphify",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-memory-graphify/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/projects": "workspace:*",
+          "@positronic/platform": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-memory-explorer",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/tui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/platform": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-memory-graphify/src/lock.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/positronic-memory-graphify/src/service.ts",
+              "packages/positronic-memory-graphify/test/durability.test.ts",
+              "packages/positronic-memory-graphify/test/service.test.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-memory-graphify/src/service.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode",
+        "packages/positronic-memory-explorer",
+        "packages/tui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-memory-graphify/package.json; consumidores declarados: packages/opencode, packages/positronic-memory-explorer, packages/tui; imports literais: packages/opencode, packages/positronic-memory-explorer, packages/tui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-policy-hierarchy",
+      "nome": "@positronic/policy-hierarchy",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-policy-hierarchy/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/projects": "workspace:*",
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-schedule",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-policy-hierarchy/src/store.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-policy-hierarchy/src/service.ts",
+              "packages/positronic-policy-hierarchy/src/store.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-policy-hierarchy/src/service.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode",
+        "packages/positronic-schedule"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-policy-hierarchy/package.json; consumidores declarados: packages/opencode, packages/positronic-schedule; imports literais: packages/opencode, packages/positronic-schedule. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-projects",
+      "nome": "@positronic/projects",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-projects/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-global-agent",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-goal",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-heartbeat",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-journal",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-mcp-docker",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-memory-explorer",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-memory-graphify",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-policy-hierarchy",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-schedule",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-skill-workshop",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/tui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 16,
+            "exemplos": [
+              "packages/positronic-projects/src/capsule.ts",
+              "packages/positronic-projects/src/clone.ts",
+              "packages/positronic-projects/src/git.ts",
+              "packages/positronic-projects/src/registry.ts",
+              "packages/positronic-projects/src/service.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 9,
+            "exemplos": [
+              "packages/positronic-projects/src/service.ts",
+              "packages/positronic-projects/test/capsule.test.ts",
+              "packages/positronic-projects/test/clone.test.ts",
+              "packages/positronic-projects/test/git.test.ts",
+              "packages/positronic-projects/test/inventory.test.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode",
+        "packages/positronic-global-agent",
+        "packages/positronic-goal",
+        "packages/positronic-heartbeat",
+        "packages/positronic-journal",
+        "packages/positronic-mcp-docker",
+        "packages/positronic-memory-explorer",
+        "packages/positronic-memory-graphify",
+        "packages/positronic-policy-hierarchy",
+        "packages/positronic-schedule",
+        "packages/positronic-skill-workshop",
+        "packages/tui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-projects/package.json; consumidores declarados: packages/opencode, packages/positronic-global-agent, packages/positronic-goal, packages/positronic-heartbeat, packages/positronic-journal, packages/positronic-mcp-docker, packages/positronic-memory-explorer, packages/positronic-memory-graphify, packages/positronic-policy-hierarchy, packages/positronic-schedule, packages/positronic-skill-workshop, packages/tui; imports literais: packages/opencode, packages/positronic-global-agent, packages/positronic-goal, packages/positronic-heartbeat, packages/positronic-journal, packages/positronic-mcp-docker, packages/positronic-memory-explorer, packages/positronic-memory-graphify, packages/positronic-policy-hierarchy, packages/positronic-schedule, packages/positronic-skill-workshop, packages/tui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-schedule",
+      "nome": "@positronic/schedule",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-schedule/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/policy-hierarchy": "workspace:*",
+          "@positronic/projects": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/policy-hierarchy": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-schedule/src/policy-decision.ts",
+              "packages/positronic-schedule/src/store.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-schedule/src/service.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-schedule/src/service.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-schedule/package.json; consumidores declarados: packages/opencode; imports literais: packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/positronic-skill-workshop",
+      "nome": "@positronic/skill-workshop",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/positronic-skill-workshop/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@positronic/projects": "workspace:*",
+          "@positronic/opencode-core": "workspace:*",
+          "@positronic/platform": "workspace:*",
+          "@positronic/runtime": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@positronic/opencode-core": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-skill-workshop/src/seed-templates.ts"
+            ]
+          }
+        },
+        "@positronic/platform": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/positronic-skill-workshop/src/store.ts"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-skill-workshop/src/manage.ts",
+              "packages/positronic-skill-workshop/src/service.ts"
+            ]
+          }
+        },
+        "@positronic/runtime": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/positronic-skill-workshop/src/manage.ts",
+              "packages/positronic-skill-workshop/src/service.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000 --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 9,
+      "assets_exemplos": [
+        "packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md",
+        "packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md",
+        "packages/positronic-skill-workshop/assets/mcp-docker-workflow/SKILL.md",
+        "packages/positronic-skill-workshop/assets/memory-care/SKILL.md",
+        "packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md",
+        "packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md",
+        "packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md",
+        "packages/positronic-skill-workshop/assets/runtime-policy-management/SKILL.md"
+      ],
+      "consumidores_import_observados": [
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/positronic-skill-workshop/package.json; consumidores declarados: packages/opencode; imports literais: packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/protocol",
+      "nome": "@opencode-ai/protocol",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/protocol/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/schema": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/client",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/server",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/schema": {
+          "estatico": {
+            "quantidade_arquivos": 19,
+            "exemplos": [
+              "packages/protocol/src/api.ts",
+              "packages/protocol/src/groups/agent.ts",
+              "packages/protocol/src/groups/command.ts",
+              "packages/protocol/src/groups/credential.ts",
+              "packages/protocol/src/groups/event.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/client",
+        "packages/opencode",
+        "packages/server"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/protocol/package.json; consumidores declarados: packages/client, packages/opencode, packages/server; imports literais: packages/client, packages/opencode, packages/server. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/runtime",
+      "nome": "@positronic/runtime",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/runtime/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/core": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-global-agent",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-goal",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-heartbeat",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-journal",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-mcp-docker",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-memory-graphify",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-policy-hierarchy",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-projects",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-schedule",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/positronic-skill-workshop",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/runtime/src/app-node.ts",
+              "packages/runtime/src/layer-node.ts",
+              "packages/runtime/test/identity.test.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./app-node": "./src/app-node.ts",
+        "./layer-node": "./src/layer-node.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test --timeout 30000"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/opencode",
+        "packages/positronic-global-agent",
+        "packages/positronic-goal",
+        "packages/positronic-heartbeat",
+        "packages/positronic-journal",
+        "packages/positronic-mcp-docker",
+        "packages/positronic-memory-graphify",
+        "packages/positronic-policy-hierarchy",
+        "packages/positronic-projects",
+        "packages/positronic-schedule",
+        "packages/positronic-skill-workshop"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/runtime/package.json; consumidores declarados: packages/opencode, packages/positronic-global-agent, packages/positronic-goal, packages/positronic-heartbeat, packages/positronic-journal, packages/positronic-mcp-docker, packages/positronic-memory-graphify, packages/positronic-policy-hierarchy, packages/positronic-projects, packages/positronic-schedule, packages/positronic-skill-workshop; imports literais: packages/opencode, packages/positronic-global-agent, packages/positronic-goal, packages/positronic-heartbeat, packages/positronic-journal, packages/positronic-mcp-docker, packages/positronic-memory-graphify, packages/positronic-policy-hierarchy, packages/positronic-projects, packages/positronic-schedule, packages/positronic-skill-workshop. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/schema",
+      "nome": "@opencode-ai/schema",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/schema/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/client",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/llm",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode-core",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/protocol",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": "./src/index.ts",
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/app",
+        "packages/client",
+        "packages/core",
+        "packages/llm",
+        "packages/opencode",
+        "packages/opencode-core",
+        "packages/protocol"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/schema/package.json; consumidores declarados: packages/app, packages/client, packages/core, packages/llm, packages/opencode, packages/opencode-core, packages/protocol; imports literais: packages/app, packages/client, packages/core, packages/llm, packages/opencode, packages/opencode-core, packages/protocol. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/script",
+      "nome": "@opencode-ai/script",
+      "classificacao": "suporte de build/teste",
+      "manifesto": "packages/script/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/cli",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": "./src/index.ts"
+      },
+      "bin": null,
+      "scripts": {},
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/cli",
+        "packages/desktop",
+        "packages/opencode",
+        "packages/plugin",
+        "packages/sdk/js",
+        "packages/ui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/script/package.json; consumidores declarados: packages/cli, packages/opencode; imports literais: packages/cli, packages/desktop, packages/opencode, packages/plugin, packages/sdk/js, packages/ui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/sdk-next",
+      "nome": "@opencode-ai/sdk-next",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/sdk-next/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/client": "workspace:*",
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/server": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/client": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/sdk-next/src/index.ts",
+              "packages/sdk-next/src/opencode.ts"
+            ]
+          }
+        },
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/sdk-next/src/opencode.ts",
+              "packages/sdk-next/src/tool.ts",
+              "packages/sdk-next/test/embedded.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk-next": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/sdk-next/test/import-boundaries.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/server": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/sdk-next/src/opencode.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "test": "bun test --timeout 5000",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/sdk-next/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/sdk/js",
+      "nome": "@opencode-ai/sdk",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/sdk/js/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/cli",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/plugin",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/session-ui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/slack",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/tui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/script": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/sdk/js/script/publish.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/sdk/js/example/example.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.ts",
+        "./client": "./src/client.ts",
+        "./server": "./src/server.ts",
+        "./v2": "./src/v2/index.ts",
+        "./v2/client": "./src/v2/client.ts",
+        "./v2/gen/client": "./src/v2/gen/client/index.ts",
+        "./v2/server": "./src/v2/server.ts",
+        "./v2/types": "./src/v2/gen/types.gen.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "test": "bun test",
+        "typecheck": "tsgo --noEmit",
+        "build": "bun ./script/build.ts"
+      },
+      "gerados_quantidade": 30,
+      "gerados_exemplos": [
+        "packages/sdk/js/src/gen/client.gen.ts",
+        "packages/sdk/js/src/gen/client/client.gen.ts",
+        "packages/sdk/js/src/gen/client/index.ts",
+        "packages/sdk/js/src/gen/client/types.gen.ts",
+        "packages/sdk/js/src/gen/client/utils.gen.ts",
+        "packages/sdk/js/src/gen/core/auth.gen.ts",
+        "packages/sdk/js/src/gen/core/bodySerializer.gen.ts",
+        "packages/sdk/js/src/gen/core/params.gen.ts"
+      ],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/app",
+        "packages/cli",
+        "packages/core",
+        "packages/enterprise",
+        "packages/opencode",
+        "packages/plugin",
+        "packages/session-ui",
+        "packages/slack",
+        "packages/storybook",
+        "packages/tui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/sdk/js/package.json; consumidores declarados: packages/app, packages/cli, packages/opencode, packages/plugin, packages/session-ui, packages/slack, packages/tui; imports literais: packages/app, packages/cli, packages/core, packages/enterprise, packages/opencode, packages/plugin, packages/session-ui, packages/slack, packages/storybook, packages/tui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/server",
+      "nome": "@opencode-ai/server",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/server/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/protocol": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/cli",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/client",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/sdk-next",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 22,
+            "exemplos": [
+              "packages/server/src/handlers/agent.ts",
+              "packages/server/src/handlers/catalog.ts",
+              "packages/server/src/handlers/command.ts",
+              "packages/server/src/handlers/credential.ts",
+              "packages/server/src/handlers/event.ts"
+            ]
+          }
+        },
+        "@opencode-ai/protocol": {
+          "estatico": {
+            "quantidade_arquivos": 13,
+            "exemplos": [
+              "packages/server/src/api.ts",
+              "packages/server/src/handlers/event.ts",
+              "packages/server/src/handlers/integration.ts",
+              "packages/server/src/handlers/message.ts",
+              "packages/server/src/handlers/permission.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./*": "./src/*.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/cli",
+        "packages/client",
+        "packages/opencode",
+        "packages/sdk-next"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/server/package.json; consumidores declarados: packages/cli, packages/client, packages/opencode, packages/sdk-next; imports literais: packages/cli, packages/client, packages/opencode, packages/sdk-next. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/session-ui",
+      "nome": "@opencode-ai/session-ui",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/session-ui/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/client": "file:../app/vendor/opencode-ai-client-1.17.13-v2.tgz",
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/sdk": "workspace:*",
+          "@opencode-ai/ui": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/enterprise",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/storybook",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/client": {
+          "estatico": {
+            "quantidade_arquivos": 5,
+            "exemplos": [
+              "packages/session-ui/src/components/session-diff.ts",
+              "packages/session-ui/src/components/session-review.tsx",
+              "packages/session-ui/src/components/session-turn.tsx",
+              "packages/session-ui/src/context/data.tsx",
+              "packages/session-ui/src/v2/components/session-review-file-preview-v2.tsx"
+            ]
+          }
+        },
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 10,
+            "exemplos": [
+              "packages/session-ui/src/components/file.tsx",
+              "packages/session-ui/src/components/line-comment.tsx",
+              "packages/session-ui/src/components/markdown-cache.tsx",
+              "packages/session-ui/src/components/markdown.tsx",
+              "packages/session-ui/src/components/message-file.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 14,
+            "exemplos": [
+              "packages/session-ui/src/components/file-media.tsx",
+              "packages/session-ui/src/components/message-file.test.ts",
+              "packages/session-ui/src/components/message-file.ts",
+              "packages/session-ui/src/components/message-nav.tsx",
+              "packages/session-ui/src/components/part-default-open.test.ts"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 38,
+            "exemplos": [
+              "packages/session-ui/src/components/basic-tool.stories.tsx",
+              "packages/session-ui/src/components/basic-tool.tsx",
+              "packages/session-ui/src/components/dock-prompt.stories.tsx",
+              "packages/session-ui/src/components/dock-prompt.tsx",
+              "packages/session-ui/src/components/file-media.tsx"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./*": "./src/components/*.tsx",
+        "./session-diff": "./src/components/session-diff.ts",
+        "./message-file": "./src/components/message-file.ts",
+        "./message-part-text": "./src/components/message-part-text.ts",
+        "./markdown-stream": "./src/components/markdown-stream.ts",
+        "./markdown-cache": "./src/components/markdown-cache.tsx",
+        "./line-comment-styles": "./src/components/line-comment-styles.ts",
+        "./pierre": "./src/pierre/index.ts",
+        "./pierre/*": "./src/pierre/*.ts",
+        "./context": "./src/context/index.ts",
+        "./context/*": "./src/context/*.tsx",
+        "./styles": "./src/styles/index.css",
+        "./v2/*.css": "./src/v2/components/*.css",
+        "./v2/*": "./src/v2/components/*.tsx",
+        "./v2/prompt-input": "./src/v2/components/prompt-input/index.tsx",
+        "./v2/prompt-input/interaction": "./src/v2/components/prompt-input/interaction.ts",
+        "./v2/prompt-input/store": "./src/v2/components/prompt-input/store.ts",
+        "./v2/prompt-input/types": "./src/v2/components/prompt-input/types.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test src --only-failures"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/app",
+        "packages/enterprise",
+        "packages/storybook"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/session-ui/package.json; consumidores declarados: packages/app, packages/enterprise, packages/storybook; imports literais: packages/app, packages/enterprise, packages/storybook. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/slack",
+      "nome": "@opencode-ai/slack",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/slack/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/sdk": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/slack/src/index.ts"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "dev": "bun run src/index.ts",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/slack/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/stats/app",
+      "nome": "@opencode-ai/stats-app",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/stats/app/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/stats-core": "workspace:*",
+          "@opencode-ai/ui": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/console-app": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/stats/app/src/lib/language.ts"
+            ]
+          }
+        },
+        "@opencode-ai/stats-core": {
+          "estatico": {
+            "quantidade_arquivos": 3,
+            "exemplos": [
+              "packages/stats/app/src/routes/[lab]/[model].tsx",
+              "packages/stats/app/src/routes/model-catalog.ts",
+              "packages/stats/app/src/routes/sitemap.xml.ts"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 8,
+            "exemplos": [
+              "packages/stats/app/src/component/model-compare-detail.tsx",
+              "packages/stats/app/src/context/i18n.tsx",
+              "packages/stats/app/src/context/language.tsx",
+              "packages/stats/app/src/routes/[lab]/[model].tsx",
+              "packages/stats/app/src/routes/[lab]/index.tsx"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "typecheck": "tsgo --noEmit",
+        "dev": "vite dev --host 0.0.0.0",
+        "build": "vite build",
+        "start": "vite start"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 4,
+      "assets_exemplos": [
+        "packages/stats/app/public/banner.jpg",
+        "packages/stats/app/public/banner.png",
+        "packages/stats/app/src/asset/logo-ornate-dark.svg",
+        "packages/stats/app/src/asset/logo-ornate-light.svg"
+      ],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/stats/app/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/stats/core",
+      "nome": "@opencode-ai/stats-core",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/stats/core/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/stats/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/stats/server",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {},
+      "exports": {
+        ".": "./src/index.ts",
+        "./athena": "./src/athena.ts",
+        "./config": "./src/config.ts",
+        "./database": "./src/database.ts",
+        "./database/*": "./src/database/*.ts",
+        "./domain/*": "./src/domain/*.ts",
+        "./r2-sql": "./src/r2-sql.ts",
+        "./runtime": "./src/runtime.ts",
+        "./stat-sync": "./src/stat-sync.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
+        "db:check-unique-users": "bun src/ensure-unique-users.ts --check",
+        "db:ensure-unique-users": "bun src/ensure-unique-users.ts",
+        "db:migrate": "bun src/migrate.ts",
+        "db:push": "drizzle-kit push --config=drizzle.config.ts",
+        "db:studio": "drizzle-kit studio --config=drizzle.config.ts",
+        "honeycomb:backfill": "bun src/honeycomb-backfill.ts",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [
+        "packages/stats/app",
+        "packages/stats/server"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/stats/core/package.json; consumidores declarados: packages/stats/app, packages/stats/server; imports literais: packages/stats/app, packages/stats/server. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/stats/server",
+      "nome": "@opencode-ai/stats-server",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/stats/server/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/stats-core": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/stats-core": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/stats/server/src/stat-sync.ts"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/server.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "start": "bun src/server.ts",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/stats/server/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/storybook",
+      "nome": "@opencode-ai/storybook",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/storybook/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {
+          "@opencode-ai/session-ui": "workspace:*",
+          "@opencode-ai/ui": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "@opencode-ai/app": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/storybook/.storybook/mocks/app/context/platform.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/storybook/.storybook/mocks/app/context/server-sync.ts"
+            ]
+          }
+        },
+        "@opencode-ai/session-ui": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/storybook/.storybook/preview.tsx"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/storybook/.storybook/preview.tsx"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "storybook": "storybook dev -p 6006",
+        "build": "storybook build"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 0,
+      "assets_exemplos": [],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/storybook/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/tui",
+      "nome": "@opencode-ai/tui",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/tui/package.json",
+      "dependencias_locais": {
+        "dependencies": {
+          "@opencode-ai/core": "workspace:*",
+          "@opencode-ai/plugin": "workspace:*",
+          "@opencode-ai/sdk": "workspace:*",
+          "@opencode-ai/ui": "workspace:*",
+          "@positronic/journal": "workspace:*",
+          "@positronic/memory-graphify": "workspace:*",
+          "@positronic/projects": "workspace:*"
+        },
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/cli",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/opencode",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/core": {
+          "estatico": {
+            "quantidade_arquivos": 11,
+            "exemplos": [
+              "packages/tui/src/app.tsx",
+              "packages/tui/src/component/dialog-debug.tsx",
+              "packages/tui/src/component/error-component.tsx",
+              "packages/tui/src/component/prompt/index.tsx",
+              "packages/tui/src/context/kv.tsx"
+            ]
+          },
+          "dinamico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/tui/src/clipboard.ts"
+            ]
+          }
+        },
+        "@opencode-ai/plugin": {
+          "estatico": {
+            "quantidade_arquivos": 137,
+            "exemplos": [
+              "packages/tui/src/feature-plugins/builtins.ts",
+              "packages/tui/src/feature-plugins/home/footer.tsx",
+              "packages/tui/src/feature-plugins/home/tips-view.tsx",
+              "packages/tui/src/feature-plugins/home/tips.tsx",
+              "packages/tui/src/feature-plugins/positronic/agent-harness/api.ts"
+            ]
+          }
+        },
+        "@opencode-ai/sdk": {
+          "estatico": {
+            "quantidade_arquivos": 32,
+            "exemplos": [
+              "packages/tui/src/component/dialog-console-org.tsx",
+              "packages/tui/src/component/dialog-move-session.tsx",
+              "packages/tui/src/component/dialog-provider.tsx",
+              "packages/tui/src/component/dialog-workspace-create.tsx",
+              "packages/tui/src/component/dialog-workspace-file-changes.tsx"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/tui/src/attention.ts"
+            ]
+          }
+        },
+        "@positronic/journal": {
+          "estatico": {
+            "quantidade_arquivos": 9,
+            "exemplos": [
+              "packages/tui/src/feature-plugins/positronic/journal/actions.ts",
+              "packages/tui/src/feature-plugins/positronic/journal/api.ts",
+              "packages/tui/src/feature-plugins/positronic/journal/inspection.ts",
+              "packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx",
+              "packages/tui/src/feature-plugins/positronic/journal/navigation.ts"
+            ]
+          }
+        },
+        "@positronic/memory-graphify": {
+          "estatico": {
+            "quantidade_arquivos": 5,
+            "exemplos": [
+              "packages/tui/src/feature-plugins/positronic/memory/api.ts",
+              "packages/tui/src/feature-plugins/positronic/memory/detail.tsx",
+              "packages/tui/src/feature-plugins/positronic/memory/presentation.ts",
+              "packages/tui/src/feature-plugins/positronic/memory/types.ts",
+              "packages/tui/src/feature-plugins/positronic/memory/workspace.tsx"
+            ]
+          }
+        },
+        "@positronic/projects": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/tui/src/feature-plugins/positronic/mcp/manage.tsx",
+              "packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts"
+            ]
+          }
+        },
+        "opencode": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx"
+            ]
+          }
+        }
+      },
+      "exports": {
+        ".": "./src/index.tsx",
+        "./builtins": "./src/feature-plugins/builtins.ts",
+        "./config": "./src/config/index.tsx",
+        "./context/args": "./src/context/args.tsx",
+        "./context/epilogue": "./src/context/epilogue.tsx",
+        "./context/exit": "./src/context/exit.tsx",
+        "./context/kv": "./src/context/kv.tsx",
+        "./context/project": "./src/context/project.tsx",
+        "./context/runtime": "./src/context/runtime.tsx",
+        "./context/sdk": "./src/context/sdk.tsx",
+        "./context/sync": "./src/context/sync.tsx",
+        "./context/theme": "./src/context/theme.tsx",
+        "./context/editor": "./src/context/editor.ts",
+        "./context/clipboard": "./src/context/clipboard.tsx",
+        "./attention": "./src/attention.ts",
+        "./editor": "./src/editor.ts",
+        "./editor-zed": "./src/editor-zed.ts",
+        "./runtime": "./src/runtime.tsx",
+        "./terminal-win32": "./src/terminal-win32.ts",
+        "./config/keybind": "./src/config/keybind.ts",
+        "./keymap": "./src/keymap.tsx",
+        "./prompt/display": "./src/prompt/display.ts",
+        "./plugin/runtime": "./src/plugin/runtime.tsx",
+        "./plugin/slots": "./src/plugin/slots.tsx",
+        "./plugin/command-shim": "./src/plugin/command-shim.ts",
+        "./parsers-config": "./src/parsers-config.ts",
+        "./util/error": "./src/util/error.ts",
+        "./util/locale": "./src/util/locale.ts",
+        "./util/persistence": "./src/util/persistence.ts",
+        "./util/record": "./src/util/record.ts",
+        "./logo": "./src/logo.ts",
+        "./ui/dialog": "./src/ui/dialog.tsx",
+        "./ui/spinner": "./src/ui/spinner.ts",
+        "./ui/toast": "./src/ui/toast.tsx",
+        "./component/spinner": "./src/component/spinner.tsx",
+        "./component/register-spinner": "./src/component/register-spinner.ts"
+      },
+      "bin": null,
+      "scripts": {
+        "test": "bun test --timeout 30000 --only-failures",
+        "typecheck": "tsgo --noEmit"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 33,
+      "assets_exemplos": [
+        "packages/tui/src/theme/assets/aura.json",
+        "packages/tui/src/theme/assets/ayu.json",
+        "packages/tui/src/theme/assets/carbonfox.json",
+        "packages/tui/src/theme/assets/catppuccin-frappe.json",
+        "packages/tui/src/theme/assets/catppuccin-macchiato.json",
+        "packages/tui/src/theme/assets/catppuccin.json",
+        "packages/tui/src/theme/assets/cobalt2.json",
+        "packages/tui/src/theme/assets/cursor.json"
+      ],
+      "consumidores_import_observados": [
+        "packages/cli",
+        "packages/opencode"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/tui/package.json; consumidores declarados: packages/cli, packages/opencode; imports literais: packages/cli, packages/opencode. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/ui",
+      "nome": "@opencode-ai/ui",
+      "classificacao": "obrigatório no produto ou fluxo mantido",
+      "manifesto": "packages/ui/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {},
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [
+        {
+          "workspace": "packages/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/console/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/desktop",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/enterprise",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/session-ui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/stats/app",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/storybook",
+          "tipo": "devDependencies",
+          "declaracao": "workspace:*"
+        },
+        {
+          "workspace": "packages/tui",
+          "tipo": "dependencies",
+          "declaracao": "workspace:*"
+        }
+      ],
+      "imports_observados": {
+        "@opencode-ai/script": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/ui/script/publish.ts"
+            ]
+          }
+        },
+        "@opencode-ai/ui": {
+          "estatico": {
+            "quantidade_arquivos": 1,
+            "exemplos": [
+              "packages/ui/src/components/list.tsx"
+            ]
+          }
+        }
+      },
+      "exports": {
+        "./package.json": "./package.json",
+        "./*": "./src/components/*.tsx",
+        "./i18n/*": "./src/i18n/*.ts",
+        "./hooks": "./src/hooks/index.ts",
+        "./context": "./src/context/index.ts",
+        "./context/*": "./src/context/*.tsx",
+        "./storybook/scaffold": "./src/storybook/scaffold.tsx",
+        "./storybook/fixtures": "./src/storybook/fixtures.ts",
+        "./styles": "./src/styles/index.css",
+        "./styles/tailwind": "./src/styles/tailwind/index.css",
+        "./theme": "./src/theme/index.ts",
+        "./theme/*": "./src/theme/*.ts",
+        "./theme/context": "./src/theme/context.tsx",
+        "./icons/provider": "./src/components/provider-icons/types.ts",
+        "./icons/file-type": "./src/components/file-icons/types.ts",
+        "./icons/app": "./src/components/app-icons/types.ts",
+        "./fonts/*": "./src/assets/fonts/*",
+        "./audio/*": "./src/assets/audio/*",
+        "./v2/*.css": "./src/v2/components/*.css",
+        "./v2/*": "./src/v2/components/*.tsx",
+        "./v2/styles/*": "./src/v2/styles/*"
+      },
+      "bin": null,
+      "scripts": {
+        "build": "rm -rf dist && tsc -p tsconfig.build.json",
+        "typecheck": "tsgo --noEmit",
+        "test": "bun test src --only-failures",
+        "dev": "vite",
+        "generate:tailwind": "bun run script/tailwind.ts",
+        "generate:v2-oc2": "bun run script/build-oc2-v2-overrides.ts"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 1317,
+      "assets_exemplos": [
+        "packages/ui/src/assets/audio/alert-01.aac",
+        "packages/ui/src/assets/audio/alert-01.mp3",
+        "packages/ui/src/assets/audio/alert-02.aac",
+        "packages/ui/src/assets/audio/alert-02.mp3",
+        "packages/ui/src/assets/audio/alert-03.aac",
+        "packages/ui/src/assets/audio/alert-03.mp3",
+        "packages/ui/src/assets/audio/alert-04.aac",
+        "packages/ui/src/assets/audio/alert-04.mp3"
+      ],
+      "consumidores_import_observados": [
+        "packages/app",
+        "packages/console/app",
+        "packages/desktop",
+        "packages/enterprise",
+        "packages/session-ui",
+        "packages/stats/app",
+        "packages/storybook",
+        "packages/tui"
+      ],
+      "evidencia_e_consequencia": "Manifesto packages/ui/package.json; consumidores declarados: packages/app, packages/console/app, packages/desktop, packages/enterprise, packages/session-ui, packages/stats/app, packages/storybook, packages/tui; imports literais: packages/app, packages/console/app, packages/desktop, packages/enterprise, packages/session-ui, packages/stats/app, packages/storybook, packages/tui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    },
+    {
+      "caminho": "packages/web",
+      "nome": "@opencode-ai/web",
+      "classificacao": "superfície opcional; suporte público indeterminado",
+      "manifesto": "packages/web/package.json",
+      "dependencias_locais": {
+        "dependencies": {},
+        "devDependencies": {
+          "opencode": "workspace:*"
+        },
+        "peerDependencies": {},
+        "optionalDependencies": {}
+      },
+      "consumidores_manifesto": [],
+      "imports_observados": {
+        "opencode": {
+          "estatico": {
+            "quantidade_arquivos": 2,
+            "exemplos": [
+              "packages/web/src/components/Share.tsx",
+              "packages/web/src/components/share/part.tsx"
+            ]
+          }
+        }
+      },
+      "exports": null,
+      "bin": null,
+      "scripts": {
+        "dev": "astro dev",
+        "dev:remote": "VITE_API_URL=https://api.opencode.ai astro dev",
+        "start": "astro dev",
+        "build": "astro build",
+        "preview": "astro preview",
+        "astro": "astro"
+      },
+      "gerados_quantidade": 0,
+      "gerados_exemplos": [],
+      "assets_quantidade": 28,
+      "assets_exemplos": [
+        "packages/web/public/apple-touch-icon-v3.png",
+        "packages/web/public/apple-touch-icon.png",
+        "packages/web/public/favicon-96x96-v3.png",
+        "packages/web/public/favicon-96x96.png",
+        "packages/web/public/favicon-v3.ico",
+        "packages/web/public/favicon-v3.svg",
+        "packages/web/public/favicon.ico",
+        "packages/web/public/favicon.svg"
+      ],
+      "consumidores_import_observados": [],
+      "evidencia_e_consequencia": "Manifesto packages/web/package.json; consumidores declarados: nenhum observado em manifests de workspace; imports literais: nenhum observado entre workspaces. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+    }
+  ]
+}

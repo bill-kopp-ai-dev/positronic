@@ -183,6 +183,6 @@ Any bypass returns `WorkshopError({ reason: "forbidden-global-action"
 
 ## Related documents
 
-- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
-- [Wireframes by state](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/skills-TUI-layout.md)
-- [ADR 0018 — Skills management](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0018-skill-management.md)
+- [Plan formal](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
+- [Wireframes by state](../../../../../../positronic/docs/reference/tui/skills-TUI-layout.md)
+- [ADR 0018 — Skills management](../../../../../../positronic/docs/decisions/0018-skill-management.md)

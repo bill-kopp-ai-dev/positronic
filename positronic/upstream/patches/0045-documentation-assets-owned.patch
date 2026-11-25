@@ -2658,7 +2658,7 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  workshop is the operator-directed surface.
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/README.md i/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e959964430e49fdf6f0713facc05e093f41b688
+index 0000000000000000000000000000000000000000..88f8decb322462872284cea19db6ec394821c8dc
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/README.md
 @@ -0,0 +1,256 @@
@@ -2671,11 +2671,11 @@ index 0000000000000000000000000000000000000000..0e959964430e49fdf6f0713facc05e09
 +
 +This document is the entry point for operators and contributors who
 +land in the source tree. For the original design rationale see
-+[`projects-TUI.md`](../../../../../../positronic/docs/TUIs/projects-TUI.md);
++[`projects-TUI.md`](../../../../../../positronic/docs/reference/tui/projects-TUI.md);
 +for the formal implementation plan see
-+[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../../../../../../positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
++[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 +and
-+[`projects-TUI-layout.md`](../../../../../../positronic/docs/TUIs/projects-TUI-layout.md).
++[`projects-TUI-layout.md`](../../../../../../positronic/docs/reference/tui/projects-TUI-layout.md).
 +
 +## Preview
 +
@@ -2699,7 +2699,7 @@ index 0000000000000000000000000000000000000000..0e959964430e49fdf6f0713facc05e09
 +```
 +
 +The full ASCII preview (state `browse + project selected`) lives in
-+[`projects-TUI-preview.txt`](../../../../../../positronic/docs/TUIs/projects-TUI-preview.txt).
++[`projects-TUI-preview.txt`](../../../../../../positronic/docs/reference/tui/projects-TUI-preview.txt).
 +
 +## What the TUI does (v1)
 +
@@ -2912,15 +2912,15 @@ index 0000000000000000000000000000000000000000..0e959964430e49fdf6f0713facc05e09
 +
 +## Related documents
 +
-+- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
-+- [Wireframes by state](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/projects-TUI-layout.md)
-+- [ASCII preview](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/projects-TUI-preview.txt)
-+- [Capability document](file:///home/bill/Projects/alternative-positronic/positronic/docs/capabilities/project.md)
-+- [ADR 0007 — Projects registry](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0007-projects-registry.md)
-+- [TEST-GUIDE §TUI de projetos](file:///home/bill/Projects/alternative-positronic/TEST-GUIDE.md#tui-de-projetos)
++- [Plan formal](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
++- [Wireframes by state](../../../../../../positronic/docs/reference/tui/projects-TUI-layout.md)
++- [ASCII preview](../../../../../../positronic/docs/reference/tui/projects-TUI-preview.txt)
++- [Capability document](../../../../../../positronic/docs/capabilities/project.md)
++- [ADR 0007 — Projects registry](../../../../../../positronic/docs/decisions/0007-projects-registry.md)
++- [TEST-GUIDE §TUI de projetos](../../../../../../TEST-GUIDE.md#tui-de-projetos-entrada-e-smoke)
 diff --git c/packages/tui/src/feature-plugins/positronic/skills/README.md i/packages/tui/src/feature-plugins/positronic/skills/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..fcc74302c947154227ced684c748173f75d219aa
+index 0000000000000000000000000000000000000000..32663db0af3ffed6deb1068a6ce6bc63b7fd4149
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/skills/README.md
 @@ -0,0 +1,188 @@
@@ -3109,6 +3109,6 @@ index 0000000000000000000000000000000000000000..fcc74302c947154227ced684c748173f
 +
 +## Related documents
 +
-+- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
-+- [Wireframes by state](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/skills-TUI-layout.md)
-+- [ADR 0018 — Skills management](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0018-skill-management.md)
++- [Plan formal](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
++- [Wireframes by state](../../../../../../positronic/docs/reference/tui/skills-TUI-layout.md)
++- [ADR 0018 — Skills management](../../../../../../positronic/docs/decisions/0018-skill-management.md)
