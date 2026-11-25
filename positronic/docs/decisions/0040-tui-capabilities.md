@@ -207,3 +207,11 @@ grupo do agente.
 
 Nenhuma ação do painel envia prompt, troca o projeto da sessão ou escreve no
 cgroup. A rota preserva a origem: reabri-la não empilha rotas.
+
+## Adendo — colagem e histórico de streaming (2026-11-25)
+
+O submit expande uma parte de texto colado somente enquanto seu marcador ainda
+existe no compositor. Apagar ou editar o marcador remove o conteúdo do prompt.
+Mensagens históricas sem `time.completed` são renderizadas como Markdown quando
+o status da sessão é `idle`; estado desconhecido ou ocupado preserva a proteção
+de streaming em texto simples.

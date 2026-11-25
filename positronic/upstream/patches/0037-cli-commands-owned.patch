@@ -1108,10 +1108,10 @@ index 0000000000000000000000000000000000000000..5f5730812140e60d605831fdeae0d8b4
 +})
 diff --git c/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b4b9294ea0bad8458147c6614eaace0def75f0a
+index 0000000000000000000000000000000000000000..d85b17192b6ee36fc0524b393711ab190c315e64
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
-@@ -0,0 +1,1048 @@
+@@ -0,0 +1,1062 @@
 +import { Effect, Schema } from "effect"
 +import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
 +import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
@@ -1508,8 +1508,22 @@ index 0000000000000000000000000000000000000000..1b4b9294ea0bad8458147c6614eaace0
 +      .command(PositronicMcpServerRecoverRunsCommand)
 +      .command(PositronicMcpServerDeleteCommand)
 +      .command(PositronicMcpServerRestoreCommand)
++      .command(PositronicMcpServerRepairRegistryCommand)
 +      .demandCommand(),
 +  async handler() {},
++})
++
++export const PositronicMcpServerRepairRegistryCommand = effectCmd({
++  command: "repair-registry",
++  describe: "inspect or repair a corrupt managed MCP registry",
++  instance: false,
++  builder: (yargs) => yargs
++    .option("strategy", { choices: ["list", "discard", "rebuild"] as const, default: "list" as const })
++    .option("confirm", { type: "string", describe: "required for discard or rebuild: repair-registry" }),
++  handler: Effect.fn("Cli.positronic.mcp.server.repairRegistry")(function* (args) {
++    const docker = yield* McpDocker.Service
++    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.repairRegistry(args.strategy, args.confirm)), null, 2))
++  }),
 +})
 +
 +export const PositronicMcpServerInspectCommand = effectCmd({

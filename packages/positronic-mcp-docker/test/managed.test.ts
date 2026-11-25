@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink, chmod } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createHash } from "node:crypto"
@@ -464,6 +464,26 @@ describe("managed MCP servers", () => {
     await expect(managed.registry()).rejects.toThrow('server "weather" has invalid field "version" (servers[0].version)')
   })
 
+  test("lists and discards corrupt registry entries with a backup and audit receipt", async () => {
+    const { managed, home } = await setup()
+    await mkdir(join(home, "mcp"), { recursive: true })
+    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{ id: "weather", version: false }] }))
+    expect((await managed.repairRegistry()).repaired).toBe(false)
+    await expect(managed.repairRegistry("discard")).rejects.toThrow("type repair-registry")
+    const result = await managed.repairRegistry("discard", "repair-registry")
+    expect(result.repaired).toBe(true)
+    expect(await managed.list()).toEqual([])
+    expect(await Bun.file(join(result.backup!, "registry.json")).exists()).toBe(true)
+    expect(await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home })), "utf8")).toContain("repair-registry")
+  })
+
+  test("writes a recoverable registry snapshot before mutation", async () => {
+    const { managed, home } = await setup()
+    await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    const backups = await (await import("node:fs/promises")).readdir(join(home, "mcp", "backups"))
+    expect(backups.some((entry) => entry.includes("registry-snapshot"))).toBe(true)
+  })
+
   test("scope change archives obsolete configuration files and supports recovery", async () => {
     const { managed, first, home } = await setup()
     const global = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
@@ -508,6 +528,7 @@ describe("managed MCP servers", () => {
     const { managed, home } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
     await mkdir(join(home, "mcp", "backups"), { recursive: true, mode: 0o500 })
+    await chmod(join(home, "mcp", "backups"), 0o500)
     expect(managed.delete("notes", server.revision, "notes")).rejects.toThrow()
     const audit = (await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home })), "utf8"))
       .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string })

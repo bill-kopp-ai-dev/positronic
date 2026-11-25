@@ -9369,10 +9369,10 @@ index 0000000000000000000000000000000000000000..d58a90c8d33e7bf049c80f5f1cc79da4
 +export * as MaintenanceJobs from "./maintenance"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca26a281b7
+index 0000000000000000000000000000000000000000..4415a3d0f9638bd17dd8e1057fca788b1863052e
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,1014 @@
+@@ -0,0 +1,1056 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -9431,6 +9431,7 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +}
 +
 +export type TransitionResult = { server: InstalledServer; backup: string; idempotencyKey: string }
++export type RegistryRepair = "list" | "discard" | "rebuild"
 +
 +export type LifecycleEvent = {
 +  attempt: string
@@ -9633,6 +9634,30 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +    return decoded.value
 +  }
 +
++  async repairRegistry(strategy: RegistryRepair = "list", confirmation?: string) {
++    return this.locked(async () => {
++      const file = registryPath(this.paths)
++      const value = await readJson(file)
++      const diagnostics = diagnoseRegistry(value)
++      if (!diagnostics.length) return { repaired: false, diagnostics: [] as ReturnType<typeof diagnoseRegistry> }
++      if (strategy === "list") return { repaired: false, diagnostics }
++      if (confirmation !== "repair-registry") throw error("invalid-profile", "type repair-registry to confirm registry repair")
++      const backup = join(this.paths.home, "mcp", "backups", `${new Date().toISOString().replaceAll(":", "-")}-registry-corrupt`)
++      await mkdir(backup, { recursive: true, mode: 0o700 })
++      await writeJson(join(backup, "registry.json"), value)
++      const servers = value && typeof value === "object" && "servers" in value && Array.isArray(value.servers) ? value.servers : []
++      const repaired = strategy === "discard"
++        ? servers.filter((server) => Schema.decodeUnknownOption(InstalledServer)(server)._tag === "Some")
++        : await this.rebuildRegistryFromBackups()
++      const registry: RegistryV2 = { schemaVersion: 2, servers: repaired.map((server) => Schema.decodeUnknownSync(InstalledServer)(server)) }
++      validateRegistry(registry)
++      await this.audit("repair-registry", "registry", "started")
++      await writeJson(file, registry)
++      await this.audit("repair-registry", "registry", "committed", undefined, undefined, undefined)
++      return { repaired: true, diagnostics, backup, registry }
++    })
++  }
++
 +  async list(): Promise<InstalledServer[]> {
 +    return [...(await this.registry()).servers]
 +  }
@@ -9748,7 +9773,7 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +      const next: InstalledServer = { ...previous, activated, revision: revision + 1 }
 +      validateServer(next)
 +      await this.audit("activation", id, "started")
-+      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) })
++      await this.writeRegistry({ ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) }, registry)
 +      await this.audit("activation", id, "committed")
 +      return next
 +    }).catch(async (cause) => {
@@ -9929,7 +9954,7 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +          validateConfig(config)
 +          await writeJson(item.path, config)
 +        }
-+        await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === input.id ? next : item) })
++        await this.writeRegistry({ ...registry, servers: registry.servers.map((item) => item.id === input.id ? next : item) }, registry)
 +        // Revoking local access leaves its project setup dormant. The access gate
 +        // still uses allowedProjects, and reassigning the project can reuse it.
 +        if (previous.scope !== "local" || input.targetScope !== "local") {
@@ -10042,7 +10067,7 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +      for (const [index, file] of locations.entries()) {
 +        if (await Bun.file(file).exists()) await cp(file, join(backup, `config-${index}.json`))
 +      }
-+      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.filter((item) => item.id !== id) })
++      await this.writeRegistry({ ...registry, servers: registry.servers.filter((item) => item.id !== id) }, registry)
 +      for (const file of locations) if (await Bun.file(file).exists()) await rm(file)
 +      await this.audit("delete", id, "committed")
 +      return { backup }
@@ -10094,7 +10119,7 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +        validateConfig(config.value)
 +        await writeJson(file, config.value)
 +      }
-+      await writeJson(registryPath(this.paths), { ...registry, servers: [...registry.servers, server] })
++      await this.writeRegistry({ ...registry, servers: [...registry.servers, server] }, registry)
 +      await this.audit("restore", server.id, "committed")
 +      return server
 +    })
@@ -10257,7 +10282,7 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +      const output = await change(await this.registry())
 +      validateRegistry(output.registry)
 +      await this.audit(action, id, "started")
-+      await writeJson(registryPath(this.paths), output.registry)
++      await this.writeRegistry(output.registry, await this.registry())
 +      await this.audit(action, id, "committed")
 +      return output.result
 +    })
@@ -10271,6 +10296,23 @@ index 0000000000000000000000000000000000000000..f06e9e062299563cc935050772f8d7ca
 +      await handle.writeFile(JSON.stringify({ ts: new Date().toISOString(), capability: `experimental.positronic.mcp.server.${action}`, id, result, project, tool, ...lifecycle }) + "\n")
 +      await handle.sync()
 +    } finally { await handle.close() }
++  }
++
++  private async writeRegistry(registry: RegistryV2, previous: RegistryV2): Promise<void> {
++    const backups = join(this.paths.home, "mcp", "backups")
++    const snapshot = join(backups, `${new Date().toISOString().replaceAll(":", "-")}-registry-snapshot-${crypto.randomUUID().slice(0, 8)}`)
++    await mkdir(snapshot, { recursive: true, mode: 0o700 })
++    await writeJson(join(snapshot, "registry.json"), previous)
++    const snapshots = (await readdir(backups, { withFileTypes: true })).filter((entry) => entry.isDirectory() && entry.name.includes("-registry-snapshot-")).sort((a, b) => a.name.localeCompare(b.name))
++    await Promise.all(snapshots.slice(0, -10).map((entry) => rm(join(backups, entry.name), { recursive: true, force: true })))
++    await writeJson(registryPath(this.paths), registry)
++  }
++
++  private async rebuildRegistryFromBackups(): Promise<unknown[]> {
++    const backups = join(this.paths.home, "mcp", "backups")
++    const entries = await readdir(backups, { withFileTypes: true }).catch(() => [])
++    const servers = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => readJson(join(backups, entry.name, "server.json"))))
++    return servers.filter((server): server is InstalledServer => Schema.decodeUnknownOption(InstalledServer)(server)._tag === "Some")
 +  }
 +
 +  private async locked<A>(run: () => Promise<A>): Promise<A> {
@@ -19953,12 +19995,12 @@ index 0000000000000000000000000000000000000000..89ee5a588c447d6c63715e3e64806aee
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..318e39e110d392fcd6f1ec1e13ce38768b1cb7f5
+index 0000000000000000000000000000000000000000..c60f01e2719ccb78184574957a252f89a1c43599
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,702 @@
+@@ -0,0 +1,723 @@
 +import { describe, expect, test } from "bun:test"
-+import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
++import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink, chmod } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
 +import { createHash } from "node:crypto"
@@ -20423,6 +20465,26 @@ index 0000000000000000000000000000000000000000..318e39e110d392fcd6f1ec1e13ce3876
 +    await expect(managed.registry()).rejects.toThrow('server "weather" has invalid field "version" (servers[0].version)')
 +  })
 +
++  test("lists and discards corrupt registry entries with a backup and audit receipt", async () => {
++    const { managed, home } = await setup()
++    await mkdir(join(home, "mcp"), { recursive: true })
++    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{ id: "weather", version: false }] }))
++    expect((await managed.repairRegistry()).repaired).toBe(false)
++    await expect(managed.repairRegistry("discard")).rejects.toThrow("type repair-registry")
++    const result = await managed.repairRegistry("discard", "repair-registry")
++    expect(result.repaired).toBe(true)
++    expect(await managed.list()).toEqual([])
++    expect(await Bun.file(join(result.backup!, "registry.json")).exists()).toBe(true)
++    expect(await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home })), "utf8")).toContain("repair-registry")
++  })
++
++  test("writes a recoverable registry snapshot before mutation", async () => {
++    const { managed, home } = await setup()
++    await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
++    const backups = await (await import("node:fs/promises")).readdir(join(home, "mcp", "backups"))
++    expect(backups.some((entry) => entry.includes("registry-snapshot"))).toBe(true)
++  })
++
 +  test("scope change archives obsolete configuration files and supports recovery", async () => {
 +    const { managed, first, home } = await setup()
 +    const global = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
@@ -20467,6 +20529,7 @@ index 0000000000000000000000000000000000000000..318e39e110d392fcd6f1ec1e13ce3876
 +    const { managed, home } = await setup()
 +    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
 +    await mkdir(join(home, "mcp", "backups"), { recursive: true, mode: 0o500 })
++    await chmod(join(home, "mcp", "backups"), 0o500)
 +    expect(managed.delete("notes", server.revision, "notes")).rejects.toThrow()
 +    const audit = (await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home })), "utf8"))
 +      .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string })

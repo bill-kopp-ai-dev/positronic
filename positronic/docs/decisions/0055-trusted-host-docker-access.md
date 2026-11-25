@@ -322,6 +322,17 @@ qualquer operação reservada a P7.
 
 ## Referências
 
+## Adendo — recuperação do registry gerenciado (2026-11-25)
+
+O inventário MCP é diagnosticado por entrada, com o identificador do servidor e
+o caminho do campo inválido. `mcp server repair-registry` lista o diagnóstico
+sem escrita e exige a confirmação literal `repair-registry` para descartar
+entradas inválidas ou reconstruir a partir de backups. Antes do reparo, o
+arquivo corrompido é preservado no diretório privado de backups e a operação
+emite recibo de auditoria. Cada mutação do registry também cria um snapshot
+privado recuperável; nenhum desses fluxos altera containers, credenciais ou
+configurações de servidores.
+
 - [Acesso ao socket e transportes Docker](https://docs.docker.com/engine/security/protect-access/)
 - [Privilégios administrativos do grupo Docker](https://docs.docker.com/engine/install/linux-postinstall/)
 - [Bind mounts são resolvidos no host do daemon](https://docs.docker.com/engine/storage/bind-mounts/)

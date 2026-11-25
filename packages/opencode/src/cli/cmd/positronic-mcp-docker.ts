@@ -394,8 +394,22 @@ export const PositronicMcpServerCommand = cmd({
       .command(PositronicMcpServerRecoverRunsCommand)
       .command(PositronicMcpServerDeleteCommand)
       .command(PositronicMcpServerRestoreCommand)
+      .command(PositronicMcpServerRepairRegistryCommand)
       .demandCommand(),
   async handler() {},
+})
+
+export const PositronicMcpServerRepairRegistryCommand = effectCmd({
+  command: "repair-registry",
+  describe: "inspect or repair a corrupt managed MCP registry",
+  instance: false,
+  builder: (yargs) => yargs
+    .option("strategy", { choices: ["list", "discard", "rebuild"] as const, default: "list" as const })
+    .option("confirm", { type: "string", describe: "required for discard or rebuild: repair-registry" }),
+  handler: Effect.fn("Cli.positronic.mcp.server.repairRegistry")(function* (args) {
+    const docker = yield* McpDocker.Service
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.repairRegistry(args.strategy, args.confirm)), null, 2))
+  }),
 })
 
 export const PositronicMcpServerInspectCommand = effectCmd({

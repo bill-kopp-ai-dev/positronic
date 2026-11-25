@@ -56,6 +56,7 @@ export type TransitionPreview = {
 }
 
 export type TransitionResult = { server: InstalledServer; backup: string; idempotencyKey: string }
+export type RegistryRepair = "list" | "discard" | "rebuild"
 
 export type LifecycleEvent = {
   attempt: string
@@ -258,6 +259,30 @@ export class ManagedServers {
     return decoded.value
   }
 
+  async repairRegistry(strategy: RegistryRepair = "list", confirmation?: string) {
+    return this.locked(async () => {
+      const file = registryPath(this.paths)
+      const value = await readJson(file)
+      const diagnostics = diagnoseRegistry(value)
+      if (!diagnostics.length) return { repaired: false, diagnostics: [] as ReturnType<typeof diagnoseRegistry> }
+      if (strategy === "list") return { repaired: false, diagnostics }
+      if (confirmation !== "repair-registry") throw error("invalid-profile", "type repair-registry to confirm registry repair")
+      const backup = join(this.paths.home, "mcp", "backups", `${new Date().toISOString().replaceAll(":", "-")}-registry-corrupt`)
+      await mkdir(backup, { recursive: true, mode: 0o700 })
+      await writeJson(join(backup, "registry.json"), value)
+      const servers = value && typeof value === "object" && "servers" in value && Array.isArray(value.servers) ? value.servers : []
+      const repaired = strategy === "discard"
+        ? servers.filter((server) => Schema.decodeUnknownOption(InstalledServer)(server)._tag === "Some")
+        : await this.rebuildRegistryFromBackups()
+      const registry: RegistryV2 = { schemaVersion: 2, servers: repaired.map((server) => Schema.decodeUnknownSync(InstalledServer)(server)) }
+      validateRegistry(registry)
+      await this.audit("repair-registry", "registry", "started")
+      await writeJson(file, registry)
+      await this.audit("repair-registry", "registry", "committed", undefined, undefined, undefined)
+      return { repaired: true, diagnostics, backup, registry }
+    })
+  }
+
   async list(): Promise<InstalledServer[]> {
     return [...(await this.registry()).servers]
   }
@@ -373,7 +398,7 @@ export class ManagedServers {
       const next: InstalledServer = { ...previous, activated, revision: revision + 1 }
       validateServer(next)
       await this.audit("activation", id, "started")
-      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) })
+      await this.writeRegistry({ ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) }, registry)
       await this.audit("activation", id, "committed")
       return next
     }).catch(async (cause) => {
@@ -554,7 +579,7 @@ export class ManagedServers {
           validateConfig(config)
           await writeJson(item.path, config)
         }
-        await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === input.id ? next : item) })
+        await this.writeRegistry({ ...registry, servers: registry.servers.map((item) => item.id === input.id ? next : item) }, registry)
         // Revoking local access leaves its project setup dormant. The access gate
         // still uses allowedProjects, and reassigning the project can reuse it.
         if (previous.scope !== "local" || input.targetScope !== "local") {
@@ -667,7 +692,7 @@ export class ManagedServers {
       for (const [index, file] of locations.entries()) {
         if (await Bun.file(file).exists()) await cp(file, join(backup, `config-${index}.json`))
       }
-      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.filter((item) => item.id !== id) })
+      await this.writeRegistry({ ...registry, servers: registry.servers.filter((item) => item.id !== id) }, registry)
       for (const file of locations) if (await Bun.file(file).exists()) await rm(file)
       await this.audit("delete", id, "committed")
       return { backup }
@@ -719,7 +744,7 @@ export class ManagedServers {
         validateConfig(config.value)
         await writeJson(file, config.value)
       }
-      await writeJson(registryPath(this.paths), { ...registry, servers: [...registry.servers, server] })
+      await this.writeRegistry({ ...registry, servers: [...registry.servers, server] }, registry)
       await this.audit("restore", server.id, "committed")
       return server
     })
@@ -882,7 +907,7 @@ export class ManagedServers {
       const output = await change(await this.registry())
       validateRegistry(output.registry)
       await this.audit(action, id, "started")
-      await writeJson(registryPath(this.paths), output.registry)
+      await this.writeRegistry(output.registry, await this.registry())
       await this.audit(action, id, "committed")
       return output.result
     })
@@ -896,6 +921,23 @@ export class ManagedServers {
       await handle.writeFile(JSON.stringify({ ts: new Date().toISOString(), capability: `experimental.positronic.mcp.server.${action}`, id, result, project, tool, ...lifecycle }) + "\n")
       await handle.sync()
     } finally { await handle.close() }
+  }
+
+  private async writeRegistry(registry: RegistryV2, previous: RegistryV2): Promise<void> {
+    const backups = join(this.paths.home, "mcp", "backups")
+    const snapshot = join(backups, `${new Date().toISOString().replaceAll(":", "-")}-registry-snapshot-${crypto.randomUUID().slice(0, 8)}`)
+    await mkdir(snapshot, { recursive: true, mode: 0o700 })
+    await writeJson(join(snapshot, "registry.json"), previous)
+    const snapshots = (await readdir(backups, { withFileTypes: true })).filter((entry) => entry.isDirectory() && entry.name.includes("-registry-snapshot-")).sort((a, b) => a.name.localeCompare(b.name))
+    await Promise.all(snapshots.slice(0, -10).map((entry) => rm(join(backups, entry.name), { recursive: true, force: true })))
+    await writeJson(registryPath(this.paths), registry)
+  }
+
+  private async rebuildRegistryFromBackups(): Promise<unknown[]> {
+    const backups = join(this.paths.home, "mcp", "backups")
+    const entries = await readdir(backups, { withFileTypes: true }).catch(() => [])
+    const servers = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => readJson(join(backups, entry.name, "server.json"))))
+    return servers.filter((server): server is InstalledServer => Schema.decodeUnknownOption(InstalledServer)(server)._tag === "Some")
   }
 
   private async locked<A>(run: () => Promise<A>): Promise<A> {
