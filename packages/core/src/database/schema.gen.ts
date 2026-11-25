@@ -160,6 +160,8 @@ export default {
           \`session_id\` text NOT NULL,
           \`prompt\` text NOT NULL,
           \`delivery\` text NOT NULL,
+          \`origin\` text,
+          \`disposition\` text,
           \`admitted_seq\` integer NOT NULL,
           \`promoted_seq\` integer,
           \`time_created\` integer NOT NULL,
@@ -176,6 +178,18 @@ export default {
           \`time_updated\` integer NOT NULL,
           \`data\` text NOT NULL,
           CONSTRAINT \`fk_session_message_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`session_placement_receipt\` (
+          \`session_id\` text NOT NULL,
+          \`request_id\` text NOT NULL,
+          \`selection\` text NOT NULL,
+          \`project_key\` text,
+          \`revision\` integer NOT NULL,
+          \`time_created\` integer NOT NULL,
+          CONSTRAINT \`session_placement_receipt_pk\` PRIMARY KEY(\`session_id\`, \`request_id\`),
+          CONSTRAINT \`fk_session_placement_receipt_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`
@@ -213,18 +227,6 @@ export default {
           \`time_compacting\` integer,
           \`time_archived\` integer,
           CONSTRAINT \`fk_session_project_id_project_id_fk\` FOREIGN KEY (\`project_id\`) REFERENCES \`project\`(\`id\`) ON DELETE CASCADE
-        );
-      `)
-      yield* tx.run(`
-        CREATE TABLE \`session_placement_receipt\` (
-          \`session_id\` text NOT NULL,
-          \`request_id\` text NOT NULL,
-          \`selection\` text NOT NULL,
-          \`project_key\` text,
-          \`revision\` integer NOT NULL,
-          \`time_created\` integer NOT NULL,
-          CONSTRAINT \`session_placement_receipt_pk\` PRIMARY KEY(\`session_id\`, \`request_id\`),
-          CONSTRAINT \`fk_session_placement_receipt_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`

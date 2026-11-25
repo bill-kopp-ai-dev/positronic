@@ -14,7 +14,7 @@ A segunda entrega acrescenta uma sessão filha por ocorrência.
   discriminado, resolução local registrada, autorização versionada e recibo
   durável implementados; os consumidores do runner e das superfícies seguem
   nas fases 3–5.
-- [ ] **Fase 2 — Admissão durante um drain e promoção por origem.**
+- [x] **Fase 2 — Admissão durante um drain e promoção por origem.**
 - [ ] **Fase 3 — Autorização durante a execução e fechamento do run.**
 - [ ] **Fase 4 — Dispatcher V2 e recuperação por identidade.**
 - [ ] **Fase 5 — CLI, HTTP, TUI e piloto em sessão existente.**
@@ -145,16 +145,19 @@ suficiente para o Plano 18 modelar o lançamento.
 
 ## Fase 2 — Admissão durante um drain e promoção por origem
 
-Progresso parcial no checkout, 2026-11-25: o drain fixa a Location sob o
-guard sem mantê-lo durante a chamada ao provider; o coordenador continua
-impedindo mudanças de placement enquanto a execução estiver ativa. O runner
-usa a mesma seleção do corte do inbox na preparação e na promoção. Testes
-exercitam admissão com provider suspenso, recusa de mudança de placement e
-steer posterior ao corte. Ainda não há proveniência de agenda, seleção por
-origem ou verificação/disposição de elegibilidade; esta fase permanece aberta
-e os resultados não qualificam entrega de agenda V2.
+Implementação concluída no checkout em 2026-11-25: o drain fixa a Location
+sob o guard sem mantê-lo durante a chamada ao provider; o coordenador continua
+impedindo mudanças de placement enquanto a execução estiver ativa. A origem
+humana ou de agenda é persistida no evento e no inbox, retries exigem a mesma
+origem, e a seleção usa um corte único. Steers humanos têm precedência; sem
+eles, no máximo uma entrada de agenda é selecionada por turno. Disposições
+`blocked` e `skipped` são eventos duráveis e removem entradas da seleção.
+Testes cobrem admissão com provider suspenso, placement concorrente, corte,
+proveniência, retry conflitante e disposição. A verificação de autorização
+específica da definição de agenda continua pertencendo ao adapter das fases
+3–4; esta fase fornece a fronteira durável para essa decisão.
 
-- [ ] Rastrear o lock e a barreira em `SessionV2.prompt`,
+- [x] Rastrear o lock e a barreira em `SessionV2.prompt`,
   `SessionExecutionLocal`, `transitionPlacement` e na composição de
   `AppNodeBuilderV1`. Encurtar a exclusão de placement ao necessário para
   fixar a Location e admitir entradas. Preservar ownership por Session ID
@@ -162,12 +165,12 @@ e os resultados não qualificam entrega de agenda V2.
   com inbox pendente e serializar validação e gravação contra mudanças
   concorrentes. Reusar `SessionAdmission` para a admissão e a execução.
   [Guard](../../../packages/core/src/session/placement-guard.ts) · [Composição](../../../packages/opencode/src/effect/app-node-builder-v1.ts)
-- [ ] Introduzir proveniência interna durável no inbox e em sua projeção,
+- [x] Introduzir proveniência interna durável no inbox e em sua projeção,
   com compatibilidade de replay dos eventos anteriores. O adapter de servidor
   atribui origem e identidade da intenção. A API pública continua recebendo
   prompt e modo de entrega, sem capacidade de associar grants ou forjar
   recibos. Incluir proveniência no teste de equivalência do retry interno.
-- [ ] Fazer a seleção considerar um corte consistente do inbox antes de
+- [x] Fazer a seleção considerar um corte consistente do inbox antes de
   promover. Promover uma entrada de agenda por turno, sem outro run ou
   entrada humana no mesmo lote. `steer` humano elegível tem precedência;
   `queue` mantém FIFO no limite de ociosidade. Um steer após o corte só
@@ -176,12 +179,12 @@ e os resultados não qualificam entrega de agenda V2.
   agenda. Usar a mesma seleção para identificar as entradas afetadas quando
   a preparação de um turno falhar, de modo que o erro aponte para a origem
   que efetivamente teria sido promovida.
-- [ ] Verificar a elegibilidade antes de promover. Ao recusar em definitivo
+- [x] Verificar a elegibilidade antes de promover. Ao recusar em definitivo
   uma entrada ainda pendente, persistir sua disposição e retirá-la da
   seleção de forma consistente, para liberar a fila e conservar o recibo.
   Interrupção e negação de barreira de atualização precisam de tratamento
   distinto de alvo inválido ou grant revogado.
-- [ ] Cobrir entrada agendada admitida enquanto a resposta humana está
+- [x] Cobrir entrada agendada admitida enquanto a resposta humana está
   suspensa no provider, mudança de placement concorrente, barreira fechada,
   duas agendas na mesma sessão, `queue` humano à frente e `steer` concorrente
   à promoção. Atualizar a regressão do lock para preservar a exclusão contra

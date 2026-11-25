@@ -11,6 +11,7 @@ import { FileAttachment, Prompt } from "./prompt"
 import { SessionID } from "./session-id"
 import { Location } from "./location"
 import { SessionMessage } from "./session-message"
+import { Origin, Disposition } from "./session-input"
 import { Revert } from "./revert"
 
 export { FileAttachment }
@@ -33,6 +34,7 @@ const PromptFields = {
   messageID: SessionMessage.ID,
   prompt: Prompt,
   delivery: Delivery,
+  origin: Origin.pipe(optional),
 }
 
 const options = {
@@ -117,6 +119,18 @@ export const PromptAdmitted = Event.define({
   schema: PromptFields,
 })
 export type PromptAdmitted = typeof PromptAdmitted.Type
+
+export const PromptDispositioned = Event.define({
+  type: "session.next.prompt.dispositioned",
+  ...options,
+  schema: {
+    ...Base,
+    messageID: SessionMessage.ID,
+    disposition: Disposition,
+    reason: Schema.String,
+  },
+})
+export type PromptDispositioned = typeof PromptDispositioned.Type
 
 /** Preparation ended before a provider step could start. */
 export const PreparationFailed = Event.define({
@@ -506,6 +520,7 @@ export const DurableDefinitions = Event.inventory(
   PlacementChanged,
   Prompted,
   PromptAdmitted,
+  PromptDispositioned,
   PreparationFailed,
   TitleUpdated,
   ContextUpdated,
@@ -540,6 +555,7 @@ export const Definitions = Event.inventory(
   PlacementChanged,
   Prompted,
   PromptAdmitted,
+  PromptDispositioned,
   PreparationFailed,
   TitleUpdated,
   ContextUpdated,

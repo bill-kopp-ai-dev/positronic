@@ -292,6 +292,69 @@ describe("SessionV2.prompt", () => {
     }),
   )
 
+  it.effect("persists schedule provenance and rejects a retry with another origin", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const id = SessionMessage.ID.create()
+      const origin = { type: "schedule" as const, scheduleID: "schedule-a", runID: "run-a" }
+      const first = yield* session.prompt({ sessionID, id, prompt: Prompt.make({ text: "Scheduled" }), origin, resume: false })
+      expect(first.origin).toEqual(origin)
+      const retry = yield* session.prompt({ sessionID, id, prompt: Prompt.make({ text: "Scheduled" }), origin, resume: false })
+      expect(retry.origin).toEqual(origin)
+      const conflict = yield* Effect.flip(session.prompt({
+        sessionID,
+        id,
+        prompt: Prompt.make({ text: "Scheduled" }),
+        origin: { type: "schedule", scheduleID: "schedule-b", runID: "run-b" },
+        resume: false,
+      }))
+      expect(conflict).toBeInstanceOf(SessionV2.PromptConflictError)
+    }),
+  )
+
+  it.effect("disposes a pending input and excludes it from promotion", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const events = yield* EventV2.Service
+      const { db } = yield* Database.Service
+      const message = yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Blocked" }), resume: false })
+      const disposed = yield* SessionInput.dispose(db, events, {
+        sessionID,
+        id: message.id,
+        disposition: "blocked",
+        reason: "schedule authorization changed",
+      })
+      expect(disposed?.disposition).toBe("blocked")
+      expect(yield* SessionInput.pendingForTurn(db, sessionID, "steer", Number.MAX_SAFE_INTEGER)).toEqual([])
+      expect(yield* SessionInput.promoteSteers(db, events, sessionID, Number.MAX_SAFE_INTEGER)).toEqual([])
+    }),
+  )
+
+  it.effect("selects one scheduled origin per provider turn", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const { db } = yield* Database.Service
+      const first = yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "First schedule" }),
+        origin: { type: "schedule", scheduleID: "schedule-a", runID: "run-a" },
+        resume: false,
+      })
+      const second = yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "Second schedule" }),
+        origin: { type: "schedule", scheduleID: "schedule-b", runID: "run-b" },
+        resume: false,
+      })
+      const selected = yield* SessionInput.pendingForTurn(db, sessionID, "steer", Number.MAX_SAFE_INTEGER)
+      expect(selected).toEqual([first.id])
+      expect(selected).not.toContain(second.id)
+    }),
+  )
+
   it.effect("wakes execution when an exact prompt retry recovers a committed message", () =>
     Effect.gen(function* () {
       yield* setup

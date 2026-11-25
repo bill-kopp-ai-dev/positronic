@@ -4241,10 +4241,26 @@ index 45226df28ee3f809b2bd5aa2daa289ca2d565eb6..88d5146f53e49dd2cbc5a953d10dcbf7
  }).annotate({ identifier: "SnapshotFileDiff" })
  export interface Info extends Schema.Schema.Type<typeof Info> {}
 diff --git c/packages/schema/src/session-event.ts i/packages/schema/src/session-event.ts
-index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc626ba9214 100644
+index 3a559c3e38a401218ac36e3f79051172df4dbe3d..3aef13ff67e81e5fb6a7d602804f3340b9ccf2e8 100644
 --- c/packages/schema/src/session-event.ts
 +++ i/packages/schema/src/session-event.ts
-@@ -50,6 +50,8 @@ const stepSettlementOptions = {
+@@ -11,6 +11,7 @@ import { FileAttachment, Prompt } from "./prompt"
+ import { SessionID } from "./session-id"
+ import { Location } from "./location"
+ import { SessionMessage } from "./session-message"
++import { Origin, Disposition } from "./session-input"
+ import { Revert } from "./revert"
+ 
+ export { FileAttachment }
+@@ -33,6 +34,7 @@ const PromptFields = {
+   messageID: SessionMessage.ID,
+   prompt: Prompt,
+   delivery: Delivery,
++  origin: Origin.pipe(optional),
+ }
+ 
+ const options = {
+@@ -50,6 +52,8 @@ const stepSettlementOptions = {
  
  export const UnknownError = SessionMessage.UnknownError
  export type UnknownError = SessionMessage.UnknownError
@@ -4253,7 +4269,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc6
  
  export const AgentSwitched = Event.define({
    type: "session.next.agent.switched",
-@@ -84,6 +86,24 @@ export const Moved = Event.define({
+@@ -84,6 +88,24 @@ export const Moved = Event.define({
  })
  export type Moved = typeof Moved.Type
  
@@ -4278,10 +4294,22 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc6
  export const Prompted = Event.define({
    type: "session.next.prompted",
    ...options,
-@@ -98,6 +118,35 @@ export const PromptAdmitted = Event.define({
+@@ -98,6 +120,47 @@ export const PromptAdmitted = Event.define({
  })
  export type PromptAdmitted = typeof PromptAdmitted.Type
  
++export const PromptDispositioned = Event.define({
++  type: "session.next.prompt.dispositioned",
++  ...options,
++  schema: {
++    ...Base,
++    messageID: SessionMessage.ID,
++    disposition: Disposition,
++    reason: Schema.String,
++  },
++})
++export type PromptDispositioned = typeof PromptDispositioned.Type
++
 +/** Preparation ended before a provider step could start. */
 +export const PreparationFailed = Event.define({
 +  type: "session.next.preparation.failed",
@@ -4314,7 +4342,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc6
  export const ContextUpdated = Event.define({
    type: "session.next.context.updated",
    ...options,
-@@ -154,6 +203,8 @@ export namespace Step {
+@@ -154,6 +217,8 @@ export namespace Step {
        assistantMessageID: SessionMessage.ID,
        agent: Schema.String,
        model: Model.Ref,
@@ -4323,7 +4351,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc6
        snapshot: Schema.String.pipe(optional),
      },
    })
-@@ -188,7 +239,7 @@ export namespace Step {
+@@ -188,7 +253,7 @@ export namespace Step {
      schema: {
        ...Base,
        assistantMessageID: SessionMessage.ID,
@@ -4332,7 +4360,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc6
      },
    })
    export type Failed = typeof Failed.Type
-@@ -361,7 +412,10 @@ export namespace Tool {
+@@ -361,7 +426,10 @@ export namespace Tool {
      ...options,
      schema: {
        ...ToolBase,
@@ -4344,30 +4372,61 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc6
        result: Schema.Unknown.pipe(optional),
        provider: Schema.Struct({
          executed: Schema.Boolean,
-@@ -449,8 +503,11 @@ export const DurableDefinitions = Event.inventory(
+@@ -449,8 +517,12 @@ export const DurableDefinitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
 +  PlacementChanged,
    Prompted,
    PromptAdmitted,
++  PromptDispositioned,
 +  PreparationFailed,
 +  TitleUpdated,
    ContextUpdated,
    Synthetic,
    Shell.Started,
-@@ -480,8 +537,11 @@ export const Definitions = Event.inventory(
+@@ -480,8 +552,12 @@ export const Definitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
 +  PlacementChanged,
    Prompted,
    PromptAdmitted,
++  PromptDispositioned,
 +  PreparationFailed,
 +  TitleUpdated,
    ContextUpdated,
    Synthetic,
    Shell.Started,
+diff --git c/packages/schema/src/session-input.ts i/packages/schema/src/session-input.ts
+index 40babac105f66671baeb59679e275f6536a5ae26..c43482c2437fbf2b546af23c9eb999f958bf1761 100644
+--- c/packages/schema/src/session-input.ts
++++ i/packages/schema/src/session-input.ts
+@@ -8,6 +8,15 @@ import { SessionDelivery } from "./session-delivery"
+ import { SessionID } from "./session-id"
+ import { SessionMessage } from "./session-message"
+ 
++export const Origin = Schema.Union([
++  Schema.Struct({ type: Schema.Literal("human") }),
++  Schema.Struct({ type: Schema.Literal("schedule"), scheduleID: Schema.String, runID: Schema.String }),
++]).annotate({ identifier: "SessionInput.Origin" })
++export type Origin = Schema.Schema.Type<typeof Origin>
++
++export const Disposition = Schema.Literals(["blocked", "skipped"])
++export type Disposition = Schema.Schema.Type<typeof Disposition>
++
+ export const Delivery = SessionDelivery.Delivery
+ export type Delivery = SessionDelivery.Delivery
+ 
+@@ -18,6 +27,8 @@ export const Admitted = Schema.Struct({
+   sessionID: SessionID,
+   prompt: Prompt,
+   delivery: Delivery,
++  origin: Origin.pipe(optional),
++  disposition: Disposition.pipe(optional),
+   timeCreated: DateTimeUtcFromMillis,
+   promotedSeq: NonNegativeInt.pipe(optional),
+ }).annotate({ identifier: "SessionInput.Admitted" })
 diff --git c/packages/schema/src/session-message.ts i/packages/schema/src/session-message.ts
 index 58ff532063a0232f91d278ec0e8773ee906c7460..c16bf5f7c24b130201f9d2e5f66ec4f7267b6fd8 100644
 --- c/packages/schema/src/session-message.ts

@@ -1,6 +1,6 @@
 export * as SessionProjector from "./projector"
 
-import { and, desc, eq, gt, like, or, sql } from "drizzle-orm"
+import { and, desc, eq, gt, isNull, like, or, sql } from "drizzle-orm"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { Database } from "../database/database"
 import { EventV2 } from "../event"
@@ -474,8 +474,16 @@ const layer = Layer.effectDiscard(
           sessionID: event.data.sessionID,
           prompt: event.data.prompt,
           delivery: event.data.delivery,
+          ...(event.data.origin ? { origin: event.data.origin } : {}),
           timeCreated: event.data.timestamp,
         })
+      }),
+    )
+    yield* events.project(SessionEvent.PromptDispositioned, (event) =>
+      Effect.gen(function* () {
+        yield* db.update(SessionInputTable).set({ disposition: event.data.disposition }).where(
+          and(eq(SessionInputTable.id, event.data.messageID), eq(SessionInputTable.session_id, event.data.sessionID), isNull(SessionInputTable.promoted_seq)),
+        ).run().pipe(Effect.orDie)
       }),
     )
     // LIKE treats "_" as a single-character wildcard and every other character

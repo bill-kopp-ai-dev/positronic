@@ -166,6 +166,8 @@ export const SessionInputTable = sqliteTable(
       .references(() => SessionTable.id, { onDelete: "cascade" }),
     prompt: text({ mode: "json" }).notNull().$type<Prompt>(),
     delivery: text().$type<SessionInput.Delivery>().notNull(),
+    origin: text({ mode: "json" }).$type<SessionInput.Origin>(),
+    disposition: text().$type<SessionInput.Disposition>(),
     admitted_seq: integer().notNull(),
     promoted_seq: integer(),
     time_created: integer()

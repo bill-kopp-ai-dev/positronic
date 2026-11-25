@@ -122,6 +122,7 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
           }),
         )
       },
+      "session.next.prompt.dispositioned": () => Effect.void,
       "session.next.moved": () => Effect.void,
       "session.next.placement.changed": () => Effect.void,
       "session.next.prompted": (event) => {

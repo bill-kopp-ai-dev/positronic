@@ -8,6 +8,15 @@ import { SessionDelivery } from "./session-delivery"
 import { SessionID } from "./session-id"
 import { SessionMessage } from "./session-message"
 
+export const Origin = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("human") }),
+  Schema.Struct({ type: Schema.Literal("schedule"), scheduleID: Schema.String, runID: Schema.String }),
+]).annotate({ identifier: "SessionInput.Origin" })
+export type Origin = Schema.Schema.Type<typeof Origin>
+
+export const Disposition = Schema.Literals(["blocked", "skipped"])
+export type Disposition = Schema.Schema.Type<typeof Disposition>
+
 export const Delivery = SessionDelivery.Delivery
 export type Delivery = SessionDelivery.Delivery
 
@@ -18,6 +27,8 @@ export const Admitted = Schema.Struct({
   sessionID: SessionID,
   prompt: Prompt,
   delivery: Delivery,
+  origin: Origin.pipe(optional),
+  disposition: Disposition.pipe(optional),
   timeCreated: DateTimeUtcFromMillis,
   promotedSeq: NonNegativeInt.pipe(optional),
 }).annotate({ identifier: "SessionInput.Admitted" })
