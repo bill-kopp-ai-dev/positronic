@@ -11,6 +11,32 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 A numeração expressa precedência recomendada quando há dependência; trabalho independente pode avançar. O escopo e as dependências efetivas estão em cada plano. A existência de uma build ou instalador não prova qualificação geral ou estado de um deployment.
 
+## Implementações planejadas a partir da avaliação OpenCode
+
+Os planos 15–25 detalham o recorte Positronic do [relatório de 25 de novembro](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md), incluindo a avaliação complementar da TUI. A coluna de dependências indica o que precisa estar demonstrado antes da integração. Cada plano mantém seu próprio registro de execução.
+
+| Plano | Primeira entrega | Dependência |
+| --- | --- | --- |
+| [15 — Instruções persistentes](15-POSITRONIC_PLUGIN_SESSION_INSTRUCTIONS_PLAN.md) | Um plugin atualiza instruções para a próxima chamada V2 | Contexto V2 existente |
+| [16 — Agenda e destinos V2](16-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) | Um horário entrega a uma sessão V2 do mesmo projeto | Admissão V2 existente. O destino em sessão filha usa o Plano 22 |
+| [17 — Negociação MCP](17-POSITRONIC_MCP_PROTOCOL_NEGOTIATION_PLAN.md) | Negociação optante por servidor e fallback legado | Pode avançar em paralelo com 16. Reusa evidência aplicável do Plano 5 |
+| [18 — Eventos MCP push](18-POSITRONIC_MCP_PUSH_EVENTS_PLAN.md) | Um produtor e um evento entregam a uma sessão V2 | 16 para entrega e autorização, 17 para a conexão usada pelo produtor |
+| [19 — Continuação de goals](19-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) | Um goal optante continua após revisão com orçamento | Integração do goal existente ao V2. O piloto roda sem jobs |
+| [20 — Shell após a espera interativa](20-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) | Um build ou teste longo continua sob supervisão | Processo e permissões V2 existentes |
+| [21 — Comandos fixos agendados](21-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) | Um comando aprovado roda no horário sem chamada ao modelo | 20 para supervisão e 16 para o contrato de recibos |
+| [22 — Subagentes V2 em segundo plano](22-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) | Uma filha reporta ao pai com vínculo e cancelamento | Inbox V2 existente. O piloto de delegação disponibiliza o vínculo para a etapa final de 16 |
+| [23 — Ações restritas em Code Mode](23-POSITRONIC_SCHEDULE_CODE_MODE_PLAN.md) | Um script aprovado filtra eventos com execução limitada | 18 fornece o caso de uso e o caminho de entrega |
+| [24 — Compactação antecipada](24-POSITRONIC_V2_BACKGROUND_COMPACTION_PLAN.md) | Sumarização antecipada optante com comparação sob carga | Baseline desde o início, em paralelo. Verificar interação com 15 e carga representativa das demais features |
+| [25 — Melhorias da TUI](25-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | Rascunho, rolagem e permissões na sessão filha. Depois, histórico expansível optante | Primeiras entregas independentes. O painel usa 16, 20 e 22, com Code Mode condicionado a 23. Abas dependem de medição da retenção |
+
+### Contratos e verificações em comum
+
+- Usar `opencode serve` como autoridade. Em cada piloto V2, demonstrar o fluxo pelo endpoint ou consumidor de produto selecionado e identificar o runner que realmente executou. Planejar a ligação ao cliente quando a superfície atual usar a sessão legada.
+- Seguir a [ADR 0001](../decisions/0001-fork-strategy.md) na incorporação por SHA. Registrar origem, ensaio isolado e adaptação. Para fontes incorporadas, regenerar e verificar o catálogo e associar a ADR da família. Preservar identidade Effect e domínio do lockfile.
+- Usar Bun 1.4.2. Rodar testes e `bun typecheck` dos packages afetados a partir dos diretórios respectivos. Rodar a verificação de arquitetura quando o delta afetar fontes incorporadas, catálogo ou fronteiras. Após mudança pública de Protocol ou Server HttpApi, executar `bun run generate` em `packages/client`. Para mudança na API legada, regenerar pelo `./packages/sdk/js/script/build.ts`.
+- Usar fixtures isoladas e efeitos observáveis inofensivos para testar falhas, retries e concorrência. Registrar o que foi comprovado no checkout, em fixture e, quando a instalação estiver no escopo, na release nativa identificada. Aplicar o procedimento do AGENTS.md para substituir uma release e reabrir a TUI nos fluxos afetados.
+- Nos planos abaixo, os estados e nomes de interfaces ainda em desenho descrevem comportamento esperado. Fechar seus schemas e ADRs no plano que possui o contrato, mantendo compatibilidade com dados existentes.
+
 ## Encerramentos e limites
 
 - [Plano 14 — Organização do repositório](closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md): concluído em 2026-11-25 no checkout. A triagem e o mapa de consumidores permanecem como referência; decisões de suporte, traduções, publicação e remoções adiadas estão registradas no plano. O arquivo está arquivado em closed.

@@ -9,6 +9,11 @@ podem ser adotados de forma independente. As conclusões vêm da leitura de
 código e de documentação. A execução e o consumo de recursos das mudanças
 upstream ainda precisam de medição em fixture. [Estratégia de incorporação seletiva](../decisions/0001-fork-strategy.md)
 
+A [avaliação complementar da TUI](#avaliação-comparativa-da-tui) usa a
+release estável OpenCode v2.4.1 e prioriza melhorias de interação que cabem
+na TUI do Positronic. O [Plano 25](../plans/25-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md)
+detalha a implementação e as verificações.
+
 ## Como ler as notas
 
 - **Inovação.** Quanto o comportamento acrescenta ao Positronic. **1** é
@@ -288,3 +293,90 @@ A [ADR 0001](../decisions/0001-fork-strategy.md) orienta o próximo passo de
 cada candidato. Para mudanças que alteram contratos, o caminho provável é
 portar o comportamento identificado pelo SHA, preservando `opencode serve`
 como autoridade, a admissão do V2 e o broker MCP existente.
+
+## Avaliação comparativa da TUI
+
+**Recomendação.** O melhor ganho para o uso diário é um histórico que resume
+ferramentas e raciocínio em blocos expansíveis. Para começar, há mudanças
+menores no compositor e na rolagem, além de uma lacuna de permissões que
+afeta quem acompanha uma sessão filha. Abas persistentes e um painel de
+atividades têm valor para operações concorrentes, com dependências próprias.
+
+**Base.** Positronic `52907e948d20ed40e2d688804578c731f747c737` e OpenCode
+v2.4.1, `6f0514052a3c859894ad01bb14cc14dda1e44b96`, publicado em 23/11 e
+primeiro no changelog oficial em 25/11. O atalho `releases/latest` do GitHub
+aponta para a linha 1.x, pois a linha 2.x é publicada sem assumir esse
+marcador. A comparação cobre o código da TUI de tela cheia e consulta as
+notas filtradas por Terminal. Para o Positronic, a base é o checkout e seus
+testes, sem observação da instalação em uso. [Changelog de Terminal](https://opencode.ai/changelog?area=terminal) · [Release v2.4.1](https://github.com/anomalyco/opencode/releases/tag/v2.4.1) · [Publicação da linha 2.x](https://github.com/anomalyco/opencode/pull/54903)
+
+### O que aproveitar
+
+As estimativas de esforço são qualitativas e consideram o recorte proposto
+para a TUI do Positronic.
+
+| Elemento | OpenCode v2.4.1 | Positronic atual | Decisão e esforço |
+| --- | --- | --- | --- |
+| **Histórico com atividades expansíveis** | O modo `low` resume cada sequência de ferramentas e raciocínio em uma linha expansível. Pedidos de permissão continuam visíveis quando o grupo está fechado. | O chat percorre as partes de cada mensagem. Há controles de raciocínio e de detalhes de ferramentas, com histórico legado e V2 reconciliado. | **Portar, médio.** Oferecer como modo opcional no piloto. Reutilizar os renderizadores atuais e preservar acesso a erros e diffs. [PR #63207](https://github.com/anomalyco/opencode/pull/63207) · [Grupos upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/routes/session/group-view.tsx) · [Chat local](../../../packages/tui/src/routes/session/index.tsx) |
+| **Rascunho, colagem e menções** | Ao voltar do histórico, restaura o rascunho e o modo de entrada. Desfazer recupera o conteúdo de uma colagem quando o marcador volta. Há correções de cópia de seleção e de posições com tabulações e caracteres largos. | Há expansão por marcador rastreado no envio e testes para exclusão, marcadores repetidos e caracteres largos. O histórico local retorna um prompt vazio ao voltar à posição atual. | **Portar em etapas, baixo a médio.** Começar pela restauração do rascunho. Separar desfazer/cópia e a normalização das menções. [Notas v2.3.0](https://opencode.ai/changelog/v2.3.0) · [PR #63989](https://github.com/anomalyco/opencode/pull/63989) · [Teste upstream de rascunho](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/test/prompt/history-composer.test.tsx) · [Histórico local](../../../packages/tui/src/prompt/history.tsx) |
+| **Manter a posição de leitura ao enviar** | `session.submit_scroll: "keep"` conserva a posição de leitura no envio. | O fluxo padrão do chat chama `toBottom` no envio. Já há navegação entre mensagens e atalho para o fim. | **Portar, baixo.** Manter o salto ao fim como padrão e expor a preferência no cliente. [PR #61460](https://github.com/anomalyco/opencode/pull/61460) · [Chat local](../../../packages/tui/src/routes/session/index.tsx) |
+| **Permissão na sessão filha** | O pedido da sessão em exibição aparece acima do compositor, inclusive quando essa sessão é filha. Na raiz, a TUI também agrega pedidos da família. | O chat da raiz agrega pedidos pelos membros encontrados. Ao abrir uma filha, a leitura da fila de permissões retorna vazia na tela, embora o sync já trate pedidos legados e V2. | **Portar, médio.** Mostrar o pedido da filha que está aberta, manter a origem visível na raiz e encaminhar a resposta ao pedido e à sessão corretos. [PR #64343](https://github.com/anomalyco/opencode/pull/64343) · [Chat local](../../../packages/tui/src/routes/session/index.tsx) · [Eventos e respostas locais](../../../packages/tui/src/context/sync.tsx) |
+| **Navegação entre sessões** | Abas horizontais ou verticais mostram atividade, atenção e conclusão não lida. O seletor aceita ID exato de filha e o chat abre IDs encontrados em mensagens. | O seletor tem pesquisa por título, fixados e escopo de projeto. Já há navegação pai/filhas e indicador do projeto. | **Portar por partes.** ID exato no seletor primeiro, esforço baixo a médio. Abas em piloto posterior, esforço alto. Links inline ficam para uma etapa separada, pois o upstream usa hooks de Markdown do OpenTUI. [PR #62262](https://github.com/anomalyco/opencode/pull/62262) · [Abas e retenção upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/context/session-tabs.tsx) · [Links upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/ui/session-link.ts) · [Seletor local](../../../packages/tui/src/component/dialog-session-list.tsx) |
+| **Painel de atividades e fila** | O rodapé abre a atividade em andamento, com abas para subagentes, shell e scripts quando aplicáveis. A tela também consulta a fila de prompts por sessão. | Há notificações, atalhos de subagentes e um rótulo `QUEUED` inferido da posição de mensagens em relação a uma resposta pendente. | **Adotar o padrão de interação nos planos de execução, médio na TUI.** Exibir estado confirmado pelo servidor, abrir o item certo e mostrar motivo de falha ou resultado incerto. [PR #64972](https://github.com/anomalyco/opencode/pull/64972) · [Painel upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/routes/session/composer/tabs.ts) · [Notificações locais](../../../packages/tui/src/feature-plugins/system/notifications.ts) |
+| **Diálogos e tema** | A v2.4.0 ativa o novo design por padrão. Diálogos de texto têm botão visível de envio. Listas têm rodapé mais compacto e indicação de seleção destrutiva no tom de erro. | Já há tema próprio, mudança entre claro e escuro, foco restaurado ao fechar diálogos e atalho de envio configurável. | **Adaptar os detalhes, baixo a médio.** Botão de envio, rodapé fixo e destaque de erro cabem nos componentes comuns. Manter as cores, os atalhos e os slots do Positronic. [PR #64944](https://github.com/anomalyco/opencode/pull/64944) · [PR #64983](https://github.com/anomalyco/opencode/pull/64983) · [PR #64936](https://github.com/anomalyco/opencode/pull/64936) · [Diálogo de prompt local](../../../packages/tui/src/ui/dialog-prompt.tsx) · [Tema local](../../../packages/tui/src/context/theme.tsx) |
+| **Modelos configurados localmente** | A v2.4.1 mostra modelos de providers definidos em configuração, como Ollama, mesmo sem login via `/connect`. | A lista já vem do catálogo V2 da Location, com filtragem pela API suportada. Favoritos, agrupamento e sugestões do seletor usam um indicador baseado no inventário legado. | **Testar primeiro, baixo.** Exercitar `/models` com catálogo V2 válido e inventário legado vazio. Se houver perda de ações ou de acesso ao modelo, derivar a indicação do catálogo elegível da Location. [PR #65793](https://github.com/anomalyco/opencode/pull/65793) · [Seletor local](../../../packages/tui/src/component/dialog-model.tsx) · [Indicador local](../../../packages/tui/src/component/use-connected.tsx) · [ADR 0040](../decisions/0040-tui-capabilities.md) |
+
+O Positronic já tem visualização de diffs com árvore, modos lado a lado e
+unificado, e seleção de mudanças do Git ou do último turno. Também tem o
+modo `--mini` na CLI e telas próprias para projetos, MCP, goals, agenda,
+skills, Journal e estado do agente. O indicador de resposta não lida do `/btw` na v2.4.1
+é do Desktop. Navegador integrado e pesquisa de mensagens do Desktop ficam
+fora da recomendação para a TUI. O seletor experimental `/speed` depende
+dos níveis de serviço anunciados pelo provider e fica para uma avaliação de
+modelos quando houver demanda. [Diff local](../../../packages/tui/src/feature-plugins/system/diff-viewer.tsx) · [Modo mini local](../../../packages/opencode/src/cli/cmd/attach.ts) · [Rotas do Positronic](../../../packages/tui/src/feature-plugins/positronic/routes.tsx) · [Notas v2.3.0](https://opencode.ai/changelog/v2.3.0) · [Notas v2.4.1](https://github.com/anomalyco/opencode/releases/tag/v2.4.1)
+
+### Ordem de adoção e verificações
+
+1. **Compositor, rolagem e permissões.** São mudanças que podem avançar
+   em paralelo aos planos de automação. Para o compositor, verificar texto,
+   anexos, menções, cursor e modo shell ao ir e voltar do histórico. O
+   comportamento de desfazer deve restaurar a colagem apenas quando o
+   marcador voltar. Para rolagem, testar envio em uma sessão existente,
+   atualização do streaming e salto explícito para o fim. Para permissões,
+   testar raiz, filha e neta, troca de sessão durante um pedido e resolução
+   repetida em duas TUIs. A decisão continua vinculada ao pedido original
+   no servidor. ID exato no seletor e ajustes de diálogo são recortes
+   independentes. [Colagem qualificada no Plano 13](../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução)
+2. **Agrupamento de atividades.** Montar os grupos a partir das partes já
+   reconciliadas no cliente. Manter âncoras da navegação e da rolagem, acesso
+   a falhas e pedidos pendentes e exportação completa. Testar alternância
+   de detalhe, streaming V2, histórico misto, paginação, renderização com
+   terminal estreito e mensagens antigas sem `time.completed`, limitação
+   já registrada. Medir custo de renderização e memória em transcrições
+   longas antes de mudar o padrão. [Projeção e paginação da TUI](../decisions/0040-tui-capabilities.md) · [Medição anterior no Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção)
+3. **Atividades ligadas aos contratos V2.** Provar navegação e estados em
+   fixture. Usar a fila do inbox para marcar entradas admitidas e usar
+   os contratos de shell e subagentes para consulta e cancelamento. Expor
+   Code Mode somente se a ação tiver estado de execução consultável e
+   escopo definido. A Location e a sessão dona vêm do servidor. [Plano 16 — Agenda e inbox](../plans/16-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) · [Plano 20 — Shell](../plans/20-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) · [Plano 22 — Subagentes](../plans/22-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) · [Plano 23 — Code Mode](../plans/23-POSITRONIC_SCHEDULE_CODE_MODE_PLAN.md)
+4. **Abas, após medir a retenção.** Pilotar com metadados leves e a
+   transcrição completa da sessão em foco. Medir alternância, fechamento,
+   reconexão, duas TUIs e sessões de projetos diferentes. Abrir um ID deve
+   passar pela consulta e pelas regras de escopo existentes. O upstream
+   tem um limite explícito de retenção no controlador de abas. Reavaliar
+   o padrão com medidas próprias do Positronic. [Controlador upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/context/session-tabs.tsx) · [Indicador de projeto](../decisions/0049-tui-project-indicator.md)
+
+O checkout fixa OpenTUI `0.4.5`, Bun `1.4.2` e Effect `4.0.0-beta.83`. O
+OpenCode v2.4.1 usa OpenTUI `0.9.4`, Bun `1.4.4` e Effect `4.1.0`. Entre
+as versões de OpenTUI, mudaram a API de `ScrollBox`, o contrato de
+`RenderContext` e o mínimo exigido por plugins upstream. Isso favorece
+portar os comportamentos no `packages/tui` atual e usar a família
+`tui-capabilities` do catálogo nos backports. Uma atualização do renderer
+ou da API pública de plugins exige qualificação própria. [Dependências locais](../../../package.json) · [Dependências upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/package.json) · [Mudanças no OpenTUI 0.8](https://opentui.com/docs/releases/0.8.0) · [ADR 0001](../decisions/0001-fork-strategy.md)
+
+**Evidência.** Leitura dos fontes da tag oficial e do checkout local, com
+40 testes do Positronic aprovados em oito arquivos com Bun 1.4.2. Eles
+cobrem colagem, histórico, diálogos, troca de catálogo por Location,
+notificações, tema, escopo do seletor e streaming em fixture. A comparação
+visual interativa das duas releases e as medições de latência e memória
+dos portes permanecem pendentes. [Fixture da TUI](../../../packages/tui/test/fixture/plan12-qualification.test.tsx) · [Testes de elegibilidade](../../../packages/tui/test/context/model-eligibility.test.tsx)
