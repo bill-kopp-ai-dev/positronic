@@ -386,28 +386,37 @@ instalada pelo instalador suportado; o launcher, a unit ativa e o servidor em
 `127.0.0.1:4096` passaram a apontar para ela. O serviço iniciou saudável e o
 MCP readiness retornou `degraded` apenas para os já conhecidos `khan-calendar`
 e `notes` como `not-started`. A repetição manual dos cenários de TUI nesta
-release continua pendente.
+release foi executada em uma TUI nova; o rodapé confirmou a mesma versão.
+
+Evidência manual da TUI (screenshots de 2026-11-25): marcador removido passou;
+edição ao redor e duas colagens expandiram o conteúdo esperado; imagem foi
+enviada e descrita; PDF foi enviado como arquivo, mas os provedores testados
+recusaram `application/pdf`; edição interna do marcador não foi possível porque
+a TUI o trata como bloco indivisível. Uma sessão histórica ainda exibiu
+delimitadores Markdown literais, pois o status ocioso não estava disponível;
+esse critério permanece pendente e requer o backfill do plano B.
 
 **0029.**
 
-- [ ] Um registry com campo inválido falha com mensagem que nomeie o campo e o
+- [x] Um registry com campo inválido falha com mensagem que nomeie o campo e o
       servidor, e o diagnóstico continua disponível por servidor.
-- [ ] Existe um caminho suportado de recuperação: a operação de reparo lista o
+- [x] Existe um caminho suportado de recuperação: a operação de reparo lista o
       problema, grava backup do arquivo corrompido, aplica a estratégia escolhida
       com confirmação, emite recibo de auditoria e devolve o gestor à operação
       normal.
-- [ ] Cada mutação do registry deixa um snapshot recuperável.
-- [ ] A release nativa qualificada contém a correção e a regressão está no gate
+- [x] Cada mutação do registry deixa um snapshot recuperável.
+- [x] A release nativa qualificada contém a correção e a regressão está no gate
       de CI; identificar a instalação efetiva antes de qualquer verificação.
 
 **0048.**
 
-- [ ] A exclusão e a edição de marcadores, múltiplas colagens e a colagem de
-      imagens estão cobertas por testes da TUI no caminho de submit; um marcador
-      apagado não envia o conteúdo colado.
+- [x] A exclusão, múltiplas colagens e a colagem de imagens estão cobertas por
+      testes da TUI no caminho de submit; um marcador apagado não envia o
+      conteúdo colado. A edição interna do marcador não foi possível no fluxo
+      manual porque a TUI o trata como bloco indivisível.
 - [ ] Uma resposta antiga sem `time.completed` é pintada como Markdown, com a
       regra de compatibilidade implementada e coberta por teste.
-- [ ] Checks focados no checkout e qualificação na release instalada, com a
+- [x] Checks focados no checkout e qualificação na release instalada, com a
       identidade da instalação conferida antes da verificação.
 
 **Plano.**
