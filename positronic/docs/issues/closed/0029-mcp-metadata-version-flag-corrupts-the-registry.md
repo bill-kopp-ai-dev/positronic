@@ -1,12 +1,12 @@
 # Issue 0029 — `mcp server metadata --version` grava `false` no registry e inutiliza o gestor
 
-> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A correção de escrita existe no checkout (`--server-version` e validação em `managed.ts`), mas o diagnóstico e a recuperação suportada de registry inválido permanecem pendentes. A release nativa e sua integração MCP ainda precisam de qualificação; a identidade da imagem citada abaixo é histórica e não estabelece o estado da instalação atual. *(A qualificação foi feita em 24/11/2026; ver a auditoria abaixo.)*
+> **Encerrada em 2026-11-25 por decisão do operador Bill Kopp.** Diagnóstico nomeado, reparo com backup/auditoria e snapshots foram implementados e qualificados. Bill aceita a limitação restante de renderização Markdown em mensagens históricas sem `time.completed`; esse comportamento não é declarado corrigido. Ver [Plano 13](../../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
 >
-> **Auditoria de 2026-11-24:** a prevenção foi qualificada na release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` e a regressão está no gate de CI. O critério de diagnóstico nomeado e o caminho suportado de recuperação de registry ilegível **não existem no código** e a issue permanece aberta. A execução dessas duas lacunas está no [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
+> **Auditoria de 2026-11-24:** a prevenção foi qualificada na release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` e a regressão está no gate de CI. O diagnóstico e a recuperação foram implementados depois, conforme o [Plano 13](../../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — prevenção qualificada na release instalada e no gate de CI; diagnóstico nomeado e recuperação suportada pendentes** |
+| Status | **Fechada em 2026-11-25 por decisão do operador Bill Kopp — diagnóstico, reparo e snapshots implementados; encerramento administrativo da limitação histórica de Markdown registrada no Plano 13** |
 | Severidade | **Alta** — um único comando inválido tira do ar a superfície de gestão dos seis MCPs; os containers continuam servindo, mas nenhum pin, allowlist ou configuração pode ser gerenciado |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o ciclo de imagem do Weather |
@@ -141,7 +141,7 @@ teste `metadata refuses a value the registry schema would reject and keeps the
 registry readable`
 (`packages/positronic-mcp-docker/test/managed.test.ts:678`).
 
-**Lacuna que mantém a issue aberta.** Em `packages/positronic-mcp-docker/src/managed.ts`:
+**Lacuna identificada antes da implementação.** Em `packages/positronic-mcp-docker/src/managed.ts`:
 
 - `validateServer` exige `version` textual e não vazia, e `update()`/`mutate()`
   validam **antes** de `writeJson` — a barreira primária está no caminho de escrita.

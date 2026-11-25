@@ -369,6 +369,12 @@ Regras próprias desta etapa:
 
 ## Registro de execução
 
+**Encerramento por decisão do operador — Bill Kopp, 2026-11-25.** Bill
+considera desnecessária a implementação de compatibilidade de Markdown para
+mensagens históricas sem `time.completed` e determina o fechamento deste plano
+e das issues 0029 e 0048. O comportamento histórico observado permanece uma
+limitação aceita pelo operador; não é declarado corrigido nem qualificado.
+
 Em 2026-11-25, o checkout passou a diagnosticar campos inválidos do inventário
 MCP com o ID do servidor e o caminho do campo. A TUI só expande texto colado
 quando o marcador ainda está presente, e renderiza mensagens históricas sem

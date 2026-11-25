@@ -2,12 +2,12 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta — correções no checkout e na release instalada; faltam os fixtures de exclusão de marcador e de colagem de imagem |
+| Status | **Fechada em 2026-11-25 por decisão do operador Bill Kopp** — colagem e imagens qualificadas; Markdown de histórico antigo permanece como limitação aceita, não corrigida |
 | Prioridade | Alta — a colagem pode enviar uma mensagem sem o conteúdo pretendido |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-24 |
 | Componentes | TUI, prompt, comandos de projeto, renderização Markdown |
-| Relações | [Issue 0046](./closed/0046-streaming-markdown-repeats-spans-until-text-ends.md); [Issue 0035](./closed/0035-project-slash-flows-run-without-authoritative-registry-tools.md); [Plano 12](../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md); [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md) |
+| Relações | [Issue 0046](./0046-streaming-markdown-repeats-spans-until-text-ends.md); [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [Plano 12](../../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md); [Plano 13](../../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md) |
 
 ## Relato
 
