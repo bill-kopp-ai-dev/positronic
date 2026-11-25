@@ -11,8 +11,11 @@ upstream ainda precisam de medição em fixture. [Estratégia de incorporação 
 
 A [avaliação complementar da TUI](#avaliação-comparativa-da-tui) usa a
 release estável OpenCode v2.4.1 e prioriza melhorias de interação que cabem
-na TUI do Positronic. O [Plano 25](../plans/25-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md)
-detalha a implementação e as verificações.
+na TUI do Positronic. O Plano 20 detalha a implementação e as verificações.
+As recomendações comparativas registram a análise da época. Os candidatos
+selecionados, os arquivados e a ordem vigente estão no índice de planos.
+[Plano 20 — TUI](../plans/20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) ·
+[Índice de planos](../plans/README.md#implementações-planejadas-a-partir-da-avaliação-opencode)
 
 ## Como ler as notas
 
@@ -274,25 +277,16 @@ entradas duráveis e uma retomada pós-queda tem de ser definida
 explicitamente. Verificar interrupção e reinício sem repetir efeitos de
 ferramentas, além do custo da revisão com histórico longo. [Runner V2](../../../packages/core/src/session/runner/llm.ts) · [Admissão V2](../../../packages/core/src/session/admission.ts) · [Execução V2](../../../packages/core/src/session/execution/local.ts)
 
-## Sequência recomendada
+## Decisão de execução
 
-1. **Primeiro porte de produto: instruções persistentes.** O ganho se apoia
-   no contexto V2 já existente e pode ser avaliado com um único plugin e
-   uma sessão, sem depender de executor de jobs.
-2. **Frente MCP: negociação seguida de um piloto push.** Selecionar o
-   produtor pelo evento útil e pelo suporte ao protocolo. Reutilizar o
-   dispatcher, a autorização e o histórico da agenda. Ações genéricas em
-   Code Mode e shell ficam para depois de validar o fluxo evento → inbox.
-3. **Frente de sessão: validar compactação e a fundação de jobs.** Medir a
-   compactação em separado. Para shell e subagentes, definir primeiro quem
-   possui o job, como o resultado chega à sessão e o que acontece ao parar
-   ou reiniciar o serviço. A continuação de goals pode começar com um caso
-   sem trabalho em segundo plano e incorporar o estado dos jobs depois.
-
-A [ADR 0001](../decisions/0001-fork-strategy.md) orienta o próximo passo de
-cada candidato. Para mudanças que alteram contratos, o caminho provável é
-portar o comportamento identificado pelo SHA, preservando `opencode serve`
-como autoridade, a admissão do V2 e o broker MCP existente.
+Bill selecionou agenda V2, continuação de goals, shell V2, comandos fixos
+agendados, subagentes V2 e melhorias da TUI, com a TUI após as outras
+cinco implementações. O índice registra a sequência revisada e o vínculo
+com os números da avaliação original. As propostas de instruções
+persistentes, negociação MCP, eventos push, Code Mode agendado e
+compactação antecipada foram arquivadas por decisão.
+[Ordem de execução](../plans/README.md#ordem-de-execução-e-integração) ·
+[Encerramentos](../plans/README.md#encerramentos-e-limites)
 
 ## Avaliação comparativa da TUI
 
@@ -337,9 +331,9 @@ modelos quando houver demanda. [Diff local](../../../packages/tui/src/feature-pl
 
 ### Ordem de adoção e verificações
 
-1. **Compositor, rolagem e permissões.** São mudanças que podem avançar
-   em paralelo aos planos de automação. Para o compositor, verificar texto,
-   anexos, menções, cursor e modo shell ao ir e voltar do histórico. O
+1. **Compositor, rolagem e permissões.** São as primeiras entregas do plano
+   de TUI, que começa após os demais planos selecionados. Para o compositor,
+   verificar texto, anexos, menções, cursor e modo shell ao ir e voltar do histórico. O
    comportamento de desfazer deve restaurar a colagem apenas quando o
    marcador voltar. Para rolagem, testar envio em uma sessão existente,
    atualização do streaming e salto explícito para o fim. Para permissões,
@@ -356,9 +350,9 @@ modelos quando houver demanda. [Diff local](../../../packages/tui/src/feature-pl
    longas antes de mudar o padrão. [Projeção e paginação da TUI](../decisions/0040-tui-capabilities.md) · [Medição anterior no Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção)
 3. **Atividades ligadas aos contratos V2.** Provar navegação e estados em
    fixture. Usar a fila do inbox para marcar entradas admitidas e usar
-   os contratos de shell e subagentes para consulta e cancelamento. Expor
-   Code Mode somente se a ação tiver estado de execução consultável e
-   escopo definido. A Location e a sessão dona vêm do servidor. [Plano 16 — Agenda e inbox](../plans/16-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) · [Plano 20 — Shell](../plans/20-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) · [Plano 22 — Subagentes](../plans/22-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) · [Plano 23 — Code Mode](../plans/23-POSITRONIC_SCHEDULE_CODE_MODE_PLAN.md)
+   os contratos de shell e subagentes para consulta e cancelamento. O
+   histórico de agenda mantém as ocorrências de comandos fixos. A Location
+   e a sessão dona vêm do servidor. [Plano 15 — Agenda e inbox](../plans/15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) · [Plano 17 — Shell](../plans/17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) · [Plano 18 — Comandos fixos](../plans/18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) · [Plano 19 — Subagentes](../plans/19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md)
 4. **Abas, após medir a retenção.** Pilotar com metadados leves e a
    transcrição completa da sessão em foco. Medir alternância, fechamento,
    reconexão, duas TUIs e sessões de projetos diferentes. Abrir um ID deve

@@ -1,8 +1,19 @@
 # Plano 24 — Compactação antecipada no V2
 
-**Planejado.** Medir a compactação V2 atual desde o início da série e pilotar, em paralelo, a pré-geração optante de um resumo antes do limite. O runner atual também tem recuperação por overflow. A aplicação do resumo precisa preservar os pontos de corte e a época de contexto. O [Plano 15](15-POSITRONIC_PLUGIN_SESSION_INSTRUCTIONS_PLAN.md) fornece os casos de mudança de instruções durante a sumarização. [OpenCode PR #64290](https://github.com/anomalyco/opencode/pull/64290) · [SHA edd88bd3fe57](https://github.com/anomalyco/opencode/commit/edd88bd3fe5719d4c49cbeca266ae87efb565b01)
 
-A Fase 15 do Plano 8 mediu três janelas normais acima de 1.024 MiB e pico global abaixo de 1.536 MiB naquela fixture. Reusar as métricas e condições comparáveis. Medir o baseline do checkout candidato e identificar os níveis de concorrência antes de decidir se o padrão pode mudar. [Evidência da Fase 15](closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção)
+**ENCERRADO POR DECISÃO EM 2026-11-25 — NÃO EXECUTAR.** Medir a compactação V2 atual desde o início da série e pilotar, em paralelo, a pré-geração optante de um resumo antes do limite. O runner atual também tem recuperação por overflow. A aplicação do resumo precisa preservar os pontos de corte e a época de contexto. O [Plano 15](15-POSITRONIC_PLUGIN_SESSION_INSTRUCTIONS_PLAN.md) fornece os casos de mudança de instruções durante a sumarização. [OpenCode PR #64290](https://github.com/anomalyco/opencode/pull/64290) · [SHA edd88bd3fe57](https://github.com/anomalyco/opencode/commit/edd88bd3fe5719d4c49cbeca266ae87efb565b01)
+
+A Fase 15 do Plano 8 mediu três janelas normais acima de 1.024 MiB e pico global abaixo de 1.536 MiB naquela fixture. Reusar as métricas e condições comparáveis. Medir o baseline do checkout candidato e identificar os níveis de concorrência antes de decidir se o padrão pode mudar. [Evidência da Fase 15](../closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção)
+
+## Análise de relevância e custo
+
+O runner V2 já compacta quando a estimativa indica necessidade e também tenta recuperar uma falha de overflow. A pré-geração antecipada não cria uma capacidade essencial nova; seu ganho possível é reduzir a latência do turno que aplicaria a compactação síncrona.
+
+Esse ganho ainda não foi medido como relevante. Em contrapartida, cada candidata consome tokens mesmo quando descartada, mantém trabalho concorrente e pode elevar o pico de memória. Edições, revert, novo contexto ou mudança do histórico podem invalidá-la. Aplicar uma candidata com âncora, janela ou época obsoleta também pode remover contexto necessário ou introduzir um resumo incorreto; a validação de atualidade é requisito para qualquer aplicação.
+
+Os dados de memória citados da Fase 15 são de uma fixture e não demonstram o comportamento do checkout candidato ou de outras cargas. É necessário estabelecer baseline comparável de latência, custo de candidatas descartadas, taxa de reaproveitamento e memória sob concorrência antes de concluir que há benefício operacional.
+
+**Avaliação atual:** manter em revisão. O ganho real parece limitado à redução de espera em sessões longas e ainda depende de prova por medição, enquanto há custo adicional de provider e memória. Prosseguir além do baseline apenas se a latência observada for material e a melhoria justificar o consumo e a complexidade; preservar o opt-in e o caminho atual de compactação como comportamento padrão até essa evidência existir.
 
 ## Contrato
 
@@ -18,7 +29,7 @@ A Fase 15 do Plano 8 mediu três janelas normais acima de 1.024 MiB e pico globa
 3. Integrar validação e aplicação ao runner em fronteira segura. Cobrir mudança de contexto, revert, novo prompt, compactação concorrente e overflow. Contar candidata iniciada, aplicada, descartada e cancelada, com motivo, tempo e tokens. Usar chaves que não exponham texto de sessão.
 4. Expor configuração optante e comparar as versões ligadas e desligadas com os mesmos casos. Registrar p50 e p95 de latência até o primeiro token nos turnos afetados, custo das candidatas, pico de memória da fixture e taxa de reaproveitamento. Documentar o que foi medido com provider de teste e com provider real quando a medição fizer parte do escopo.
 
-[Compactação V2](../../../packages/core/src/session/compaction.ts) · [Runner V2](../../../packages/core/src/session/runner/llm.ts) · [Histórico V2](../../../packages/core/src/session/history.ts) · [Época de contexto](../../../packages/core/src/session/context-epoch.ts)
+[Compactação V2](../../../../packages/core/src/session/compaction.ts) · [Runner V2](../../../../packages/core/src/session/runner/llm.ts) · [Histórico V2](../../../../packages/core/src/session/history.ts) · [Época de contexto](../../../../packages/core/src/session/context-epoch.ts)
 
 ## Verificação e recuperação
 

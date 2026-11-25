@@ -1,6 +1,6 @@
-# Plano 25 — Melhorias da TUI do Positronic
+# Plano 20 — Melhorias da TUI do Positronic
 
-**Planejado.** Incorporar à TUI de tela cheia as melhorias selecionadas na avaliação do OpenCode v2.4.1 em `6f0514052a3c859894ad01bb14cc14dda1e44b96`. Começar pelas correções independentes no compositor, na rolagem, nos diálogos e nas permissões. Em seguida, pilotar o histórico com atividades expansíveis. Integrar o painel e as abas quando houver fontes de estado e evidência de retenção suficientes. [Avaliação comparativa](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md#avaliação-comparativa-da-tui) · [Release upstream](https://github.com/anomalyco/opencode/releases/tag/v2.4.1)
+**Planejado.** Iniciar após a implementação dos Planos 15–19, incluindo o destino agendado em sessão filha. Incorporar à TUI de tela cheia as melhorias selecionadas na avaliação do OpenCode v2.4.1 em `6f0514052a3c859894ad01bb14cc14dda1e44b96`. Começar pelas correções de compositor, rolagem, diálogos e permissões. Em seguida, pilotar o histórico com atividades expansíveis. Integrar o painel e as abas conforme o estado disponível no servidor e a medição de retenção. [Ordem de execução](README.md#ordem-de-execução-e-integração) · [Avaliação comparativa](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md#avaliação-comparativa-da-tui) · [Release upstream](https://github.com/anomalyco/opencode/releases/tag/v2.4.1)
 
 ## Contrato
 
@@ -10,6 +10,14 @@
 - A visualização agrupada é optante e preserva o histórico e a exportação, as âncoras de mensagem e a indicação de trabalho que exige ação. As abas também começam optantes. Gravar referências de navegação leves e manter a transcrição completa sob demanda na sessão em foco.
 
 [ADR 0001 — Incorporação seletiva](../decisions/0001-fork-strategy.md) · [ADR 0040 — Extensões da TUI](../decisions/0040-tui-capabilities.md) · [ADR 0049 — Indicador de projeto](../decisions/0049-tui-project-indicator.md)
+
+## Análise e sequência de execução
+
+O plano reúne melhorias com benefícios distintos. Restauração de rascunho, posição de leitura, permissões visíveis em sessões filhas, busca por ID e ajustes de diálogos corrigem atritos em fluxos já existentes. O agrupamento expansível pode tornar históricos longos mais fáceis de percorrer, desde que erros, pedidos de permissão, saídas e âncoras continuem acessíveis. Painel de atividades e abas ajudam a acompanhar trabalho concorrente, mas só serão confiáveis quando as fontes do servidor fornecerem estados consultáveis e autoritativos.
+
+O painel usa estado publicado pelos planos de inbox, shell e subagentes. As abas usam metadados de navegação e carregam a transcrição da sessão em foco. Para agrupamento e abas, manter os pilotos optantes e registrar o impacto na latência, renderização e memória antes de propor mudança de padrão.
+
+Usar OpenCode v2.4.1 como referência de comportamento e adaptar aos componentes atuais da TUI Positronic. O checkout fixa OpenTUI `0.4.5` e a versão avaliada usa `0.9.4`, com diferenças de API.
 
 ## Implementação
 
@@ -46,11 +54,11 @@
 
 ### 5. Integrar o painel aos estados V2
 
-1. Usar o rodapé e um seletor acessível por teclado para abrir a atividade da sessão e indicar itens que precisam de atenção. Prototipar navegação, seleção e estados em fixture. Ligar cada seção assim que a fonte correspondente publicar estado consumível. A integração da fila usa os recibos e entradas V2 do Plano 16. Shell e subagentes usam os contratos dos Planos 20 e 22. Code Mode entra quando o Plano 23 fornecer estado consultável para a ação.
+1. Usar o rodapé e um seletor acessível por teclado para abrir a atividade da sessão e indicar itens que precisam de atenção. Prototipar navegação, seleção e estados em fixture. A fila consulta o inbox e usa os recibos do Plano 15 para identificar entregas de agenda. Shell e subagentes usam os contratos dos Planos 17 e 19. Ocorrências de comando fixo são consultadas pelo histórico de agenda no Plano 18, com a identidade emitida pelo servidor.
 2. Mostrar entradas realmente pendentes no inbox e distinguir promoção, execução e resultado. Separar trabalho em andamento, aguardando intervenção, concluído, falho, cancelado e incerto conforme a fonte. Substituir o rótulo inferido pela posição das mensagens quando o contrato autoritativo estiver disponível. Mostrar falhas e motivos em forma limitada e sem segredos. Mostrar seções apenas com capacidades oferecidas ou atividade consultável.
 3. Abrir a sessão filha ou o detalhe do job com sessão dona e Location corretas. Encaminhar cancelamento somente quando houver uma operação suportada para o item. Após perda de conexão, reidratar o estado e reconciliar a operação em aberto pelo ID antes de nova tentativa. Em vez de indicar conclusão pelo fechamento do painel ou pela ausência temporária de um item, manter o último estado confirmado identificável até reconciliar.
 
-[Plano 16 — Agenda e inbox](16-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) · [Plano 20 — Shell](20-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) · [Plano 22 — Subagentes](22-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) · [Plano 23 — Code Mode](23-POSITRONIC_SCHEDULE_CODE_MODE_PLAN.md) · [PR #64972](https://github.com/anomalyco/opencode/pull/64972)
+[Plano 15 — Agenda e inbox](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) · [Plano 17 — Shell](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) · [Plano 18 — Comandos fixos](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) · [Plano 19 — Subagentes](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) · [PR #64972](https://github.com/anomalyco/opencode/pull/64972)
 
 ### 6. Pilotar abas com retenção limitada
 
@@ -62,7 +70,7 @@
 
 ## Verificação e recuperação
 
-- As etapas 1–3 são entregas independentes. A etapa 4 requer o próprio baseline. A etapa 5 pode começar em fixture e qualifica cada integração quando sua fonte V2 estiver disponível. A etapa 6 depende da medição de retenção e pode avançar sem Code Mode.
+- Depois do início do plano, qualificar as etapas 1–3 como entregas independentes. A etapa 4 requer o próprio baseline. A etapa 5 qualifica a leitura e as operações expostas por cada fonte V2. A etapa 6 depende da medição de retenção.
 - Rodar testes focados e `bun typecheck` em `packages/tui`. Reusar as regressões de colagem, histórico, preparação de prompt, diálogos, escopo da sessão, streaming, catálogo por Location, notificações, tema e plugins. Acrescentar casos de comportamento novo em fixture, incluindo atraso de eventos, filho e neto, resposta simultânea de duas TUIs, troca de projeto e reconexão. Verificar abertura de detalhes, foco, paginação e seleção em terminal estreito e largo.
 - Para agrupamento e abas, comparar roteiro, dados, terminal e runtime equivalentes. Registrar latência de hidratação e de troca de sessão, tempos de renderização ou rolagem, consumo de memória da TUI e do servidor separadamente, retenção após fechar e volume de requisições. Reusar evidência equivalente da Fase 15 do Plano 8 e registrar os limites de generalização. Os dois pilotos continuam opcionais enquanto a medição ou o comportamento esperado estiver pendente.
 - Ao incorporar código, fixar SHA completo de origem por recorte, ensaiar conforme a ADR 0001 e regenerar/verificar o catálogo da família `tui-capabilities`. Rodar a verificação de arquitetura quando aplicável. Se um contrato do servidor ou protocolo mudar, registrá-lo no plano que o possui e executar a geração de cliente aplicável.

@@ -13,25 +13,28 @@ A numeração expressa precedência recomendada quando há dependência; trabalh
 
 ## Implementações planejadas a partir da avaliação OpenCode
 
-Os planos 15–25 detalham o recorte Positronic do [relatório de 25 de novembro](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md), incluindo a avaliação complementar da TUI. A coluna de dependências indica o que precisa estar demonstrado antes da integração. Cada plano mantém seu próprio registro de execução.
+Os seis planos selecionados a partir do [relatório de 25 de novembro](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md) seguem do 15 ao 20, após o Plano 14. A coluna de número anterior permite localizar decisões registradas antes da revisão conjunta.
 
-| Plano | Primeira entrega | Dependência |
+| Plano atual | Número anterior | Primeira entrega e dependências |
 | --- | --- | --- |
-| [15 — Instruções persistentes](15-POSITRONIC_PLUGIN_SESSION_INSTRUCTIONS_PLAN.md) | Um plugin atualiza instruções para a próxima chamada V2 | Contexto V2 existente |
-| [16 — Agenda e destinos V2](16-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) | Um horário entrega a uma sessão V2 do mesmo projeto | Admissão V2 existente. O destino em sessão filha usa o Plano 22 |
-| [17 — Negociação MCP](17-POSITRONIC_MCP_PROTOCOL_NEGOTIATION_PLAN.md) | Negociação optante por servidor e fallback legado | Pode avançar em paralelo com 16. Reusa evidência aplicável do Plano 5 |
-| [18 — Eventos MCP push](18-POSITRONIC_MCP_PUSH_EVENTS_PLAN.md) | Um produtor e um evento entregam a uma sessão V2 | 16 para entrega e autorização, 17 para a conexão usada pelo produtor |
-| [19 — Continuação de goals](19-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) | Um goal optante continua após revisão com orçamento | Integração do goal existente ao V2. O piloto roda sem jobs |
-| [20 — Shell após a espera interativa](20-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) | Um build ou teste longo continua sob supervisão | Processo e permissões V2 existentes |
-| [21 — Comandos fixos agendados](21-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) | Um comando aprovado roda no horário sem chamada ao modelo | 20 para supervisão e 16 para o contrato de recibos |
-| [22 — Subagentes V2 em segundo plano](22-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) | Uma filha reporta ao pai com vínculo e cancelamento | Inbox V2 existente. O piloto de delegação disponibiliza o vínculo para a etapa final de 16 |
-| [23 — Ações restritas em Code Mode](23-POSITRONIC_SCHEDULE_CODE_MODE_PLAN.md) | Um script aprovado filtra eventos com execução limitada | 18 fornece o caso de uso e o caminho de entrega |
-| [24 — Compactação antecipada](24-POSITRONIC_V2_BACKGROUND_COMPACTION_PLAN.md) | Sumarização antecipada optante com comparação sob carga | Baseline desde o início, em paralelo. Verificar interação com 15 e carga representativa das demais features |
-| [25 — Melhorias da TUI](25-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | Rascunho, rolagem e permissões na sessão filha. Depois, histórico expansível optante | Primeiras entregas independentes. O painel usa 16, 20 e 22, com Code Mode condicionado a 23. Abas dependem de medição da retenção |
+| [15 — Agenda e destinos V2](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) | 16 | Entrega a sessão V2 existente do mesmo projeto e recibos de agenda. A etapa de destino em sessão filha aguarda o vínculo do Plano 19. |
+| [16 — Continuação de goals](16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) | 19 | Contexto e contabilidade do goal no V2, seguidos de revisão optante com orçamento. O piloto usa sessão sem trabalho pendente em segundo plano. |
+| [17 — Shell após a espera interativa](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) | 20 | Um build ou teste longo continua sob supervisão, com consulta, cancelamento e resultado durável. |
+| [18 — Comandos fixos agendados](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) | 21 | Um comando aprovado roda no horário sem chamada ao modelo. Depende do contrato de recibos do Plano 15 e do supervisor qualificado no Plano 17. |
+| [19 — Subagentes V2 em segundo plano](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) | 22 | Uma filha reporta ao pai com vínculo durável e cancelamento. Depende da base de sessões V2 e pode avançar em paralelo com a fase inicial do Plano 15. |
+| [20 — Melhorias da TUI](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | 25 | Iniciar após a implementação dos Planos 15–19, incluindo o destino em filha. Dentro do plano, começar pelas correções de uso diário. Painel consome APIs existentes e abas dependem de medição de retenção. |
+
+### Ordem de execução e integração
+
+1. Iniciar pelo Plano 15 até entrega à sessão existente. Os Planos 16, 17 e 19 podem progredir em paralelo com essa etapa. Coordenar mudanças na promoção do inbox em 15 e 16 antes de integrar seus pilotos.
+2. Implementar o Plano 18 depois dos recibos do Plano 15 e da qualificação do supervisor do Plano 17. Concluir o destino em sessão filha no Plano 15 assim que o Plano 19 entregar e verificar o vínculo durável. Essas duas entregas podem avançar em paralelo.
+3. Iniciar o Plano 20 após os cinco anteriores. Qualificar separadamente as correções de interação, o agrupamento, o painel e as abas.
 
 ### Contratos e verificações em comum
 
 - Usar `opencode serve` como autoridade. Em cada piloto V2, demonstrar o fluxo pelo endpoint ou consumidor de produto selecionado e identificar o runner que realmente executou. Planejar a ligação ao cliente quando a superfície atual usar a sessão legada.
+- Preservar a origem das entradas na admissão, na promoção do inbox e na autorização de ferramentas. O Plano 15 define os recibos de agenda e vincula ocorrências a entradas de sessão. O Plano 16 controla a decisão e o orçamento do goal. O Plano 17 supervisiona o processo e registra seu resultado. O Plano 18 vincula a ocorrência de comando fixo à aprovação e ao processo. O Plano 19 mantém o vínculo entre sessões e a entrega ao pai. A TUI consulta cada fonte pela identidade emitida pelo servidor.
+- Distinguir intenção registrada, admissão ou lançamento, término da operação e entrega do resultado. Reconciliar pela identidade original após resposta perdida. A mesma identidade com payload diferente é conflito. Efeitos de resultado incerto ficam disponíveis para revisão e exigem uma base explícita para qualquer nova execução.
 - Seguir a [ADR 0001](../decisions/0001-fork-strategy.md) na incorporação por SHA. Registrar origem, ensaio isolado e adaptação. Para fontes incorporadas, regenerar e verificar o catálogo e associar a ADR da família. Preservar identidade Effect e domínio do lockfile.
 - Usar Bun 1.4.2. Rodar testes e `bun typecheck` dos packages afetados a partir dos diretórios respectivos. Rodar a verificação de arquitetura quando o delta afetar fontes incorporadas, catálogo ou fronteiras. Após mudança pública de Protocol ou Server HttpApi, executar `bun run generate` em `packages/client`. Para mudança na API legada, regenerar pelo `./packages/sdk/js/script/build.ts`.
 - Usar fixtures isoladas e efeitos observáveis inofensivos para testar falhas, retries e concorrência. Registrar o que foi comprovado no checkout, em fixture e, quando a instalação estiver no escopo, na release nativa identificada. Aplicar o procedimento do AGENTS.md para substituir uma release e reabrir a TUI nos fluxos afetados.
@@ -39,6 +42,7 @@ Os planos 15–25 detalham o recorte Positronic do [relatório de 25 de novembro
 
 ## Encerramentos e limites
 
+- Os candidatos a [instruções persistentes](deprecated/15-POSITRONIC_PLUGIN_SESSION_INSTRUCTIONS_PLAN.md), [negociação MCP](deprecated/17-POSITRONIC_MCP_PROTOCOL_NEGOTIATION_PLAN.md), [eventos MCP push](deprecated/18-POSITRONIC_MCP_PUSH_EVENTS_PLAN.md), [ações agendadas em Code Mode](deprecated/23-POSITRONIC_SCHEDULE_CODE_MODE_PLAN.md) e [compactação antecipada](deprecated/24-POSITRONIC_V2_BACKGROUND_COMPACTION_PLAN.md) foram encerrados por decisão em 2026-11-25. Os arquivos em `deprecated/` mantêm os números históricos da avaliação. Use o título e o diretório para distinguir referências antigas dos planos atuais.
 - [Plano 14 — Organização do repositório](closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md): concluído em 2026-11-25 no checkout. A triagem e o mapa de consumidores permanecem como referência; decisões de suporte, traduções, publicação e remoções adiadas estão registradas no plano. O arquivo está arquivado em closed.
 - [Plano 13 — issues 0029 e 0048](closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução): encerrado por Bill em 2026-11-25, junto com as issues. O diagnóstico e a recuperação do registry e os fluxos de colagem têm evidência no registro. A limitação de renderização de mensagens históricas sem `time.completed` foi aceita; não é declarada corrigida ou qualificada. A release nativa e os resultados da TUI são identificados nesse registro.
 - [Planos 1](closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md), [2](closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), [3](closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md), [4](closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md) e [8](closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md): encerrados administrativamente em 2026-11-24 por Bill. Preservam lacunas de estabilização, memória, qualificação nativa, distribuição e IaC; encerramento não comprova conclusão técnica. A issue 0037 e seus limites são identificados no Plano 2. A integração nativa e a continuidade da ponte, relevantes aos Planos 5 e 6, devem usar essas evidências sem presumir qualificação geral.
@@ -48,7 +52,7 @@ Os planos 15–25 detalham o recorte Positronic do [relatório de 25 de novembro
 
 ## Arquivo e operação
 
-- [closed/](closed/): planos concluídos ou encerrados no escopo documentado. [deprecated/](deprecated/): planos substituídos; consultar o destino indicado no registro.
+- [closed/](closed/) reúne planos concluídos ou encerrados no escopo documentado. [deprecated/](deprecated/) reúne planos substituídos ou descartados por decisão.
 - [Runbook P6](../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md): recuperação de instalação Docker P6 quando aplicável. Para escolher procedimentos, identifique primeiro a instalação e use o [índice de operação](../README.md#operar-e-recuperar).
 - [Planos e evidências em `docs/` da raiz](../../../docs/): registros adicionais, incluindo Stage-2 e a migração OCI de 2026-11-05.
 

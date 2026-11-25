@@ -1,8 +1,17 @@
 # Plano 15 — Instruções persistentes de sessão para plugins
 
-**Planejado.** Primeiro porte de produto. Um plugin V2 instala, consulta e remove instruções por chave durante uma sessão longa. A alteração vale na próxima montagem de contexto, inclusive após restart, revert ou compactação. Edição de instruções dispensa uma entrada no inbox e um turno próprio.
 
-O upstream expôs entradas já implementadas no seu core. O checkout oferece `SystemContext` e `SessionContextEpoch`, e o porte precisa implementar a fonte persistente e sua ligação ao host V2. [OpenCode PR #56550](https://github.com/anomalyco/opencode/pull/56550) · [SHA 6c74e11e9579](https://github.com/anomalyco/opencode/commit/6c74e11e957979879cb25f9031e60eb035a4cff9) · [ADR 0033](../decisions/0033-session-context.md)
+**ENCERRADO POR DECISÃO EM 2026-11-25 — NÃO EXECUTAR.** Ainda não há decisão de implementar. O plano descreve uma capacidade para um plugin V2 instalar, consultar e remover instruções por chave durante uma sessão longa. A alteração valeria na próxima montagem de contexto, inclusive após restart, revert ou compactação. Edição de instruções dispensaria uma entrada no inbox e um turno próprio.
+
+## Avaliação de relevância
+
+- **Benefício esperado:** permitir que um plugin forneça contexto específico e persistente à sessão, orientando o agente sobre o uso daquela integração sem depender apenas de instruções globais. A melhoria prática depende de existirem plugins V2 no uso real que precisem manter esse tipo de orientação e de demonstrar redução de erros ou melhor uso da integração.
+- **Uso atual:** a inspeção do código identificou APIs e infraestrutura de plugins, plugins internos de provedores/configuração e extensões da TUI. Não foi identificado um catálogo de plugins externos ativos do agente. Plugins de provedor e extensões da TUI não são, por si, casos de uso para instruções persistentes de sessão.
+- **Dependências:** nenhum outro plano precisa concluir o Plano 15. O Plano 24 cita mudança de instruções durante sumarização como cenário de teste, mas pode avançar sem esta implementação; esse cenário específico ficará fora da cobertura se o Plano 15 não for implementado.
+- **Segurança:** a feature não aumenta a segurança do código nem torna plugins mais confiáveis. Seu limite de segurança é controlar quem pode consultar e alterar as próprias instruções, respeitando identidade do plugin, sessão, Location e precedência do `SystemContext`. Isso não constitui sandbox contra código de plugin hostil executado no mesmo processo.
+- **Decisão pendente:** reavaliar a implementação quando houver um plugin V2 concreto que necessite manter instruções próprias entre turnos. Até lá, manter o plano em avaliação, sem tratar suas entregas como requisito para outros planos.
+
+O upstream expôs entradas já implementadas no seu core. O checkout oferece `SystemContext` e `SessionContextEpoch`, e o porte precisa implementar a fonte persistente e sua ligação ao host V2. [OpenCode PR #56550](https://github.com/anomalyco/opencode/pull/56550) · [SHA 6c74e11e9579](https://github.com/anomalyco/opencode/commit/6c74e11e957979879cb25f9031e60eb035a4cff9) · [ADR 0033](../../decisions/0033-session-context.md)
 
 ## Contrato
 
@@ -18,7 +27,7 @@ O upstream expôs entradas já implementadas no seu core. O checkout oferece `Sy
 3. Registrar a fonte tipada no contexto, com leitura consistente por turno. Integrar atualização incremental e reconstrução de baseline pelo caminho existente. Incluir versão da fonte no snapshot e tratar estado histórico sem entradas. Verificar o prefixo estável do request quando as entradas não mudam.
 4. Ligar a API ao host e aos dois contextos de plugin. Exercitar um plugin de fixture pelas interfaces públicas, inclusive handles obsoletos e acesso indevido. Documentar identidade, escopo, limites e exemplos.
 
-[Host V2](../../../packages/core/src/plugin/host.ts) · [API Effect](../../../packages/plugin/src/v2/effect/context.ts) · [API Promise](../../../packages/plugin/src/v2/promise/context.ts) · [Época de contexto](../../../packages/core/src/session/context-epoch.ts) · [Histórico](../../../packages/core/src/session/history.ts)
+[Host V2](../../../../packages/core/src/plugin/host.ts) · [API Effect](../../../../packages/plugin/src/v2/effect/context.ts) · [API Promise](../../../../packages/plugin/src/v2/promise/context.ts) · [Época de contexto](../../../../packages/core/src/session/context-epoch.ts) · [Histórico](../../../../packages/core/src/session/history.ts)
 
 ## Verificação e recuperação
 

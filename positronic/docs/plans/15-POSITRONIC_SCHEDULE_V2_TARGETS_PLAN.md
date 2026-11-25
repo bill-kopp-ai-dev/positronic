@@ -1,0 +1,349 @@
+# Plano 15 — Agenda e destinos de prompt no V2
+
+**Prioridade alta · implementação pendente.** Permitir que uma agenda do
+Positronic entregue um prompt a uma sessão V2 existente do mesmo projeto,
+inclusive à sessão criadora quando elegível. A ocorrência fica rastreável
+desde a intenção até o resultado, mesmo se o servidor cair entre etapas.
+A segunda entrega acrescenta uma sessão filha por ocorrência.
+
+## Entregas e dependências
+
+- [x] **Revisão do plano.** Conferir o checkout, comparar a release e o branch
+  de desenvolvimento do OpenCode e registrar as lacunas.
+- [ ] **Fase 1 — Destino explícito, compatibilidade e recibos.**
+- [ ] **Fase 2 — Admissão durante um drain e promoção por origem.**
+- [ ] **Fase 3 — Autorização durante a execução e fechamento do run.**
+- [ ] **Fase 4 — Dispatcher V2 e recuperação por identidade.**
+- [ ] **Fase 5 — CLI, HTTP, TUI e piloto em sessão existente.**
+- [ ] **Fase 6 — Uma sessão filha por ocorrência.** Depende do vínculo durável
+  do [Plano 19](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md).
+
+A primeira entrega cobre as fases 1–5. O [Plano 18](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md)
+pode usar o contrato da Fase 1 para projetar o recibo de lançamento de um
+comando fixo. A Fase 5 qualifica o contrato com um recibo real de admissão.
+O [Plano 16](16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) usa a distinção de
+origem das fases 2–3 para decidir quando pode voltar a revisar um goal.
+A sessão existente pode ser entregue independentemente desses três planos.
+
+O escopo cobre prompts por horário, intervalo e cron, com horário único
+como primeiro cenário de ponta a ponta. A opção V2 entra por destino
+explícito. Agendas anteriores continuam no caminho legado. Os mesmos arquivos
+Markdown, histórico SQLite, comandos `/schedule*` e autoridade de
+`opencode serve` atendem ambos os caminhos. Ações de shell pertencem ao Plano
+18. Eventos MCP, Code Mode e mudança de baseline do OpenCode têm escopo próprio.
+
+## Como o código se comporta hoje
+
+Revisão de 2026-11-25. Checkout `69c993971f58246bd509e47db1eb79b78562bfaa`
+com base incorporada `3dd1b3053979971d8eb03ef37b29de07b892d95c`. Os achados
+abaixo descrevem as fontes do checkout. [Catálogo de patches](../../upstream/patches.json)
+
+| Área | Estado no Positronic | Trabalho para este plano |
+| --- | --- | --- |
+| Definição e ocorrência | `@positronic/schedule` lê Markdown v1 em `$POSITRONIC_HOME/schedules`. `schedules.sqlite` mantém índice, lease, runs e eventos. O claim grava o run e avança o próximo horário na mesma transação. O fingerprint de aprovação já inclui o alvo legado, o prompt, o timing, o projeto e os grants. | Acrescentar um destino discriminado, fingerprint versionado e recibo por run. Preservar horas futuras, grants e histórico dos registros v1. [Schema](../../../packages/positronic-schedule/src/schema.ts) · [Store](../../../packages/positronic-schedule/src/store.ts) · [Fingerprint](../../../packages/positronic-schedule/src/authorization.ts) |
+| Dispatcher e recuperação | O adapter de `opencode serve` atende `wake_session` pelo legado. Usa `promptIfIdle`, ID derivado do run e metadata nas partes da mensagem. Ao reencontrar a mensagem, chama o loop legado. No startup, marca runs abertos como `uncertain`; o store também oferece retry explícito de alguns casos incertos mediante confirmação de possível duplicata. `run_skill` e `notify_only` são pulados pelo adapter. | Tratar o recibo do V2 como admissão, manter o run aberto durante a espera e recuperar cada ocorrência pelo ID original. Distinguir a retomada de admissão da execução de ferramentas. [Runtime](../../../packages/opencode/src/schedule/runtime.ts) · [Dispatcher](../../../packages/positronic-schedule/src/dispatcher.ts) · [Store](../../../packages/positronic-schedule/src/store.ts) |
+| Admissão e placement | `SessionV2.prompt` usa `SessionPlacementGuard` e `SessionAdmission`, grava `session_input` e pede `wake` salvo com `resume: false`. O retry V2 compara sessão, prompt e modo de entrega. O executor local também mantém o guard de placement durante todo o drain. Assim, o inbox suporta `queue`, mas a admissão pela composição atual do servidor pode esperar o drain terminar. | Permitir a gravação enquanto o turno está ativo, conservando a exclusão contra mudança de Location e a barreira de atualização. Provar com a composição real do executor local. [SessionV2](../../../packages/core/src/session.ts) · [Executor local](../../../packages/core/src/session/execution/local.ts) · [Regressão do lock](../../../packages/core/test/session-runner.test.ts) |
+| Seleção de entradas | O runner dá preferência a `steer` ao iniciar o drain. Na ramificação `queue`, pode promover uma entrada enfileirada e os steers do corte para o mesmo turno. A preparação, a compactação e a continuação usam o histórico projetado. | Selecionar a origem antes de publicar as promoções, delimitar a cadeia de turnos de uma agenda e decidir com evidência quais entradas continuam elegíveis após falha ou reinício. [Inbox](../../../packages/core/src/session/input.ts) · [Runner](../../../packages/core/src/session/runner/llm.ts) |
+| Permissões | Os grants legados passam no serviço Effect `ScheduleAuthorization` durante a chamada do adapter. O V2 tem seu runner, registry de ferramentas e serviço de permissões. O wake só identifica a sessão, e o contrato público de prompt não recebe autoridade de agenda. | Transportar proveniência durável com a admissão, recuperar a origem no runner e aplicar a política vigente na execução. [Contexto legado](../../../packages/opencode/src/schedule/authorization-context.ts) · [Registro de ferramentas V2](../../../packages/core/src/tool/registry.ts) · [Permissões V2](../../../packages/core/src/permission.ts) · [Handler de prompt](../../../packages/server/src/handlers/session.ts) |
+| Interfaces | A CLI `schedule add` grava pelo serviço local e aceita `--session`. O HTTP de agenda valida esse ID no serviço legado. O Schedule Workshop usa a API de agenda para listar, detalhar, editar prompt, pausar, retomar, remover, consultar histórico e solicitar retry. | Fazer criação, seleção e alteração do destino V2 passarem pelo mesmo resolvedor no servidor. Mostrar destino, validade da autorização e recibos no Workshop e na CLI. [CLI](../../../packages/opencode/src/cli/cmd/positronic-schedule.ts) · [HTTP](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts) · [Workshop](../../../packages/tui/src/feature-plugins/positronic/schedules/layout.tsx) |
+
+## O que aproveitar do OpenCode
+
+A release 2.x mais recente publicada na data da revisão é a **v2.4.1**,
+`6f0514052a3c859894ad01bb14cc14dda1e44b96` (23/11/2026). Foi comparada
+com o `dev` em `c85b83eb08c3d2666b842848215325acb282d92b`, consultado
+em 25/11/2026. A mudança de referência para automações entrou na v2.4.0
+com `62d06fab2233855cc32d7c304f638fd6ea8e301f`. [Release v2.4.1](https://github.com/anomalyco/opencode/releases/tag/v2.4.1) · [Origem da mudança](https://github.com/anomalyco/opencode/commit/62d06fab2233855cc32d7c304f638fd6ea8e301f) · [Comparação dos snapshots](https://github.com/anomalyco/opencode/compare/6f0514052a3c859894ad01bb14cc14dda1e44b96...c85b83eb08c3d2666b842848215325acb282d92b)
+
+| Comportamento upstream verificado | Aplicação ao Positronic |
+| --- | --- |
+| A automação resolve sessão existente no projeto ou cria filha com ID derivado da ocorrência. Ao adotar uma filha já criada, confere pai, agente, projeto, Location e permissões. | Reusar o princípio de identidade estável e verificação no reaproveitamento. Resolver a sessão criadora para um ID concreto e usar o vínculo durável e a política de delegação do Plano 19 para a filha. [Resolução upstream](https://github.com/anomalyco/opencode/blob/v2.4.1/packages/core/src/automation.ts#L389-L422) |
+| A v2.4.1 entrega com `steer`, registra a ocorrência no momento da admissão e usa o último ID registrado para recuperar um wake perdido. Pode coalescer um timer cujo prompt anterior ainda esteja no inbox. O `dev` inspecionado preserva esse caminho de entrega e de wake. | Adotar `queue` no piloto e manter um recibo por ocorrência. Contabilizar admissão e resultado em etapas distintas. Reaproveitar a revalidação de liderança por ocorrência e a ideia de pedir wake para uma entrada comprovadamente pendente. [Entrega v2.4.1](https://github.com/anomalyco/opencode/blob/v2.4.1/packages/core/src/automation.ts#L534-L596) · [Lease e wake upstream](https://github.com/anomalyco/opencode/blob/v2.4.1/packages/core/src/automation.ts#L651-L751) · [Código em dev](https://github.com/anomalyco/opencode/blob/c85b83eb08c3d2666b842848215325acb282d92b/packages/core/src/automation.ts#L527-L588) |
+| O upstream mantém configuração e persistência próprias para automações. A linha atual também oferece criação, listagem e remoção a plugins Effect e Promise. | Adaptar pontualmente os padrões acima dentro de `@positronic/schedule`, do adapter de servidor e do inbox local. Manter o histórico por run, os grants vinculados à definição e a superfície `/schedule`. [Schema upstream](https://github.com/anomalyco/opencode/blob/v2.4.1/packages/core/src/automation/sql.ts) · [API de plugins](https://github.com/anomalyco/opencode/pull/65747) |
+
+O commit de automações cruza Core, Schema, Protocol, Server e Client, com
+migrações próprias e mudanças de ferramentas. A estratégia é portar os
+comportamentos selecionados. Se surgir um commit menor e autocontido, ensaiá-lo
+isoladamente e registrar SHA, adaptação e regressão conforme a
+[ADR 0001](../decisions/0001-fork-strategy.md).
+
+## Fase 1 — Destino explícito, compatibilidade e recibos
+
+- [ ] Definir no schema e no codec Markdown a ação de prompt com destino
+  explícito por geração. Interpretar `wake_session` v1 com `session_id`
+  como legado. Para V2 existente, gravar Session ID e projeto resolvidos.
+  Selecionar “sessão atual” na interface apenas como atalho para gravar seu ID
+  estável. Recusar combinações ambíguas de campos antigos e novos e formatos
+  desconhecidos antes do dispatch.
+- [ ] Definir o resolvedor no servidor. Usar o registro Positronic para a
+  identidade e raiz canônica do projeto e `SessionV2` para sessão, projeto e
+  placement efetivo. Validar o vínculo entre ambos, inclusive diretório,
+  `workspaceID` e revisão de placement quando disponível. O piloto atende
+  projetos registrados em placement implicitamente local. Rejeitar alvo
+  ausente, arquivado, externo ao projeto, global sem vínculo ou com placement
+  explícito sem suporte. Revalidar no dispatch e no runner. A exceção legada
+  para sessão global continua restrita ao adapter legado.
+- [ ] Preservar o cálculo exato do fingerprint v1. Versionar a autorização
+  dos destinos V2 abrangendo a ação, o alvo, o escopo canônico, o conteúdo,
+  os parâmetros de horário e os grants. Vínculo inválido ou revisão alterada
+  impede usar a autorização anterior. Persistir a invalidação provocada
+  por pausa, remoção ou revogação pela interface de agenda, para que retomar
+  a definição não reative uma ocorrência antiga. Reler o Markdown nas
+  fronteiras de execução para detectar também edições diretas.
+- [ ] Persistir de forma aditiva a intenção V2 antes de tocar no inbox.
+  Vincular schedule ID, run ID, ocorrência, ação, revisão da definição,
+  escopo de autorização, Session ID, Location/placement, ID estável de
+  mensagem, `queue` e referência imutável ao payload. Um hash pode comparar
+  identidade, mas a recuperação precisa do payload original ou de uma
+  referência imutável que o recupere. Manter corpo e segredos fora dos eventos
+  de auditoria e do recibo exposto à interface.
+- [ ] Definir transições condicionais, idempotentes e monotônicas para
+  intenção, admissão e resultado. Usar o claim existente para identificar a
+  ocorrência, conservar as transições no histórico e manter a próxima
+  ocorrência independente. Fixar a projeção para os estados das interfaces
+  e os códigos de motivo. O recibo para prompts referencia sessão, mensagem
+  e sequência de admissão. O Plano 18 fornecerá a referência de job em um
+  recibo de lançamento com o mesmo significado de etapa intermediária.
+- [ ] Exercitar leitura, edição, pausa/retomada, reindexação, timings e
+  histórico com Markdown, fingerprints e SQLite anteriores. Conferir
+  cancelamento de run pendente, a sobrevivência do histórico após exclusão da
+  definição e a impossibilidade de uma migração habilitar V2 em registros
+  anteriores. Registrar o contrato nas ADRs 0010 e 0020.
+
+**Concluída quando** uma fixture anterior continuar elegível pelo mesmo
+fingerprint v1 e a mesma identidade reconciliar sua intenção V2 apenas com
+o mesmo alvo, revisão, payload e modo. O contrato de recibos já deve ser
+suficiente para o Plano 18 modelar o lançamento.
+
+### Etapas que o histórico precisa distinguir
+
+| Etapa do run V2 | Evidência e comportamento |
+| --- | --- |
+| Intenção gravada | O claim e a intenção identificam a entrega. A ausência de resposta exige leitura por ID antes de repetir qualquer operação. |
+| Admitido, pendente | Existe uma entrada no inbox com Session ID, ID de mensagem e sequência de admissão vinculados ao run. Permanece aberto enquanto aguarda promoção. |
+| Promovido ou em execução | Promoção durável e cadeia de turnos associadas à origem. Ainda pode haver chamada ao modelo ou ferramenta em curso. |
+| Fechado com resultado | Há evidência de término da cadeia atribuível à origem. `succeeded` indica conclusão do trabalho do runner sem erro de sessão. O sucesso semântico de ações externas requer sua própria evidência. |
+| Bloqueado, pulado, cancelado ou falhou | Registrar a causa e a etapa. Preservar `blocked` para revisão de política quando cabível e `skipped` para negação terminal do gatilho. Usar cancelamento comprovado antes do efeito e falha confirmada quando houver evidência suficiente. |
+| Incerto | Falta evidência de desfecho após promoção ou fronteira de possível efeito. Conservar identidades e recibos para revisão. O runtime não inicia outra execução do mesmo trabalho. |
+
+## Fase 2 — Admissão durante um drain e promoção por origem
+
+- [ ] Rastrear o lock e a barreira em `SessionV2.prompt`,
+  `SessionExecutionLocal`, `transitionPlacement` e na composição de
+  `AppNodeBuilderV1`. Encurtar a exclusão de placement ao necessário para
+  fixar a Location e admitir entradas. Preservar ownership por Session ID
+  durante o drain, impedir a mudança de placement durante execução ativa ou
+  com inbox pendente e serializar validação e gravação contra mudanças
+  concorrentes. Reusar `SessionAdmission` para a admissão e a execução.
+  [Guard](../../../packages/core/src/session/placement-guard.ts) · [Composição](../../../packages/opencode/src/effect/app-node-builder-v1.ts)
+- [ ] Introduzir proveniência interna durável no inbox e em sua projeção,
+  com compatibilidade de replay dos eventos anteriores. O adapter de servidor
+  atribui origem e identidade da intenção. A API pública continua recebendo
+  prompt e modo de entrega, sem capacidade de associar grants ou forjar
+  recibos. Incluir proveniência no teste de equivalência do retry interno.
+- [ ] Fazer a seleção considerar um corte consistente do inbox antes de
+  promover. Promover uma entrada de agenda por turno, sem outro run ou
+  entrada humana no mesmo lote. `steer` humano elegível tem precedência;
+  `queue` mantém FIFO no limite de ociosidade. Um steer após o corte só
+  participa da próxima fronteira segura. Um `queue` que já estava à frente
+  da agenda mantém sua vez. Preservar o comportamento atual dos turnos sem
+  agenda. Usar a mesma seleção para identificar as entradas afetadas quando
+  a preparação de um turno falhar, de modo que o erro aponte para a origem
+  que efetivamente teria sido promovida.
+- [ ] Verificar a elegibilidade antes de promover. Ao recusar em definitivo
+  uma entrada ainda pendente, persistir sua disposição e retirá-la da
+  seleção de forma consistente, para liberar a fila e conservar o recibo.
+  Interrupção e negação de barreira de atualização precisam de tratamento
+  distinto de alvo inválido ou grant revogado.
+- [ ] Cobrir entrada agendada admitida enquanto a resposta humana está
+  suspensa no provider, mudança de placement concorrente, barreira fechada,
+  duas agendas na mesma sessão, `queue` humano à frente e `steer` concorrente
+  à promoção. Atualizar a regressão do lock para preservar a exclusão contra
+  mudança de placement e provar a nova admissão durante o drain.
+
+**Concluída quando** a linha V2 estiver presente antes de liberar o turno
+já em andamento, o alvo continuar fixo e a promoção produzir um turno com
+uma única origem de agenda.
+
+## Fase 3 — Autorização durante a execução e fechamento do run
+
+- [ ] Dar ao runner um contrato interno para selecionar, verificar e encerrar
+  a origem. O Core possui a fronteira genérica de admissão e execução. O
+  adapter Positronic em `opencode serve` resolve a definição e a política
+  vigentes. A composição de Location reutiliza a identidade Effect e a
+  árvore de serviços existentes. `@positronic/schedule` continua responsável
+  pelo contrato de definição e histórico.
+- [ ] Revalidar identidade, revisão, condição ativa, revogação, projeto e
+  placement na promoção e antes de cada autorização de ferramenta. Combinar
+  o escopo do run com a política efetiva da Location, do agente e da
+  capability. `deny` explícito prevalece e `ask` fica bloqueado em execução
+  autônoma. Preservar gates de operador, inclusive nas ferramentas e nas
+  chamadas delegadas que fazem verificações próprias. Qualificar primeiro as
+  ferramentas cujo caminho de execução passa por essa fronteira.
+- [ ] Registrar a origem ativa e a associação do run com as chamadas reais.
+  Cobrir materialização de ferramentas, dispatch local, verificações
+  internas de ferramentas e capacidades executadas pelo provider. Restringir
+  o piloto aos caminhos em que a autorização e o possível efeito podem ser
+  atribuídos. Persistir a passagem pela fronteira de possível efeito de modo
+  que uma queda entre autorização, chamada e resultado continue
+  diagnosticável. Revogação impede novas autorizações e conserva o estado
+  das operações já autorizadas ou em curso.
+- [ ] Manter grants apenas na cadeia de turnos atribuível ao run. Tratar
+  continuação de ferramentas, compactação, overflow e interrupção sem
+  inferir origem pelo último texto, pela contagem de turnos ou pelo estado
+  global da sessão. Ao entrar um `steer` humano elegível, encerrar a
+  autoridade da agenda na fronteira segura e registrar o desfecho com a
+  evidência disponível. Uma cadeia de origem ambígua fica suspensa para
+  reconciliação. Um turno humano subsequente usa sua própria política.
+  Expor o marcador de origem para o Plano 16 adiar a revisão de goal até
+  haver entrada humana, quando o revisor estiver disponível.
+- [ ] Projetar o desfecho com base no término ou na interrupção da cadeia
+  de origem, nas falhas e nos recibos de possíveis efeitos. Testar
+  resposta final do provider, erro antes da primeira ferramenta,
+  `ask`/negação, revogação durante a cadeia e queda com efeito em curso.
+  Confirmar que o busy/idle da sessão pode mudar sem fechar o run errado.
+
+**Concluída quando** cada solicitação de ferramenta da fixture puder ser
+atribuída à sua origem, com a decisão aplicável e o desfecho consultáveis.
+O primeiro turno humano posterior deve operar sem herdar grants da agenda.
+A integração com o revisor será exercitada quando o Plano 16 a consumir.
+
+## Fase 4 — Dispatcher V2 e recuperação por identidade
+
+- [ ] Acrescentar um ramo V2 ao dispatcher existente. Fixar a intenção,
+  validar o alvo e a definição, admitir internamente via `SessionV2.prompt`
+  com `delivery: "queue"` e `resume: false`, gravar o recibo e solicitar
+  `SessionExecution.wake` se a entrada estiver pendente e elegível. Confirmar
+  que outros wakes da sessão também respeitam a elegibilidade da entrada,
+  inclusive no intervalo entre a admissão e a gravação do recibo. Nesse
+  intervalo, manter a entrada de agenda pendente e liberar a seleção de
+  trabalho humano elegível. Se só houver trabalho aguardando recibo,
+  encerrar o drain até o próximo wake.
+- [ ] Usar o lease por HOME e verificar a posse por ocorrência antes de
+  iniciar a entrega. Tornar as transições de run resistentes a troca de
+  dono durante um tick. A exclusão em memória só coordena um processo.
+  Combinar claims, transições condicionais e IDs estáveis para que o antigo
+  dono não avance um estado mais novo nem crie uma segunda entrada. Evitar
+  segurar o tick esperando o modelo; runs admitidos são observados e
+  reconciliados enquanto o dispatcher continua processando ocorrências.
+- [ ] No startup e na perda de resposta, consultar `session_input` pela
+  mensagem original e recuperar o recibo exato. Antes da admissão, repetir
+  somente a intenção idêntica e ainda autorizada. Depois da admissão, emitir
+  novo wake apenas se a entrada continuar pendente e elegível. Depois da
+  promoção, reconciliar por evidência durável e marcar como incerto quando
+  faltar desfecho. Manter a recuperação conservadora dos runs legados.
+- [ ] Definir retry explícito por etapa. Um bloqueio comprovadamente anterior
+  à entrega pode reutilizar o run sob as condições de identidade da Fase 1.
+  Uma revisão ou payload alterado requer intenção nova e vinculada quando
+  houver necessidade de reapresentar o trabalho. Um run V2 promovido ou com
+  possível efeito permanece consultável e segue reconciliação. O retry
+  legado com confirmação de possível duplicata fica restrito ao contrato
+  que já o oferece.
+- [ ] Testar interrupção após claim, intenção, admissão, recibo, promoção,
+  autorização de ferramenta e antes de gravar o desfecho. Reiniciar no mesmo
+  HOME de fixture, incluindo perda de lease e falha na gravação do recibo.
+  Medir linhas no inbox, mensagens projetadas, pedidos ao provider e chamadas
+  de ferramenta. Verificar se uma agenda removida ou pausada deixa recibos
+  legíveis e se a primeira consulta de recuperação usa o ID original.
+
+**Concluída quando** a perda do wake for recuperável e uma ocorrência que já
+possa ter produzido efeitos não for executada novamente no restart ou em
+retry de transporte. A retomada de um run não altera o calendário de outro.
+
+## Fase 5 — CLI, HTTP, TUI e piloto em sessão existente
+
+- [ ] Acrescentar ao HTTP de agenda a seleção de destino verificado e os
+  campos de histórico necessários. Usar a mesma validação para criação e
+  alteração e preservar a comparação com a definição esperada no fluxo de
+  edição. Distinguir alvo inválido, fora do escopo ou desatualizado; apresentar
+  também barreira fechada e conflito de tentativa. Regenerar clientes via
+  `bun run generate` em `packages/client` se houver mudança no Protocol
+  público ou no HttpApi de `packages/server`.
+- [ ] Ligar a CLI ao servidor para seleção e mutação do destino V2.
+  Manter as invocações legadas, incluindo histórico por ID. Exibir no
+  formato humano e JSON a geração, Session ID, estado de autorização e
+  recibos aplicáveis. Conferir o caminho de `/schedule-add` com o
+  [template existente](../../../packages/opencode/src/command/template/positronic/schedule-add.txt)
+  e usar o resolvedor para a sessão criadora ou outro alvo elegível.
+- [ ] Estender o Schedule Workshop com seleção de destino da sessão atual ou
+  de outra sessão do mesmo projeto. Mostrar o estado da definição e os runs
+  em espera, em execução e fechados. Permitir consultar o vínculo agenda →
+  run → sessão/mensagem e explicar por que a operação de retry está ou não
+  disponível. Conservar o fluxo de edição concorrente do Workshop.
+  Consultar status e histórico sem iniciar execução ou solicitar wake.
+- [ ] Qualificar o fluxo público num `opencode serve` isolado, com HOME
+  temporário, projeto registrado e provider/ferramenta de fixture. Exercitar
+  uma ocorrência de horário único com sessão ociosa e ocupada. Conferir
+  cron, intervalo, leitura v1 e operações de agenda já existentes nas
+  regressões do pacote. Registrar os IDs e conferir a evolução do mesmo
+  run no HTTP, CLI e TUI.
+- [ ] Ensaiar a desativação. Identificar e pausar as definições com destino
+  V2, reconciliar entradas pendentes pela identidade original e conservar
+  histórico e recibos.
+  Antes de voltar a uma versão anterior, verificar em uma cópia a leitura
+  dos bancos pela versão de destino e impedir que ela promova uma entrada
+  V2 cujo contrato já não reconheça. Drenar ou cancelar entradas V2
+  pendentes por uma operação suportada no runtime que entende sua origem.
+  Se a versão anterior não ler os schemas em segurança, ensaiar restauração
+  de um backup coerente dos dois domínios de estado e registrar a janela de
+  dados afetada.
+- [ ] Atualizar o guia da capability e as ADRs conforme o contrato entregue.
+  Regenerar e verificar o catálogo de patches se houver mudanças em fontes
+  incorporadas. Registrar a revisão, os resultados e as limitações no fim
+  deste plano. Qualificação em release instalada fica vinculada a um escopo
+  de instalação autorizado e à identificação da implantação.
+
+**Concluída quando** a mesma ocorrência puder ser criada, autorizada,
+entregue e acompanhada até o resultado pelas superfícies existentes de
+agenda, com prova de recuperação e de compatibilidade v1. Esta é a entrega
+do destino em sessão existente.
+
+## Fase 6 — Uma sessão filha por ocorrência
+
+- [ ] Consumir a criação idempotente e a relação durável pai–filha
+  qualificadas no Plano 19. Validar o vínculo do pai com o projeto,
+  Location e revisão autorizados. A política de delegação do Plano 19
+  define agente elegível, profundidade e concorrência.
+- [ ] Gravar a intenção de criação com o run ID e a identidade prevista da
+  filha antes da criação. Ao reencontrá-la, conferir pai, run, agente,
+  projeto, placement e vínculo de delegação. Registrar a filha no recibo da
+  mesma ocorrência antes de admitir o prompt. Resolver a corrida entre
+  pausa/revogação e criação sem perder a trilha da filha já criada.
+- [ ] Aplicar a autoridade da agenda dentro do escopo delegável e da
+  política atual da filha. Revalidar na promoção e em cada autorização de
+  ferramenta. Usar o mesmo modelo de encerramento, cancelamento e
+  incerteza da sessão existente. A observação do pai segue o contrato de
+  relatório do Plano 19.
+- [ ] Estender a seleção e o histórico nas superfícies existentes para
+  mostrar pai e filha por run. Exercitar queda entre criação e recibo,
+  após recibo e antes da admissão, e depois da admissão. Cobrir conflitos
+  de adoção, pai indisponível, revogação e sessão filha com possível efeito.
+  Comprovar uma única filha e uma única admissão por ocorrência.
+
+**Concluída quando** duas ocorrências distintas tiverem filhas diferentes
+e a recuperação de uma mesma ocorrência reencontrar a filha e seu recibo
+originais, com a política de delegação e a autorização de agenda aplicadas
+nos caminhos exercitados.
+
+## Verificações e registro de execução
+
+Executar suítes afetadas com **Bun 1.4.2**, a partir dos respectivos pacotes.
+Reusar resultados que permaneçam válidos para o mesmo artefato e ambiente.
+
+| Fases | Verificações de partida |
+| --- | --- |
+| 1 e 4 | `packages/positronic-schedule` — `bun test test/`, incluindo cron, store, dispatcher e policy. |
+| 2 e 3 | `packages/core` — `bun test test/session-prompt.test.ts test/session-execution-admission.test.ts test/session-runner.test.ts test/permission.test.ts`. Selecionar também os testes de tool registry e replay se essas fronteiras mudarem. |
+| 4 e 5 | `packages/opencode` — `bun test test/server/httpapi-positronic-schedule.test.ts test/server/httpapi-v2-location.test.ts test/update-admission-session.test.ts` e fixture ponta a ponta com o dispatcher de `serve`. |
+| 5 e 6 | `packages/tui` — `bun test test/feature-plugins/positronic/schedule-workshop.test.tsx`. Rodar `bun typecheck` nos pacotes afetados de cada fase. Usar `check:arch` e `positronic-fork.py catalog` / `verify` conforme as fontes e fronteiras alteradas. |
+
+[ADR 0010 — Agendas](../decisions/0010-schedules.md) · [ADR 0020 — Autorização por run](../decisions/0020-schedule-run-authorization.md) · [ADR 0036 — Dispatch](../decisions/0036-scheduled-dispatch.md) · [Avaliação de features do OpenCode](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md)
+
+A revisão de 25/11/2026 conferiu fontes locais e upstream. A evidência de
+execução será preenchida conforme cada fase for implementada.
+
+| Entrega | Ambiente e revisão | Evidência a registrar |
+| --- | --- | --- |
+| Sessão existente (fases 1–5) | Pendente | Matriz de autorização por origem, IDs e transições dos runs, falhas injetadas e resultado da recuperação. |
+| Sessão filha (fase 6) | Pendente | Revisão do vínculo do Plano 19, IDs de pai/filha/run/mensagem, limites de delegação e prova de retomada. |
+| Release instalada, se autorizada | Pendente | Identidade e tipo de implantação, resultado com TUI reaberta e limites da recuperação. |
