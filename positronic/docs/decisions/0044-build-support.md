@@ -14,7 +14,12 @@ Packaging OCI, lock, scripts, drivers e configuração precisam operar sem subm�
 
 ## Decision
 
-Incorporar suporte upstream, unificar catálogo/lock, preservar metadados originais em vendor/opencode, adaptar scripts e procedência OCI para monorepo. Revisar patch catalog a cada bump/release.
+Incorporar suporte upstream, unificar catálogo e lockfile, preservar metadados
+originais em `vendor/opencode` e adaptar scripts e procedência OCI para o
+monorepo. Regenerar e verificar o catálogo após mudanças em fontes incorporadas.
+Nos backports da [ADR 0001](./0001-fork-strategy.md), a base fixada continua sendo
+a referência. Dependências, lockfile e build são revalidados conforme o impacto
+do delta.
 
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `build-support`.
@@ -41,16 +46,16 @@ Eliminar diffs de tooling por adoção de ferramentas públicas equivalentes; re
 
 ## Consequences and alternatives
 
-Manter agora. Reavaliar a cada bump/release, especialmente patches acima de
-seis meses. Não há patch dessa idade neste corte. A alternativa de reescrever
-o runtime é fora do escopo. A fachada não torna internals upstream estáveis;
-mudanças de contrato exigem revalidação. Não muda autoridade de serve,
-storage, política, defaults opt-in ou migração de HOME.
+A revisão de release do produto considera o catálogo e os patches mantidos
+por mais de seis meses. Uma migração integral qualifica em conjunto a base,
+as ferramentas, a identidade Effect e os artefatos afetados. O runtime
+preserva a autoridade de `opencode serve`, o storage, as políticas e os
+defaults opt-in.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — issue 0015 (2026-10-20)
 

@@ -4,6 +4,10 @@
 > define o agente nativo como alvo. A origem do monorepo e seus resultados continuam relevantes. As qualificações OCI são históricas e não qualificam a futura release nativa.
 > MCPs e Percival preservam suas arquiteturas Docker; a transição do agente está pendente.
 
+> **Atualizações do OpenCode.** O RP3 documenta o ensaio de um único commit.
+> A política vigente de incorporação seletiva está na
+> [ADR 0001](../decisions/0001-fork-strategy.md).
+
 **Data:** 2026-10-19. **Resultado:** RP0–RP4 concluídos localmente.
 
 ## Resultado e origem
@@ -28,7 +32,7 @@ separando adições próprias de modificações upstream e **15 famílias/ADRs**
 (0031–0045). Todas têm teste de integridade/replay e referências de regressão;
 as famílias de runtime também têm testes comportamentais.
 
-Ver [auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md),
+Ver [auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md),
 [inventário](../../upstream/audit.json), [mapeamento](../../upstream/source-map.json),
 [catálogo](../../upstream/patches.json) e [famílias/ADRs](../../upstream/families.json).
 Decisão de revisão: manter; revisar por bump/release e aos seis meses. Não
@@ -62,10 +66,9 @@ foi instalado e testado sem submódulo. O catálogo final reaplicou com
 de cinco. Fetch + integração + patches + tipos + testes + documentação:
 **105,320 segundos**, sem promover o bump ao produto.
 
-O aceite vale para esse commit selecionado; não é uma atualização completa
-até o HEAD upstream. SHAs, seleção, comandos, tempos e resultados estão no
-[relatório RP3](./POSITRONIC_F38_UPSTREAM_SYNC_2026-10-19.md) e no
-[registro estruturado](./f38-2026-10-19/sync-validation.json).
+A qualificação abrange o commit selecionado. SHAs, seleção, comandos,
+tempos e resultados estão no [relatório RP3](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/75539be0a6c2d003c968378f058db07891f56105/positronic/docs/reports/POSITRONIC_F38_UPSTREAM_SYNC_2026-10-19.md)
+e no [registro estruturado](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/75539be0a6c2d003c968378f058db07891f56105/positronic/docs/reports/f38-2026-10-19/sync-validation.json).
 
 ## Verificação
 
@@ -119,8 +122,9 @@ root filesystem somente leitura e HOME persistente. Saúde autenticada,
 segredos via arquivos, sinais, recriação, descoberta de skills, scaffold,
 assets, bibliotecas nativas e upgrades internos bloqueados foram repetidos.
 
-Anexos em [f38-2026-10-19](./f38-2026-10-19/): registros de build/sync,
-inspect/version, logs, regressões, smokes e [SHA256SUMS](./f38-2026-10-19/SHA256SUMS).
+Os anexos de build, sync, versão, logs e regressões constam no
+[diretório histórico da F3.8](https://github.com/bill-kopp-ai-dev/alternative-positronic/tree/75539be0a6c2d003c968378f058db07891f56105/positronic/docs/reports/f38-2026-10-19)
+com seu [SHA256SUMS](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/75539be0a6c2d003c968378f058db07891f56105/positronic/docs/reports/f38-2026-10-19/SHA256SUMS).
 O smoke JSON registra 19 grupos; o vigésimo é o fixture de probe registrado
 no log do driver. Scripts, hooks, workflow e comandos atuais usam a raiz.
 

@@ -40,11 +40,14 @@ service or endpoint.
 Read `positronic/AGENTS.md` and the active plan before changes. Product main
 is `main`. Application, upstream support and Positronic capabilities live in
 `packages/`. No submodule or second workspace root is required.
-Use `positronic/scripts/positronic-fork.py` for audited patches and isolated
-upstream sync. Changes to incorporated sources require catalog regeneration
-and an ADR in the appropriate family. Preserve one Effect identity and lock
-domain. `opencode serve` remains the authority; never migrate operator HOME
-implicitly. Run package tests from package directories.
+Follow [ADR 0001](positronic/docs/decisions/0001-fork-strategy.md) for selective
+OpenCode backports. Evaluate release changes individually and use
+`positronic/scripts/positronic-fork.py` for audited patches and isolated
+single-commit rehearsals. A full upstream baseline change is a separate
+migration. Changes to incorporated sources require catalog regeneration and
+an ADR in the appropriate family. Preserve one Effect identity and lock domain.
+`opencode serve` remains the authority; never migrate operator HOME implicitly.
+Run package tests from package directories.
 
 - To regenerate the legacy JavaScript SDK, run `./packages/sdk/js/script/build.ts`.
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client`. Do not edit `src/generated` or `src/generated-effect` directly.

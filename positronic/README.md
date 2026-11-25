@@ -2,7 +2,7 @@
 
 > Linux é o sistema operacional técnico. alternative-positronic é o ambiente operacional cognitivo.
 
-`alternative-positronic` é o fork `<positronic>`, baseado em `anomalyco/opencode`, que adiciona features para um OS agent dedicado, headless, permissivo. Inspirado pelo `positronic-dev` (projeto irmão construído do zero) mas implementado como fork real para reuso de updates upstream.
+`alternative-positronic` é o fork `<positronic>`, baseado em `anomalyco/opencode`, que adiciona features para um OS agent dedicado, headless, permissivo. O produto tem evolução própria, inspira-se no `positronic-dev` e incorpora seletivamente correções e funcionalidades do OpenCode.
 
 ## Status
 
@@ -17,7 +17,7 @@
   Manager. A qualificação do executor host local nesta migração não fecha
   essas entregas de produto.
 - **Remediação concluída:** veja o [plano stage-2](../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
-- **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com fontes e patches incorporados ao monorepo (F3.8).
+- **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — avaliação ponto a ponto das releases do OpenCode e incorporação seletiva sobre a base fixada.
 - **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
 - **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação
   em máquina de testes, roteiro por feature e ciclo após alterações.
@@ -94,10 +94,10 @@ Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS
 
 **Reusa, não reinventa.** Para cada feature:
 
-1. Existe no upstream? → reusa via `@opencode-ai/*`
+1. Existe na base incorporada? → reusa pelos workspaces locais. Para uma mudança de release posterior, avalia o backport pela ADR 0001.
 2. Existe em fork/plugin maduro? → embed com atribuição
 3. Existe em positronic-dev? → adapta conceito (não código)
-4. Não existe em nenhum lugar? → implementa com ADR assinado
+4. Não existe em nenhum lugar? → implementa no escopo autorizado e registra uma ADR se a mudança for arquitetural
 
 ## Stack herdado da base upstream (não reinventar)
 
@@ -129,9 +129,11 @@ python3 positronic/scripts/positronic-fork.py catalog
 ./positronic/scripts/positronic-sync-upstream.sh --commit <SHA-upstream> --directory /tmp/positronic-sync
 ```
 
-O sync produz um checkout isolado para revisão e testes, sem promover o bump.
-Commits/push usam apenas a raiz e `main`. Revalidar patches/ADRs, fachada,
-SDK, tipos e imagem antes de promover uma nova base. Ver `AGENTS.md`.
+O `sync` ensaia um commit por SHA sobre a base fixada, em checkout isolado.
+Correções autocontidas podem entrar por cherry-pick. Mudanças acopladas a
+outros contratos do upstream podem ser portadas e validadas pelos
+consumidores afetados. Uma troca integral da base é uma migração própria.
+[ADR 0001](./docs/decisions/0001-fork-strategy.md)
 
 ## Documentos de leitura obrigatória
 
@@ -139,7 +141,7 @@ SDK, tipos e imagem antes de promover uma nova base. Ver `AGENTS.md`.
 2. [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação e ciclo de validação pré-F3
 3. [`docs/architecture/ARCHITECTURE.md`](./docs/architecture/ARCHITECTURE.md) — topologia e ownership (v0.3)
 4. [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional (delegate para [MCP plan](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [F3 plan](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5)
-5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (monorepo e patches auditados)
+5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como avaliamos e incorporamos mudanças do OpenCode
 6. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
 
 ## Governança de capabilities e plans

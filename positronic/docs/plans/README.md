@@ -2,6 +2,11 @@
 
 A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução nativa do agente como direção; a instalação local em testes usa o agente nativo e a qualificação continua aberta. MCPs e Percival continuam em Docker; a estratégia IaC específica do agente será revista após a refatoração.
 
+A [ADR 0001](../decisions/0001-fork-strategy.md) rege a avaliação de
+mudanças do OpenCode. Registre o SHA de origem, a adaptação e as verificações
+de um backport no plano ativo aplicável. Uma migração integral da base,
+se autorizada, tem plano próprio.
+
 ## Planos ativos
 
 | Ordem | Plano | Escopo e estado |

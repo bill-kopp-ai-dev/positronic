@@ -71,6 +71,11 @@ bun --cwd packages/opencode typecheck
 O clone contém o runtime, as capabilities e os workspaces upstream em
 `packages/`, com um único lockfile e histórico Git. Não há submódulo.
 
+Para validar uma mudança do OpenCode, use um checkout isolado para o
+cherry-pick ou porte e execute as regressões dos contratos afetados.
+Mudanças de sessão ou persistência pedem fixtures com estado representativo.
+[Estratégia de atualização e escopo do ensaio](./positronic/docs/decisions/0001-fork-strategy.md#incorporação-de-uma-mudança)
+
 ## Criar o comando `positronic`
 
 Crie o diretorio de binarios do usuario, caso necessario:

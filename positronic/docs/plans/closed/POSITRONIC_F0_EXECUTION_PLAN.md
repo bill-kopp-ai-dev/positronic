@@ -1,5 +1,8 @@
 # Plano F0 — Skeleton + Sync Infra + Cherry-Pick Modular
 
+> **Registro histórico.** A [ADR 0001 vigente](../../decisions/0001-fork-strategy.md)
+> orienta a incorporação seletiva do OpenCode no monorepo atual.
+
 - **Status:** entregue em 2026-09-18; baseline histórico, não retrato do fork atual
 - **Date:** 2026-09-18
 - **Revisão:** 2026-10-12 — [estado atual do desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)

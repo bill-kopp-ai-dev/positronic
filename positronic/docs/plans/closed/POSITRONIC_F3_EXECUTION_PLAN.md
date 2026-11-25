@@ -1,5 +1,9 @@
 # Plano F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched
 
+> **Registro histórico.** F3.8 documenta o corte do monorepo e a origem do
+> catálogo. A [ADR 0001 vigente](../../decisions/0001-fork-strategy.md)
+> orienta os backports e eventuais migrações da base.
+
 - **Status:** F3.P concluída em 2026-10-19 com [baselines e contratos registrados](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md); F3.A concluída em 2026-10-19 com [relatório de Dockerização](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md); F3.4 concluída em 2026-10-19 com [relatório de Skills registry](../reports/POSITRONIC_F3_SKILLS_REGISTRY_2026-10-19.md). F3.8 concluída em 2026-10-19 com [relatório do fork patched](../reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md). F3.0 continua aberta. F3 cobre pré-condições (F3.P), Dockerização (F3.A), gerência local de skills (F3.4), reestruturação interna (F3.8), identidade/HOME e aceites herdados (F3.0). IaC, instalação/atualização, operação, remoto, doc site e MCP App Store pertencem a [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
 - **Date:** 2026-09-18 (original) / 2026-10-19 (divisão em F3/F4/F5) / 2026-10-19 (decisões de execução registradas)
 - **Revisão:** 2026-10-19 — pré-condições e ondas reconciliadas com D1–D4, build local separado da publicação, fronteira de workspaces esclarecida e validações tornadas verificáveis. [Relatório desta revisão](../reports/POSITRONIC_F3_PLAN_REVIEW_2026-10-19.md). Versão anterior preservada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md); nenhum aceite operacional novo. Decisões do operador preservadas em [D1–D4](#decisões-de-execução-registradas-em-2026-10-19)

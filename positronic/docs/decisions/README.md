@@ -2,7 +2,7 @@
 
 | # | Título | Status | Data | Fase |
 |---|---|---|---|---|
-| [0001](./0001-fork-strategy.md) | Fork strategy (cherry-pick modular + rebase opcional) | Accepted | 2026-09-18 | F0 |
+| [0001](./0001-fork-strategy.md) | Evolução do fork e incorporação seletiva do OpenCode | Aceita, atualizada em 2026-11-25 | 2026-09-18 | F0 / manutenção |
 | [0002](./0002-graphify-from-start.md) | Graphify from the start (diverges from positronic-dev ADR 0030) | Accepted | 2026-09-18 | F0 |
 | [0003](./0003-server-mode.md) | Server mode over separate daemon | Accepted | 2026-09-18 | F0 |
 | [0004](./deprecated/0004-mcp-docker-direct.md) | MCP Docker via direct docker run (no Gateway) | Superseded; ver 0004-ter | 2026-09-18 | F0 |

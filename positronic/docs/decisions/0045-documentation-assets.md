@@ -34,8 +34,8 @@ Migrar conteúdo próprio ao doc site de F4 quando apropriado; manter atribuiç�
 
 ## Consequences and alternatives
 
-Manter agora. Reavaliar a cada bump/release, especialmente patches acima de
-seis meses. Não há patch dessa idade neste corte. A alternativa de reescrever
+Na revisão de uma release do Positronic, reavaliar os patches da família,
+especialmente os mantidos por mais de seis meses. A alternativa de reescrever
 o runtime é fora do escopo. A fachada não torna internals upstream estáveis;
 mudanças de contrato exigem revalidação. Não muda autoridade de serve,
 storage, política, defaults opt-in ou migração de HOME.

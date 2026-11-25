@@ -2,6 +2,10 @@
 
 A [ADR 0057](decisions/0057-native-agent-runtime.md) define o agente nativo em máquina local ou VPS como alvo. A refatoração e a transição ainda estão pendentes; a instalação Docker existente continua operacional até o corte autorizado. MCPs e Percival permanecem em Docker, e a IaC do agente será revista após a refatoração.
 
+Correções e funcionalidades do OpenCode são avaliadas uma a uma sobre a
+base fixada do Positronic. A política de backports e de migração integral
+está na [ADR 0001](decisions/0001-fork-strategy.md).
+
 | Diretório | Conteúdo |
 |---|---|
 | [architecture](architecture/ARCHITECTURE.md) | Visão arquitetural e direção de runtime. |

@@ -12816,7 +12816,7 @@
       "adr": "positronic/docs/decisions/0043-core-boundary.md",
       "kind": "owned",
       "path": "patches/0043-core-boundary-owned.patch",
-      "sha256": "62924b1502e0ddff0811415a39fd700f87464e5f4f582c40a670b64d4f0a7bb2",
+      "sha256": "3106ecd141e59f9fc07b008e24666ce127b040de63f07b493cd48cd3f88a19f8",
       "files": [
         {
           "path": "packages/core/src/file-lock.ts",
@@ -12839,7 +12839,7 @@
         {
           "path": "packages/opencode-core/README.md",
           "status": "A",
-          "sha256": "6730c90861bc97eed7f03b1a5c74dac4adf29e7d5e9fa334f360305c8ba90a20",
+          "sha256": "d1cae319e1cb26a680f3c96a06a8db8b83e2c57a3bfa976c067453a5c999cee8",
           "mode": "100644"
         },
         {
@@ -13073,7 +13073,7 @@
         {
           "path": "packages/platform/README.md",
           "status": "A",
-          "sha256": "24703add740038bb584ac37aaff4278a1a9f7d295185207dc9f38b4e8609b5f2",
+          "sha256": "7a68c4366dead09de150b293031d1893261f2596d922131dd630dfaceb6f379d",
           "mode": "100644"
         },
         {
@@ -13325,7 +13325,7 @@
         {
           "path": "packages/runtime/README.md",
           "status": "A",
-          "sha256": "0bb8ec84fc9098e95beac8ccd97eb6c105a16b44a49967b61bc0777db27f549a",
+          "sha256": "e4eaae40d1952ff25e53e3200de7c6cb158fdae7fe08db13e43122ab5c575495",
           "mode": "100644"
         },
         {
@@ -13968,12 +13968,12 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "upstream",
       "path": "patches/0045-documentation-assets-upstream.patch",
-      "sha256": "dc9f0b5f13c8733d87caa38d9adf3bd553947274cf003ce618ec9ba7ca5e8bb6",
+      "sha256": "19d9c678a21f2fe95e826ac0f09924005c21af1ff480cbe810485a4fefe231f1",
       "files": [
         {
           "path": "AGENTS.md",
           "status": "M",
-          "sha256": "1475f42dfdb1217db72e206a446ff3fbc334ef6adebff3d25611e12e897db708",
+          "sha256": "1fda4a709deca0b8284918fea65862babf5d76cb6ea6bc083225fc7e86bf57dd",
           "mode": "100644"
         },
         {

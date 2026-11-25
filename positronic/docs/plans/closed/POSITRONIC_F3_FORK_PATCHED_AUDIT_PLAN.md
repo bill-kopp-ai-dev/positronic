@@ -1,5 +1,9 @@
 # F3.8 — Auditoria e desenho da incorporação
 
+> **Registro histórico.** Esta auditoria documenta a formação do monorepo.
+> A [ADR 0001 vigente](../../decisions/0001-fork-strategy.md) rege novas
+> incorporações do OpenCode.
+
 Data: 2026-10-19. Auditoria executada antes de RP0, sobre fontes limpas.
 
 - Superprojeto: `da1b0863a2e8512fd4c7b4123c17ae32d91a94d6`.

@@ -28,6 +28,13 @@ fábricas, tags e lock protocol. Não há dependência da fachada na aplicação
 ou nas capabilities. Base, patches e atribuição ficam em `positronic/upstream`
 e `vendor/opencode`; o histórico é preservado no grafo Git do produto.
 
+O fork evolui sobre a base fixada com backports seletivos. Ao incorporar
+uma mudança, verifique os contratos que ela atravessa, especialmente
+identidade Effect, locks, persistência de sessões e integração entre
+protocolo, servidor e clientes. A fachada reduz os pontos de adaptação,
+mas seus reexports mantêm vínculo com os serviços incorporados.
+[ADR 0001](../decisions/0001-fork-strategy.md) · [ADR 0043](../decisions/0043-core-boundary.md)
+
 ## Topology
 
 ```text

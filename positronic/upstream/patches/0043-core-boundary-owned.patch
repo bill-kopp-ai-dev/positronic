@@ -186,16 +186,18 @@ index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9
 +SOFTWARE.
 diff --git c/packages/opencode-core/README.md i/packages/opencode-core/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..21c481848bddc4c313246a1986c717557c45b6d2
+index 0000000000000000000000000000000000000000..94dca36e16c92dc55dca4bf77e7cceacee9beba4
 --- /dev/null
 +++ i/packages/opencode-core/README.md
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,11 @@
 +# @positronic/opencode-core
 +
 +Local F3.8 boundary pinned to the upstream SHA in `positronic/upstream/patches.json`.
 +Explicit subpath exports preserve upstream service, Effect and lock identities.
 +The application composes capabilities; this package never imports `opencode` or
-+Positronic capabilities. Review and bump this package on each upstream contract change.
++Positronic capabilities. For changes adopted under [ADR 0001](../../positronic/docs/decisions/0001-fork-strategy.md),
++review this package's exports. Update its version and changelog when its
++exported contract changes.
 +
 +Run `bun typecheck` and `bun test` from this directory. `bun pm pack --dry-run`
 +lists the distributable sources. This phase does not publish the package.
@@ -608,16 +610,18 @@ index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9
 +SOFTWARE.
 diff --git c/packages/platform/README.md i/packages/platform/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..6734f0c31f7877a1d1e5eaf0c404469a852f7a5d
+index 0000000000000000000000000000000000000000..20dec4870fc72c7116095db0888d44e05774c581
 --- /dev/null
 +++ i/packages/platform/README.md
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,11 @@
 +# @positronic/platform
 +
 +Local F3.8 boundary pinned to the upstream SHA in `positronic/upstream/patches.json`.
 +Explicit subpath exports preserve upstream service, Effect and lock identities.
 +The application composes capabilities; this package never imports `opencode` or
-+Positronic capabilities. Review and bump this package on each upstream contract change.
++Positronic capabilities. For changes adopted under [ADR 0001](../../positronic/docs/decisions/0001-fork-strategy.md),
++review this package's exports. Update its version and changelog when its
++exported contract changes.
 +
 +Run `bun typecheck` and `bun test` from this directory. `bun pm pack --dry-run`
 +lists the distributable sources. This phase does not publish the package.
@@ -8930,16 +8934,18 @@ index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9
 +SOFTWARE.
 diff --git c/packages/runtime/README.md i/packages/runtime/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9615fe3cc9948fe9d00b0ec60c5e4457783d6e4
+index 0000000000000000000000000000000000000000..be65153c1b1598fd01b928d2f5c0a5f919e7b67f
 --- /dev/null
 +++ i/packages/runtime/README.md
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,11 @@
 +# @positronic/runtime
 +
 +Local F3.8 boundary pinned to the upstream SHA in `positronic/upstream/patches.json`.
 +Explicit subpath exports preserve upstream service, Effect and lock identities.
 +The application composes capabilities; this package never imports `opencode` or
-+Positronic capabilities. Review and bump this package on each upstream contract change.
++Positronic capabilities. For changes adopted under [ADR 0001](../../positronic/docs/decisions/0001-fork-strategy.md),
++review this package's exports. Update its version and changelog when its
++exported contract changes.
 +
 +Run `bun typecheck` and `bun test` from this directory. `bun pm pack --dry-run`
 +lists the distributable sources. This phase does not publish the package.

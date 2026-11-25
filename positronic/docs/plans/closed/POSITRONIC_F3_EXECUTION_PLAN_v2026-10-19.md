@@ -1,5 +1,9 @@
 # Plano F3 — Reestruturação, Dockerização, IaC, Instalação e MCP App Store
 
+> **Registro histórico.** O desenho de sync abaixo pertence a esta revisão
+> de F3. A [ADR 0001 vigente](../../decisions/0001-fork-strategy.md) descreve
+> a incorporação seletiva do OpenCode.
+
 - **Status:** plano revisado após o alinhamento PBLabs; quatro subfases com dependências, contratos propostos e responsabilidades explícitos, sem aceites operacionais novos
 - **Date:** 2026-09-18 (original) / 2026-10-19 (revisão F3.A–F3.D)
 - **Revisão:** 2026-10-19 — incorporada a revisão de dependências, persistência, build, locks, lifecycle MCP e responsabilidades; auditoria de código de 17/10 preservada no snapshot `83ac953e4599944b195feb43cb4f57d80467eb8f`; aceites F3.0/G-R7/G-R15 continuam abertos

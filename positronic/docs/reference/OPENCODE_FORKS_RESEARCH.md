@@ -9,6 +9,8 @@
 > 18/09/2026; estrelas, licenças, compatibilidade, caminhos e características
 > externas não foram revalidados nesta revisão. As seções chamadas “Decisão”
 > são propostas históricas e não substituem as ADRs nem comprovam a implementação.
+> A política vigente para incorporar mudanças do OpenCode está na
+> [ADR 0001](../decisions/0001-fork-strategy.md).
 > A [ADR 0057](../decisions/0057-native-agent-runtime.md) define execução
 > nativa do agente em máquina local ou VPS, com refatoração e transição ainda
 > pendentes. MCPs e Percival continuam em Docker; a IaC do agente será revista

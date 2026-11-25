@@ -1,8 +1,8 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..576a5c92ae8f50224525e8a24607674264f013cd 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..280ec89ebbedf6329a7829d8daacdbdf58e1f626 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
-@@ -1,8 +1,247 @@
+@@ -1,8 +1,250 @@
 +# Positronic monorepo
 +
 +Positronic and the related PBLabs projects belong to Positronic Bean Labs
@@ -45,11 +45,14 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..576a5c92ae8f50224525e8a246076742
 +Read `positronic/AGENTS.md` and the active plan before changes. Product main
 +is `main`. Application, upstream support and Positronic capabilities live in
 +`packages/`. No submodule or second workspace root is required.
-+Use `positronic/scripts/positronic-fork.py` for audited patches and isolated
-+upstream sync. Changes to incorporated sources require catalog regeneration
-+and an ADR in the appropriate family. Preserve one Effect identity and lock
-+domain. `opencode serve` remains the authority; never migrate operator HOME
-+implicitly. Run package tests from package directories.
++Follow [ADR 0001](positronic/docs/decisions/0001-fork-strategy.md) for selective
++OpenCode backports. Evaluate release changes individually and use
++`positronic/scripts/positronic-fork.py` for audited patches and isolated
++single-commit rehearsals. A full upstream baseline change is a separate
++migration. Changes to incorporated sources require catalog regeneration and
++an ADR in the appropriate family. Preserve one Effect identity and lock domain.
++`opencode serve` remains the authority; never migrate operator HOME implicitly.
++Run package tests from package directories.
 +
  - To regenerate the legacy JavaScript SDK, run `./packages/sdk/js/script/build.ts`.
  - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client`. Do not edit `src/generated` or `src/generated-effect` directly.
@@ -252,7 +255,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..576a5c92ae8f50224525e8a246076742
  
  ## Branch Names
  
-@@ -150,6 +389,11 @@ const table = sqliteTable("session", {
+@@ -150,6 +392,11 @@ const table = sqliteTable("session", {
  
  ## V2 Session Core
  

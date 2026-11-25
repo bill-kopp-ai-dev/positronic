@@ -27,6 +27,11 @@ em `packages/`, capabilities em `packages/positronic-*`, fachada em
 O layout e o fluxo auditado por SHA estão em [positronic/AGENTS.md](./positronic/AGENTS.md).
 O trabalho stage-2 está registrado no [plano arquivado](./docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 
+O Positronic evolui sobre uma base do OpenCode fixada por SHA. Avaliamos
+correções e funcionalidades das novas releases individualmente e
+incorporamos as que atendem ao produto por cherry-pick ou porte.
+[Estratégia de atualização do fork](./positronic/docs/decisions/0001-fork-strategy.md)
+
 ## Desenvolvimento
 
 Estado global do agente em `$HOME/.positronic` no dev e em prod, com override

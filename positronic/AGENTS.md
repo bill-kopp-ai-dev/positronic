@@ -2,7 +2,7 @@
 
 ## Project identity
 
-`alternative-positronic` é o fork **`<positronic>`**, baseado em `anomalyco/opencode`, que adiciona features para um OS agent dedicado, headless, permissivo. Inspirado pelo `positronic-dev` (projeto irmão construído do zero) mas implementado como fork real para reuso de updates upstream.
+`alternative-positronic` é o fork **`<positronic>`**, baseado em `anomalyco/opencode`, que adiciona features para um OS agent dedicado, headless, permissivo. O produto tem evolução própria e incorpora seletivamente mudanças do OpenCode. A inspiração para o produto vem do `positronic-dev`.
 
 A tese central:
 
@@ -25,7 +25,7 @@ após a refatoração.
 
 | # | Decisão | Implicação prática |
 |---|---|---|
-| [ADR 0001](./docs/decisions/0001-fork-strategy.md) | Cherry-pick modular + rebase opcional | Não criar cadência fixa de sync; usar `positronic/scripts/positronic-sync-upstream.sh` sob demanda |
+| [ADR 0001](./docs/decisions/0001-fork-strategy.md) | Incorporação seletiva do OpenCode | Avaliar mudanças das releases individualmente e ensaiar cherry-picks por SHA |
 | [ADR 0002](./docs/decisions/0002-graphify-from-start.md) | Graphify desde F0 | `@positronic/memory-graphify` referencia `Graphify-Labs/graphify`; SQLite + FTS5 só como fallback |
 | [ADR 0003](./docs/decisions/0003-server-mode.md) | `opencode serve` extendido, sem daemon próprio | Adicionar rotas em `packages/server/`; não criar `positronicd` |
 | [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) | Broker MCP Positronic, imagens locais, classes Global/Local | Instalação desativada por padrão; Docker Engine/CLI sem `docker mcp`; gestão pela TUI. Substitui 0004-bis. |
@@ -121,17 +121,19 @@ prevalece sobre exigencias processuais historicas dos planos.
 
 Para cada feature, nesta ordem:
 
-1. Existe no upstream? → reusa via `@opencode-ai/*`
+1. Existe na base incorporada? → reusa pelos workspaces locais. Se existe em uma release posterior, avalia a incorporação pela ADR 0001.
 2. Existe em fork/plugin maduro? → ver [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md); embed com atribuição
 3. Existe em positronic-dev? → ver [`docs/reference/positronic-dev-notes.md`](./docs/reference/positronic-dev-notes.md); adaptar conceito (não código)
 4. Não existe em nenhum lugar? → implementar no escopo autorizado; criar/atualizar ADR apenas nos casos arquiteturais abaixo, sem assinatura separada para decisão já registrada
 
-### Sync com upstream
+### Incorporação seletiva do OpenCode
 
-- **Manual, sob demanda.** Sem cron job.
-- Quando: bugfix crítico no upstream, feature interessante, antes de release
-- Comando: `./positronic/scripts/positronic-sync-upstream.sh`
-- Conflitos: resolvidos em checkout descartável; promoção após checks pertinentes e autorização de Bill, sem PR obrigatório
+A [ADR 0001](./docs/decisions/0001-fork-strategy.md) rege a triagem sob demanda.
+Avalie o benefício para o Positronic, as dependências e os contratos
+afetados. Faça cherry-pick de commits autocontidos e porte mudanças que
+exijam adaptação. Registre origem por SHA e evidência da regressão no
+registro técnico do trabalho. Uma troca integral da base é uma migração de
+escopo próprio.
 
 ## Estrutura do repositório
 
@@ -183,10 +185,10 @@ python3 positronic/scripts/positronic-fork.py replay --directory /tmp/positronic
 ./positronic/scripts/positronic-sync-upstream.sh --commit <SHA-upstream> --directory /tmp/positronic-sync
 ```
 
-Sync é um ensaio isolado, por SHA, sem promoção automática do bump. Faz fetch,
-cherry-pick e reaplica o catálogo. Após validar o ensaio, revisar e promover
-explicitamente a atualização, bump da fachada e changelog. Nunca rebasear
-o histórico completo do produto contra a árvore upstream sem mapear o layout.
+O comando `sync` ensaia um commit resolvível localmente sobre a base fixada,
+em diretório vazio. Faz fetch, cherry-pick e reaplica o catálogo. Valide o
+delta com os checks pertinentes antes de incorporar o backport ao produto.
+Revise a fachada, os adapters e o changelog quando seus contratos mudarem.
 
 O hook `.githooks/pre-push` valida Bun e roda typecheck de runtime, capabilities,
 adapters, core, schema, plugin e consumidores SDK. Instale-o com

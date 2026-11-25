@@ -41,16 +41,18 @@ Mover implementações próprias para platform/runtime apenas com prova de inter
 
 ## Consequences and alternatives
 
-Manter agora. Reavaliar a cada bump/release, especialmente patches acima de
-seis meses. Não há patch dessa idade neste corte. A alternativa de reescrever
-o runtime é fora do escopo. A fachada não torna internals upstream estáveis;
-mudanças de contrato exigem revalidação. Não muda autoridade de serve,
-storage, política, defaults opt-in ou migração de HOME.
+Nos backports da [ADR 0001](./0001-fork-strategy.md), revise os exports da
+fachada e dos adapters quando o delta atingir seus consumidores. Se o
+contrato exportado mudar, atualize versão e changelog e valide identidade
+Effect, interoperabilidade do lock e consumidores afetados. A revisão de
+release do produto continua considerando os patches mantidos por mais de
+seis meses. A fronteira preserva a autoridade de `opencode serve`, o
+storage, as políticas e os defaults opt-in.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — Saída de Git em capabilities (2026-11-03)
 
