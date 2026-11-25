@@ -24,6 +24,10 @@ se autorizada, tem plano próprio.
 | 8 | [Refatoração de memória do agente nativo](./closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Encerrado administrativamente em 2026-11-24 por decisão de Bill Kopp. A Fase 15 falhou no teto normal; validação prolongada, investigação do excesso e re-medição não foram concluídas. As evidências e limites permanecem no plano arquivado. |
 | 10 | [Agent Stats — painel `/agent-stats`](./closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md) | Encerrado administrativamente em 2026-11-24 por decisão de Bill Kopp; apresentação instalada, uso prolongado e custo seguem sem qualificação conclusiva. |
 
+## Organização do repositório
+
+- [Plano 14 — Organização do repositório Positronic](./14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md) revisa as entradas do produto, organiza a documentação e mapeia consumidores antes de retirar material herdado ou mover componentes. Etapa 0 concluída; execução em andamento.
+
 ## Sequência recomendada
 
 O Plano 13 é o plano de execução das duas issues que sobraram abertas: em
