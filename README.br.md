@@ -2,7 +2,7 @@
 > Este documento é uma tradução herdada do **OpenCode**. Os links, downloads
 > e comandos abaixo referem-se ao OpenCode, inclusive sua instalação, e não
 > instalam o Positronic. Para este projeto, consulte o [README do Positronic](README.md).
-> O destino das traduções será avaliado no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+> A triagem e as decisões de manutenção pendentes estão no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 
 <p align="center">
   <a href="https://opencode.ai">

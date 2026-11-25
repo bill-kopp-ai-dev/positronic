@@ -126,10 +126,12 @@ focused pane and the active mode:
 - **`filter`** — `esc clear · ↵ open · q exit filter`
 - **`tabs`** — `1/2/3 switch · e edit · h back · q close · <tab name> · …`
 - **`confirm-close` / `confirm-edit`** — `y confirm · n/esc cancel`
-- **`confirm-delete`** — `↵ submit typed name · esc/ctrl+c cancel` (operator must type the project name to confirm; see §[confirm-delete](#confirm-delete-rm-1--i-style-double-check))
+- **`confirm-delete`** — `↵ submit typed name · esc/ctrl+c cancel` (operator must type the project name to confirm; see §[confirm-delete](#confirm-delete-rm1--i-style-double-check))
 - **`edit-structured` / `edit-arbitrary`** — `$EDITOR owns terminal · …`
 
-Every key in the [`Keymap (full)`](#keymap-full) table below works
+### Keymap (full)
+
+Every key in the table below works
 regardless of which pane owns the keyboard (cross-pane). The footer
 just surfaces the most useful subset for the current context. To
 verify the wiring, run `bun test …/projects-keymap-smoke.test.ts`.

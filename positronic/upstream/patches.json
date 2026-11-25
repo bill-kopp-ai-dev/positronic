@@ -13371,7 +13371,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "1f539232e91ec02a5528b143e87238d5198aa8d91873f715810b98653a59bc88",
+      "sha256": "99b21e2a53af553243623fce19de0e87b54cb418f3ea311b4c17fe0985a19d15",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -13532,7 +13532,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "c99f53ab89dcee3050c1b391e0ef5e6d7e34024617100ac61b5b5df475a70d62",
+          "sha256": "0f3d115f6e81267442a95960130f7b5ca629bb1bd170e6b8b0bbd681eaeba9fe",
           "mode": "100644"
         },
         {
@@ -13809,7 +13809,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "d501f401b9d1ee1051a40aca14eaf77a8eb9f9412559ea8de1ac94352777363b",
+      "sha256": "20519de94172955476d4b297c34d9a90f9072b43f72339e7a91cfc0bd8e4af8d",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -13952,7 +13952,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/projects/README.md",
           "status": "A",
-          "sha256": "de41b19b573ad1c00eb18c50e6da16e48a967ab786184bd9d29922f0fc29860b",
+          "sha256": "b419eb3ba4d87b166f90f4651ad48bb8b09ab56cf9cdd9828bcefb96d3da358e",
           "mode": "100644"
         },
         {
@@ -13968,12 +13968,12 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "upstream",
       "path": "patches/0045-documentation-assets-upstream.patch",
-      "sha256": "f92131d887e174454d0f9f8b5cc97c9b80328f459f42ac1b182b51a80d786213",
+      "sha256": "721d054d628c2d4f1e6f483ff5828995d440157625779afd015cf8a890c7507a",
       "files": [
         {
           "path": "AGENTS.md",
           "status": "M",
-          "sha256": "b6820bf240b7d56f1450142af62129516c6123736957899e5431caf5ebb1297d",
+          "sha256": "31ce3f07075d60c3f0bf7f6f22a068ebd2288cd50c347210c41c8d91d524d985",
           "mode": "100644"
         },
         {
@@ -14003,7 +14003,7 @@
         {
           "path": "README.br.md",
           "status": "M",
-          "sha256": "4ac65dc02a3ef444c69752920d69e0cd12e913d21bd2450b216459355f5a1832",
+          "sha256": "f25fe5a47c8b85071e95fb6f577679bbc66bccf9939366567c1f50cf7e99d5a3",
           "mode": "100644"
         },
         {

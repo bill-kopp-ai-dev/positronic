@@ -165,3 +165,11 @@ A organização foi concluída no checkout em 2026-11-25. Os lotes documentais, 
 | Lote | Escopo e caminhos | Decisão ou resultado | Evidência e ambiente | Pendência ou destino |
 |---|---|---|---|---|
 | Etapa 6 | Percursos desde o README, inventário, índice de planos, documentação gerada e guias de operação | Revisão final dos grupos e destinos; referência OCI F3.A datada e exemplo de diretório de build único corrigidos; plano encerrado com pendências acima. | Checkout: verificação de links e âncoras locais, cobertura dos 50 workspaces e 118 entradas, whitespace, catálogo e documentação gerada; replay da etapa 5 reutilizado porque as alterações finais são documentais fora do catálogo. | Nenhum runtime ou instalação foi inspecionado ou alterado. |
+
+### Revisão após o encerramento
+
+A revisão partiu de `de43a4adf3` e cobriu o diff completo desde `fc08470539`. O mapa separa os imports do workspace Client dos imports do tarball usado por App e Session UI. As 131 arestas entre workspaces excluem sete referências ao próprio pacote e duas ao tarball. A arquitetura aponta para a implementação do Memory Navigator na TUI e os handlers de `packages/opencode`. O uso externo do pacote Memory Explorer segue indeterminado.
+
+Foram corrigidos links internos da TUI, do guia de testes e da issue 0028. O roteiro editável usa o monorepo e o lockfile fixado. O guia e as capabilities MCP distinguem a reversão de 2026-11-18, a qualificação parcial da ponte em fixture e a evidência da release nativa de 2026-11-25. Os destinos históricos do repositório irmão Percival Weather foram preservados.
+
+A verificação no checkout comparou os 7.850 caminhos e suas classificações com o Git e o catálogo da referência inicial, conferiu os 50 workspaces e as 118 entradas de suporte e verificou os links locais afetados. O catálogo regenerado passou na verificação de integridade e no replay isolado. A documentação gerada e o whitespace passaram nos checks. A evidência cobre documentação e reconstrução do checkout.

@@ -77,3 +77,10 @@ escopo. Os READMEs TUI de Projects e Skills usam links portáveis para as
 referências preservadas. Os arquivos incorporados e exclusivos do fork
 continuam auditados pela família `documentation-assets`; as licenças e o mapa
 de origem permanecem. Não há mudança de runtime ou publicação.
+
+## Adendo — revisão do Plano 14
+
+A revisão do Plano 14 corrigiu as âncoras da TUI de Projects e preservou o
+atalho para o registro R9 no guia de testes, que usa os caminhos e o
+lockfile do monorepo. A referência brasileira às
+traduções aponta para a triagem concluída e as decisões ainda abertas.

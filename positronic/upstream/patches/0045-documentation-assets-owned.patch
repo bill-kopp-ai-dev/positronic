@@ -2658,10 +2658,10 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  workshop is the operator-directed surface.
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/README.md i/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..88f8decb322462872284cea19db6ec394821c8dc
+index 0000000000000000000000000000000000000000..65ae72f1bc038d480397d447746055751b64b7e1
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/README.md
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,258 @@
 +# Positronic Projects TUI
 +
 +The Projects Navigator is a split-pane TUI for managing Positronic
@@ -2790,10 +2790,12 @@ index 0000000000000000000000000000000000000000..88f8decb322462872284cea19db6ec39
 +- **`filter`** — `esc clear · ↵ open · q exit filter`
 +- **`tabs`** — `1/2/3 switch · e edit · h back · q close · <tab name> · …`
 +- **`confirm-close` / `confirm-edit`** — `y confirm · n/esc cancel`
-+- **`confirm-delete`** — `↵ submit typed name · esc/ctrl+c cancel` (operator must type the project name to confirm; see §[confirm-delete](#confirm-delete-rm-1--i-style-double-check))
++- **`confirm-delete`** — `↵ submit typed name · esc/ctrl+c cancel` (operator must type the project name to confirm; see §[confirm-delete](#confirm-delete-rm1--i-style-double-check))
 +- **`edit-structured` / `edit-arbitrary`** — `$EDITOR owns terminal · …`
 +
-+Every key in the [`Keymap (full)`](#keymap-full) table below works
++### Keymap (full)
++
++Every key in the table below works
 +regardless of which pane owns the keyboard (cross-pane). The footer
 +just surfaces the most useful subset for the current context. To
 +verify the wiring, run `bun test …/projects-keymap-smoke.test.ts`.

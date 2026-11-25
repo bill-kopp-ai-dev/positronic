@@ -234,3 +234,9 @@ O gerador de capabilities passa a distinguir a direção nativa e a evidência
 OCI datada da identidade de uma instalação atual. O catálogo registra o diff
 de `scripts/generate-capabilities-docs.ts`; a saída é regenerada a partir da
 fonte. A mudança documental não altera runtime ou contratos de deployment.
+
+## Adendo — revisão do Plano 14
+
+A descrição gerada de MCP aponta para a qualificação nativa datada e para
+os limites da ponte registrados no Plano 3. O gerador continua na família
+`build-support`; a referência à instalação exige identificação operacional.

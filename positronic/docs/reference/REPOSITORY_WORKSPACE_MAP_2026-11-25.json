@@ -1,5 +1,5 @@
 {
-  "metodo": "Workspaces expandidos dos globs do package.json; dependências de manifests; imports literais estáticos/dinâmicos e require por regex em arquivos Git rastreados; exemplos limitados a 5 por aresta; não resolve aliases, exports condicionais, strings computadas ou uso externo.",
+  "metodo": "Workspaces expandidos dos globs do package.json. Dependências por workspace: e file: registradas conforme o manifesto. Imports literais estáticos/dinâmicos e require por regex em arquivos Git rastreados, com até 5 exemplos por aresta. Imports pelo próprio nome do pacote podem aparecer. A resolução por nome é indicativa; quando um manifesto fixa um tarball de mesmo nome, a aresta aponta para o artefato, conforme imports_de_artefatos_locais. A busca não resolve aliases, exports condicionais, strings computadas ou uso externo.",
   "baseline_head": "059fb97fb3c2cb943de35e51edd606946e913b8c",
   "workspaces": [
     {
@@ -28,18 +28,6 @@
         }
       ],
       "imports_observados": {
-        "@opencode-ai/client": {
-          "estatico": {
-            "quantidade_arquivos": 32,
-            "exemplos": [
-              "packages/app/src/components/command-palette.ts",
-              "packages/app/src/components/dialog-connect-provider.tsx",
-              "packages/app/src/components/status-popover-indicator.ts",
-              "packages/app/src/context/global-sync/bootstrap.test.ts",
-              "packages/app/src/context/global-sync/event-reducer.ts"
-            ]
-          }
-        },
         "@opencode-ai/core": {
           "estatico": {
             "quantidade_arquivos": 77,
@@ -150,7 +138,22 @@
         "packages/desktop",
         "packages/storybook"
       ],
-      "evidencia_e_consequencia": "Manifesto packages/app/package.json; consumidores declarados: packages/desktop; imports literais: packages/desktop, packages/storybook. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+      "evidencia_e_consequencia": "Manifesto packages/app/package.json; consumidores declarados: packages/desktop; imports literais: packages/desktop, packages/storybook. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção.",
+      "imports_de_artefatos_locais": {
+        "packages/app/vendor/opencode-ai-client-1.17.13-v2.tgz": {
+          "pacote": "@opencode-ai/client",
+          "estatico": {
+            "quantidade_arquivos": 32,
+            "exemplos": [
+              "packages/app/src/components/command-palette.ts",
+              "packages/app/src/components/dialog-connect-provider.tsx",
+              "packages/app/src/components/status-popover-indicator.ts",
+              "packages/app/src/context/global-sync/bootstrap.test.ts",
+              "packages/app/src/context/global-sync/event-reducer.ts"
+            ]
+          }
+        }
+      }
     },
     {
       "caminho": "packages/cli",
@@ -253,19 +256,9 @@
       },
       "consumidores_manifesto": [
         {
-          "workspace": "packages/app",
-          "tipo": "dependencies",
-          "declaracao": "file:vendor/opencode-ai-client-1.17.13-v2.tgz"
-        },
-        {
           "workspace": "packages/sdk-next",
           "tipo": "dependencies",
           "declaracao": "workspace:*"
-        },
-        {
-          "workspace": "packages/session-ui",
-          "tipo": "dependencies",
-          "declaracao": "file:../app/vendor/opencode-ai-client-1.17.13-v2.tgz"
         }
       ],
       "imports_observados": {
@@ -340,11 +333,9 @@
       "assets_quantidade": 0,
       "assets_exemplos": [],
       "consumidores_import_observados": [
-        "packages/app",
-        "packages/sdk-next",
-        "packages/session-ui"
+        "packages/sdk-next"
       ],
-      "evidencia_e_consequencia": "Manifesto packages/client/package.json; consumidores declarados: packages/app, packages/sdk-next, packages/session-ui; imports literais: packages/app, packages/sdk-next, packages/session-ui. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+      "evidencia_e_consequencia": "Manifesto packages/client/package.json; packages/sdk-next declara e importa o workspace. App e Session UI importam o nome @opencode-ai/client a partir de um tarball fixado nos seus manifestos. Alterações no workspace afetam a geração e o SDK Next; avaliar separadamente a distribuição do tarball e seus consumidores."
     },
     {
       "caminho": "packages/codemode",
@@ -3545,18 +3536,6 @@
         }
       ],
       "imports_observados": {
-        "@opencode-ai/client": {
-          "estatico": {
-            "quantidade_arquivos": 5,
-            "exemplos": [
-              "packages/session-ui/src/components/session-diff.ts",
-              "packages/session-ui/src/components/session-review.tsx",
-              "packages/session-ui/src/components/session-turn.tsx",
-              "packages/session-ui/src/context/data.tsx",
-              "packages/session-ui/src/v2/components/session-review-file-preview-v2.tsx"
-            ]
-          }
-        },
         "@opencode-ai/core": {
           "estatico": {
             "quantidade_arquivos": 10,
@@ -3628,7 +3607,22 @@
         "packages/enterprise",
         "packages/storybook"
       ],
-      "evidencia_e_consequencia": "Manifesto packages/session-ui/package.json; consumidores declarados: packages/app, packages/enterprise, packages/storybook; imports literais: packages/app, packages/enterprise, packages/storybook. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção."
+      "evidencia_e_consequencia": "Manifesto packages/session-ui/package.json; consumidores declarados: packages/app, packages/enterprise, packages/storybook; imports literais: packages/app, packages/enterprise, packages/storybook. Remoção exige verificar esses consumidores, imports calculados, scripts, artefatos e uso externo; ausência observada não comprova segurança para remoção.",
+      "imports_de_artefatos_locais": {
+        "packages/app/vendor/opencode-ai-client-1.17.13-v2.tgz": {
+          "pacote": "@opencode-ai/client",
+          "estatico": {
+            "quantidade_arquivos": 5,
+            "exemplos": [
+              "packages/session-ui/src/components/session-diff.ts",
+              "packages/session-ui/src/components/session-review.tsx",
+              "packages/session-ui/src/components/session-turn.tsx",
+              "packages/session-ui/src/context/data.tsx",
+              "packages/session-ui/src/v2/components/session-review-file-preview-v2.tsx"
+            ]
+          }
+        }
+      }
     },
     {
       "caminho": "packages/slack",

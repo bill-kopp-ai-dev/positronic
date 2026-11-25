@@ -87,8 +87,8 @@ the checkout, a fixture or the installed release. Bill's authorization
 covers the stated work without separate acceptance at each step.
 
 For an authorized OCI-to-native cutover, use the applicable recovery and
-qualification evidence in the archived Plan 3 and an active authorized plan. Reconcile running
-sessions, pending inputs and jobs before stopping the OCI authority. Preserve
+qualification evidence in the archived Plan 3 and an active authorized plan.
+Reconcile running sessions, pending inputs and jobs before stopping the OCI authority. Preserve
 one writer per Positronic HOME, a consistent backup and a tested path back
 to the prior release. Check the native service, a newly opened TUI and
 configured MCP readiness after activation.

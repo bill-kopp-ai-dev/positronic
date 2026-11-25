@@ -73,7 +73,7 @@ Positronic HTTP      OpenCode V2 runtime
 | MCP Docker | `@positronic/mcp-docker` | manifest pinned, ativação por projeto e broker |
 | Workshop | `@positronic/skill-workshop` | staging e publicação humana |
 | Memória/Dream | `@positronic/memory-graphify`, Dream | Graphify/SQLite e consolidação em background |
-| Memory Navigator | `@opencode-ai/tui` + `@positronic/memory-explorer` | TUI via HTTP autenticado; grafo, detalhe e operações contextuais |
+| Memory Navigator | `@opencode-ai/tui` + handlers em `packages/opencode` | [Interface e cliente HTTP](../../../packages/tui/src/feature-plugins/positronic/memory/) e [contrato HTTP](../../../packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts). O [inventário](../reference/REPOSITORY_ORGANIZATION_INVENTORY.md#mapa-técnico--etapa-4-2026-11-25) registra o pacote Memory Explorer separadamente |
 
 ## Storage
 

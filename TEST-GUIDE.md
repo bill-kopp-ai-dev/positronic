@@ -2,7 +2,6 @@
 
 > **Classificação:** este guia reúne procedimentos de desenvolvimento para checkout editável (seções iniciais e ciclo de ajuste), roteiros de regressão por feature e fixtures específicas (seções Projects até Memory Navigator, MCP e issues), além de registros históricos com datas e versões. Os cenários são referências para selecionar verificações, não prova do checkout ou instalação atuais. Para setup e checks vigentes use [CONTRIBUTING.md](CONTRIBUTING.md); para release e recuperação identifique o ambiente e siga os [guias nativo ou OCI](positronic/docs/README.md#operar-e-recuperar). Não substitua launcher ou HOME de uma instalação existente ao usar o roteiro histórico.
 
-
 O roteiro original descreve uma máquina Omarchy Linux de testes sem OpenCode instalado, executando o checkout editável. Mudanças no processo de servidor exigem reiniciá-lo; uma TUI aberta também mantém o código carregado até ser reiniciada. As seções abaixo incluem instruções históricas de instalação e não identificam o deployment atual.
 
 > Este guia cobre o checkout editável. Para builds nativos, serviço systemd e
@@ -218,9 +217,9 @@ diretamente.
 
 ## Editar e testar mudancas
 
-Edite normalmente em `~/Projects/alternative-positronic`. Reinicie
-`positronic` para carregar uma alteracao. Antes de considerar uma correcao
-validada, execute os checks relevantes dentro do submodulo:
+Edite os arquivos do monorepo. Para carregar uma alteração no checkout
+editável, reinicie a TUI e o servidor se ele estiver em um processo separado.
+Execute os checks relevantes nos pacotes afetados:
 
 ```bash
 cd "$HOME/Projects/alternative-positronic"
@@ -228,8 +227,7 @@ bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
 ```
 
-Os testes nao devem ser executados a partir da raiz do submodulo. Execute-os
-por pacote, por exemplo:
+Execute os testes do diretório do pacote afetado:
 
 ```bash
 cd "$HOME/Projects/alternative-positronic"
@@ -238,13 +236,14 @@ bun --cwd packages/tui test
 
 ## Atualizar sem perder trabalho
 
-Verifique e registre suas mudancas antes de atualizar. O repositorio raiz fixa
-a revisao compativel do submodulo, portanto atualize por ele:
+Verifique e registre suas mudanças antes de atualizar o checkout. Após trazer
+os commits, sincronize as dependências com o lockfile da raiz usando Bun 1.4.2:
 
 ```bash
 cd "$HOME/Projects/alternative-positronic"
 git status --short
 git pull --ff-only
+bun install --frozen-lockfile --ignore-scripts
 
 bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
@@ -253,15 +252,15 @@ bun --cwd packages/opencode typecheck
 O runtime não usa submódulo após F3.8. No layout histórico, `git submodule update --remote` podia adiantar
 o runtime para uma revisao que ainda nao foi integrada no repositorio raiz.
 
-## Limites atuais
+## Limites do roteiro editável
 
 - Nao execute duas TUIs no mesmo projeto durante um teste.
 - A ativacao de MCPs e a aprovacao de skills exigem reiniciar a instancia para
   renovar caches.
 - Memory Navigator lê status e grafo do servidor autenticado via HTTP; smokes
   loopback com processos/HOMEs separados não comprovam conectividade cross-host.
-- Nao ha servico systemd nesta fase. A TUI deve ser iniciada no terminal com
-  `positronic`.
+- Este roteiro inicia a TUI no terminal. Para uma instalação gerenciada por
+  systemd, use o [procedimento da release nativa](AGENTS.md#native-release-build-and-installation).
 
 ## Roteiro de Teste por Feature
 
@@ -1753,7 +1752,7 @@ nao misture refactors amplos com a correcao em validacao.
    bun --cwd packages/opencode typecheck
    ```
 
-4. Execute os testes do pacote afetado, nunca da raiz do submodulo. Por
+4. Execute os testes a partir do diretório do pacote afetado. Por
    exemplo:
 
    ```bash
@@ -1789,7 +1788,7 @@ nao misture refactors amplos com a correcao em validacao.
 
 **Executado em:** 2026-10-17
 
-**Plano:** [R9 — Percival Bench em sessão Positronic ativa](positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
+**Plano:** [R9 — Percival Bench em sessão Positronic ativa](positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r9-smoke-e2e-mcp-dos-4-servidores-do-percival-bench-em-sessão-positronic-ativa--movido-para-f301)
 
 **Revisões-base:** superprojeto `3676818e9`; submódulo `source/opencode` `5dd9fea3cb19e4b98112f29173cd1adf549c6fda` (o driver estava no worktree durante a execução).
 
@@ -1840,7 +1839,7 @@ e de escopo por API.
 <a name="f3-0-1-mcp-fixture"></a>
 ## Fixture MCP local sem credenciais (F3.0.1)
 
-**Origem:** [F3.0.1 do plano de execução F3](./positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) — antiga R9, fechada como entrega agent-driven para o aceite residual. Mantém-se distinta do smoke Percival MCP v2 descrito acima, com **fronteira de credenciais** explícita.
+**Origem:** [F3.0.1 do plano de execução F3](./positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f30--aceites-operacionais-herdados-do-plano-de-capabilities) — antiga R9, fechada como entrega agent-driven para o aceite residual. Mantém-se distinta do smoke Percival MCP v2 descrito acima, com **fronteira de credenciais** explícita.
 
 **Fronteira:** a fixture roda em HOME temporário isolado do operador, com rede `none`, sem registry OCI privado, sem credenciais reais e sem mutação em HOME real. As ferramentas expostas (`mail_get_status`, `khan_get_status`, `notes_get_status`, `ping`) são **stubs determinísticos** da fixture, não provam os clients HTTP nem os providers reais das imagens Percival.
 

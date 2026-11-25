@@ -1,5 +1,5 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..313d7c9d2c0fb43311c079d572e17264b46c49f7 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..f5e948eb97e332140e4e9850a3b62a66711837eb 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
 @@ -1,8 +1,248 @@
@@ -94,8 +94,8 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..313d7c9d2c0fb43311c079d572e17264
 +covers the stated work without separate acceptance at each step.
 +
 +For an authorized OCI-to-native cutover, use the applicable recovery and
-+qualification evidence in the archived Plan 3 and an active authorized plan. Reconcile running
-+sessions, pending inputs and jobs before stopping the OCI authority. Preserve
++qualification evidence in the archived Plan 3 and an active authorized plan.
++Reconcile running sessions, pending inputs and jobs before stopping the OCI authority. Preserve
 +one writer per Positronic HOME, a consistent backup and a tested path back
 +to the prior release. Check the native service, a newly opened TUI and
 +configured MCP readiness after activation.
@@ -651,7 +651,7 @@ index ce00a416eee55df62c69c7160ddc4639cece631e..f3dfa2668b9b8bfdb98a61c3be066dce
  ### OpenCode এর উপর বিল্ডিং (Building on OpenCode)
  
 diff --git c/README.br.md i/README.br.md
-index 976738cfaed22e61786ac81357cb2528ac27bca9..348c962def6aa5d0d887d480d29464be7e5cbda5 100644
+index 976738cfaed22e61786ac81357cb2528ac27bca9..463ec8b374c6f0dafcfac5550fd922c023053dcd 100644
 --- c/README.br.md
 +++ i/README.br.md
 @@ -1,3 +1,9 @@
@@ -659,7 +659,7 @@ index 976738cfaed22e61786ac81357cb2528ac27bca9..348c962def6aa5d0d887d480d29464be
 +> Este documento é uma tradução herdada do **OpenCode**. Os links, downloads
 +> e comandos abaixo referem-se ao OpenCode, inclusive sua instalação, e não
 +> instalam o Positronic. Para este projeto, consulte o [README do Positronic](README.md).
-+> O destino das traduções será avaliado no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
++> A triagem e as decisões de manutenção pendentes estão no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 +
  <p align="center">
    <a href="https://opencode.ai">

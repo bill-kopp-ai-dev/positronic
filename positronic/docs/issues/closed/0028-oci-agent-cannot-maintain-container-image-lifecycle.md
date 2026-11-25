@@ -91,9 +91,8 @@ Não foi necessário conceder acesso adicional nem executar uma mutação Docker
 ## Causa confirmada e lacuna de capacidade
 
 1. O [Dockerfile do agente](../../../Dockerfile) não instala Docker CLI no runtime.
-   O [contrato OCI](../../guides/docker-runtime.md#L109) registra explicitamente que o
-   core não contém essa CLI e não recebe socket/API do Engine.
-2. A [ADR 0054](../../decisions/0054-oci-mcp-executor.md#L9) separa o agente do
+   O [registro da candidata OCI de 2026-11-05](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md#estado-acesso-e-autoridade) registra que o agente daquela instalação não tinha a CLI nem recebia o socket do Engine.
+2. A [ADR 0054](../../decisions/0054-oci-mcp-executor.md#contrato) separa o agente do
    Engine: somente o executor host acessa Docker, por protocolo autenticado
    restrito, sem API de shell nem proxy genérico de argv Docker.
 3. O dispatcher de [`executor.ts`](../../../../packages/positronic-mcp-docker/src/executor.ts)
@@ -225,7 +224,7 @@ sua remoção segue sujeita à autorização específica do runbook.
 Durante esse ciclo, a opção `--version` do comando `mcp server metadata`
 gravou `false` no registry e tornou o gestor inutilizável até um reparo
 cirúrgico. O defeito, sua correção e o reparo estão registrados na
-[issue 0029](../0029-mcp-metadata-version-flag-corrupts-the-registry.md).
+[issue 0029](0029-mcp-metadata-version-flag-corrupts-the-registry.md).
 
 ## Revalidação, promoção e health check — 2026-11-06
 

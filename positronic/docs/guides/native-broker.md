@@ -11,9 +11,8 @@
 > ponto de partida histórico, ainda sujeito a refatoração e qualificação. MCPs
 > e Percival continuam em Docker; a IaC do agente será revista posteriormente.
 
-Em 2026-11-05, a [ADR 0046](../decisions/0046-mcp-execution-ownership.md) registrava a ponte
-Linux nativa que foi a autoridade antes da migração local para Docker. Na
-migração de 2026-11-05, `positronic-docker.service` assumiu a autoridade e
+A [ADR 0046](../decisions/0046-mcp-execution-ownership.md) registra a ponte
+Linux nativa anterior à migração local para Docker em 2026-11-05. Naquela janela, `positronic-docker.service` assumiu a autoridade e
 `positronic-broker-native.service` foi preservado desabilitado. Confirme a
 implantação efetiva antes de operar: não inicie outro servidor enquanto o
 existente estiver usando a mesma HOME. O histórico dessa migração está no
@@ -26,9 +25,12 @@ consulte a evidência do Plano 3 arquivado e siga um plano de corte autorizado.
 > **Registro histórico de 2026-11-18:** a janela do Plano 3 atingiu o limite
 > de 5 GiB da candidata nativa após attach e retornou preventivamente ao OCI.
 > `positronic-docker.service` voltou a ser a autoridade e
-> `positronic-broker-native.service` permanece desabilitada. Não inicie o
-> nativo no HOME operacional até a remediação de memória, conforme a orientação daquela data; veja o
-> [registro da etapa 6](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md). Uma release nativa posterior foi instalada e observada em 2026-11-25, conforme o [Plano 13](../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução). Inspecione a implantação atual antes de operar.
+> `positronic-broker-native.service` ficou desabilitada naquela janela. A
+> orientação da época era aguardar a remediação de memória antes de novo
+> corte. Veja o [registro da etapa 6](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
+> Em 2026-11-25, uma release nativa posterior foi instalada e observada
+> conforme o [Plano 13](../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução).
+> Inspecione a implantação atual antes de operar.
 
 ## Instalação qualificada na etapa 2
 
@@ -80,13 +82,15 @@ continua previsto na etapa 6.
 
 ## Operação
 
-Enquanto o retorno estiver vigente, a operação diária usa o launcher OCI e
-`positronic-docker.service`; o executor continua em
-`positronic-docker-executor.service`. Conserve Compose, imagem OCI, executor,
-controller, units e backup coordenado como ativos de recuperação. Novo corte:
-drenar, fazer backup SQLite e artefatos; observar `MemoryCurrent`/`MemoryPeak`;
-em pressão/OOM, parar o nativo, restaurar somente launcher/units/artefatos OCI
-e reativar OCI sem sobrescrever o banco escrito no corte.
+Na reversão de 2026-11-18, o launcher voltou a usar `positronic-docker.service`
+e o executor permaneceu em `positronic-docker-executor.service`. O Plano 3
+registra quais artefatos foram usados e as lacunas de recuperação. Para um novo
+corte ou retorno, use o plano autorizado e confirme que o serviço, o backup e
+os artefatos disponíveis correspondem à instalação efetiva.
+
+Os comandos abaixo se aplicam a um serviço nativo confirmado. Antes de
+iniciar ou reiniciar, confirme a autoridade do HOME e siga o
+[procedimento nativo](../../../AGENTS.md#native-release-build-and-installation).
 
 ```bash
 systemctl --user status positronic-broker-native.service
@@ -99,7 +103,7 @@ loginctl show-user "$USER" -p Linger
 
 O comando cotidiano `positronic` abre a TUI por `attach` a
 `https://127.0.0.1:4096` por padrão, passando `--dir` com o campo `home`
-de `native.json`. Nesta instalação o default é `/home/bill/.positronic`,
+de `native.json`. Na instalação observada, o HOME era `/home/bill/.positronic`,
 independentemente do cwd do shell ou do serviço. `projects` define a base de
 projetos, não o diretório do attach. `positronic /caminho/do/projeto` conecta
 com esse diretório; caminhos relativos existentes são resolvidos no shell
