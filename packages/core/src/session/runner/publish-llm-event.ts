@@ -12,6 +12,7 @@ import { ModelV2 } from "../../model"
 import { SessionEvent } from "../event"
 import { SessionMessage } from "../message"
 import { SessionSchema } from "../schema"
+import type { Origin } from "@opencode-ai/schema/session-input"
 
 type Input = {
   readonly sessionID: SessionSchema.ID
@@ -19,6 +20,7 @@ type Input = {
   readonly model: ModelV2.Ref
   readonly parentID?: SessionMessage.ID
   readonly snapshot?: string
+  readonly origin?: Origin
 }
 
 const safe = (value: number | undefined) => Math.max(0, Number.isFinite(value) ? (value ?? 0) : 0)
@@ -419,6 +421,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
           callID: event.id,
           tool: event.name,
           input: record(event.input),
+          ...(input.origin ? { origin: input.origin } : {}),
           provider: {
             executed: tool.providerExecuted,
             ...(event.providerMetadata === undefined ? {} : { metadata: event.providerMetadata }),
@@ -447,6 +450,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
             timestamp: yield* timestamp,
             assistantMessageID: tool.assistantMessageID,
             callID: event.id,
+            ...(input.origin ? { origin: input.origin } : {}),
             ...result,
             outputPaths,
             result: event.result,
@@ -459,6 +463,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
           timestamp: yield* timestamp,
           assistantMessageID: tool.assistantMessageID,
           callID: event.id,
+          ...(input.origin ? { origin: input.origin } : {}),
           ...result,
           outputPaths,
           ...(provider.executed ? { result: event.result } : {}),

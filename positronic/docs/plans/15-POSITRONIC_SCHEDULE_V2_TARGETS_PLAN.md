@@ -196,9 +196,24 @@ uma única origem de agenda.
 
 ## Fase 3 — Autorização durante a execução e fechamento do run
 
-- [ ] Dar ao runner um contrato interno para selecionar, verificar e encerrar
-  a origem. O Core possui a fronteira genérica de admissão e execução. O
-  adapter Positronic em `opencode serve` resolve a definição e a política
+Implementação da fronteira Core iniciada no checkout em 2026-11-25: o runner
+deriva a origem a partir das entradas promovidas, mantém a identidade durante
+as continuações e entrega `scheduleID/runID` ao registro de ferramentas. Os
+eventos duráveis `Tool.Called`, `Tool.Success` e `Tool.Failed` carregam essa
+proveniência, e o adapter Positronic rejeita uma origem de agenda sem o mesmo
+contexto de autorização ou com identidade divergente. Origens mistas não
+ganham autoridade implícita e bloqueiam a chamada de ferramenta.
+
+Esta entrega não fecha a Fase 3 inteira: a revalidação da definição, revisão,
+condição ativa e placement na promoção, além da transição do recibo V2 para o
+resultado final, será conectada ao dispatcher e à recuperação por identidade
+da Fase 4. O plano conserva essas pendências sem confundir a fronteira Core
+com a entrega operacional do schedule.
+
+- [x] Dar ao runner um contrato interno para selecionar e transportar a origem
+  até a fronteira de ferramenta. O Core possui a fronteira genérica de
+  admissão e execução; o fechamento do run continua no adapter do dispatcher.
+  O adapter Positronic em `opencode serve` resolve a definição e a política
   vigentes. A composição de Location reutiliza a identidade Effect e a
   árvore de serviços existentes. `@positronic/schedule` continua responsável
   pelo contrato de definição e histórico.
@@ -209,14 +224,15 @@ uma única origem de agenda.
   autônoma. Preservar gates de operador, inclusive nas ferramentas e nas
   chamadas delegadas que fazem verificações próprias. Qualificar primeiro as
   ferramentas cujo caminho de execução passa por essa fronteira.
-- [ ] Registrar a origem ativa e a associação do run com as chamadas reais.
+- [x] Registrar a origem ativa e a associação do run com as chamadas reais.
   Cobrir materialização de ferramentas, dispatch local, verificações
   internas de ferramentas e capacidades executadas pelo provider. Restringir
   o piloto aos caminhos em que a autorização e o possível efeito podem ser
   atribuídos. Persistir a passagem pela fronteira de possível efeito de modo
   que uma queda entre autorização, chamada e resultado continue
-  diagnosticável. Revogação impede novas autorizações e conserva o estado
-  das operações já autorizadas ou em curso.
+  diagnosticável. A fronteira registra a identidade nos eventos de chamada e
+  resultado; revogação e fechamento do recibo dependem do adapter das fases
+  3–4.
 - [ ] Manter grants apenas na cadeia de turnos atribuível ao run. Tratar
   continuação de ferramentas, compactação, overflow e interrupção sem
   inferir origem pelo último texto, pela contagem de turnos ou pelo estado

@@ -8,6 +8,7 @@ import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Policy } from "@positronic/policy-hierarchy"
 import { ScheduleAuthorization } from "@/schedule/authorization-context"
+import { SessionExecutionOrigin } from "@positronic/opencode-core/session/execution-origin"
 
 // Server-owned scope for administrative requests. This is not model input or request metadata.
 export const AuthorizationScope = Context.Reference<"location" | "global">("@opencode/PermissionAuthorizationScope", {
@@ -78,6 +79,18 @@ const layer = Layer.effect(
       const context = yield* InstanceState.context
       const authorizationScope = yield* AuthorizationScope
       const scheduleAuthorization = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
+      const executionOrigin = yield* SessionExecutionOrigin.Current
+      const scheduledOrigin = executionOrigin?.origin?.type === "schedule" ? executionOrigin.origin : undefined
+      if (
+        scheduledOrigin &&
+        (!scheduleAuthorization ||
+          scheduleAuthorization.scheduleID !== scheduledOrigin.scheduleID ||
+          scheduleAuthorization.runID !== scheduledOrigin.runID)
+      ) {
+        return yield* new PermissionV1.DeniedError({
+          ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
+        })
+      }
       let needsAsk = false
 
       for (const pattern of request.patterns) {

@@ -32,6 +32,7 @@ import { SessionEvent } from "../event"
 import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
 import { SessionHistory } from "../history"
 import { SessionInput } from "../input"
+import { SessionExecutionOrigin } from "../execution-origin"
 import { SessionMessage } from "../message"
 import { SessionSchema } from "../schema"
 import { SessionStore } from "../store"
@@ -247,6 +248,10 @@ const layer = Layer.effect(
           yield* updateDefaultTitle(session, promoted)
         }
       }
+      const originInputs = yield* Effect.forEach(state?.inputIDs ?? [], (id) => SessionInput.find(db, id))
+      const executionOrigin = SessionExecutionOrigin.fromInputs(
+        originInputs.filter((input): input is NonNullable<typeof input> => input !== undefined),
+      )
       const system =
         initialized ?? (yield* SessionContextEpoch.prepare(db, events, loadSystemContext(agent), session.id))
       const model = yield* models.resolve(session)
@@ -305,6 +310,7 @@ const layer = Layer.effect(
         sessionID: session.id,
         agent: agent.id,
         ...(context.lastUserMessageID ? { parentID: context.lastUserMessageID } : {}),
+        ...(executionOrigin?.origin ? { origin: executionOrigin.origin } : {}),
         model: {
           id: ModelV2.ID.make(model.id),
           providerID: ProviderV2.ID.make(model.provider),
@@ -342,7 +348,7 @@ const layer = Layer.effect(
                   agent: agent.id,
                   assistantMessageID,
                   call: event,
-                }),
+                }).pipe(Effect.provideService(SessionExecutionOrigin.Current, executionOrigin)),
               ).pipe(
                 Effect.flatMap((settlement) =>
                   publish(

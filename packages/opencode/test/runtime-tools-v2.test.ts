@@ -18,6 +18,7 @@ import { RuntimeAccess } from "../src/positronic/runtime/access"
 import { RuntimeToolsV2 } from "../src/positronic/runtime/tools-v2"
 import { RuntimeContracts } from "../src/positronic/runtime/contracts"
 import { ScheduleAuthorization } from "../src/schedule/authorization-context"
+import { SessionExecutionOrigin } from "@positronic/opencode-core/session/execution-origin"
 import { testEffect } from "./lib/effect"
 
 const permissionCalls: PermissionV2.AssertInput[] = []
@@ -230,6 +231,23 @@ it.live("V2 runtime discovery honors session denies and explicit schedule grants
     expect(denied.result.type).toBe("error")
     expect(ungranted.blocked).toMatchObject({ action: "deny", permission: "runtime_capabilities" })
     expect(ungranted.hadAuthorizedTool).toBe(false)
+
+    const missingScheduleContext = yield* materialized
+      .settle({
+        sessionID: session.id,
+        agent: AgentV2.ID.make("build"),
+        assistantMessageID: SessionMessage.ID.make("msg_schedule_missing_context"),
+        call: { type: "tool-call", name: "runtime_capabilities", id: "call_schedule_missing_context", input: {} },
+      })
+      .pipe(
+        Effect.provideService(SessionExecutionOrigin.Current, {
+          origin: { type: "schedule", scheduleID: "schedule_v2", runID: "run_v2_missing_context" },
+          ambiguous: false,
+          inputIDs: [],
+          tool: () => Effect.void,
+        }),
+      )
+    expect(missingScheduleContext.result.type).toBe("error")
 
     const granted = { hadAuthorizedTool: false }
     const discovered = yield* materialized

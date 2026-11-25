@@ -13,6 +13,7 @@ import { definition, permission, settle, validateName, type AnyTool, type Regist
 import { ToolRegistrationExtension } from "./registration-extension"
 import { Tools } from "./tools"
 import { makeLocationNode } from "../effect/app-node"
+import { SessionExecutionOrigin } from "../session/execution-origin"
 
 export type ExecuteInput = {
   readonly sessionID: SessionSchema.ID
@@ -63,6 +64,16 @@ const registryLayer = Layer.effect(
         }
       if (advertised && registration.identity !== advertised)
         return { result: { type: "error" as const, value: `Stale tool call: ${input.call.name}` } }
+      const origin = yield* SessionExecutionOrigin.Current
+      if (origin?.ambiguous) return { result: { type: "error" as const, value: "Ambiguous execution origin" } }
+      if (origin)
+        yield* origin.tool({
+          phase: "started",
+          sessionID: input.sessionID,
+          assistantMessageID: input.assistantMessageID,
+          callID: input.call.id,
+          toolName: input.call.name,
+        })
       const pending = yield* settle(registration.tool, input.call, {
         sessionID: input.sessionID,
         agent: input.agent,
@@ -73,17 +84,27 @@ const registryLayer = Layer.effect(
         Effect.catchTag("LLM.ToolFailure", (failure) =>
           Effect.succeed({ result: { type: "error" as const, value: failure.message } }),
         ),
+        Effect.ensuring(origin
+          ? origin.tool({
+              phase: "settled",
+              sessionID: input.sessionID,
+              assistantMessageID: input.assistantMessageID,
+              callID: input.call.id,
+              toolName: input.call.name,
+            })
+          : Effect.void),
       )
       if ("result" in pending) return pending
       const output = pending.output
       const bounded = yield* resources.bound({ sessionID: input.sessionID, toolCallID: input.call.id, output })
-      const result =
+      const toolResult =
         output.error === undefined
           ? ToolOutput.toResultValue(bounded.output)
           : { type: "error" as const, value: output.error }
-      return bounded.outputPaths.length > 0
-        ? { result, output: bounded.output, outputPaths: bounded.outputPaths }
-        : { result, output: bounded.output }
+      const result = bounded.outputPaths.length > 0
+        ? { result: toolResult, output: bounded.output, outputPaths: bounded.outputPaths }
+        : { result: toolResult, output: bounded.output }
+      return result
     })
 
     const placement = {}

@@ -14,6 +14,7 @@ import { ProjectRegistry } from "@positronic/mcp-docker/project-registry"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { RuntimeContracts } from "./contracts"
 import { ScheduleAuthorization } from "@/schedule/authorization-context"
+import { SessionExecutionOrigin } from "@positronic/opencode-core/session/execution-origin"
 
 export * as RuntimeAccess from "./access"
 
@@ -84,6 +85,12 @@ export function make(
       const directory = yield* directoryFor(actor, target)
       if (!directory) return "deny" as const
       const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
+      const origin = yield* SessionExecutionOrigin.Current
+      const scheduledOrigin = origin?.origin?.type === "schedule" ? origin.origin : undefined
+      if (
+        scheduledOrigin &&
+        (!schedule || schedule.scheduleID !== scheduledOrigin.scheduleID || schedule.runID !== scheduledOrigin.runID)
+      ) return "deny" as const
       return yield* authorize({
         permission,
         pattern,

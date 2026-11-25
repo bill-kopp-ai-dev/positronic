@@ -340,6 +340,7 @@ export namespace Tool {
     ...Base,
     assistantMessageID: SessionMessage.ID,
     callID: Schema.String,
+    origin: Origin.pipe(optional),
   }
 
   export namespace Input {
