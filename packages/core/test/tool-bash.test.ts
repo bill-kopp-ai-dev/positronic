@@ -15,6 +15,7 @@ import { AppProcess } from "@opencode-ai/core/process"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { BashTool } from "@opencode-ai/core/tool/bash"
+import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
 import { ToolRegistry } from "@opencode-ai/core/tool/registry"
 import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
 import { location } from "./fixture/location"
@@ -152,7 +153,8 @@ describe("BashTool", () => {
           Effect.gen(function* () {
             const definitions = yield* toolDefinitions(registry)
             expect(definitions.map((tool) => tool.name)).toEqual(["bash"])
-            expect(definitions[0]?.inputSchema).not.toHaveProperty("properties.background")
+            expect(definitions[0]?.inputSchema).toHaveProperty("properties.background")
+            expect(definitions[0]?.inputSchema).toHaveProperty("properties.deadline")
             expect(definitions[0]?.inputSchema).not.toHaveProperty("properties.description")
             expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.output")
             expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.command")
@@ -297,6 +299,50 @@ describe("BashTool", () => {
     ),
   )
 
+  it.live("does not reserve a background job when bash is denied", () =>
+    Effect.acquireUseRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => {
+        reset()
+        denyAction = "bash"
+        return withTool(tmp.path, (registry) =>
+          executeTool(registry, call({ command: "sleep 30", background: true, deadline: 5_000 }, "call-deny-bg")),
+        ).pipe(
+          Effect.andThen(() =>
+            Effect.gen(function* () {
+              expect(runs).toEqual([])
+              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), "call-deny-bg", Date.now())).toBeUndefined()
+            }),
+          ),
+        )
+      },
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ),
+  )
+
+  it.live("rejects a deadline without the background request", () =>
+    Effect.acquireUseRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => {
+        reset()
+        return withTool(tmp.path, (registry) =>
+          settleTool(registry, call({ command: "pwd", deadline: 5_000 }, "call-deadline-only")),
+        ).pipe(
+          Effect.andThen((settled) =>
+            Effect.sync(() => {
+              expect(runs).toEqual([])
+              expect(settled.result).toMatchObject({
+                type: "error",
+                value: expect.stringContaining("background true and a deadline"),
+              })
+            }),
+          ),
+        )
+      },
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ),
+  )
+
   it.live("does not execute after external-directory or bash denial", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
@@ -430,6 +476,81 @@ describe("BashTool", () => {
   )
 
   if (process.platform !== "win32") {
+    it.live("returns an inline exit when a background command finishes during the wait", () =>
+      Effect.acquireUseRelease(
+        Effect.promise(() => tmpdir()),
+        (tmp) => {
+          reset()
+          return withTool(
+            tmp.path,
+            (registry) =>
+              settleTool(
+                registry,
+                call(
+                  { command: "printf core-bg", background: true, deadline: 5_000, timeout: 2_000 },
+                  `call-bg-inline-${Date.now()}`,
+                ),
+              ),
+            LayerNode.compile(AppProcess.node),
+          ).pipe(
+            Effect.andThen((settled) =>
+              Effect.sync(() => {
+                expect(settled.output?.structured).toMatchObject({ exit: 0, truncated: false })
+                expect(settled.output?.structured).not.toHaveProperty("state")
+                expect(settled.output?.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("core-bg") })
+              }),
+            ),
+          )
+        },
+        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+      ),
+    )
+
+    it.live(
+      "returns a running handle when the background wait ends first",
+      () =>
+        Effect.acquireUseRelease(
+          Effect.promise(() => tmpdir()),
+          (tmp) => {
+            reset()
+            const marker = path.join(tmp.path, "marker")
+            const id = `call-bg-handle-${Date.now()}`
+            const command = `while true; do printf c >> ${JSON.stringify(marker)}; sleep 0.05; done`
+            return withTool(
+              tmp.path,
+              (registry) =>
+                settleTool(registry, call({ command, background: true, timeout: 300, deadline: 15_000 }, id)),
+              LayerNode.compile(AppProcess.node),
+            ).pipe(
+              Effect.andThen((settled) =>
+                Effect.gen(function* () {
+                  expect(settled.output?.structured).toMatchObject({
+                    id,
+                    state: "running",
+                  })
+                  expect(settled.output?.structured).not.toHaveProperty("exit")
+                  expect(settled.output?.structured).not.toHaveProperty("timeout")
+                  expect(settled.output?.structured).toHaveProperty("deadlineAt")
+                  yield* Effect.sleep("200 millis")
+                  const grown = (yield* Effect.promise(() => fs.stat(marker))).size
+                  expect(grown).toBeGreaterThan(0)
+                  const receipt = yield* ShellJobReceipt.get(BashTool.receiptDirectory(), id, Date.now())
+                  if (receipt?.pid) {
+                    try {
+                      process.kill(-receipt.pid, "SIGKILL")
+                    } catch {
+                      // The supervisor already collected the group.
+                    }
+                  }
+                }),
+              ),
+            )
+          },
+          (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+        ),
+      15_000,
+    )
+
     it.live(
       "timeout of a shell that spawned a child stops the marker",
       () =>

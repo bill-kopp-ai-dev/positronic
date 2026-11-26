@@ -1,6 +1,6 @@
 # Plano 17 — Shell V2 após a espera interativa
 
-**PRIORITÁRIO · revisão de 2026-11-26 · Fases 1 a 3 no checkout.** Pilotar um
+**PRIORITÁRIO · revisão de 2026-11-26 · Fases 1 a 4 no checkout.** Pilotar um
 build ou teste longo que continua depois do limite de espera interativa e
 pode ser consultado ou cancelado pelo dono. O `bash` V2 já resolve a
 Location, verifica permissão e limita execução e saída. O Core tem um
@@ -30,7 +30,7 @@ depois; este plano não desenha o painel.
   ao `bash`.
 - [x] **Fase 3 — Supervisor que sobrevive à espera.** Processo, prazo absoluto,
   cancelamento e coleta de descendentes ficam no servidor.
-- [ ] **Fase 4 — `bash` V2 com espera limitada optante.** Chamadas atuais
+- [x] **Fase 4 — `bash` V2 com espera limitada optante.** Chamadas atuais
   mantêm o `timeout` como limite de execução.
 - [ ] **Fase 5 — Consulta, cancelamento e entrega à sessão.** Sem turno novo
   automático.
@@ -176,18 +176,18 @@ retornou, responder a cancelamento e não deixar o filho do caso coberto.
 
 ## Fase 4 — `bash` V2 com espera limitada optante
 
-- [ ] Acrescentar ao input um pedido explícito de espera limitada e o prazo
+- [x] Acrescentar ao input um pedido explícito de espera limitada e o prazo
   absoluto, com teto próprio do piloto. Omitir o pedido preserva o contrato
   atual de `timeout`, inclusive o texto devolvido ao modelo.
-- [ ] Exigir as mesmas permissões de hoje antes da reserva. A recusa não
+- [x] Exigir as mesmas permissões de hoje antes da reserva. A recusa não
   grava job `running`.
-- [ ] Execução que termina dentro da espera devolve `exit`, saída e
+- [x] Execução que termina dentro da espera devolve `exit`, saída e
   truncamento como hoje. Execução que passa da espera devolve o ID, o estado
   `running` e o prazo absoluto, sem `exit`.
-- [ ] Timeout rígido do caminho antigo e prazo absoluto do caminho novo
+- [x] Timeout rígido do caminho antigo e prazo absoluto do caminho novo
   interrompem a execução supervisionada. Os dois não ficam ativos juntos
   para a mesma chamada.
-- [ ] Testar o caminho antigo no `tool-bash.test.ts` para provar que o
+- [x] Testar o caminho antigo no `tool-bash.test.ts` para provar que o
   default não deixa processo vivo.
 
 **Concluída quando** a mesma suíte cobrir o inline rápido, o handle e a
@@ -270,3 +270,4 @@ Não gerar cliente: o piloto não muda HttpApi pública. Não editar
 | 2026-11-26 | Fase 1 no checkout, Bun 1.4.2, `packages/core`: `test/process/process.test.ts`, `test/tool-bash.test.ts`, `test/background-job.test.ts`. | No POSIX, `runToSink` com timeout devolve um único resultado. Saída 7 antes do prazo: `exitCode` 7 e `timedOut` falso. Prazo vencido: `exitCode` ausente e `timedOut` verdadeiro. Um processo detached que gera filho e os dois escrevem um marcador: ao vencer o timeout o marcador para e o PID do filho não responde. O `bash` V2, com o mesmo `AppProcess`, faz isso pelo `/bin/sh`: o loop em segundo plano e o loop do shell param juntos no timeout de 800 ms, e o `SIGTERM` no grupo basta; o `forceKillAfter` de 3 s não chegou a ser o desfecho dessa fixture. `BackgroundJob.cancel` interrompe o `Effect` filho, grava `cancelled` só naquele mapa, não tem PID e um `make()` novo não vê o ID. O template versionado diz `Type=simple`, `KillMode=mixed`, `TimeoutStopSec=60`, `MemoryMax=5G`. A unit efetiva do host não foi lida. Queda do servidor, reparent de órfão e reutilização de PID continuam por medir. |
 | 2026-11-26 | Fase 2 no checkout, Bun 1.4.2, `packages/core` `test/shell-job-receipt.test.ts`. | O recibo vive em `packages/core/src/shell-job-receipt.ts`, num diretório próprio. Não usa o shard do goal nem a tabela de runs. A reserva idêntica devolve o mesmo recibo. Outro comando ou outro dono no mesmo ID conflita, inclusive num segundo processo. Transição só segue `reserved` → `running` ou `uncertain`, e `running` → `completed`, `error`, `cancelled` ou `uncertain`. A saída fica em arquivo separado, cortada em `ToolOutputStore.MAX_STORED_BYTES`. O JSON de interface tem o hash, não o texto do comando. Consulta normal esconde job terminal depois de 24 h. Leitura por ID segue até 7 dias. Apagar o recibo remove só os arquivos daquele ID. O `bash` ainda não grava esse recibo. O dono `schedule` está no tipo e não tem produtor. |
 | 2026-11-26 | Fase 3 no checkout, Bun 1.4.2, `packages/core` `test/shell-supervisor.test.ts`. `bun typecheck` em `packages/core`. | `ShellSupervisor` reserva, grava PID e o starttime de `/proc`, e só então marca `running`. Saída 4 dentro da espera devolve um inline `error` com motivo `exit`, uma vez. A espera de 200 ms devolve `running` com o filho ainda a escrever. O cancelamento grava `cancelRequestedAt` enquanto o estado segue `running`, sinaliza o grupo e só depois grava `cancelled`. O marcador para e o filho não responde. O prazo absoluto grava um único `error` com motivo `deadline`. `stop` encerra o job cuja identidade confere (`cancelled`, motivo `shutdown`) e deixa `uncertain` quando o starttime do recibo não confere, sem sinalizar esse PID. `BackgroundJob` espelha o vivo deste processo; um `make()` novo não vê o ID. O `bash` ainda não chama o supervisor. |
+| 2026-11-26 | Fase 4 no checkout, Bun 1.4.2, `packages/core` `test/tool-bash.test.ts` e `test/shell-supervisor.test.ts`. `bun typecheck` em `packages/core`. | `background: true` e `deadline` (teto 30 min) pedem a espera. Sem os dois juntos a chamada segue o `timeout` que encerra o processo; o texto antigo de timeout permanece. A permissão `bash` continua antes da reserva: recusa não grava job. `printf` dentro da espera devolve `exit` 0 e a saída. Um loop que passa da espera devolve o ID, `running` e `deadlineAt`, sem `exit`. O marcador segue a crescer depois do retorno. O default com filho continua a matar o grupo no timeout. O supervisor só grava o terminal depois de o stream de saída fechar. Consulta e cancelamento como ferramenta do dono ficam na Fase 5. |

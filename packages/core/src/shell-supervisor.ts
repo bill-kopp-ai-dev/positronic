@@ -90,11 +90,12 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
         return true
       })
 
-    const watchExit = (live: Live) =>
+    const watchExit = (live: Live, outputDone: Deferred.Deferred<void>) =>
       Effect.forkDetach(
         Effect.gen(function* () {
           const ended = yield* Effect.exit(live.handle.exitCode)
           if (Exit.isSuccess(ended)) live.exitCode = Number(ended.value)
+          yield* Deferred.await(outputDone).pipe(Effect.timeoutOption("1 second"))
           if (yield* Deferred.isDone(live.done)) return
           const intent = live.intent
           const state =
@@ -146,13 +147,14 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
           metadata: { receipt: true },
           run: Deferred.await(done).pipe(Effect.as("settled")),
         })
+        const outputDone = yield* Deferred.make<void>()
         yield* Effect.forkDetach(
           Stream.runForEach(handle.all, (chunk) =>
             ShellJobReceipt.appendOutput(request.directory, request.id, chunk).pipe(Effect.ignore),
-          ),
+          ).pipe(Effect.ensuring(Deferred.succeed(outputDone, undefined).pipe(Effect.ignore))),
           { startImmediately: true },
         )
-        yield* watchExit(live)
+        yield* watchExit(live, outputDone)
         yield* Effect.forkDetach(
           Effect.gen(function* () {
             yield* Effect.sleep(request.deadline)

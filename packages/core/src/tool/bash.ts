@@ -7,10 +7,14 @@ import { ChildProcess } from "effect/unstable/process"
 import { Config } from "../config"
 import { makeLocationNode } from "../effect/app-node"
 import { FSUtil } from "../fs-util"
+import { Global } from "../global"
 import { LocationMutation } from "../location-mutation"
 import { AppProcess } from "../process"
 import { PermissionV2 } from "../permission"
+import { BackgroundJob } from "../background-job"
 import { PositiveInt } from "../schema"
+import { ShellJobReceipt } from "../shell-job-receipt"
+import { ShellSupervisor } from "../shell-supervisor"
 import { ToolOutputStore } from "../tool-output-store"
 import { ToolRegistry } from "./registry"
 import { Tool } from "./tool"
@@ -19,6 +23,9 @@ import { Tools } from "./tools"
 export const name = "bash"
 export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
 export const MAX_TIMEOUT_MS = 10 * 60 * 1_000
+export const MAX_DEADLINE_MS = 30 * 60 * 1_000
+
+export const receiptDirectory = () => path.join(Global.Path.tmp, "shell-jobs")
 
 export const Input = Schema.Struct({
   command: Schema.String.annotate({ description: "Shell command string to execute" }),
@@ -28,7 +35,18 @@ export const Input = Schema.Struct({
   timeout: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_TIMEOUT_MS))
     .pipe(Schema.optional)
     .annotate({
-      description: `Timeout in milliseconds. Defaults to ${DEFAULT_TIMEOUT_MS} and may not exceed ${MAX_TIMEOUT_MS}.`,
+      description: `Timeout in milliseconds. Defaults to ${DEFAULT_TIMEOUT_MS} and may not exceed ${MAX_TIMEOUT_MS}. On a background request this is the interactive wait, not a kill.`,
+    }),
+  background: Schema.Literal(true)
+    .pipe(Schema.optional)
+    .annotate({
+      description:
+        "Ask for a limited interactive wait. The command continues under the supervisor until the absolute deadline. Omit this field to keep the timeout as the execution limit.",
+    }),
+  deadline: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_DEADLINE_MS))
+    .pipe(Schema.optional)
+    .annotate({
+      description: `Absolute deadline in milliseconds from the start of a background request. Required with background, and may not exceed ${MAX_DEADLINE_MS}.`,
     }),
 })
 
@@ -38,6 +56,9 @@ const StructuredOutput = Schema.Struct({
   timeout: Schema.Boolean.pipe(Schema.optional),
   bytes: Schema.Number.pipe(Schema.optional),
   limit: Schema.Number.pipe(Schema.optional),
+  id: Schema.String.pipe(Schema.optional),
+  state: Schema.Literal("running").pipe(Schema.optional),
+  deadlineAt: Schema.Number.pipe(Schema.optional),
 })
 
 const Output = Schema.Struct({
@@ -54,6 +75,8 @@ const modelOutput = (output: Output) => {
   const warnings = output.warnings?.length
     ? `\n\nWarnings:\n${output.warnings.map((warning) => `- ${warning}`).join("\n")}`
     : ""
+  if (output.state === "running")
+    return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command is still running as ${output.id} until ${output.deadlineAt}.`
   if (output.timeout)
     return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command timed out before completion. Output was captured up to the timeout.`
   const truncated = output.truncated
@@ -105,11 +128,12 @@ const layer = Layer.effectDiscard(
     const config = yield* Config.Service
     const permission = yield* PermissionV2.Service
     const store = yield* ToolOutputStore.Service
+    const supervisor = yield* ShellSupervisor.make()
 
     yield* tools
       .register({
         [name]: Tool.make({
-          description: `Execute one shell command string with the host user's filesystem, process, and network authority. The active Location is the default working directory. Relative workdir values resolve from that Location. External workdir values require external_directory approval; best-effort command-argument path warnings are advisory only. Timeout values are milliseconds (default: ${DEFAULT_TIMEOUT_MS}; maximum: ${MAX_TIMEOUT_MS}). Uses the configured shell when set; otherwise uses /bin/sh on POSIX and COMSPEC or cmd.exe on Windows.`,
+          description: `Execute one shell command string with the host user's filesystem, process, and network authority. The active Location is the default working directory. Relative workdir values resolve from that Location. External workdir values require external_directory approval; best-effort command-argument path warnings are advisory only. Timeout values are milliseconds (default: ${DEFAULT_TIMEOUT_MS}; maximum: ${MAX_TIMEOUT_MS}) and end the process unless background is true. background true requires deadline, an absolute cap up to ${MAX_DEADLINE_MS} ms, and then timeout is only the wait. Uses the configured shell when set; otherwise uses /bin/sh on POSIX and COMSPEC or cmd.exe on Windows.`,
           input: Input,
           output: Output,
           structured: StructuredOutput,
@@ -119,6 +143,9 @@ const layer = Layer.effectDiscard(
             ...(output.timeout === undefined ? {} : { timeout: output.timeout }),
             ...(output.bytes === undefined ? {} : { bytes: output.bytes }),
             ...(output.limit === undefined ? {} : { limit: output.limit }),
+            ...(output.id === undefined ? {} : { id: output.id }),
+            ...(output.state === undefined ? {} : { state: output.state }),
+            ...(output.deadlineAt === undefined ? {} : { deadlineAt: output.deadlineAt }),
           }),
           toModelOutput: ({ output }) => [
             { type: "text", text: output.output },
@@ -167,6 +194,55 @@ const layer = Layer.effectDiscard(
                 detached: process.platform !== "win32",
                 forceKillAfter: Duration.seconds(3),
               })
+              if (input.background !== true || input.deadline === undefined) {
+                if (input.background === true || input.deadline !== undefined)
+                  return yield* Effect.fail(
+                    new ToolFailure({
+                      message: "A background shell requires both background true and a deadline, and then timeout is only the wait.",
+                    }),
+                  )
+              }
+              if (input.background === true && input.deadline !== undefined) {
+                const wait = input.timeout ?? DEFAULT_TIMEOUT_MS
+                const deadlineAt = Date.now() + input.deadline
+                const launched = yield* supervisor.launch({
+                  directory: receiptDirectory(),
+                  id: context.toolCallID,
+                  owner: { type: "session", sessionID: context.sessionID },
+                  location: target.canonical,
+                  toolCallID: context.toolCallID,
+                  commandText: input.command,
+                  command,
+                  wait: Duration.millis(wait),
+                  deadline: Duration.millis(input.deadline),
+                })
+                if (launched.outcome === "running")
+                  return {
+                    output: `Command is still running as ${launched.receipt.id} until ${deadlineAt}.`,
+                    truncated: false,
+                    id: launched.receipt.id,
+                    state: "running" as const,
+                    deadlineAt,
+                    ...(warnings.length ? { warnings } : {}),
+                  }
+                const captured = yield* ShellJobReceipt.readOutput(receiptDirectory(), launched.receipt.id)
+                const writer = yield* store.open({
+                  sessionID: context.sessionID,
+                  toolCallID: context.toolCallID,
+                  reserve: { bytes: 256, lines: 4 },
+                })
+                yield* writer.append(captured).pipe(Effect.onError(() => writer.discard()))
+                const stored = yield* writer.finish()
+                const limits = yield* store.limits()
+                return {
+                  exit: launched.exitCode,
+                  output: stored.preview.length > 0 ? stored.preview : "(no output)",
+                  truncated: stored.truncated,
+                  ...(stored.bytes === 0 ? {} : { bytes: stored.bytes }),
+                  limit: limits.maxStoredBytes,
+                  ...(warnings.length ? { warnings } : {}),
+                }
+              }
               const timeout = input.timeout ?? DEFAULT_TIMEOUT_MS
               const outputLimits = yield* store.limits()
               // The command output is written into managed storage as it arrives, so the
@@ -213,9 +289,11 @@ const layer = Layer.effectDiscard(
               }
             }).pipe(
               Effect.mapError((error) =>
-                error instanceof ToolOutputStore.StorageError
-                  ? new ToolFailure({ message: `Unable to store the command output: ${error.message}` })
-                  : new ToolFailure({ message: `Unable to execute command: ${input.command}` }),
+                error instanceof ToolFailure
+                  ? error
+                  : error instanceof ToolOutputStore.StorageError
+                    ? new ToolFailure({ message: `Unable to store the command output: ${error.message}` })
+                    : new ToolFailure({ message: `Unable to execute command: ${input.command}` }),
               ),
             ),
         }),
@@ -235,5 +313,6 @@ export const node = makeLocationNode({
     Config.node,
     PermissionV2.node,
     ToolOutputStore.node,
+    BackgroundJob.node,
   ],
 })
