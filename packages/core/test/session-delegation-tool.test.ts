@@ -189,8 +189,12 @@ const outputOf = (result: { result: { type: string; value?: unknown }; output?: 
     id: string
     childID: string
     state: string
+    outcome?: string
+    phase?: string
     wait: string
     cancelRequested: boolean
+    resultID?: string
+    output?: string
   }
 }
 
@@ -261,7 +265,10 @@ describe("DelegationTool", () => {
       while (requests.length === seen) yield* Effect.sleep("15 millis")
       yield* Deferred.succeed(streamGate!, undefined)
       const synced = outputOf(yield* Fiber.join(waiting))
-      expect(synced).toMatchObject({ state: "started", wait: "done", cancelRequested: false })
+      expect(synced).toMatchObject({ state: "terminal", outcome: "success", phase: "terminal", wait: "done", cancelRequested: false })
+      expect(synced.resultID).toBe(`res_${synced.id}`)
+      expect(wakes.includes(parent.id)).toBe(false)
+      expect(wakes.includes(other.id)).toBe(false)
       const observed = outputOf(
         yield* materialized.settle({
           sessionID: parent.id,
@@ -270,7 +277,17 @@ describe("DelegationTool", () => {
           call: { type: "tool-call", id: "call_wait", name: "task_wait", input: { id: handle.id, timeout: 5_000 } },
         }),
       )
-      expect(observed).toMatchObject({ id: handle.id, childID: handle.childID, state: "started", wait: "done" })
+      expect(observed).toMatchObject({
+        id: handle.id,
+        childID: handle.childID,
+        state: "terminal",
+        outcome: "success",
+        wait: "done",
+        resultID: `res_${handle.id}`,
+      })
+      expect(observed.output).toContain(`Delegated child ${handle.childID} tool data:`)
+      expect(synced.output).toContain(`Delegated child ${synced.childID} tool data:`)
+      expect(synced.resultID).not.toBe(observed.resultID)
       const inputs = yield* db
         .select()
         .from(SessionInputTable)

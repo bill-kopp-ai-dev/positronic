@@ -44,5 +44,6 @@ export const migrations = (
     import("./migration/20261125230333_session_input_origin_disposition"),
     import("./migration/20261126193445_session_delegation"),
     import("./migration/20261126195159_session_delegation_authority"),
+    import("./migration/20261126201546_session_delegation_result"),
   ])
 ).map((module) => module.default) satisfies DatabaseMigration.Migration[]

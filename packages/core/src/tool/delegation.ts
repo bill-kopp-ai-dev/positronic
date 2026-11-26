@@ -58,6 +58,10 @@ const Output = Schema.Struct({
   outcome: Schema.Literals(["success", "failure", "cancelled", "uncertain"]).pipe(Schema.optional),
   cancelRequested: Schema.Boolean,
   wait: Schema.Literals(["pending", "expired", "done"]),
+  phase: Schema.Literals(["admitted", "progress", "active", "queued", "cancel_requested", "terminal"]),
+  resultID: Schema.String.pipe(Schema.optional),
+  reason: Schema.String.pipe(Schema.optional),
+  output: Schema.String.pipe(Schema.optional),
 })
 
 type Output = typeof Output.Type
@@ -86,9 +90,7 @@ const layer = Layer.effectDiscard(
         const until = Date.now() + input.timeout
         while (true) {
           const receipt = yield* observed(input)
-          const active = yield* execution.active
-          if (receipt.state === "terminal" || (receipt.state === "started" && !active.has(receipt.childID)))
-            return view(receipt, "done")
+          if (receipt.state === "terminal") return view(receipt, "done")
           if (Date.now() >= until) {
             const current = input.cancelOnExpiry ? yield* delegation.cancel(input).pipe(Effect.orDie) : receipt
             return view(current, "expired")
@@ -213,6 +215,7 @@ export const node = makeLocationNode({
 })
 
 function view(receipt: SessionDelegation.Receipt, wait: Output["wait"]): Output {
+  const phase = receipt.state === "terminal" ? "terminal" : receipt.cancelRequestedAt ? "cancel_requested" : receipt.state === "started" ? "progress" : "admitted"
   return {
     id: receipt.id,
     childID: receipt.childID,
@@ -220,6 +223,8 @@ function view(receipt: SessionDelegation.Receipt, wait: Output["wait"]): Output 
     ...(receipt.outcome ? { outcome: receipt.outcome } : {}),
     cancelRequested: receipt.cancelRequestedAt !== undefined,
     wait,
+    phase,
+    ...(receipt.resultID ? { resultID: receipt.resultID, reason: receipt.resultReason, output: receipt.resultOutput } : {}),
   }
 }
 

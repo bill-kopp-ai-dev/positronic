@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "b3c71ac0-537c-4ba7-85db-6dc0ebd88e93",
+  "id": "1258a74f-cefe-44b3-a56c-83c67e0f51dc",
   "prevIds": [
-    "979e674d-e585-4e51-a91a-c61a0c73a890"
+    "b3c71ac0-537c-4ba7-85db-6dc0ebd88e93"
   ],
   "ddl": [
     {
@@ -1167,6 +1167,36 @@
       "default": null,
       "generated": null,
       "name": "result_id",
+      "entityType": "columns",
+      "table": "session_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "result_reason",
+      "entityType": "columns",
+      "table": "session_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "result_output",
+      "entityType": "columns",
+      "table": "session_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "result_message_id",
       "entityType": "columns",
       "table": "session_delegation"
     },

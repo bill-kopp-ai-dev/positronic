@@ -552,7 +552,7 @@ const layer = Layer.effect(
         sessionID: input.sessionID,
         status: { type: "busy" },
       })
-      yield* Effect.ensuring(
+      yield* Effect.onExit(
         Effect.gen(function* () {
           yield* failInterruptedTools(input.sessionID)
           let promotion: SessionInput.Delivery | undefined = hasSteer ? "steer" : hasQueue ? "queue" : undefined
@@ -590,10 +590,17 @@ const layer = Layer.effect(
             promotion = steeredAfter ? "steer" : "queue"
           }
         }),
-        events.publish(SessionStatusEvent.Status, {
-          sessionID: input.sessionID,
-          status: { type: "idle" },
-        }),
+        (exit) =>
+          DelegationGate.noteSettled(input.sessionID, {
+            interrupted: Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause),
+          }).pipe(
+            Effect.andThen(
+              events.publish(SessionStatusEvent.Status, {
+                sessionID: input.sessionID,
+                status: { type: "idle" },
+              }),
+            ),
+          ),
       )
     })
 

@@ -7,12 +7,16 @@ export type Rules = { readonly parent: Permission.Ruleset; readonly child: Permi
 type Promote = (sessionID: SessionSchema.ID, rules: Rules) => Effect.Effect<boolean>
 type Scope = (sessionID: SessionSchema.ID) => Effect.Effect<Permission.Ruleset | undefined>
 type NoteStarted = (sessionID: SessionSchema.ID) => Effect.Effect<void>
+type NoteSettled = (sessionID: SessionSchema.ID, input: { readonly interrupted: boolean }) => Effect.Effect<void>
 
 let scopeImpl: Scope = () => Effect.succeed(undefined)
 let noteStartedImpl: NoteStarted = () => Effect.void
+let noteSettledImpl: NoteSettled = () => Effect.void
 
 export const scope = (sessionID: SessionSchema.ID) => Effect.suspend(() => scopeImpl(sessionID))
 export const noteStarted = (sessionID: SessionSchema.ID) => Effect.suspend(() => noteStartedImpl(sessionID))
+export const noteSettled = (sessionID: SessionSchema.ID, input: { readonly interrupted: boolean }) =>
+  Effect.suspend(() => noteSettledImpl(sessionID, input))
 
 type Tool = (input: {
   readonly sessionID: SessionSchema.ID
@@ -35,6 +39,7 @@ export const install = (gate: {
   readonly tool: Tool
   readonly scope: Scope
   readonly noteStarted: NoteStarted
+  readonly noteSettled: NoteSettled
 }) =>
   Effect.acquireRelease(
     Effect.sync(() => {
@@ -42,6 +47,7 @@ export const install = (gate: {
       toolImpl = gate.tool
       scopeImpl = gate.scope
       noteStartedImpl = gate.noteStarted
+      noteSettledImpl = gate.noteSettled
     }),
     () =>
       Effect.sync(() => {
@@ -49,6 +55,7 @@ export const install = (gate: {
         toolImpl = () => Effect.succeed(true)
         scopeImpl = () => Effect.succeed(undefined)
         noteStartedImpl = () => Effect.void
+        noteSettledImpl = () => Effect.void
       }),
   )
 

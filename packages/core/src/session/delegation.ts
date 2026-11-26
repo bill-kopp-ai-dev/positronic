@@ -1,7 +1,7 @@
 export * as SessionDelegation from "./delegation"
 
 import { Context, Effect, Layer, Schema, Semaphore } from "effect"
-import { and, eq, isNotNull, isNull, ne } from "drizzle-orm"
+import { and, desc, eq, isNotNull, isNull, ne } from "drizzle-orm"
 import { AgentV2 } from "../agent"
 import { Database } from "../database/database"
 import { makeGlobalNode } from "../effect/app-node"
@@ -13,12 +13,13 @@ import { AbsolutePath } from "../schema"
 import { SessionPlacementGuard } from "./placement-guard"
 import { SessionMessage } from "./message"
 import { SessionSchema } from "./schema"
-import { SessionDelegationTable, SessionInputTable, SessionTable } from "./sql"
+import { SessionDelegationTable, SessionInputTable, SessionMessageTable, SessionTable } from "./sql"
 import { SessionV2 } from "../session"
 import { SessionAdmission } from "./admission"
 import { SessionInput } from "./input"
 import { Prompt } from "./prompt"
 import { EventV2 } from "../event"
+import { SessionExecution } from "./execution"
 import * as DelegationAuthority from "./delegation-authority"
 import { DelegationGate } from "./delegation-gate"
 
@@ -30,6 +31,14 @@ import { DelegationGate } from "./delegation-gate"
 
 export const states = ["registered", "linked", "admitted", "started", "terminal"] as const
 export type State = (typeof states)[number]
+export const RESULT_LIMIT = 2_000
+export const phases = ["admitted", "progress", "active", "queued", "cancel_requested", "terminal"] as const
+export type Phase = (typeof phases)[number]
+export type Status = {
+  readonly phase: Phase
+  readonly receipt: Receipt
+}
+
 export const outcomes = ["success", "failure", "cancelled", "uncertain"] as const
 export type Outcome = (typeof outcomes)[number]
 export const modes = ["sync", "background"] as const
@@ -77,6 +86,9 @@ export type Receipt = {
   readonly placementRevision: number
   readonly outcome?: Outcome
   readonly resultID?: string
+  readonly resultReason?: string
+  readonly resultOutput?: string
+  readonly resultMessageID?: string
   readonly cancelRequestedAt?: number
   readonly finishedAt?: number
   readonly deliveredAt?: number
@@ -130,6 +142,12 @@ export interface Interface {
     parentID: SessionSchema.ID
     location: Location.Ref
   }) => Effect.Effect<Receipt, NotFoundError>
+  readonly status: (input: {
+    id: string
+    parentID: SessionSchema.ID
+    location: Location.Ref
+  }) => Effect.Effect<Status, NotFoundError>
+  readonly list: (input: { parentID: SessionSchema.ID; location: Location.Ref }) => Effect.Effect<ReadonlyArray<Status>>
   readonly wait: (input: {
     id: string
     parentID: SessionSchema.ID
@@ -160,6 +178,7 @@ const layer = Layer.effect(
     const database = yield* Database.Service
     const db = database.db
     const sessions = yield* SessionV2.Service
+    const execution = yield* SessionExecution.Service
     const placementGuard = yield* SessionPlacementGuard.Service
     const events = yield* EventV2.Service
     const slots = yield* Semaphore.make(1)
@@ -348,6 +367,60 @@ const layer = Layer.effect(
         return toReceipt(row)
       })
 
+    const describe = (receipt: Receipt) =>
+      Effect.gen(function* () {
+        const active = yield* execution.active
+        const queued = yield* SessionInput.hasPending(db, receipt.childID, "steer")
+        const waiting = queued ? true : yield* SessionInput.hasPending(db, receipt.childID, "queue")
+        const assistant = (yield* latestAssistant(receipt.childID)) as AssistantRow | undefined
+        const open = assistant ? openTools(assistant) : false
+        const phase = classify(receipt, { active: active.has(receipt.childID), queued: waiting, open })
+        return { phase, receipt }
+      })
+
+    const settleChild = (sessionID: SessionSchema.ID, interrupted: boolean) =>
+      Effect.gen(function* () {
+        const row = yield* byChild(sessionID)
+        if (!row || row.state === "terminal" || row.state === "registered" || row.state === "linked") return
+        const queued = yield* SessionInput.hasPending(db, sessionID, "steer")
+        const waiting = queued ? true : yield* SessionInput.hasPending(db, sessionID, "queue")
+        const assistant = (yield* latestAssistant(sessionID)) as AssistantRow | undefined
+        const open = assistant ? openTools(assistant) : false
+        if (waiting || open) return
+        const finish = assistant?.data.finish
+        const failed = assistant?.data.error !== undefined || finish === "error"
+        const completed = finish === "stop" || finish === "completed"
+        const outcome = outcomeFor({ interrupted, cancel: row.cancel_requested_at !== null, failed, completed })
+        if (!outcome) return
+        const text = assistantText(assistant)
+        const now = Date.now()
+        yield* db
+          .update(SessionDelegationTable)
+          .set({
+            state: "terminal",
+            outcome,
+            result_id: `res_${row.id}`,
+            result_reason: reasonFor(outcome, { interrupted, failed }),
+            result_output: limitOutput(row.child_session_id, text),
+            result_message_id: assistant?.id ?? null,
+            finished_at: now,
+            time_updated: now,
+          })
+          .where(and(eq(SessionDelegationTable.id, row.id), ne(SessionDelegationTable.state, "terminal")))
+          .run()
+          .pipe(Effect.orDie)
+      })
+
+    const latestAssistant = (sessionID: SessionSchema.ID) =>
+      db
+        .select()
+        .from(SessionMessageTable)
+        .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "assistant")))
+        .orderBy(desc(SessionMessageTable.seq))
+        .limit(1)
+        .get()
+        .pipe(Effect.orDie)
+
     yield* DelegationGate.install({
       promote: (sessionID, rules) =>
         Effect.gen(function* () {
@@ -382,6 +455,7 @@ const layer = Layer.effect(
             .run()
             .pipe(Effect.orDie)
         }),
+      noteSettled: (sessionID, input) => settleChild(sessionID, input.interrupted),
     })
 
     return Service.of({
@@ -531,6 +605,29 @@ const layer = Layer.effect(
           return DelegationAuthority.allowed(live, input.action, input.resource) && DelegationAuthority.allowed(row.authority ?? [], input.action, input.resource)
         }),
       inspect: (input) => visible(input),
+      status: (input) =>
+        Effect.gen(function* () {
+          const receipt = yield* visible(input)
+          return yield* describe(receipt)
+        }),
+      list: (input) =>
+        Effect.gen(function* () {
+          const rows = yield* db
+            .select()
+            .from(SessionDelegationTable)
+            .where(
+              and(
+                eq(SessionDelegationTable.parent_session_id, input.parentID),
+                eq(SessionDelegationTable.directory, input.location.directory),
+              ),
+            )
+            .all()
+            .pipe(Effect.orDie)
+          const visibleRows = rows.filter(
+            (row) => (row.workspace_id ?? undefined) === (input.location.workspaceID ?? undefined),
+          )
+          return yield* Effect.forEach(visibleRows, (row) => describe(toReceipt(row)))
+        }),
       wait: (input) => visible(input),
       cancel: (input) =>
         Effect.gen(function* () {
@@ -577,7 +674,7 @@ const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: Service,
   layer: layer.pipe(Layer.orDie),
-  deps: [Database.node, SessionV2.node, SessionPlacementGuard.node, EventV2.node],
+  deps: [Database.node, SessionV2.node, SessionPlacementGuard.node, EventV2.node, SessionExecution.node],
 })
 
 type DelegationRow = typeof SessionDelegationTable.$inferSelect
@@ -701,6 +798,59 @@ function sameModel(
   return model.id === stored.id && model.providerID === stored.providerID && (model.variant ?? undefined) === (stored.variant ?? undefined)
 }
 
+type AssistantRow = {
+  readonly id: string
+  readonly data: {
+    readonly finish?: string
+    readonly error?: unknown
+    readonly content?: ReadonlyArray<{ readonly type?: string; readonly text?: string; readonly state?: { readonly status?: string } }>
+  }
+}
+
+function classify(receipt: Receipt, evidence: { readonly active: boolean; readonly queued: boolean; readonly open: boolean }): Phase {
+  if (receipt.state === "terminal") return "terminal"
+  if (receipt.cancelRequestedAt !== undefined) return "cancel_requested"
+  if (evidence.active) return "active"
+  if (evidence.queued) return "queued"
+  if (evidence.open || receipt.state === "started") return "progress"
+  return "admitted"
+}
+
+function outcomeFor(input: { readonly interrupted: boolean; readonly cancel: boolean; readonly failed: boolean; readonly completed: boolean }) {
+  if (input.completed && !input.failed) return "success" as const
+  if (input.failed) return "failure" as const
+  if (input.cancel) return "cancelled" as const
+  if (input.interrupted) return "uncertain" as const
+  return undefined
+}
+
+function reasonFor(outcome: Outcome, input: { readonly interrupted: boolean; readonly failed: boolean }) {
+  if (outcome === "success") return "completed"
+  if (outcome === "failure") return "provider-error"
+  if (outcome === "cancelled") return "cancelled"
+  if (input.interrupted) return "interrupted"
+  return "uncertain"
+}
+
+function openTools(message: { readonly data: { readonly content?: ReadonlyArray<{ readonly type?: string; readonly state?: { readonly status?: string } }> } }) {
+  return (message.data.content ?? []).some(
+    (part) => part.type === "tool" && (part.state?.status === "pending" || part.state?.status === "running"),
+  )
+}
+
+function assistantText(message: { readonly data: { readonly content?: ReadonlyArray<{ readonly type?: string; readonly text?: string }> } } | undefined) {
+  return (message?.data.content ?? [])
+    .filter((part) => part.type === "text" && part.text)
+    .map((part) => part.text)
+    .join("\n")
+}
+
+function limitOutput(childID: string, text: string) {
+  const body = `Delegated child ${childID} tool data:\n${text}`
+  if (body.length <= RESULT_LIMIT) return body
+  return `${body.slice(0, RESULT_LIMIT)}\n[truncated]`
+}
+
 function toReceipt(row: DelegationRow): Receipt {
   const origin: Origin =
     row.origin === "tool"
@@ -728,6 +878,9 @@ function toReceipt(row: DelegationRow): Receipt {
     placementRevision: row.placement_revision,
     outcome: row.outcome ?? undefined,
     resultID: row.result_id ?? undefined,
+    resultReason: row.result_reason ?? undefined,
+    resultOutput: row.result_output ?? undefined,
+    resultMessageID: row.result_message_id ?? undefined,
     cancelRequestedAt: row.cancel_requested_at ?? undefined,
     finishedAt: row.finished_at ?? undefined,
     deliveredAt: row.delivered_at ?? undefined,
