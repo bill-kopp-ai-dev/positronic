@@ -1,7 +1,22 @@
+import { join } from "node:path"
 import { Effect, Exit } from "effect"
+import { authorizationState } from "./authorization"
 import { ScheduleStore } from "./store"
 import type { RunReasonCode, Schedule, ScheduleRun } from "./schema"
 import type { ScheduleWithNextRun } from "./store"
+
+export const shellReceiptDirectory = (home: string) => join(home, "shell-jobs")
+
+export interface ShellReserveRequest {
+  readonly directory: string
+  readonly jobID: string
+  readonly scheduleID: string
+  readonly runID: string
+  readonly location: string
+  readonly command: string
+  readonly toolCallID: string
+  readonly now: number
+}
 
 export interface DispatcherOptions {
   readonly home: string
@@ -9,6 +24,8 @@ export interface DispatcherOptions {
   readonly now?: () => number
   readonly trigger: (schedule: Schedule, run: ScheduleRun) => Effect.Effect<TriggerOutcome, unknown>
   readonly recover?: (schedule: Schedule, run: ScheduleRun, receipt: ScheduleRun["receipt"]) => Effect.Effect<TriggerOutcome, unknown>
+  /** Reserves the durable shell receipt. The supervisor spawn stays with the caller. */
+  readonly reserveShell?: (request: ShellReserveRequest) => Effect.Effect<void, unknown>
 }
 
 export interface TriggerOutcome {
@@ -95,6 +112,15 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
           status: "not-due" as const,
         }
       }
+      if (claimed.run.status === "skipped") {
+        return {
+          scheduleID: schedule.id,
+          scheduleName: schedule.name,
+          status: "skipped" as const,
+          runID: claimed.run.id,
+          ...(claimed.run.detail ? { detail: claimed.run.detail } : {}),
+        }
+      }
       return yield* dispatchSchedule(claimed.schedule, claimed.run, store)
     })
   }
@@ -106,6 +132,7 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
       }
       inFlight.add(run.id)
       return Effect.gen(function* () {
+        if (schedule.action === "shell") return yield* dispatchShell(schedule, run, store)
         const receipt = yield* store.v2Intent(run.id).pipe(Effect.orElseSucceed(() => undefined))
         const attempt = yield* Effect.exit(
           receipt && options.recover
@@ -156,6 +183,78 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
           ...(finished?.reasonCode ? { reasonCode: finished.reasonCode } : {}),
         }
       }).pipe(Effect.ensuring(Effect.sync(() => { inFlight.delete(run.id) })))
+    })
+  }
+
+  function dispatchShell(schedule: Schedule, run: ScheduleRun, store: ScheduleStore): Effect.Effect<DispatchOutcome> {
+    const authorization = authorizationState(schedule)
+    if (authorization !== "current") {
+      const status = authorization === "grants-absent" ? "blocked" as const : "skipped" as const
+      const reasonCode = authorization === "grants-absent" ? "grants-absent" as const : "approval-stale" as const
+      const detail = `schedule authorization is ${authorization}`
+      return Effect.gen(function* () {
+        const finished = yield* store.completeRun(run.id, status, detail, reasonCode).pipe(Effect.orElseSucceed(() => undefined))
+        return {
+          scheduleID: schedule.id,
+          scheduleName: schedule.name,
+          status: finished && finished.status !== "running" ? finished.status : "uncertain",
+          runID: run.id,
+          detail,
+          reasonCode,
+        }
+      })
+    }
+    const request: ShellReserveRequest = {
+      directory: shellReceiptDirectory(options.home),
+      jobID: run.id,
+      scheduleID: schedule.id,
+      runID: run.id,
+      location: schedule.location ?? "",
+      command: schedule.command ?? "",
+      toolCallID: run.id,
+      now: run.startedAt,
+    }
+    return Effect.gen(function* () {
+      const recorded = yield* store.recordShellIntent({
+        runID: run.id,
+        scheduleID: schedule.id,
+        jobID: request.jobID,
+        command: request.command,
+        location: request.location,
+        receiptDirectory: request.directory,
+      }).pipe(Effect.exit)
+      if (Exit.isFailure(recorded)) {
+        const detail = "shell intent conflicts; automatic replay disabled"
+        const finished = yield* store.completeRun(run.id, "uncertain", detail).pipe(Effect.orElseSucceed(() => undefined))
+        return {
+          scheduleID: schedule.id,
+          scheduleName: schedule.name,
+          status: finished && finished.status !== "running" ? finished.status : "uncertain",
+          runID: run.id,
+          detail,
+        }
+      }
+      if (options.reserveShell) {
+        const reserved = yield* options.reserveShell(request).pipe(Effect.exit)
+        if (Exit.isFailure(reserved)) {
+          const detail = "shell reservation conflicts; automatic replay disabled"
+          const finished = yield* store.completeRun(run.id, "uncertain", detail).pipe(Effect.orElseSucceed(() => undefined))
+          return {
+            scheduleID: schedule.id,
+            scheduleName: schedule.name,
+            status: finished && finished.status !== "running" ? finished.status : "uncertain",
+            runID: run.id,
+            detail,
+          }
+        }
+      }
+      return {
+        scheduleID: schedule.id,
+        scheduleName: schedule.name,
+        status: "pending" as const,
+        runID: run.id,
+        detail: "shell reserved",
+      }
     })
   }
 }

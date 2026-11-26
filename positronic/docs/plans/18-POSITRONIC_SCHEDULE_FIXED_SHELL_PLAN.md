@@ -29,7 +29,7 @@ incerto e não é relançado.
 - [x] **Etapa 2 — Aprovação sem grants de sessão.** Comando, shell, projeto,
   Location, diretório canônico e prazo entram na revisão. Segredos ficam fora
   do histórico.
-- [ ] **Etapa 3 — Um slot e a intenção antes do spawn.** Claim da ocorrência,
+- [x] **Etapa 3 — Um slot e a intenção antes do spawn.** Claim da ocorrência,
   sobreposição pulada e reserva do job com dono `schedule`.
 - [ ] **Etapa 4 — Lançamento pelo supervisor.** Política e identidade do
   diretório na hora do spawn. Sem admissão de prompt e sem chamada ao modelo.
@@ -147,15 +147,15 @@ do comando marcar a aprovação como obsoleta.
 Ainda sem processo. A reserva do recibo de shell pode existir; o spawn fica
 na Etapa 4.
 
-- [ ] No dispatcher, reconhecer a ação fixa. Claim da ocorrência continua a
+- [x] No dispatcher, reconhecer a ação fixa. Claim da ocorrência continua a
   ser o do Plano 15. Uma agenda que já tem run não terminal não abre outra
   ocorrência: o resultado é `skipped`, com motivo de sobreposição.
-- [ ] Persistir a intenção do run, com o ID do job derivado da ocorrência,
+- [x] Persistir a intenção do run, com o ID do job derivado da ocorrência,
   antes de chamar o supervisor. Repetir a mesma intenção reconcilia. Outro
   comando, outro dono ou outra Location no mesmo ID conflita.
-- [ ] Reservar com dono `{ type: "schedule", scheduleID, runID }`. Reserva sem
+- [x] Reservar com dono `{ type: "schedule", scheduleID, runID }`. Reserva sem
   spawn permanece `reserved` na reabertura, como na ADR 0058.
-- [ ] Provar duas ocorrências simultâneas: um claim e um skip, sem segundo
+- [x] Provar duas ocorrências simultâneas: um claim e um skip, sem segundo
   recibo de shell.
 
 **Concluída quando** a sobreposição não criar job e a reserva sobreviver a
@@ -258,3 +258,4 @@ para comando fixo.
 | 2026-11-26 | Revisão contra os Planos 15, 16 e 17 e contra `schema.ts`, `authorization.ts`, `dispatcher.ts`, `shell-job-receipt.ts`, `shell-supervisor.ts` e a ADR 0058. | A agenda só modela prompt e trata ausência de grants como autorização faltante. O dono `schedule` está no recibo e não tem produtor. O supervisor já reserva o ID, nomeia os seis estados e não relança incerteza. A entrega terminal ainda é de sessão. Implementação da ação fixa ainda não começou. |
 | 2026-11-26 | Etapa 1 no checkout. Bun 1.4.2, `packages/positronic-schedule`: `test/store.test.ts` 25/25 e `bun typecheck`. | A ação `shell` com trigger `fixed_shell` grava comando, shell, projeto, Location, diretório e `deadline_ms` no Markdown. O corpo fica vazio. Comando vazio, prompt junto da ação e campos de shell numa ação de prompt falham na validação. O fingerprint dessa ação leva `authorizationVersion: 3` e não leva segredo. Uma definição de prompt sem o campo, inclusive um Markdown anterior à ação, conserva o digest v1. O dispatcher não mudou. |
 | 2026-11-26 | Etapa 2 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/store.test.ts` 25/25 e `bun typecheck`. `packages/opencode` `bun typecheck`. | `approveShell` grava o fingerprint e `directory_identity` (`device:inode`) sem grants. O estado fica `current`. `updateShell` de um campo de execução exige confirmação, conserva o fingerprint anterior e fica `approval-stale`, limpando a identidade. `setGrants` vazio revoga. O digest v1 de prompt não mudou. A identidade não entra no digest; a Etapa 4 compara o inode na hora do spawn. CLI `authorize --approve-automation` e `revise-shell` mostram comando, shell, projeto, Location, diretório e prazo. A lista HTTP ainda omite `fixed_shell` até a Etapa 6. A ADR 0020 fica para a Etapa 7. O alcance está no contrato `experimental.positronic.schedule.approve-shell`: o processo corre como o usuário do serviço, inclusive o Engine quando a ADR 0055 se aplica. |
+| 2026-11-26 | Etapa 3 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 36/36 e `bun typecheck`. `packages/opencode` `bun typecheck`. | O dispatcher trata `shell` fora do trigger de prompt. A intenção fica em `schedule_shell_intents` antes da reserva. O ID do job é o ID do run. O recibo em `$HOME/shell-jobs` nasce `reserved`, dono `schedule`, e uma segunda abertura continua `reserved`. A mesma intenção reconcilia; outro comando conflita. Com um run `running`, a ocorrência seguinte é `skipped` com motivo `overlap` e não cria outro recibo. Sem aprovação corrente não há reserva. Não há spawn. |

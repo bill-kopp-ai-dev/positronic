@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { makeDispatcher } from "../src/dispatcher"
+import { ShellJobReceipt } from "../../core/src/shell-job-receipt"
+import { shellReceiptDirectory, makeDispatcher } from "../src/dispatcher"
 import { ScheduleStore } from "../src/store"
 
 async function setup(now = 1_700_000_000_000) {
@@ -275,5 +276,77 @@ describe("ScheduleDispatcher", () => {
     expect(await Effect.runPromise(store.markRunningUncertain())).toBe(1)
     expect((await Effect.runPromise(store.history(legacy.schedule.id)))[0]?.status).toBe("uncertain")
     expect((await Effect.runPromise(store.history(v2.schedule.id)))[0]?.status).toBe("running")
+  })
+
+  test("reserves one shell job for an approved fixed command and skips an overlapping occurrence", async () => {
+    const now = 1_700_000_000_000
+    const home = await mkdtemp(join(tmpdir(), "positronic-schedule-shell-slot-"))
+    const directory = await mkdtemp(join(tmpdir(), "positronic-shell-workdir-"))
+    const store = new ScheduleStore({ home, now: () => now })
+    const reserve = (request: Parameters<NonNullable<Parameters<typeof makeDispatcher>[0]["reserveShell"]>>[0]) =>
+      ShellJobReceipt.reserve(request.directory, {
+        id: request.jobID,
+        owner: { type: "schedule", scheduleID: request.scheduleID, runID: request.runID },
+        location: request.location,
+        toolCallID: request.toolCallID,
+        command: request.command,
+        now: request.now,
+      }).pipe(Effect.asVoid)
+    const dispatcher = makeDispatcher({ home, now: () => now, reserveShell: reserve, trigger: () => Effect.die("shell must not call the prompt trigger") })
+    const created = await Effect.runPromise(store.create({
+      name: "fixture-report",
+      kind: "interval",
+      intervalMs: 60_000,
+      trigger: "fixed_shell",
+      action: "shell",
+      command: "printf ready",
+      shell: "/bin/sh",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      location: "local",
+      directory,
+      deadlineMs: 60_000,
+    }))
+    const approved = await Effect.runPromise(store.approveShell("fixture-report", created.schedule))
+    const due = now + 60_000
+    const first = await Effect.runPromise(dispatcher.tick(due))
+    expect(first).toHaveLength(1)
+    expect(first[0]).toMatchObject({ status: "pending", detail: "shell reserved" })
+    const runID = first[0]?.runID
+    if (!runID) throw new Error("missing run")
+    const receipts = shellReceiptDirectory(home)
+    const opened = await Effect.runPromise(ShellJobReceipt.get(receipts, runID, due))
+    expect(opened).toMatchObject({
+      state: "reserved",
+      owner: { type: "schedule", scheduleID: approved.schedule.id, runID },
+      location: "local",
+      toolCallID: runID,
+    })
+
+    const again = await Effect.runPromise(dispatcher.tick(due + 1))
+    expect(again.find((outcome) => outcome.runID === runID)?.status).toBe("pending")
+    expect((await readdir(receipts)).filter((name) => name.endsWith(".json"))).toHaveLength(1)
+    const reopened = await Effect.runPromise(ShellJobReceipt.get(receipts, runID, due + 1))
+    expect(reopened?.state).toBe("reserved")
+
+    await expect(Effect.runPromise(store.recordShellIntent({
+      runID,
+      scheduleID: approved.schedule.id,
+      jobID: runID,
+      command: "printf other",
+      location: "local",
+      receiptDirectory: receipts,
+    }))).rejects.toMatchObject({ reason: "invalid-input" })
+
+    const overlapAt = due + 60_000
+    const [left, right] = await Promise.all([
+      Effect.runPromise(dispatcher.tick(overlapAt)),
+      Effect.runPromise(dispatcher.tick(overlapAt)),
+    ])
+    const skipped = [...left, ...right].filter((outcome) => outcome.status === "skipped")
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]?.detail).toContain("overlap")
+    expect((await readdir(receipts)).filter((name) => name.endsWith(".json"))).toHaveLength(1)
+    expect((await Effect.runPromise(store.history(approved.schedule.id))).filter((run) => run.status === "skipped")).toHaveLength(1)
   })
 })

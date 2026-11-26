@@ -1,4 +1,5 @@
 import { isAbsolute, relative, sep } from "node:path"
+import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
 import { Effect, Layer, Option, Scope } from "effect"
 import { Schedule } from "@positronic/schedule"
 import { Paths } from "@positronic/projects"
@@ -35,6 +36,15 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
   const dispatcher = Schedule.Dispatcher.makeDispatcher({
     home,
     owner,
+    reserveShell: (request) =>
+      ShellJobReceipt.reserve(request.directory, {
+        id: request.jobID,
+        owner: { type: "schedule", scheduleID: request.scheduleID, runID: request.runID },
+        location: request.location,
+        toolCallID: request.toolCallID,
+        command: request.command,
+        now: request.now,
+      }).pipe(Effect.asVoid),
     trigger: (schedule, run) => Effect.gen(function* () {
       if (schedule.trigger !== "wake_session") {
         return { status: "skipped" as const, detail: `${schedule.trigger} has no runtime adapter` }

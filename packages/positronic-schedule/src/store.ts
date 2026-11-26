@@ -816,6 +816,42 @@ export class ScheduleStore {
     })
   }
 
+  recordShellIntent(input: {
+    readonly runID: string
+    readonly scheduleID: string
+    readonly jobID: string
+    readonly command: string
+    readonly location: string
+    readonly receiptDirectory: string
+  }): Effect.Effect<void, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const existing = db.query<{
+            schedule_id: string
+            job_id: string
+            command: string
+            location: string
+            receipt_directory: string
+          }, [string]>("SELECT schedule_id, job_id, command, location, receipt_directory FROM schedule_shell_intents WHERE run_id = ?").get(input.runID)
+          if (existing) {
+            const same = existing.schedule_id === input.scheduleID && existing.job_id === input.jobID && existing.command === input.command && existing.location === input.location && existing.receipt_directory === input.receiptDirectory
+            if (!same) throw new ScheduleError({ reason: "invalid-input", message: `shell intent ${input.runID} conflicts with a different command, owner, or location` })
+            return
+          }
+          db.prepare(
+            "INSERT INTO schedule_shell_intents (run_id, schedule_id, job_id, command, location, receipt_directory) VALUES (?, ?, ?, ?, ?, ?)",
+          ).run(input.runID, input.scheduleID, input.jobID, input.command, input.location, input.receiptDirectory)
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
   history(scheduleID: string, limit?: number): Effect.Effect<readonly ScheduleRun[], ScheduleError> {
     const self = this
     return Effect.try({
@@ -976,6 +1012,33 @@ export class ScheduleStore {
               "SELECT enabled, next_run_at FROM schedules WHERE id = ?",
             ).get(schedule.id)
             if (!current?.enabled || !current.next_run_at || current.next_run_at > now) return undefined
+            const active = schedule.action === "shell"
+              ? db.query<{ id: string }, [string]>(
+                  "SELECT id FROM schedule_runs WHERE schedule_id = ? AND status = 'running' LIMIT 1",
+                ).get(schedule.id)
+              : undefined
+            if (active) {
+              const skipped: ScheduleRun = {
+                id: crypto.randomUUID(),
+                scheduleID: schedule.id,
+                startedAt: now,
+                finishedAt: now,
+                status: "skipped",
+                detail: `overlap: ${active.id}`,
+                attempts: 1,
+              }
+              db.prepare(
+                "INSERT INTO schedule_runs (id, schedule_id, started_at, finished_at, status, detail, attempts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+              ).run(skipped.id, skipped.scheduleID, skipped.startedAt, skipped.finishedAt ?? null, skipped.status, skipped.detail ?? null, skipped.attempts)
+              db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
+                .run(crypto.randomUUID(), skipped.id, now, "skipped", skipped.attempts, skipped.detail ?? null)
+              db.prepare("UPDATE schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?").run(
+                now,
+                nextRun(schedule, now) ?? null,
+                schedule.id,
+              )
+              return skipped
+            }
             const result: ScheduleRun = {
               id: crypto.randomUUID(),
               scheduleID: schedule.id,
@@ -1115,6 +1178,14 @@ export class ScheduleStore {
     if (!eventColumns.some((column) => column.name === "reason_code")) {
       db.exec("ALTER TABLE schedule_run_events ADD COLUMN reason_code TEXT")
     }
+    db.exec(`CREATE TABLE IF NOT EXISTS schedule_shell_intents (
+      run_id TEXT PRIMARY KEY REFERENCES schedule_runs(id),
+      schedule_id TEXT NOT NULL,
+      job_id TEXT NOT NULL UNIQUE,
+      command TEXT NOT NULL,
+      location TEXT NOT NULL,
+      receipt_directory TEXT NOT NULL
+    )`)
     db.exec(`CREATE TABLE IF NOT EXISTS schedule_v2_receipts (
       run_id TEXT PRIMARY KEY REFERENCES schedule_runs(id),
       receipt_json TEXT NOT NULL,
