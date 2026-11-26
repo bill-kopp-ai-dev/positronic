@@ -333,7 +333,7 @@ retry de transporte. A retomada de um run não altera o calendário de outro.
   run → sessão/mensagem e explicar por que a operação de retry está ou não
   disponível. Conservar o fluxo de edição concorrente do Workshop.
   Consultar status e histórico sem iniciar execução ou solicitar wake.
-- [ ] Qualificar o fluxo público num `opencode serve` isolado, com HOME
+- [x] Qualificar o fluxo público num `opencode serve` isolado, com HOME
   temporário, projeto registrado e provider/ferramenta de fixture. Exercitar
   uma ocorrência de horário único com sessão ociosa e ocupada. Conferir
   cron, intervalo, leitura v1 e operações de agenda já existentes nas
@@ -420,32 +420,48 @@ além de exibir geração, sessão, autorização e recibos em texto ou JSON. O
 cliente gerado foi atualizado para o contrato HTTP.
 
 A Fase 5 permanece aberta. A implementação das três superfícies está entregue,
-mas ainda não há uma matriz ponta a ponta que acompanhe o mesmo run por HTTP,
-CLI e TUI. O piloto HTTP agora passa em sessão ociosa e ocupada, incluindo a
+mas a desativação/rollback e a qualificação da release instalada ainda estão
+abertas. O piloto HTTP passa em sessão ociosa e ocupada, incluindo a
 espera/reconciliação da sessão ocupada; durante a correção foi necessário
 sincronizar a carga do plugin de providers e recarregar o catálogo antes de
-resolver o modelo V2. Cron, intervalo e leitura v1 continuam cobertos pelas
-regressões existentes. A desativação foi coberta somente por fixture de store
-que pausa uma agenda e restaura seu recibo a partir de uma cópia coerente; não
-foi ensaiada a leitura por uma versão anterior nem a restauração dos dois
-domínios de estado. Nenhuma release foi instalada e nenhum estado operacional
-foi alterado.
+resolver o modelo V2. A ocorrência pública também foi executada por um
+`opencode serve` em subprocesso, com HOME temporário, sessão criada pelo
+servidor e provider de TestLLM. A CLI criou a agenda e consultou o histórico;
+HTTP e o adaptador usado pela TUI consultaram o mesmo `schedule.id`, `session.id`
+e `run.id`, que terminou em `succeeded`. A ocorrência V2 recebeu margem de três
+segundos antes do horário para evitar que a inicialização do fixture isolado
+consuma a janela de disparo. Cron, intervalo, leitura v1 e operações legadas
+continuam cobertos pela suíte completa do pacote. Nenhuma release instalada e
+nenhum estado operacional foram alterados.
 
 Checks executados neste checkout com Bun 1.4.2: `packages/positronic-schedule`
-— `store.test.ts` e `dispatcher.test.ts`, 33/33; `packages/tui` —
+— `bun test test/`, 44/44; `packages/tui` —
 `schedule-workshop.test.tsx`, 13/13; `packages/core` —
-`session-prompt.test.ts`, 28/28; `packages/opencode` —
-`httpapi-positronic-schedule.test.ts`, 10/10. A suíte confirma rejeição de
+`session-prompt.test.ts`, 28/28 (evidência anterior ainda válida); `packages/opencode`
+— `httpapi-positronic-schedule.test.ts` e `cli/positronic-schedule.test.ts`,
+11/11. A suíte confirma rejeição de
 alvo V2 indisponível antes da persistência, listagem de sessões elegíveis sem
 wake, invalidação da autorização ao trocar o destino, conflito de snapshot
 obsoleto, preservação de recibo em cópia e o piloto V2 concluindo no mesmo run
-com sessão ociosa e ocupada. `bun typecheck` passou em `packages/core`,
-`packages/opencode` e `packages/tui`; `git diff --check` passou. A matriz
-cross-surface, o ensaio de desativação/rollback e a qualificação em release
-instalada ainda estão pendentes.
+com sessão ociosa e ocupada. O teste público cria uma sessão no `serve`, cria a
+agenda pela CLI, aguarda o dispatcher e verifica o mesmo run por HTTP, CLI e
+TUI API. `bun typecheck` passou em `packages/opencode` e `packages/tui` (e a
+evidência anterior de `packages/core` permanece válida); `git diff --check`
+deve ser refeito após este registro. O ensaio de desativação/rollback e a
+qualificação em release instalada ainda estão pendentes.
+
+**Ação do operador — release instalada:** em uma janela autorizada, identificar
+launcher, unidade `positronic-broker-native.service`, versão servida, HOME,
+projetos, MCPs e sessões ativas; construir uma release com Bun 1.4.2 em um
+diretório temporário único; revisar `build.json` e o registro de build; parar a
+unidade, instalar a release explícita preservando os caminhos configurados e o
+backup, iniciar a unidade e conferir versão, health, MCP e TUI reaberta. Se a
+qualificação falhar, restaurar o backup/release anterior pelo instalador. Esta
+etapa requer intervenção no host da instalação e permanece sem execução neste
+checkout.
 
 | Entrega | Ambiente e revisão | Evidência a registrar |
 | --- | --- | --- |
-| Sessão existente (fases 1–5) | Pendente | Matriz de autorização por origem, IDs e transições dos runs, falhas injetadas e resultado da recuperação. |
+| Sessão existente (fases 1–5) | Fluxo público qualificado; desativação/rollback pendente | Matriz de autorização por origem, `schedule.id`, `session.id` e `run.id` acompanhados por HTTP, CLI e TUI API; ainda faltam falhas de desativação e compatibilidade com versão anterior. |
 | Sessão filha (fase 6) | Pendente | Revisão do vínculo do Plano 19, IDs de pai/filha/run/mensagem, limites de delegação e prova de retomada. |
 | Release instalada, se autorizada | Pendente | Identidade e tipo de implantação, resultado com TUI reaberta e limites da recuperação. |

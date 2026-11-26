@@ -279,7 +279,9 @@ test("V2 schedule pilot delivers to an idle session and waits behind an occupied
       const create = (name: string, prompt: string) => request("/experimental/positronic/schedule", project.projectRoot, json("POST", {
         name,
         kind: "once",
-        runAt: Date.now() + 1_000,
+        // Leave enough time for the isolated serve fixture to persist the
+        // schedule and wake the dispatcher when the complete file runs.
+        runAt: Date.now() + 3_000,
         trigger: "wake_session",
         prompt,
         target,
