@@ -1,6 +1,6 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**Prioridade alta · Etapa 7 no checkout.** Integrar o `/goal` existente ao
+**Prioridade alta · Etapa 8 no checkout.** Integrar o `/goal` existente ao
 runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
 trabalho em segundo plano. Contexto, limites e evidência já existem no
 `Goal.Service`. A execução que os consome hoje é a do processor legado. O
@@ -300,11 +300,11 @@ vez e interrompido por entrada humana nas três superfícies de leitura.
 
 ## Etapa 8 — ADR e registro
 
-- [ ] Atualizar a ADR 0009 com geração, opt-in, origem `goal`, contabilidade
+- [x] Atualizar a ADR 0009 com geração, opt-in, origem `goal`, contabilidade
   por operação e a política de retomada. Não duplicar o relato nesta ADR e
   neste plano; o plano guarda a evidência de execução.
-- [ ] Rodar as suítes focadas abaixo com Bun 1.4.2, a partir de cada pacote.
-- [ ] Preencher o registro de execução com política de revisão, consumo da
+- [x] Rodar as suítes focadas abaixo com Bun 1.4.2, a partir de cada pacote.
+- [x] Preencher o registro de execução com política de revisão, consumo da
   fixture, competição com entrada humana e o que ficou de fora.
 
 ## Verificação
@@ -385,3 +385,15 @@ Etapa 5 concluída no checkout em 2026-11-26. Cadeia `schedule` ou ambígua grav
 Etapa 6 concluída no checkout em 2026-11-26. `enforceBudget` aplica `maxTurns`, `maxTokens` e `maxDurationSeconds` antes do modelo e move para `budget_limited` sem somar uso. O carimbo de estagnação compara status, evidência e arquivos observados; texto não entra. `maxNoProgressTurns` continuations iguais pausam com `no-progress`. Cada fronteira chama o revisor uma vez; o turno de continuação só volta ao revisor quando o drain esvazia de novo. `recoverReview` lê o recibo: `started` vira `uncertain` e, se a chave `review` já existe, não soma de novo nem chama o modelo; `decided` readmite a mesma identidade; `admitted` pendente pede `wake` uma vez; `promoted` fica `uncertain` e não repete ferramenta. Interrupção grava `discarded` / `interrupted`. Desligar o opt-in conserva objetivo, saldo e recibo. A retomada manual da sessão não foi alterada. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 27/27 e `bun typecheck`; `packages/opencode` `goal-review` e `goal-idle-boundary` 23/23 e `bun typecheck`. Etapas 7–8 pendentes.
 
 Etapa 7 concluída no checkout em 2026-11-26. HTTP `create` e `edit` aceitam `continuation` e o omitido permanece desligado. A leitura devolve revisão, estado, motivo, opt-in e saldo. A CLI `goal status` mostra os mesmos campos; `goal continuation --set` altera o opt-in no `Goal.Service`. `status`, `pause`, `resume` e `clear` permanecem. O `/goal-workshop` mostra opt-in e o estado visível e só lê ao abrir. O piloto com HOME temporário admite uma continuação e a entrada humana seguinte não chama o modelo de novo; com opt-in desligado a fronteira recusa e o drain publica `idle`. O guia `positronic/docs/guides/goal-continuation.md` registra os limites. O HttpApi público do client em `packages/client` não inclui o grupo Positronic, então `bun run generate` não tem efeito nesta etapa. Verificação com Bun 1.4.2: `packages/opencode` `goal-pilot` 2/2, `goal-review` 22/22 e `bun typecheck`; `packages/tui` o teste de render do workshop; `packages/positronic-goal` `bun typecheck`. Etapa 8 pendente.
+
+Etapa 8 concluída no checkout em 2026-11-26. A ADR 0009, emenda 5, registra geração, opt-in, origem `goal`, contabilidade por operação e a política de retomada. A evidência permanece neste plano.
+
+Política de revisão: uma chamada sem ferramentas por fronteira de ociosidade, só com goal ativo e opt-in ligado. `continue` admite uma fila; `pause`, `wait` e `propose_complete` não admitem. Orçamento esgotado limita; repetição sem mudança de status, evidência ou arquivos pausa com `no-progress`. Agenda ou origem ambígua espera humano.
+
+Consumo da fixture: o piloto usa resposta fixa `continue`, 4 tokens, e não chama provider pago. A suíte do revisor cobre as quatro decisões, evidência inválida, resposta ilegível, modelo indisponível, orçamento, estagnação, queda e opt-in desligado.
+
+Competição com entrada humana: `steer` ou `queue` já pendente não chama o gancho. Entrada humana durante a chamada descarta a decisão e devolve o drain. Depois da admissão, `steer` segue na frente. A leitura do workshop não dispara revisão.
+
+Fora desta execução: trabalho em segundo plano, sessão filha herdando o goal do pai, nova autoridade de ferramenta, migração do processor legado, mudança da baseline OpenCode e qualificação da release instalada. O client em `packages/client` não inclui o grupo Positronic.
+
+Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/` 31/31; `packages/opencode` goal-review, goal-idle-boundary, goal-pilot, goal-v2-usage e system context Positronic 28/28; `packages/core` os quatro testes de fronteira de ociosidade do runner 4/4; `packages/tui` render do workshop 9/9.

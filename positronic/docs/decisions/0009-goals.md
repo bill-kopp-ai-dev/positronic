@@ -1,12 +1,9 @@
 # ADR 0009 — Goals (`@positronic/goal`)
 
-- **Status:** Accepted (F1) — emendada em 2026-09-24 pelo plano
-  [`POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](../plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md).
-  A lifecycle, completion evidence e defaults permanecem inalterados; a
-  emenda altera apenas a superfície de operador, separando o slash
-  conversacional `/goal` (create/edit) da TUI `/goal-workshop`
-  (read/pause/resume/clear) via Instance HTTP API, e adiciona `opencode
-  goal edit` ao CLI. Ver §*Interfaces*.
+- **Status:** Accepted (F1) — emendada em 2026-11-26 pelo plano
+  [`16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md`](../plans/16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md).
+  A emenda acrescenta geração, opt-in, origem `goal`, contabilidade por
+  operação e a política de retomada. A evidência de execução fica no plano.
 - **Date:** 2026-09-18
 - **Phase:** F1.3
 - **Deciders:** operador + agente
@@ -237,3 +234,44 @@ retomar uma goal. Goals antigas com reason `no progress threshold reached`
 podem ser retomadas sem elevar os tetos de turnos ou tokens, desde que
 estes não tenham sido atingidos. Retomar altera o estado; a sessão precisa
 de um novo prompt para voltar a executar.
+
+## Amendment 5 — 2026-11-26 — Geração, opt-in e continuação V2
+
+O shard guarda `revision` (criação em 1) e `continuation` (`off` por
+omissão). Shards v1 sem esses campos leem revisão 1 e continuação
+desligada. `edit`, `updateLimits`, `pause`, `resume`, `block`, `complete`
+e a troca efetiva do opt-in incrementam a revisão. `recordUsage` não
+incrementa. `resume` não liga o opt-in.
+
+`recordUsage` com `operationID` grava a chave `kind:operationID`
+(`execution` ou `review`). A mesma chave soma uma vez. Chamadas sem
+`operationID` continuam aditivas. O contexto ativo entra no turno V2 pelo
+produtor `positronic/active-goal`. Uma sessão V2 conhecida não recebe o
+mesmo bloco por `SystemPrompt.goal`.
+
+A origem interna `goal` carrega `goalID`, `decisionID` e `revision`. A
+API pública de prompt recusa essa origem. Ela não tem `scheduleID` nem
+grants. A primeira ferramenta do turno e o turno humano seguinte usam a
+política da sessão.
+
+O revisor roda no adapter de `SessionIdleBoundary`, uma vez por fronteira,
+com um `llm.stream` sem ferramentas. Antes da chamada valem `maxTurns`,
+`maxTokens` e `maxDurationSeconds`; saldo esgotado vai a `budget_limited`
+e não admite. `continue` admite uma `queue` com a identidade da decisão.
+`pause`, `wait` e `propose_complete` não admitem. Evidência inválida não
+completa. Cadeia `schedule` ou ambígua grava `waiting-human` e não chama
+o modelo. Entrada humana durante a revisão descarta a decisão. Estagnação
+compara status, evidência e arquivos observados; ao atingir
+`maxNoProgressTurns`, a goal pausa com `no-progress`.
+
+Após queda, `started` fica `uncertain` e não repete a chamada. Uso já
+contado na chave da revisão não soma de novo. `decided` ainda válida
+readmite a mesma identidade. `admitted` pendente pede `wake` uma vez.
+`promoted`, ou um turno que já pode ter efeito de ferramenta, fica
+`uncertain` e não é repetido. Interrupção e revogação do opt-in cancelam
+a decisão. Desligar o opt-in preserva objetivo, saldo e recibos. A
+retomada manual da sessão permanece disponível.
+
+`create` e `edit` aceitam `continuation` sem ligá-lo por omissão. A CLI
+`goal continuation`, o HTTP de leitura e o `/goal-workshop` mostram o
+opt-in e o estado visível. Abrir o workshop não dispara revisão.
