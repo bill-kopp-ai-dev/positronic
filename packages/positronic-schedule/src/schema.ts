@@ -5,8 +5,14 @@ export const SCHEDULE_SCHEMA_VERSION = 1
 export const ScheduleKind = Schema.Literals(["cron", "interval", "once"])
 export type ScheduleKind = Schema.Schema.Type<typeof ScheduleKind>
 
-export const TriggerKind = Schema.Literals(["wake_session", "run_skill", "notify_only"])
+export const TriggerKind = Schema.Literals(["wake_session", "run_skill", "notify_only", "fixed_shell"])
 export type TriggerKind = Schema.Schema.Type<typeof TriggerKind>
+
+/** Absolute deadline cap shared with the V2 shell supervisor. */
+export const SHELL_DEADLINE_MAX_MS = 30 * 60 * 1000
+
+export const ScheduleAction = Schema.Literals(["shell"])
+export type ScheduleAction = Schema.Schema.Type<typeof ScheduleAction>
 
 /** Missing generation is the original v1 contract and must retain its fingerprint. */
 export const ScheduleTarget = Schema.Union([
@@ -85,7 +91,14 @@ export const Schedule = Schema.Struct({
   enabled: Schema.Boolean,
   kind: ScheduleKind,
   trigger: TriggerKind,
-  prompt: Schema.String.check(Schema.isMinLength(1)),
+  /** Empty only for a fixed shell action. Prompt actions still require text. */
+  prompt: Schema.String,
+  action: Schema.optional(ScheduleAction),
+  command: Schema.optional(Schema.String),
+  shell: Schema.optional(Schema.String),
+  location: Schema.optional(Schema.String),
+  directory: Schema.optional(Schema.String),
+  deadlineMs: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(SHELL_DEADLINE_MAX_MS))),
   cron: Schema.optional(Schema.String),
   intervalMs: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(60_000))),
   runAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
@@ -126,7 +139,13 @@ export interface CreateInput {
   readonly name: string
   readonly kind: ScheduleKind
   readonly trigger: TriggerKind
-  readonly prompt: string
+  readonly prompt?: string
+  readonly action?: ScheduleAction
+  readonly command?: string
+  readonly shell?: string
+  readonly location?: string
+  readonly directory?: string
+  readonly deadlineMs?: number
   readonly cron?: string
   readonly intervalMs?: number
   readonly runAt?: number

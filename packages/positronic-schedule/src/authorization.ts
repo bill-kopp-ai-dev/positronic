@@ -8,7 +8,7 @@ export function authorizationFingerprint(schedule: Schedule): string {
     name: schedule.name,
     kind: schedule.kind,
     trigger: schedule.trigger,
-    prompt: schedule.prompt,
+    ...(schedule.action === "shell" ? {} : { prompt: schedule.prompt }),
     cron: schedule.cron,
     intervalMs: schedule.intervalMs,
     runAt: schedule.runAt,
@@ -18,6 +18,17 @@ export function authorizationFingerprint(schedule: Schedule): string {
     ...(schedule.target ? { target: schedule.target, authorizationVersion: 2 } : {}),
     ...(schedule.target?.generation === "v2" && schedule.authorizationInvalidatedAt !== undefined
       ? { authorizationInvalidatedAt: schedule.authorizationInvalidatedAt }
+      : {}),
+    ...(schedule.action === "shell"
+      ? {
+          action: "shell" as const,
+          command: schedule.command,
+          shell: schedule.shell,
+          location: schedule.location,
+          directory: schedule.directory,
+          deadlineMs: schedule.deadlineMs,
+          authorizationVersion: 3 as const,
+        }
       : {}),
     skill: schedule.skill,
     grants: schedule.grants ?? [],

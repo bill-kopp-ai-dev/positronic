@@ -1,53 +1,259 @@
 # Plano 18 — Comandos fixos de shell agendados
 
-**PRIORITÁRIO.** Executar um comando fixo aprovado por horário, intervalo ou cron sem chamada ao modelo. O primeiro cenário gera um relatório determinístico numa Location de fixture. A execução depende do supervisor e dos resultados duráveis do Plano 17. A agenda reusa a autorização e o histórico de `/schedule`, com o contrato de recibos estabelecido na primeira entrega do Plano 15. [Plano 15 — Agenda V2](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) · [Plano 17 — Shell V2](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) · [OpenCode PR #65186](https://github.com/anomalyco/opencode/pull/65186) · [Ajustes upstream #65217](https://github.com/anomalyco/opencode/pull/65217) · [SHA b7f0b90dc03c](https://github.com/anomalyco/opencode/commit/b7f0b90dc03cd2c1ecc594c8160b91027d916a33)
+**PRIORITÁRIO · revisão de 2026-11-26.** Executar um comando fixo aprovado por
+horário, intervalo ou cron, sem chamada ao modelo. O primeiro cenário gera um
+relatório determinístico numa Location de fixture. A execução usa o supervisor
+e os recibos do Plano 17. A agenda reusa a autorização e o histórico de
+`/schedule`, com o contrato de recibos da primeira entrega do Plano 15.
+[Plano 15](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) ·
+[Plano 16](16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) ·
+[Plano 17](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) ·
+[ADR 0058](../decisions/0058-v2-background-shell.md) ·
+[OpenCode PR #65186](https://github.com/anomalyco/opencode/pull/65186) ·
+[Ajustes upstream #65217](https://github.com/anomalyco/opencode/pull/65217) ·
+[SHA b7f0b90dc03c](https://github.com/anomalyco/opencode/commit/b7f0b90dc03cd2c1ecc594c8160b91027d916a33)
 
-## Análise de relevância e prioridade
+O risco é a autoridade do comando. Mesmo fixo, ele corre com o usuário do
+serviço e pode alcançar arquivos, rede e, no ambiente nativo, o Docker Engine.
+A aprovação cobre a revisão exata. Qualquer alteração que mude a execução
+invalida essa aprovação. Política e identidade do diretório são conferidas de
+novo imediatamente antes do spawn. Um resultado ambíguo depois de queda fica
+incerto e não é relançado.
 
-Comandos fixos agendados permitem automatizar tarefas determinísticas e recorrentes sem custo nem variabilidade de uma chamada ao modelo. A infraestrutura de `/schedule` já oferece grants limitados à execução, autorização vinculada à revisão da definição e histórico durável; esta feature estende esses mecanismos a uma ação de shell.
+## Entregas e dependências
 
-O risco decorre da autoridade do comando: mesmo fixo, ele executa com os privilégios do usuário do serviço e pode alcançar arquivos, rede e, dependendo do ambiente, o Docker Engine. A aprovação deve cobrir a revisão exata do comando, shell, projeto, Location, diretório canônico e prazo; qualquer alteração relevante invalida a aprovação, e política e identidade do diretório precisam ser verificadas imediatamente antes do spawn. Um resultado ambíguo após queda deve permanecer incerto, sem replay automático.
+- [x] **Revisão do plano.** Conferir os Planos 15, 16 e 17 no checkout e o
+  estado real de agenda, dispatcher e supervisor.
+- [x] **Etapa 1 — Ação discriminada, formato e fingerprint.** Sem spawn.
+  Definições atuais de prompt continuam válidas e com o mesmo fingerprint.
+- [ ] **Etapa 2 — Aprovação sem grants de sessão.** Comando, shell, projeto,
+  Location, diretório canônico e prazo entram na revisão. Segredos ficam fora
+  do histórico.
+- [ ] **Etapa 3 — Um slot e a intenção antes do spawn.** Claim da ocorrência,
+  sobreposição pulada e reserva do job com dono `schedule`.
+- [ ] **Etapa 4 — Lançamento pelo supervisor.** Política e identidade do
+  diretório na hora do spawn. Sem admissão de prompt e sem chamada ao modelo.
+- [ ] **Etapa 5 — Desfecho, cancelamento e incerteza.** Prazo, saída truncada,
+  código de saída e slot bloqueado enquanto o processo ou a sua presença
+  forem incertos.
+- [ ] **Etapa 6 — CLI, TUI e histórico.** Autorização obsoleta, revogação,
+  sobreposição, timeout e incerteza no fluxo que já existe.
+- [ ] **Etapa 7 — Contrato, desativação e registro.** ADR de autorização, guia
+  curto e a prova de que desligar a ação não apaga definição nem histórico.
 
-O custo é considerável: evolução do formato e fingerprint das agendas, integração com dispatcher e interfaces, além de supervisão, cancelamento e recuperação de processos. Por isso, a implementação depende da qualificação do supervisor durável do [Plano 17](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md). O piloto deve permanecer numa Location de fixture e executar um comando inofensivo e fácil de verificar.
+Fora de escopo: substituição do comando a partir de eventos, prompts ou
+respostas; sessão filha; painel novo da TUI; observação HTTP pública do job;
+parser novo de aprovação; PowerShell; mudança de baseline do OpenCode;
+rebuild da release nativa; detector de trabalho em segundo plano no Plano 16.
+A qualificação da release instalada do Plano 15 não bloqueia este plano.
 
-O piloto usa a aprovação da revisão no fluxo existente de agenda. Para operação recorrente, escolher uma tarefa determinística cuja entrada, efeito esperado e autoridade possam ser registrados na definição.
+## O que os planos anteriores entregam
+
+Revisão de 2026-11-26 sobre os planos e o checkout.
+
+| Contrato já no checkout | Uso neste plano |
+| --- | --- |
+| Plano 15, Fases 1–4 e 6. A Fase 5 tem CLI, HTTP, workshop e piloto de fixture; o rollback em versão anterior instalada continua ação do operador. | Reusar claim, lease, recibo por ocorrência e a regra de não repetir trabalho com possível efeito. A ação de hoje é prompt: `wake_session`, `run_skill` ou `notify_only`, com `prompt` obrigatório. |
+| Fingerprint v1 preservado. Alvo V2 acrescenta `authorizationVersion: 2`. `authorizationState` devolve `grants-absent` quando não há grants, mesmo com fingerprint corrente. | O comando fixo não exige grants de ferramentas de sessão. A ausência de grants não pode ser lida como recusa dessa ação. Mudar de prompt para comando fixo muda o fingerprint e invalida a aprovação anterior. |
+| Recibo V2 com `action: "wake_session"`. Dispatcher reclama ocorrências devidas, retoma runs abertos e, se o trigger ficar incerto, grava incerteza e desliga o replay. | O run de comando fixo guarda o ID do job de shell. O dispatcher não acorda sessão nem admite inbox para essa ação. |
+| Plano 16 fechado. A continuação de goal não espera job de shell e não observa a agenda como produtor de processo. | Esta ação não promove mensagem e não chama o modelo, então não abre fronteira de ociosidade. Não herda grants da cadeia de um run de prompt. |
+| ADR 0058 e Plano 17, Fases 1–7. ID reservado antes do spawn. Estados `reserved`, `running`, `completed`, `error`, `cancelled`, `uncertain`. `reserved` não vira `running` na reabertura. `running` sem prova de término abre como `uncertain` e não é sinalizado nem relançado. | O Plano 18 é o primeiro produtor do dono `{ type: "schedule", scheduleID, runID }`. Não redefine o ciclo do processo. |
+| `ShellSupervisor.launch` exige diretório do recibo, Location, `toolCallID`, comando, espera e prazo. A entrega terminal grava um artefato ligado ao tool-call da sessão e não acorda o runner. `stopSession` só encerra jobs daquela sessão. Saída cortada em 8 MiB. Listagem esconde terminal depois de 24 h. Leitura por ID até 7 dias. Prazo absoluto do `bash` optante: no máximo 30 minutos. | O ID estável da ocorrência ocupa o lugar do tool-call. A entrega de sessão não roda para dono `schedule`. O prazo aprovado cabe no teto que o supervisor já aplica. Cancelar é pelo ID do job, conferindo agenda e run. |
+
+## Como o código se comporta hoje
+
+Revisão de 2026-11-26 sobre as fontes do checkout.
+
+| Área | Estado no Positronic | Trabalho para este plano |
+| --- | --- | --- |
+| Definição | `packages/positronic-schedule/src/schema.ts` exige `prompt` com tamanho mínimo 1. Não há ação de shell, diretório, shell efetivo nem prazo de processo. O recibo só aceita `action: "wake_session"`. | Acrescentar a ação de forma aditiva. Definição sem o campo novo continua prompt. |
+| Fingerprint | `authorization.ts` inclui kind, trigger, prompt, tempo, projeto, sessão, alvo, skill e grants. Não inclui comando, diretório nem prazo de processo. | Incluir os campos que mudam a execução. Não alterar o digest das definições que continuam prompt. |
+| Autorização | Sem grants, o estado é `grants-absent`. Fingerprint diferente ou invalidação V2 é `approval-stale`. | Aprovação própria da ação fixa, válida sem grants de sessão, obsoleta quando o digest muda. |
+| Dispatcher | `dispatcher.ts` faz claim, recupera run aberto e delega a `trigger` ou `recover`. Incerteza desliga o replay. Não há ramo de shell. | Um ramo que reserva o job e chama o supervisor. Sobreposição vira ocorrência `skipped`, com motivo, sem segundo spawn. |
+| Supervisor | `shell-job-receipt.ts` já nomeia o dono `schedule` e não tem produtor. `shell-supervisor.ts` compara a intenção no segundo `launch` do mesmo ID. Queda depois do spawn fica `uncertain`. | Produzir esse dono. Não relançar ID incerto. Enquanto a presença do processo for incerta, a agenda não abre outro slot. |
+| Entrega | `ShellJobDelivery.attach` grava o terminal na sessão dona. Consulta e cancelamento de ferramenta exigem a sessão. | Histórico da agenda mostra estado, código e recorte. Não anexar o resultado a uma sessão e não admitir prompt. |
+| Política | `policy-decision.ts` já recusa ou pula o run de prompt. ADR 0055 continua a descrever o alcance do usuário nativo sobre o Engine. | A mesma decisão de política, aplicada ao comando fixo imediatamente antes do spawn. A aprovação não amplia o usuário do processo. |
 
 ## Contrato
 
-- Aprovar a revisão exata da ação com comando armazenado, shell efetivo, projeto, Location, diretório canônico e prazo. Determinar o ambiente permitido e quais valores de configuração fazem parte da revisão, sem persistir segredos no histórico. Alteração que mude a execução invalida a aprovação aplicável. Exibir os parâmetros de execução na edição e autorização existentes. O comando é literal em relação aos campos da agenda, sem substituição a partir de eventos, prompts ou respostas.
-- Verificar política, revogação e identidade do diretório imediatamente antes do spawn. Documentar como a fronteira lida com mudança de caminho ou symlink. O processo tem a autoridade do usuário nativo e pode alcançar Engine, rede e arquivos que esse usuário alcança. A decisão registrada autoriza o comando com essa autoridade nos termos da política.
-- Reservar um único slot ativo por agenda e criar o job com identidade estável derivada da execução. Registrar sobreposição como ocorrência pulada, com motivo. Estabelecer prazo rígido, cancelar pelo dispatcher e preservar código de saída, recorte de saída e estado terminal. Um pedido de cancelamento mantém o slot até confirmar que o processo parou.
-- Persistir intenção antes do spawn. Reconciliar por ID de run e job após resposta perdida. Um run interrompido com possíveis efeitos e sem desfecho comprovável fica incerto para revisão e conserva seu recibo. Se a própria presença do processo continuar incerta, bloquear novo lançamento daquela agenda até reconciliar o slot.
+- A ação é discriminada. Prompt permanece o default das definições atuais.
+  A ação fixa guarda o comando literal, o shell efetivo, o projeto, a
+  Location, o diretório canônico e o prazo. Não há substituição a partir de
+  eventos, prompts ou respostas. Ambiente e valores de configuração que mudem
+  a execução entram na revisão. Segredo não entra no histórico nem no JSON de
+  interface; o comando fica no registro protegido pelo mesmo critério dos
+  corpos de agenda. O recibo de interface leva o hash.
+- A aprovação é o fingerprint dessa revisão, no fluxo que já existe, mesmo
+  sem grants de ferramentas de sessão. Alteração que mude a execução invalida
+  a aprovação. A política aplicável continua a decidir o lançamento. Identidade
+  do diretório é conferida de novo imediatamente antes do spawn. Caminho
+  trocado ou symlink que passe a apontar para outro inode recusa o lançamento
+  daquela ocorrência. O processo tem a autoridade do usuário nativo, nos
+  termos da política, incluindo o que esse usuário alcança no Engine, na rede
+  e no disco.
+- Há um único slot ativo por agenda. A intenção do run é persistida antes do
+  spawn. O ID do job é estável para aquela ocorrência e é reservado antes do
+  spawn, com dono `schedule` e o `runID`. Sobreposição é ocorrência pulada,
+  com motivo, e não cria outro job. Cancelamento pedido conserva o slot até
+  o supervisor confirmar que o processo parou.
+- Os estados do processo continuam os da ADR 0058. O run da agenda observa
+  esse recibo: código de saída, recorte de saída e estado terminal. Prazo
+  rígido cancela pelo supervisor. Run interrompido com possível efeito e sem
+  desfecho comprovável fica `uncertain` e conserva o recibo. Se a presença do
+  processo continuar incerta, a agenda não lança de novo até o slot ser
+  reconciliado. Reconciliar é por ID de run e de job. Não há replay automático.
+- Contagem de admissões de prompt e de chamadas ao modelo para esta ação é
+  zero. O término não chama `SessionExecution.wake`.
 
-## O que o Plano 17 já permite referenciar
+## Etapa 1 — Ação discriminada, formato e fingerprint
 
-Sem dispatcher neste plano. O checkout já qualificou, na
-[ADR 0058](../decisions/0058-v2-background-shell.md):
+Sem spawn e sem mudança de dispatcher.
 
-- o ID do job é reservado antes do spawn e não muda;
-- os estados são `reserved`, `running`, `completed`, `error`, `cancelled` e
-  `uncertain`;
-- reserva sem spawn não vira `running` na reabertura;
-- spawn sem prova de término abre como `uncertain` e não é relançado nem
-  sinalizado por um PID relido;
-- o tipo de dono `schedule` existe no recibo e ainda não tem produtor.
+- [x] Estender schema, codec Markdown e validação com a ação de comando fixo
+  ao lado da ação de prompt. Ausência do campo continua prompt. `prompt`
+  deixa de ser obrigatório só na ação fixa; o comando literal passa a ser
+  obrigatório nela.
+- [x] Versionar o fingerprint como o Plano 15 versionou o alvo V2. Definição
+  de prompt sem os campos novos produz o mesmo digest de hoje.
+- [x] Incluir no digest da ação fixa comando, shell, projeto, Location,
+  diretório canônico e prazo. Não incluir segredo nem ambiente não aprovado.
+- [x] Cobrir leitura de definição antiga, rejeição de comando vazio e conflito
+  entre ação de prompt e campos de shell.
 
-O Plano 18 liga agenda e run a esse ID. Não redefine o ciclo do processo.
+**Concluída quando** uma definição de prompt já gravada preservar fingerprint
+e uma definição fixa inválida falhar antes de qualquer run.
 
-## Implementação
+## Etapa 2 — Aprovação sem grants de sessão
 
-1. Adicionar ação discriminada ao Markdown, à validação e ao fingerprint da agenda. Reusar a estratégia de versionamento do Plano 15. Registrar o fingerprint da ação fixa no fluxo de aprovação existente, inclusive quando não houver grants de ferramentas de sessão. A política aplicável continua decidindo o lançamento. Adotar gatilhos por tempo no primeiro recorte.
-2. Integrar ao dispatcher com claim da execução, reserva por agenda e verificação de política junto ao lançamento. Adaptar o supervisor do Plano 17 a um owner de agenda e run, com privilégios de observação e cancelamento limitados ao escopo.
-3. Integrar CLI, TUI, histórico, saída truncada e cancelamento no fluxo existente. Mostrar autorização obsoleta, revogação, sobreposição, timeout e incerteza. Atualizar a ADR de autorização e a documentação do novo tipo.
+- [ ] Registrar o fingerprint da ação fixa no fluxo de aprovação existente.
+  Estado corrente sem lista de grants de sessão. `approval-stale` quando o
+  digest deixa de bater.
+- [ ] Exibir comando, shell, projeto, Location, diretório e prazo na edição e
+  na autorização que já existem. A edição que mude qualquer um desses campos
+  invalida a aprovação aplicável.
+- [ ] Documentar o alcance: o processo corre como o usuário do serviço. A
+  decisão registrada autoriza o comando com essa autoridade nos termos da
+  política, incluindo ADR 0055 quando o Engine estiver acessível a esse
+  usuário.
+- [ ] Fixar a regra do diretório: a aprovação guarda o caminho canônico e a
+  identidade observada. A Etapa 4 recusa a ocorrência se essa identidade
+  mudar.
 
-[Autorização de agenda](../../../packages/positronic-schedule/src/authorization.ts) · [Dispatcher](../../../packages/positronic-schedule/src/dispatcher.ts) · [ADR 0020](../decisions/0020-schedule-run-authorization.md) · [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
+**Concluída quando** a ação fixa puder ficar aprovada sem grants e uma edição
+do comando marcar a aprovação como obsoleta.
 
-## Verificação e recuperação
+## Etapa 3 — Um slot e a intenção antes do spawn
 
-- Exercitar comando e diretório aprovados, edição e revogação concorrentes, diretório alterado, Location divergente, saída grande, exit não zero e timeout com descendentes. Usar fixture protegida por um efeito local fácil de contar.
-- Disparar duas ocorrências simultâneas e interromper antes e depois de spawn. Demonstrar um único lançamento, tratamento do slot após restart e reconciliação de status sem repetir o efeito. Testar a mudança de ação de prompt para comando fixo, com fingerprint anterior recusado. Conferir contagem zero de admissões de prompt e de chamadas ao modelo para a ação.
-- Rodar testes focados de agenda, CLI e supervisor. Na desativação, recusar novos lançamentos dessa ação, permitir reconciliar ou cancelar jobs existentes e preservar definições e histórico.
+Ainda sem processo. A reserva do recibo de shell pode existir; o spawn fica
+na Etapa 4.
+
+- [ ] No dispatcher, reconhecer a ação fixa. Claim da ocorrência continua a
+  ser o do Plano 15. Uma agenda que já tem run não terminal não abre outra
+  ocorrência: o resultado é `skipped`, com motivo de sobreposição.
+- [ ] Persistir a intenção do run, com o ID do job derivado da ocorrência,
+  antes de chamar o supervisor. Repetir a mesma intenção reconcilia. Outro
+  comando, outro dono ou outra Location no mesmo ID conflita.
+- [ ] Reservar com dono `{ type: "schedule", scheduleID, runID }`. Reserva sem
+  spawn permanece `reserved` na reabertura, como na ADR 0058.
+- [ ] Provar duas ocorrências simultâneas: um claim e um skip, sem segundo
+  recibo de shell.
+
+**Concluída quando** a sobreposição não criar job e a reserva sobreviver a
+reabrir o diretório sem virar `running`.
+
+## Etapa 4 — Lançamento pelo supervisor
+
+- [ ] Imediatamente antes do spawn, reler política, revogação, aprovação
+  corrente e a identidade do diretório. Falha nessa leitura não spawna e
+  fecha a ocorrência como bloqueada ou pulada, com o motivo já usado pela
+  agenda.
+- [ ] Chamar `ShellSupervisor.launch` com o ID reservado, a Location de
+  fixture, o comando literal e o prazo aprovado dentro do teto do supervisor.
+  O lugar de `toolCallID` é o ID estável da ocorrência, não um tool-call de
+  sessão.
+- [ ] Não anexar entrega de sessão, não admitir `session_input` e não chamar
+  o modelo. O piloto é um comando inofensivo cujo efeito local é fácil de
+  contar, numa Location de fixture.
+- [ ] Saída natural dentro da espera devolve o terminal inline no run. Saída
+  que passa da espera deixa o job `running` e o run observável pelo ID.
+
+**Concluída quando** a fixture mostrar exatamente um efeito local e zero
+admissões de prompt.
+
+## Etapa 5 — Desfecho, cancelamento e incerteza
+
+- [ ] Mapear `completed` e `error` do job para o desfecho do run, com código
+  de saída e recorte no teto já usado pelo `ToolOutputStore`. `cancelled`
+  conserva o motivo.
+- [ ] Prazo rígido usa o cancelamento do supervisor. O slot só libera depois
+  do estado terminal. Descendentes entram na coleta que o Plano 17 já mede.
+- [ ] Queda antes do spawn: a reserva não vira `running` e a ocorrência pode
+  ser reconciliada sem efeito. Queda depois do spawn: `uncertain`, recibo
+  conservado, sem segundo processo e sem sinal a um PID relido.
+- [ ] Presença incerta bloqueia novo lançamento daquela agenda até o slot ser
+  reconciliado por ID de run e de job. Resposta perdida do dispatcher segue
+  a mesma regra de incerteza que já desliga o replay.
+- [ ] Desligar a ação: ocorrências novas são recusadas; job já reservado ou
+  `running` continua reconciliável e cancelável; definição e histórico
+  permanecem.
+
+**Concluída quando** a fixture mostrar um único terminal por ID e a recuperação
+sem prova de término permanecer `uncertain`, com a agenda sem novo spawn.
+
+## Etapa 6 — CLI, TUI e histórico
+
+- [ ] Mostrar a ação, os parâmetros de execução e o estado da aprovação nas
+  superfícies de agenda que já editam e autorizam.
+- [ ] No histórico do run, mostrar sobreposição, revogação, timeout, código,
+  recorte e incerteza. Autorização obsoleta aparece antes de qualquer
+  tentativa de spawn.
+- [ ] Cancelar pelo fluxo existente, encaminhando o ID do job ao supervisor e
+  só então fechando o slot.
+- [ ] Cobrir a troca de ação de prompt para comando fixo: o fingerprint
+  anterior é recusado e não há admissão residual.
+
+**Concluída quando** as superfícies existentes distinguirem aprovação
+obsoleta, skip por sobreposição e run incerto sem criar um painel novo.
+
+## Etapa 7 — Contrato, desativação e registro
+
+- [ ] Atualizar a ADR 0020 com a ação fixa, a aprovação sem grants de sessão
+  e a regra de não relançar. Apontar a ADR 0058 para o ciclo do processo e
+  a ADR 0055 para o alcance do usuário.
+- [ ] Escrever o guia curto do operador: comando literal, prazo, cancelamento,
+  incerteza e a frase já fixada na ADR 0058 quando o estado for `uncertain`.
+- [ ] Rodar as suítes focadas abaixo com Bun 1.4.2, a partir de cada pacote.
+- [ ] Preencher o registro com comando de fixture, fingerprint, política
+  efetiva e os resultados de concorrência e recuperação.
+
+**Concluída quando** o guia, a ADR e o registro baterem com os testes da
+Etapa 5.
+
+## Verificação
+
+Rodar com Bun 1.4.2 a partir do diretório do pacote. Reusar resultado só
+enquanto o artefato e o ambiente forem os mesmos.
+
+| Etapas | Verificação de partida |
+| --- | --- |
+| 1 e 2 | `packages/positronic-schedule` — testes de schema, fingerprint e autorização. Uma definição de prompt gravada antes da mudança conserva o digest. |
+| 3 e 5 | Testes do dispatcher e do recibo de shell: claim único, skip de sobreposição, reserva sem spawn, `uncertain` após reabertura. |
+| 4 | Fixture com efeito local contável, Location isolada, mais `packages/core` `test/shell-supervisor.test.ts` no que o lançamento reusar. |
+| 6 | Testes de CLI de agenda e o render do workshop que já cobre o destino V2. |
+| 7 | `bun typecheck` nos pacotes alterados. `check:arch` se o delta mexer em fonte incorporada ou fronteira de pacote. |
+
+Não gerar cliente enquanto a HttpApi pública não mudar. Não editar
+`src/generated`. Suíte verde não qualifica a release instalada.
+
+Cenários que as etapas têm de cobrir em conjunto: comando e diretório
+aprovados; edição e revogação concorrentes; diretório alterado; Location
+divergente; saída grande; exit não zero; timeout com descendentes; duas
+ocorrências simultâneas; interrupção antes e depois do spawn; troca de prompt
+para comando fixo.
 
 ## Registro de execução
 
-Pendente. Registrar comando de fixture, fingerprint, política efetiva, resultados de concorrência e recuperação.
+| Data | Escopo | Resultado |
+| --- | --- | --- |
+| 2026-11-26 | Revisão contra os Planos 15, 16 e 17 e contra `schema.ts`, `authorization.ts`, `dispatcher.ts`, `shell-job-receipt.ts`, `shell-supervisor.ts` e a ADR 0058. | A agenda só modela prompt e trata ausência de grants como autorização faltante. O dono `schedule` está no recibo e não tem produtor. O supervisor já reserva o ID, nomeia os seis estados e não relança incerteza. A entrega terminal ainda é de sessão. Implementação da ação fixa ainda não começou. |
+| 2026-11-26 | Etapa 1 no checkout. Bun 1.4.2, `packages/positronic-schedule`: `test/store.test.ts` 25/25 e `bun typecheck`. | A ação `shell` com trigger `fixed_shell` grava comando, shell, projeto, Location, diretório e `deadline_ms` no Markdown. O corpo fica vazio. Comando vazio, prompt junto da ação e campos de shell numa ação de prompt falham na validação. O fingerprint dessa ação leva `authorizationVersion: 3` e não leva segredo. Uma definição de prompt sem o campo, inclusive um Markdown anterior à ação, conserva o digest v1. O dispatcher não mudou. |

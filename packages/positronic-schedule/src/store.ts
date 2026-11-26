@@ -149,11 +149,13 @@ export class ScheduleStore {
       name,
       Effect.gen(function* () {
         const path = yield* self.pathFor(name)
-        if (expected.name !== name || !prompt.trim()) {
+        if (expected.name !== name || !prompt.trim() || expected.action === "shell") {
           return yield* new ScheduleError({
             reason: "invalid-input",
             path,
-            message: "name must match and prompt must not be empty",
+            message: expected.action === "shell"
+              ? "fixed shell definitions have no prompt"
+              : "name must match and prompt must not be empty",
           })
         }
         if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
@@ -185,7 +187,13 @@ export class ScheduleStore {
     const self = this
     return self.withDefinition(name, Effect.gen(function* () {
       const path = yield* self.pathFor(name)
-      if (expected.name !== name) return yield* new ScheduleError({ reason: "invalid-input", path, message: "name must match" })
+      if (expected.name !== name || expected.action === "shell") {
+        return yield* new ScheduleError({
+          reason: "invalid-input",
+          path,
+          message: expected.action === "shell" ? "fixed shell definitions have no session target" : "name must match",
+        })
+      }
       if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
       const current = yield* self.read(path)
       if (fingerprint(current) !== fingerprint(expected)) return yield* new ScheduleError({ reason: "stale-definition", path, message: "definition changed; reload before changing target" })
@@ -1014,8 +1022,8 @@ export class ScheduleStore {
 }
 
 function buildSchedule(input: CreateInput, now: number): Schedule {
-  const prompt = input.prompt.trim()
-  if (!prompt) throw new ScheduleError({ reason: "invalid-input", message: "prompt must not be empty" })
+  const prompt = input.prompt?.trim() ?? ""
+  if (input.action !== "shell" && !prompt) throw new ScheduleError({ reason: "invalid-input", message: "prompt must not be empty" })
   Paths.scheduleFilePathFor("/tmp", input.name)
   validateInput(input)
   const schedule: Schedule = {
@@ -1034,6 +1042,16 @@ function buildSchedule(input: CreateInput, now: number): Schedule {
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
     ...(input.target ? { target: input.target } : {}),
     ...(input.skill ? { skill: input.skill } : {}),
+    ...(input.action === "shell"
+      ? {
+          action: "shell" as const,
+          command: input.command!.trim(),
+          shell: input.shell!,
+          location: input.location!,
+          directory: input.directory!,
+          deadlineMs: input.deadlineMs!,
+        }
+      : {}),
     ...(input.grants?.length ? { grants: [...input.grants] } : {}),
     createdAt: now,
     updatedAt: now,
@@ -1050,6 +1068,7 @@ function parseSchedule(markdown: string, path: string): Schedule {
   const supportedFields = new Set([
     "schema_version", "id", "name", "enabled", "kind", "trigger", "cron", "interval_ms", "run_at",
     "project_key", "project_path", "session_id", "target", "skill", "grants", "approval_fingerprint",
+    "action", "command", "shell", "location", "directory", "deadline_ms",
     "authorization_invalidated_at", "created_at", "updated_at",
   ])
   const values = Object.fromEntries(
@@ -1080,6 +1099,12 @@ function parseSchedule(markdown: string, path: string): Schedule {
     kind: values["kind"] as ScheduleKind,
     trigger: values["trigger"] as TriggerKind,
     prompt: match[2].trim(),
+    ...(values["action"] === undefined ? {} : { action: values["action"] as Schedule["action"] }),
+    ...(values["command"] === undefined ? {} : { command: values["command"] as string }),
+    ...(values["shell"] === undefined ? {} : { shell: values["shell"] as string }),
+    ...(values["location"] === undefined ? {} : { location: values["location"] as string }),
+    ...(values["directory"] === undefined ? {} : { directory: values["directory"] as string }),
+    ...(values["deadline_ms"] === undefined ? {} : { deadlineMs: values["deadline_ms"] as number }),
     ...(values["cron"] === undefined ? {} : { cron: values["cron"] as string }),
     ...(values["interval_ms"] === undefined ? {} : { intervalMs: values["interval_ms"] as number }),
     ...(values["run_at"] === undefined ? {} : { runAt: values["run_at"] as number }),
@@ -1109,6 +1134,12 @@ function formatSchedule(schedule: Schedule): string {
     ["enabled", schedule.enabled],
     ["kind", schedule.kind],
     ["trigger", schedule.trigger],
+    ...(schedule.action === undefined ? [] : [["action", schedule.action]]),
+    ...(schedule.command === undefined ? [] : [["command", schedule.command]]),
+    ...(schedule.shell === undefined ? [] : [["shell", schedule.shell]]),
+    ...(schedule.location === undefined ? [] : [["location", schedule.location]]),
+    ...(schedule.directory === undefined ? [] : [["directory", schedule.directory]]),
+    ...(schedule.deadlineMs === undefined ? [] : [["deadline_ms", schedule.deadlineMs]]),
     ...(schedule.cron === undefined ? [] : [["cron", schedule.cron]]),
     ...(schedule.intervalMs === undefined ? [] : [["interval_ms", schedule.intervalMs]]),
     ...(schedule.runAt === undefined ? [] : [["run_at", schedule.runAt]]),
@@ -1134,7 +1165,7 @@ function validateInput(input: CreateInput): void {
     enabled: true,
     kind: input.kind,
     trigger: input.trigger,
-    prompt: input.prompt,
+    prompt: input.prompt ?? "",
     ...(input.cron === undefined ? {} : { cron: input.cron }),
     ...(input.intervalMs === undefined ? {} : { intervalMs: input.intervalMs }),
     ...(input.runAt === undefined ? {} : { runAt: input.runAt }),
@@ -1143,6 +1174,12 @@ function validateInput(input: CreateInput): void {
     ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
     ...(input.target === undefined ? {} : { target: input.target }),
     ...(input.skill === undefined ? {} : { skill: input.skill }),
+    ...(input.action === undefined ? {} : { action: input.action }),
+    ...(input.command === undefined ? {} : { command: input.command }),
+    ...(input.shell === undefined ? {} : { shell: input.shell }),
+    ...(input.location === undefined ? {} : { location: input.location }),
+    ...(input.directory === undefined ? {} : { directory: input.directory }),
+    ...(input.deadlineMs === undefined ? {} : { deadlineMs: input.deadlineMs }),
     ...(input.grants === undefined ? {} : { grants: input.grants }),
     createdAt: 0,
     updatedAt: 0,
@@ -1152,9 +1189,15 @@ function validateInput(input: CreateInput): void {
 function validateSchedule(schedule: Schedule, path?: string): void {
   if (schedule.schemaVersion !== SCHEDULE_SCHEMA_VERSION) invalid(path, "unsupported schema version")
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(schedule.name)) invalid(path, "name must be a lowercase slug up to 63 characters")
-  if (!schedule.id || !schedule.prompt.trim()) invalid(path, "id and prompt must not be empty")
+  if (!schedule.id) invalid(path, "id must not be empty")
+  if (schedule.action === "shell") validateShell(schedule, path)
+  if (schedule.action !== "shell" && !schedule.prompt.trim()) invalid(path, "id and prompt must not be empty")
+  if (schedule.action !== "shell" && shellFields(schedule).length) {
+    invalid(path, `prompt schedules cannot include ${shellFields(schedule).join(", ")}`)
+  }
   if (!["cron", "interval", "once"].includes(schedule.kind)) invalid(path, "unknown schedule kind")
-  if (!["wake_session", "run_skill", "notify_only"].includes(schedule.trigger)) invalid(path, "unknown trigger kind")
+  if (!["wake_session", "run_skill", "notify_only", "fixed_shell"].includes(schedule.trigger)) invalid(path, "unknown trigger kind")
+  if (schedule.trigger === "fixed_shell" && schedule.action !== "shell") invalid(path, "fixed_shell requires a shell action")
   if (schedule.kind === "cron") {
     if (!schedule.cron) invalid(path, "cron schedules require cron")
     validateCron(schedule.cron)
@@ -1188,6 +1231,45 @@ function validateSchedule(schedule: Schedule, path?: string): void {
   }
   if (schedule.trigger === "run_skill" && !schedule.skill) invalid(path, "run_skill requires skill")
   if (schedule.grants) validateGrants(schedule.grants, path)
+}
+
+function validateShell(schedule: Schedule, path?: string): void {
+  if (schedule.trigger !== "fixed_shell") invalid(path, "shell action requires trigger fixed_shell")
+  if ((schedule.prompt ?? "").trim()) invalid(path, "fixed shell cannot include a prompt")
+  if (schedule.sessionID || schedule.target || schedule.skill) invalid(path, "fixed shell cannot include a session, target, or skill")
+  const command = schedule.command?.trim() ?? ""
+  if (!command || command.includes("\0")) invalid(path, "shell command must not be empty")
+  if (schedule.command !== command) invalid(path, "shell command must not have surrounding whitespace")
+  if (!schedule.shell || !/^\/(?:[^/\s]+\/)*[^/\s]+$/.test(schedule.shell)) invalid(path, "shell must be an absolute path")
+  if (!schedule.location?.trim() || /[\r\n]/.test(schedule.location)) invalid(path, "location must be a single line")
+  if (!schedule.projectKey || !schedule.projectPath || !canonicalAbsolute(schedule.projectPath)) {
+    invalid(path, "shell action requires a project key and a canonical project path")
+  }
+  if (!schedule.directory || !canonicalAbsolute(schedule.directory)) invalid(path, "directory must be a canonical absolute path")
+  if (
+    schedule.deadlineMs === undefined ||
+    !Number.isInteger(schedule.deadlineMs) ||
+    schedule.deadlineMs < 1 ||
+    schedule.deadlineMs > 30 * 60 * 1000
+  ) {
+    invalid(path, "deadline_ms must be from 1 to 1800000")
+  }
+}
+
+function shellFields(schedule: Schedule): string[] {
+  return [
+    ...(schedule.command === undefined ? [] : ["command"]),
+    ...(schedule.shell === undefined ? [] : ["shell"]),
+    ...(schedule.location === undefined ? [] : ["location"]),
+    ...(schedule.directory === undefined ? [] : ["directory"]),
+    ...(schedule.deadlineMs === undefined ? [] : ["deadline_ms"]),
+  ]
+}
+
+function canonicalAbsolute(value: string): boolean {
+  if (!value.startsWith("/") || value.includes("\0")) return false
+  if (value.length > 1 && value.endsWith("/")) return false
+  return value.split("/").every((part, index) => index === 0 || (part !== "" && part !== "." && part !== ".."))
 }
 
 function validateGrants(grants: readonly { permission: string; pattern: string }[], path?: string) {

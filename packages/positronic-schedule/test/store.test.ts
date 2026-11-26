@@ -211,7 +211,7 @@ describe("ScheduleStore", () => {
   })
 
   test("keeps the historical v1 authorization fingerprint payload unchanged", async () => {
-    const { schedules } = await store()
+    const { home, schedules } = await store()
     const created = await Effect.runPromise(schedules.create({
       name: "fingerprint-v1", kind: "once", runAt: now + 60_000, trigger: "wake_session", sessionID: "ses_123",
       prompt: "Run the check.", projectKey: "sample", projectPath: "/projects/sample",
@@ -235,6 +235,148 @@ describe("ScheduleStore", () => {
     expect(Authorization.authorizationFingerprint(created.schedule)).toBe(
       new Bun.CryptoHasher("sha256").update(legacyPayload).digest("hex"),
     )
+    const markdown = await readFile(join(home, "schedules", "fingerprint-v1.md"), "utf8")
+    expect(markdown).not.toContain("\naction:")
+    expect(markdown).not.toContain("\ncommand:")
+  })
+
+  test("reads a prompt definition written before the shell action existed", async () => {
+    const { home, schedules } = await store()
+    const id = "11111111-1111-4111-8111-111111111111"
+    const markdown = `---
+schema_version: 1
+id: ${JSON.stringify(id)}
+name: "historical-prompt"
+enabled: true
+kind: "once"
+trigger: "wake_session"
+run_at: ${now + 60_000}
+project_key: "sample"
+project_path: "/projects/sample"
+session_id: "ses_123"
+created_at: ${now}
+updated_at: ${now}
+---
+Run the check.
+`
+    await mkdir(join(home, "schedules"), { recursive: true })
+    await writeFile(join(home, "schedules", "historical-prompt.md"), markdown)
+    const loaded = await Effect.runPromise(schedules.get("historical-prompt"))
+    const legacyPayload = JSON.stringify({
+      id,
+      name: "historical-prompt",
+      kind: "once",
+      trigger: "wake_session",
+      prompt: "Run the check.",
+      cron: undefined,
+      intervalMs: undefined,
+      runAt: now + 60_000,
+      projectKey: "sample",
+      projectPath: "/projects/sample",
+      sessionID: "ses_123",
+      skill: undefined,
+      grants: [],
+    })
+    expect(loaded.schedule.action).toBeUndefined()
+    expect(Authorization.authorizationFingerprint(loaded.schedule)).toBe(
+      new Bun.CryptoHasher("sha256").update(legacyPayload).digest("hex"),
+    )
+  })
+
+  test("stores a fixed shell action and rejects an empty command or a prompt mixed with shell fields", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "fixture-report",
+      kind: "interval",
+      intervalMs: 60_000,
+      trigger: "fixed_shell",
+      action: "shell",
+      command: "printf ready",
+      shell: "/bin/sh",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      location: "local",
+      directory: "/projects/fixture",
+      deadlineMs: 60_000,
+    }))
+    expect(created.schedule).toMatchObject({
+      action: "shell",
+      command: "printf ready",
+      shell: "/bin/sh",
+      location: "local",
+      directory: "/projects/fixture",
+      deadlineMs: 60_000,
+      prompt: "",
+    })
+    const reloaded = await Effect.runPromise(schedules.get("fixture-report"))
+    expect(Authorization.authorizationFingerprint(reloaded.schedule)).toBe(
+      Authorization.authorizationFingerprint(created.schedule),
+    )
+    const digest = JSON.stringify({
+      id: created.schedule.id,
+      name: "fixture-report",
+      kind: "interval",
+      trigger: "fixed_shell",
+      cron: undefined,
+      intervalMs: 60_000,
+      runAt: undefined,
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      sessionID: undefined,
+      action: "shell",
+      command: "printf ready",
+      shell: "/bin/sh",
+      location: "local",
+      directory: "/projects/fixture",
+      deadlineMs: 60_000,
+      authorizationVersion: 3,
+      skill: undefined,
+      grants: [],
+    })
+    expect(Authorization.authorizationFingerprint(created.schedule)).toBe(
+      new Bun.CryptoHasher("sha256").update(digest).digest("hex"),
+    )
+
+    await expect(Effect.runPromise(schedules.create({
+      name: "empty-command",
+      kind: "once",
+      runAt: now + 1,
+      trigger: "fixed_shell",
+      action: "shell",
+      command: "   ",
+      shell: "/bin/sh",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      location: "local",
+      directory: "/projects/fixture",
+      deadlineMs: 60_000,
+    }))).rejects.toMatchObject({ reason: "invalid-input" })
+
+    await expect(Effect.runPromise(schedules.create({
+      name: "prompt-and-shell",
+      kind: "once",
+      runAt: now + 1,
+      trigger: "wake_session",
+      sessionID: "ses_123",
+      prompt: "Run the check.",
+      command: "printf ready",
+    }))).rejects.toMatchObject({ reason: "invalid-input" })
+
+    await expect(Effect.runPromise(schedules.create({
+      name: "shell-with-prompt",
+      kind: "once",
+      runAt: now + 1,
+      trigger: "fixed_shell",
+      action: "shell",
+      prompt: "Run the check.",
+      command: "printf ready",
+      shell: "/bin/sh",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      location: "local",
+      directory: "/projects/fixture",
+      deadlineMs: 60_000,
+    }))).rejects.toMatchObject({ reason: "invalid-input" })
   })
 
   test("audit reports the Markdown authorization and index drift without reconciling it", async () => {
