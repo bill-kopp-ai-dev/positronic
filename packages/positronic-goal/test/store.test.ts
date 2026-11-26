@@ -331,6 +331,103 @@ describe("GoalStore", () => {
     expect(await Effect.runPromise(goalStore.context("session-1"))).toBeUndefined()
   })
 
+  test("reads a v1 shard as revision 1 with continuation off", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-store-"))
+    const goalStore = new GoalStore({ home, now: () => 1_700_000_000_000 })
+    const created = await create(goalStore)
+    const path = join(home, "goals", "session-1.json")
+    const { revision: _revision, continuation: _continuation, review: _review, ...v1 } = created
+    await Bun.write(path, JSON.stringify(v1))
+
+    const restored = await Effect.runPromise(goalStore.read("session-1"))
+    expect(restored).toMatchObject({ revision: 1, continuation: "off", id: created.id })
+    expect(restored?.review).toBeUndefined()
+  })
+
+  test("increments revision on lifecycle writes and keeps continuation across resume", async () => {
+    const goalStore = await store()
+    const created = await create(goalStore)
+    expect(created).toMatchObject({ revision: 1, continuation: "off" })
+
+    const opted = await Effect.runPromise(goalStore.setContinuation("session-1", "on"))
+    expect(opted).toMatchObject({ revision: 2, continuation: "on" })
+    const same = await Effect.runPromise(goalStore.setContinuation("session-1", "on"))
+    expect(same.revision).toBe(2)
+
+    const paused = await Effect.runPromise(goalStore.pause("session-1", "operator request"))
+    expect(paused).toMatchObject({ revision: 3, continuation: "on", status: "paused" })
+    const resumed = await Effect.runPromise(goalStore.resume("session-1"))
+    expect(resumed).toMatchObject({ revision: 4, continuation: "on", status: "active" })
+
+    const blocked = await Effect.runPromise(goalStore.block("session-1", "external window"))
+    expect(blocked.revision).toBe(5)
+    await Effect.runPromise(goalStore.resume("session-1"))
+    const used = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 10 }))
+    expect(used.revision).toBe(6)
+    const limited = await Effect.runPromise(goalStore.updateLimits("session-1", { maxTurns: 1, maxTokens: 10 }))
+    expect(limited).toMatchObject({ revision: 7, status: "budget_limited", continuation: "on" })
+    await Effect.runPromise(goalStore.updateLimits("session-1", { maxTurns: 10, maxTokens: 1000 }))
+    await Effect.runPromise(goalStore.resume("session-1"))
+    const edited = await Effect.runPromise(goalStore.edit("session-1", "Ship the verified package"))
+    expect(edited.revision).toBe(10)
+    const completed = await Effect.runPromise(goalStore.complete("session-1", evidence))
+    expect(completed).toMatchObject({ revision: 11, continuation: "on", status: "complete" })
+  })
+
+  test("reconciles one decision only for the current goal revision", async () => {
+    const goalStore = await store()
+    const created = await create(goalStore)
+    const decision = {
+      kind: "continue" as const,
+      decisionID: "decision-1",
+      goalID: created.id,
+      revision: created.revision,
+      reason: "objective still open",
+    }
+
+    const first = await Effect.runPromise(goalStore.recordDecision("session-1", decision))
+    const second = await Effect.runPromise(goalStore.recordDecision("session-1", decision))
+    expect(second).toEqual(first)
+    expect(first).toMatchObject({ state: "decided", decision: "continue", decisionID: "decision-1" })
+
+    await expect(
+      Effect.runPromise(goalStore.recordDecision("session-1", { ...decision, reason: "different" })),
+    ).rejects.toMatchObject({ reason: "invalid-input" })
+    await expect(
+      Effect.runPromise(goalStore.recordDecision("session-1", { kind: "continue" })),
+    ).rejects.toMatchObject({ reason: "invalid-input", message: "invalid goal decision" })
+    await expect(
+      Effect.runPromise(
+        goalStore.recordDecision("session-1", {
+          kind: "propose_complete",
+          decisionID: "decision-2",
+          goalID: created.id,
+          revision: created.revision,
+          evidence: { summary: "no" },
+        }),
+      ),
+    ).rejects.toMatchObject({ reason: "invalid-input" })
+
+    await Effect.runPromise(goalStore.pause("session-1", "operator request"))
+    await expect(
+      Effect.runPromise(goalStore.recordDecision("session-1", decision)),
+    ).rejects.toMatchObject({ reason: "invalid-transition", message: "decision revision is not current" })
+
+    const current = await Effect.runPromise(goalStore.read("session-1"))
+    const proposed = await Effect.runPromise(
+      goalStore.recordDecision("session-1", {
+        kind: "propose_complete",
+        decisionID: "decision-3",
+        goalID: created.id,
+        revision: current?.revision,
+        evidence,
+      }),
+    )
+    expect(proposed).toMatchObject({ state: "decided", decision: "propose_complete", evidence })
+    expect(JSON.stringify(proposed)).not.toContain("prompt")
+    expect((await Effect.runPromise(goalStore.read("session-1")))?.status).toBe("paused")
+  })
+
   test("clears a goal shard", async () => {
     const goalStore = await store()
     await create(goalStore)

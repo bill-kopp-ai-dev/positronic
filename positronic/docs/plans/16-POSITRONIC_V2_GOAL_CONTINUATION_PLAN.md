@@ -1,40 +1,346 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**PRIORITÁRIO.** Integrar o `/goal` existente ao runner V2 e pilotar continuação optante para um objetivo sem trabalho em segundo plano. Contexto e contabilidade de goal no legado já existem. O upstream fornece a referência de revisão ao ficar ocioso e proteção contra estagnação. [OpenCode PR #59437](https://github.com/anomalyco/opencode/pull/59437) · [SHA 8de03239754b](https://github.com/anomalyco/opencode/commit/8de03239754b44d2c7f3ffd6b689020edef9f8b3) · [ADR 0009](../decisions/0009-goals.md)
+**Prioridade alta · Etapa 1 no checkout.** Integrar o `/goal` existente ao
+runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
+trabalho em segundo plano. Contexto, limites e evidência já existem no
+`Goal.Service`. A execução que os consome hoje é a do processor legado. O
+upstream é a referência de revisão ao ficar ocioso e de proteção contra
+estagnação.
+[OpenCode PR #59437](https://github.com/anomalyco/opencode/pull/59437) ·
+[SHA 8de03239754b](https://github.com/anomalyco/opencode/commit/8de03239754b44d2c7f3ffd6b689020edef9f8b3) ·
+[ADR 0009](../decisions/0009-goals.md)
 
-## Análise de relevância e prioridade
+## Entregas e dependências
 
-O plano fecha uma lacuna concreta entre as goals persistidas e o runner V2. O `Goal.Service` já mantém objetivo, lifecycle, limites de uso e evidência de conclusão, mas contexto e contabilidade estão integrados ao fluxo legado. O V2 tem seu próprio runner, inbox durável e coordenador por sessão; sem integração, goals não acompanham esse caminho de execução de forma completa.
+- [x] **Revisão do plano.** Conferir o checkout, o contrato entregue pelo
+  [Plano 15](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) e o estado real de
+  goal, runner e origem de execução. Registrar lacunas antes de implementar.
+- [x] **Etapa 1 — Geração, opt-in e decisão persistida no goal.** Sem chamada
+  ao modelo e sem acordar o runner.
+- [ ] **Etapa 2 — Contexto e contabilidade no caminho V2.** Continuação
+  automática permanece desligada. O processor legado continua a funcionar.
+- [ ] **Etapa 3 — Fronteira de ociosidade no runner.** O Core oferece o gancho;
+  o adapter Positronic decide. Nesta etapa o gancho só observa e recusa.
+- [ ] **Etapa 4 — Revisor estruturado e admissão da continuação.**
+- [ ] **Etapa 5 — Humano, agenda e origem ambígua.** Consome o marcador das
+  fases 2–3 do Plano 15.
+- [ ] **Etapa 6 — Estagnação, orçamento e recuperação após queda.**
+- [ ] **Etapa 7 — CLI, HTTP, TUI e piloto.**
+- [ ] **Etapa 8 — ADR 0009, guia e registro de execução.**
 
-A integração melhora continuidade em tarefas longas: uma goal optante pode ser revisada na fronteira de ociosidade e continuar sem exigir um novo prompt do operador a cada pausa. Isso permanece sem trabalho em segundo plano e sem conceder autoridade adicional: entradas humanas têm prioridade, o revisor não recebe ferramentas, a continuação usa a política efetiva da sessão e conclusão continua exigindo evidência estruturada.
+A qualificação da release instalada do Plano 15 não bloqueia este plano. O
+que este plano consome já está no checkout: origem durável no inbox, um
+corte de seleção por turno, grants só na cadeia da agenda e recuperação que
+não repete trabalho com possível efeito. A Fase 5 do Plano 15 ainda deixa em
+aberto a leitura por uma versão anterior instalada e a qualificação no host;
+isso não muda o contrato de origem.
 
-O custo é transversal: serviço e contexto de goal, contabilidade, runner/coordenador V2, ordem de admissão do inbox e superfície de status. Os riscos centrais são decisões obsoletas após edição ou entrada humana, contabilização duplicada de uso e replay de trabalho com efeitos após queda. A recuperação V2 precisa ser explícita e observável; não se deve repetir automaticamente uma operação cujo resultado seja incerto.
+Fora de escopo: jobs em segundo plano, sessão filha criada pela agenda,
+nova autoridade de ferramenta, mudança de baseline do OpenCode e migração
+do processor legado. Uma sessão filha do Plano 15 é outra `sessionID` e não
+herda o shard de goal do pai. Trabalho em segundo plano, quando a conclusão
+depender dele, faz o piloto pausar ou aguardar.
 
-**Prioridade recomendada:** alta, pois habilita goals no runtime V2 e reduz interrupções do operador. Executar em etapas: primeiro integrar contexto e contabilidade no V2; depois implementar continuação automática opt-in, condicionada à serialização na fronteira de ociosidade, respeito à prioridade humana, limites de orçamento e política explícita de recuperação.
+## O que o Plano 15 entrega para este plano
+
+Revisão de 2026-11-26. Fases 1–4 e 6 do Plano 15 estão implementadas no
+checkout. A Fase 5 tem superfícies e piloto de fixture; rollback em versão
+anterior instalada continua ação do operador.
+
+| Contrato do Plano 15 | Uso neste plano |
+| --- | --- |
+| `SessionInput.Origin` é `human` ou `schedule` com `scheduleID` e `runID`. A API pública de prompt não forja origem nem grants. | A continuação de goal é uma terceira origem interna, atribuída só pelo servidor. Não reutiliza a origem `schedule` e não passa pela API pública. |
+| `SessionExecutionOrigin.fromInputs` marca a cadeia como ambígua quando as entradas promovidas não compartilham a mesma origem. Origem ausente no replay conta como humana. | O revisor só corre quando a última cadeia promovida é humana e não ambígua. Agenda ou ambiguidade adiam a revisão até uma entrada humana posterior. |
+| Seleção: `steer` humano precede; sem steer, no máximo uma entrada de agenda por turno; `queue` humano à frente conserva a vez. | A revisão acontece depois de esgotar `steer` e `queue` já admitidos. Uma entrada humana que chegue durante a revisão ou entre a decisão e a promoção invalida a continuação. |
+| Grants da agenda valem só na cadeia daquele run. O turno humano seguinte usa a política da sessão. Eventos `Tool.Called`, `Tool.Success` e `Tool.Failed` carregam a proveniência. | A continuação usa a política efetiva da sessão, com origem própria. Não herda grants da agenda. A primeira ferramenta depois da retomada humana ou da continuação segue a origem nova. |
+| Recibo V2: intenção, admissão, promoção, fechamento e `uncertain`. Cadeia promovida ou com possível efeito não é reexecutada no restart. | A revisão e a intenção de continuação têm identidade própria. Depois da promoção, a queda segue a mesma política: reconciliar e não repetir efeito incerto. |
+| Fase 6: uma filha por ocorrência, ID derivado do `run.id`, sem herdar a superfície geral de delegação do Plano 19. | O goal continua preso à sessão dona do shard. A filha da agenda não dispara revisão do goal do pai. |
+
+## Como o código se comporta hoje
+
+Revisão de 2026-11-26 sobre as fontes do checkout.
+
+| Área | Estado no Positronic | Trabalho para este plano |
+| --- | --- | --- |
+| Goal | `@positronic/goal` persiste um shard JSON por sessão em `$POSITRONIC_HOME/goals/<sessionID>.json`. No máximo um goal não terminal. Estados: `active`, `paused`, `blocked`, `budget_limited`, `complete`. `recordUsage` soma turnos e tokens e move para `budget_limited` por turnos, tokens ou duração. Não há chave de idempotência: a mesma chamada soma de novo. `noProgressTurns` é zerado a cada uso. Não há revisão, opt-in de continuação nem recibo de decisão. | Acrescentar geração, opt-in e recibo de revisão de forma compatível com shards v1. Contabilizar cada operação uma vez. [Schema](../../../packages/positronic-goal/src/schema.ts) · [Store](../../../packages/positronic-goal/src/store.ts) · [Service](../../../packages/positronic-goal/src/service.ts) |
+| Contexto | `Goal.Service.context` emite `<positronic_active_goal>` só para status `active`, com objetivo cortado em 2000 caracteres e rótulo de dado não confiável. A injeção está em `packages/opencode/src/session/system.ts`, no fluxo legado. O system context V2 em `packages/opencode/src/system-context/positronic.ts` não lê o goal. A ADR 0009 ainda marca essa injeção V2 como pendência de F1.8. | Injetar o mesmo texto no contexto da sessão V2, sem duplicar na sessão que ainda passa pelo legado. |
+| Contabilidade | `packages/opencode/src/session/processor.ts` chama `recordUsage` no fim do passo legado. O runner V2 em `packages/core/src/session/runner/llm.ts` não chama o goal. | Encaminhar uso observado do turno V2 com identidade de operação. Manter o processor legado. |
+| Ociosidade V2 | `SessionRunner.run` promove `steer` e depois `queue` num laço. Publica `idle` no `ensuring`, depois de o laço terminar. Não há gancho entre “inbox vazio” e “idle”. `SessionExecution.wake` só drena entradas já admitidas. | Decidir a continuação antes de publicar `idle`. Se a continuação for admitida, o mesmo drain segue. Se for recusada, publicar `idle` como hoje. |
+| Origem | `execution-origin.ts` e o inbox distinguem humano, agenda e cadeia ambígua. O runner repassa `origin` aos eventos de ferramenta. | Ler essa origem na fronteira de ociosidade. Introduzir origem interna `goal` só no adapter, com `goalID` e ID da decisão. |
+| Superfície | CLI `goal`, HTTP `experimental/positronic/goal/:sessionID` e `/goal-workshop` cobrem criar, editar, pausar, retomar, limpar e ler. O workshop não mostra revisão, opt-in nem motivo de espera. | Estender leitura e o opt-in. Conclusão continua exigindo `goal_complete` com evidência. |
+| Upstream | O PR #59437 revisa ao ficar ocioso, limita iterações e trata repetição sem progresso. Não é o modelo de inbox, origem de agenda nem shard de goal do Positronic. | Portar o comportamento de revisão e de estagnação. Não copiar o loop legado nem a persistência upstream. |
+
+O Core não depende de `@positronic/goal`. O gancho de ociosidade fica no
+Core com implementação vazia. A política, o shard e o modelo do revisor
+ficam no adapter de `opencode serve`.
+
+## O que aproveitar do OpenCode
+
+O plano usa o comportamento descrito no PR #59437 e no commit `8de03239754b`,
+não um backport integral. Se aparecer um commit menor e autocontido,
+ensaiá-lo com `positronic/scripts/positronic-fork.py` e registrar SHA,
+adaptação e regressão conforme a
+[ADR 0001](../decisions/0001-fork-strategy.md).
+
+| Comportamento de referência | Aplicação ao Positronic |
+| --- | --- |
+| Ao terminar o trabalho visível, um revisor sem ferramentas olha o objetivo e o recorte recente e escolhe continuar, parar ou declarar conclusão. | Mesmas quatro saídas locais: continuar, pausar, aguardar ou propor conclusão. Conclusão só persiste se `Goal.Service.complete` aceitar a evidência. Texto do modelo não completa o goal. |
+| Há teto de iterações e detecção de repetição sem progresso. | Usar os limites já gravados no shard (`maxTurns`, `maxTokens`, `maxDurationSeconds`, `maxNoProgressTurns`) mais tetos próprios da revisão: duração, tokens e uma revisão por fronteira de ociosidade. |
+| A continuação não deve furar a fila de uma mensagem humana que chegou no meio. | Invalidar a decisão se a geração mudar ou se o inbox ganhar `steer` ou `queue` humano antes da promoção. |
 
 ## Contrato
 
-- Reusar o armazenamento por sessão, estados, limites e evidência estruturada do `Goal.Service`. Definir uma revisão ou token de geração que muda em edição, pausa e troca de goal. Uma decisão obtida para outra revisão perde validade.
-- Rodar o revisor na fronteira de ociosidade do drain V2, depois de tratar entradas já admitidas. Dar prioridade a `steer` e `queue` humanos. A checagem final de inbox e revisão precisa ser válida até a próxima promoção. Se uma entrada humana concorrer durante a revisão ou entre admissão e promoção da continuação, invalidar ou adiar a continuação conforme sua revisão e ceder o próximo turno.
-- Limitar modelo elegível, recorte de histórico, duração, tokens de revisão, iterações e estagnação. Reservar e contabilizar uso de revisão e execução no saldo do mesmo goal, com identidade por operação para contabilizar uma vez. Contabilizar a revisão que foi iniciada mesmo se sua decisão for descartada, conforme uso observado e política para uso incerto.
-- Validar resposta estruturada do revisor. Continuar com uma entrada interna identificada, pausar, aguardar ou propor conclusão. Conclusão segue a validação de evidência existente. O revisor opera sem ferramentas. A continuação usa a política efetiva da sessão, com origem própria registrada pelo servidor. Grants de agenda e de operações delegadas ficam vinculados às origens que os receberam. No piloto, se o último trabalho da sessão foi admitido por uma agenda ou se sua origem for ambígua, aguardar uma entrada humana antes de voltar a revisar o goal. [Plano 15 — Agenda](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md)
-- O piloto pausa ou aguarda quando houver trabalho em segundo plano e a conclusão depender dele. Após queda, reconciliar a revisão e a intenção já admitida. O trabalho que poderia ter efetuado uma operação exige a política explícita de recuperação do V2. Uma continuação automática do processo anterior só volta a valer pela política definida e observável para esse estado.
+- Reusar armazenamento, estados, limites e evidência do `Goal.Service`. A
+  geração muda em editar, pausar, retomar, bloquear, completar, limpar e
+  trocar o opt-in. Decisão feita para outra geração não admite continuação.
+- O revisor corre na fronteira de ociosidade do drain V2, depois das
+  entradas já admitidas. `steer` e `queue` humanos têm prioridade. A checagem
+  final de inbox e de geração precisa continuar válida até a promoção. Se uma
+  entrada humana chegar durante a revisão ou entre a admissão e a promoção,
+  descartar a continuação e ceder o turno.
+- Limitar modelo elegível, recorte de histórico, duração, tokens de revisão,
+  iterações e estagnação. Reservar e contabilizar revisão e execução no mesmo
+  saldo, com identidade por operação. Contabilizar a revisão iniciada mesmo
+  se a decisão for descartada, pelo uso observado. Uso incerto fica registrado
+  e não é somado de novo até haver evidência.
+- A resposta do revisor é estruturada. Continuar admite uma entrada interna
+  com ID estável por decisão. Pausar, aguardar ou propor conclusão não
+  admitem prompt. Conclusão usa a validação de evidência existente. O revisor
+  não recebe ferramentas. A continuação usa a política efetiva da sessão.
+- Grants de agenda e de operações delegadas permanecem nas origens que os
+  receberam. No piloto, se o último trabalho promovido foi de agenda ou a
+  origem for ambígua, aguardar entrada humana antes de voltar a revisar.
+- O piloto pausa ou aguarda quando houver trabalho em segundo plano e a
+  conclusão depender dele. Após queda, reconciliar revisão e intenção já
+  admitida. Trabalho que possa ter efetuado uma operação segue a política
+  V2 já usada pela agenda: não repetir automaticamente. Uma continuação do
+  processo anterior só volta a valer por política explícita e observável.
 
-## Implementação
+## Etapa 1 — Geração, opt-in e decisão persistida
 
-1. Definir o contrato de revisão com o adapter Positronic no servidor. Mapear configuração, estado exibido no `/goal`, integração de Context Source e contabilidade legada. Exercitar contexto e consumo no runner V2 com continuação automática desativada. Atualizar a ADR 0009 ao fechar o contrato de continuação, orçamento e retomada.
-2. Adicionar o ponto de integração V2 ao coordenador ou runner respeitando a propriedade do drain e a ordem de promoção do inbox. Manter a implementação Positronic atrás da fronteira de serviços do Core. Definir decisão atômica ou condicionada à revisão entre checar prioridade, persistir intenção e admitir continuação.
-3. Implementar revisor estruturado com orçamento, histórico delimitado e cancelamento. Registrar revisão, geração, motivo e uso. Se a continuação for aceita, admitir pelo inbox com ID estável por decisão. Usar uma transação quando houver um mesmo store e reconciliar por identidade persistida quando os stores forem distintos.
-4. Ligar o opt-in à superfície do goal existente. Exibir revisando, aguardando, pausado ou limitado com motivo. Aplicar interrupção e revogação de forma previsível. Documentar limites, isolamento, recuperação e relação com jobs futuros.
+Sem modelo e sem `wake`. O shard v1 continua legível. Campos novos são
+opcionais na leitura e passam a ser gravados na próxima escrita.
 
-[Serviço do goal](../../../packages/positronic-goal/src/service.ts) · [Store de goal](../../../packages/positronic-goal/src/store.ts) · [Contexto legado](../../../packages/opencode/src/session/system.ts) · [Runner V2](../../../packages/core/src/session/runner/llm.ts) · [Coordenador](../../../packages/core/src/session/run-coordinator.ts)
+- [x] Acrescentar `revision` numérica ao shard. Incrementar em `edit`,
+  `updateLimits`, `pause`, `resume`, `block`, `complete` e na troca do
+  opt-in. `create` começa em 1. Shards antigos sem o campo leem como
+  revisão 1 até a próxima escrita.
+- [x] Acrescentar opt-in `continuation` com valores `off` e `on`. O default
+  de shard novo e de shard antigo é `off`. `resume` não liga o opt-in.
+  `pause`, `block`, `budget_limited` e `complete` não disparam revisão.
+- [x] Persistir o recibo da última revisão no shard ou num arquivo irmão
+  por `goalID`: ID da decisão, revisão, estado (`absent`, `started`,
+  `decided`, `admitted`, `promoted`, `discarded`, `uncertain`), motivo,
+  uso observado e IDs de mensagem quando existirem. Não gravar o prompt
+  completo nem segredos no recibo exposto à interface.
+- [x] Definir a decisão estruturada: `continue`, `pause`, `wait`,
+  `propose_complete`. `propose_complete` carrega `GoalEvidence`. Validar
+  com schema. Resposta fora do schema é decisão inválida, não continuação.
+- [x] Cobrir no `packages/positronic-goal`: shard v1, incremento de revisão,
+  opt-in default, recibo idempotente para o mesmo ID de decisão e recusa
+  de decisão cuja revisão não é a atual.
 
-## Verificação e recuperação
+**Concluída quando** um shard anterior abrir com continuação desligada e a
+mesma decisão só reconciliar com o mesmo goal, a mesma revisão e o mesmo ID.
 
-- Cobrir cada decisão, evidência inválida, orçamento esgotado, resposta inválida, repetição sem progresso e modelo indisponível. Provar que o contexto atualizado e o uso chegam à sessão certa e que revisão descartada tem contabilidade coerente.
-- Exercitar `steer` e `queue` antes e durante a revisão e após a admissão da continuação, além de edição, pausa, interrupção e chamadas concorrentes de retomada. Simular queda entre decisão e admissão e durante um turno com ferramenta. Contar entradas, uso e efeitos na fixture. No encontro com o Plano 15, verificar que o goal aguarda após a agenda e que a primeira ferramenta após a retomada segue a política da nova origem.
-- Rodar testes focados de goals, runner, histórico e inbox. Medir custo e latência com histórico longo. Desativar a continuação, preservar objetivo, saldo e recibos e confirmar que a retomada manual volta a operar.
+## Etapa 2 — Contexto e contabilidade no caminho V2
+
+A continuação segue desligada. Esta etapa faz o turno V2 enxergar o goal e
+descontar o saldo uma vez.
+
+- [ ] Injetar `Goal.Service.context` no system context da sessão V2 pelo
+  produtor Positronic já registrado em `opencode`. Usar o mesmo texto e o
+  mesmo corte de 2000 caracteres. Não injetar para status diferente de
+  `active`.
+- [ ] Evitar duas injeções na sessão que ainda monta contexto pelo
+  `session/system.ts` e pelo registry V2. Um teste de composição deve ver
+  um único bloco `<positronic_active_goal>`.
+- [ ] Encaminhar o uso do turno V2 para o saldo do goal com uma chave
+  `(sessionID, operationID)`. Repetir a mesma chave não soma de novo.
+  Uso do processor legado permanece; a chave nova não altera chamadas
+  legadas que só passam `{ turns, tokens }`.
+- [ ] Separar uso de revisão e uso de execução na chave, para a Etapa 4
+  contabilizar a revisão descartada sem misturar com o turno seguinte.
+- [ ] Testar contexto na sessão certa, goal pausado sem bloco, soma única
+  e segunda entrega da mesma operação.
+
+**Concluída quando** um turno V2 de fixture com goal ativo mostrar o bloco
+no contexto e o saldo refletir uma única escrita de uso.
+
+## Etapa 3 — Fronteira de ociosidade no runner
+
+O runner ainda não chama modelo de revisão. O gancho existe e o default
+não admite nada.
+
+- [ ] Definir no Core um serviço interno de fronteira de ociosidade, com
+  implementação vazia. O adapter Positronic substitui o serviço na
+  composição de `opencode serve`. Pacotes Core e Server continuam sem
+  depender de `@positronic/goal`.
+- [ ] Chamar o gancho dentro de `SessionRunner.run`, no ponto em que o laço
+  não tem `steer` nem `queue` pendente e ainda não publicou `idle`.
+  Passar `sessionID` e a origem da última cadeia promovida
+  (`SessionExecutionOrigin`). Não passar grants.
+- [ ] Se o gancho admitir uma entrada, o mesmo drain a promove pela seleção
+  existente. Se recusar ou não houver opt-in, o fluxo publica `idle` como
+  hoje.
+- [ ] Provar com teste de runner que inbox vazio publica `idle` quando o
+  gancho recusa, e que uma entrada admitida pelo gancho entra no turno
+  seguinte sem um `wake` externo.
+- [ ] Provar que `steer` ou `queue` já pendente impede a chamada ao gancho.
+
+**Concluída quando** a suíte do runner cobrir recusa, admissão interna e
+precedência do inbox, com a continuação de goal ainda desligada no adapter.
+
+## Etapa 4 — Revisor estruturado e admissão
+
+- [ ] Implementar o revisor no adapter. Modelo elegível da sessão; se o
+  modelo estiver indisponível, aguardar sem admitir continuação e sem
+  trocar de modelo. Histórico delimitado. Timeout de duração e teto de
+  tokens da revisão. Cancelar se a sessão for interrompida ou a geração
+  mudar durante a chamada.
+- [ ] O revisor não recebe o registry de ferramentas. A chamada é um único
+  `llm.stream` ou o equivalente já usado para um turno sem tools, isolado
+  do turno do agente.
+- [ ] Gravar `started` antes da chamada. Ao terminar, gravar `decided` com
+  motivo e uso. Contabilizar esse uso na chave da revisão mesmo se a
+  decisão for descartada depois.
+- [ ] Para `continue`, admitir no inbox com ID de mensagem derivado do ID
+  da decisão, entrega `queue`, origem interna `goal` (`goalID`, decision
+  ID, revisão). `resume: false` na admissão; o drain atual promove em
+  seguida. Repetir a mesma decisão reencontra a mesma entrada.
+- [ ] Para `pause`, chamar `Goal.Service.pause` com o motivo. Para `wait`,
+  não admitir e publicar `idle`. Para `propose_complete`, chamar
+  `complete` com a evidência; evidência inválida não completa e não
+  continua — o recibo fica `decided` com motivo `invalid-evidence`.
+- [ ] Se goal e inbox não compartilham a mesma transação, reconciliar pela
+  identidade persistida: decisão `admitted` sem linha no inbox pode
+  readmitir a mesma identidade; decisão `promoted` não readmite.
+
+**Concluída quando** cada saída do revisor de fixture produzir um único
+efeito observável: uma entrada, uma pausa, uma espera ou uma conclusão
+validada.
+
+## Etapa 5 — Humano, agenda e origem ambígua
+
+- [ ] Não revisar quando a última cadeia promovida tem origem `schedule`
+  ou `ambiguous: true`. Guardar motivo `waiting-human` no recibo. A
+  próxima cadeia humana não ambígua reabre a revisão se o opt-in seguir
+  ligado e a geração for a mesma.
+- [ ] Se `steer` ou `queue` humano chegar durante o revisor, descartar a
+  decisão, contabilizar o uso já observado e promover a entrada humana.
+- [ ] Se a entrada humana chegar depois da admissão da continuação e antes
+  da promoção, a seleção existente dá a vez ao `steer`. A entrada de goal
+  só promove se continuar sendo a próxima da fila e a geração ainda
+  valer. Geração diferente marca a entrada como descartada e a retira da
+  seleção, no mesmo padrão de disposição do Plano 15.
+- [ ] A continuação não herda `scheduleID` nem grants. A primeira
+  ferramenta do turno de goal usa a política da sessão. Um turno humano
+  depois disso também não herda autoridade do goal além da política normal.
+- [ ] Sessão filha de agenda não lê o goal do pai. Goal no pai não revisa
+  por causa de atividade só na filha.
+- [ ] Cobrir: agenda como último trabalho, origem mista, steer durante a
+  revisão, queue humano à frente, edição da goal com continuação já
+  admitida, pausa e duas chamadas concorrentes de retomada.
+
+**Concluída quando** a fixture mostrar o goal aguardando após a agenda e a
+primeira ferramenta após a retomada atribuída à origem nova.
+
+## Etapa 6 — Estagnação, orçamento e recuperação
+
+- [ ] Aplicar `maxTurns`, `maxTokens` e `maxDurationSeconds` antes de chamar
+  o revisor. Saldo esgotado move para `budget_limited` pela transição já
+  existente e não admite continuação.
+- [ ] Contar estagnação com `maxNoProgressTurns` sobre decisões `continue`
+  cujo turno seguinte não alterar o critério registrado nesta etapa
+  (mudança de evidência, de arquivos observados ou de estado do goal).
+  Não usar tamanho de texto como progresso. Ao estourar, pausar com motivo
+  `no-progress` em vez de admitir outra continuação.
+- [ ] Uma revisão por fronteira de ociosidade. O turno nascido da
+  continuação pode continuar por ferramentas, como qualquer turno, e só
+  volta ao revisor quando esse drain for esvaziar de novo.
+- [ ] Após queda, ler o recibo. `started` sem decisão vira `uncertain` se
+  não houver uso observável; se houver uso, contabilizar uma vez e não
+  repetir a chamada sozinho. `decided` ainda não admitida pode repetir a
+  admissão da mesma identidade se a geração e a autorização seguirem
+  válidas. `admitted` pendente pede `wake` só se a entrada continuar
+  pendente. `promoted` ou com possível efeito de ferramenta não repete o
+  turno; fica `uncertain` até evidência de desfecho.
+- [ ] Interrupção e revogação do opt-in no meio da revisão cancelam a
+  decisão e não admitem. Desligar o opt-in preserva objetivo, saldo e
+  recibos. A retomada manual da sessão continua disponível.
+- [ ] Simular queda entre decisão e admissão e durante um turno com
+  ferramenta. Contar entradas no inbox, pedidos ao provider, uso no shard
+  e chamadas de ferramenta.
+
+**Concluída quando** a fixture não mostrar segunda execução de um turno
+que já pode ter produzido efeito, e o saldo não crescer na releitura do
+mesmo recibo.
+
+## Etapa 7 — CLI, HTTP, TUI e piloto
+
+- [ ] Estender o HTTP de goal com opt-in e campos de leitura: revisão,
+  estado da revisão, motivo e saldos. `create` e `edit` aceitam o opt-in
+  sem ligá-lo por omissão. Regenerar o client com `bun run generate` em
+  `packages/client` se o HttpApi público mudar.
+- [ ] Estender a CLI `goal` para mostrar e alterar o opt-in no mesmo
+  serviço. Manter `status`, `pause`, `resume` e `clear`.
+- [ ] No `/goal-workshop`, mostrar opt-in e o estado visível: revisando,
+  aguardando humano, pausado, limitado ou concluído, com o motivo curto.
+  Não disparar revisão ao abrir o workshop.
+- [ ] Piloto num `opencode serve` isolado, HOME temporário, provider de
+  fixture. Goal ativo com opt-in, sessão que fica ociosa, uma continuação
+  admitida, depois uma entrada humana que impede a revisão seguinte.
+  Repetir com opt-in desligado e confirmar que o drain publica `idle`.
+- [ ] Documentar no guia da capability os limites do piloto: sem segundo
+  plano, sem herdar grants de agenda, uma revisão por fronteira, recuperação
+  sem replay de efeito.
+
+**Concluída quando** o mesmo goal puder ser criado com opt-in, revisado uma
+vez e interrompido por entrada humana nas três superfícies de leitura.
+
+## Etapa 8 — ADR e registro
+
+- [ ] Atualizar a ADR 0009 com geração, opt-in, origem `goal`, contabilidade
+  por operação e a política de retomada. Não duplicar o relato nesta ADR e
+  neste plano; o plano guarda a evidência de execução.
+- [ ] Rodar as suítes focadas abaixo com Bun 1.4.2, a partir de cada pacote.
+- [ ] Preencher o registro de execução com política de revisão, consumo da
+  fixture, competição com entrada humana e o que ficou de fora.
+
+## Verificação
+
+Executar com Bun 1.4.2 a partir do pacote. Reusar resultado que continue
+válido para o mesmo artefato.
+
+| Etapas | Verificação de partida |
+| --- | --- |
+| 1 | `packages/positronic-goal` — `bun test test/`. |
+| 2 e 3 | `packages/core` — testes do runner e do system context afetados. `packages/opencode` — teste de contexto Positronic e, se o processor legado for tocado, o teste de usage já existente. |
+| 4–6 | `packages/opencode` — fixture do revisor, inbox e queda. `packages/core` — precedência de `steer`/`queue` se a seleção mudar. |
+| 7 | `packages/tui` — workshop de goal. `bun typecheck` em cada pacote alterado. `bun run generate` em `packages/client` quando o HttpApi mudar. |
+
+Cenários que a suíte precisa nomear, não apenas o caminho feliz:
+
+- decisão `continue`, `pause`, `wait`, `propose_complete`;
+- evidência inválida, orçamento esgotado, resposta ilegível, modelo
+  indisponível, repetição sem progresso;
+- `steer` e `queue` antes da revisão, durante ela e depois da admissão;
+- edição, pausa, interrupção e duas retomadas concorrentes;
+- último trabalho de agenda e origem ambígua;
+- queda entre decisão e admissão e durante turno com ferramenta;
+- opt-in desligado preservando objetivo, saldo e recibos.
 
 ## Registro de execução
 
-Pendente. Registrar política de revisão e reinício, consumo de fixture, competição com entrada humana e fluxo do operador.
+Etapa 1 concluída no checkout em 2026-11-26. `GoalStore` grava `revision`
+(criação em 1) e `continuation` (`off` por omissão). Shard v1 sem esses
+campos lê revisão 1 e continuação desligada. `edit`, `updateLimits`,
+`pause`, `resume`, `block`, `complete` e a troca efetiva do opt-in
+incrementam a revisão. `recordUsage` não incrementa. `resume` não liga o
+opt-in. `recordDecision` valida `continue`, `pause`, `wait` e
+`propose_complete` (esta última com `GoalEvidence`); resposta fora do
+schema é `invalid-input`. A mesma identidade reconcilia sem segunda
+escrita. Outra revisão ou outro goal é `invalid-transition`. O recibo fica
+no shard (`review`) e não guarda o prompt. Sem chamada de modelo e sem
+`wake`. Verificação: `packages/positronic-goal` com Bun 1.4.2, `bun test test/`
+28/28 e `bun typecheck`. Etapas 2–8 pendentes.

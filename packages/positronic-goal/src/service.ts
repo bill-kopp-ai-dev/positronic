@@ -2,7 +2,16 @@ import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { Paths, Projects } from "@positronic/projects"
-import { Goal, GoalError, GoalEvidence, GoalLimits, GoalLimitsUpdate, GoalUsage } from "./schema"
+import {
+  Goal,
+  GoalContinuation,
+  GoalError,
+  GoalEvidence,
+  GoalLimits,
+  GoalLimitsUpdate,
+  GoalReviewReceipt,
+  GoalUsage,
+} from "./schema"
 import { GoalStore } from "./store"
 import type { CreateInput } from "./store"
 
@@ -111,6 +120,10 @@ export interface Interface {
    */
   readonly block: (sessionID: string, reason: string) => Effect.Effect<Goal, GoalError>
   readonly recordUsage: (sessionID: string, usage: GoalUsage) => Effect.Effect<Goal, GoalError>
+  /** Sets continuation opt-in. The same value does not change the revision. Resume never calls this. */
+  readonly setContinuation: (sessionID: string, continuation: GoalContinuation) => Effect.Effect<Goal, GoalError>
+  /** Records a structured decision for the current revision. Invalid input is not a continuation. */
+  readonly recordDecision: (sessionID: string, input: unknown) => Effect.Effect<GoalReviewReceipt, GoalError>
   readonly context: (sessionID: string) => Effect.Effect<string | undefined, GoalError>
 }
 
@@ -146,6 +159,8 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
     complete: store.complete.bind(store),
     block: store.block.bind(store),
     recordUsage: store.recordUsage.bind(store),
+    setContinuation: store.setContinuation.bind(store),
+    recordDecision: store.recordDecision.bind(store),
     context: store.context.bind(store),
   }
 }

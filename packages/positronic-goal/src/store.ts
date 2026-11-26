@@ -5,10 +5,13 @@ import {
   activeGoalContext,
   DEFAULT_LIMITS,
   Goal,
+  GoalContinuation,
+  GoalDecision,
   GoalError,
   GoalEvidence,
   GoalLimits,
   GoalLimitsUpdate,
+  GoalReviewReceipt,
   GoalStatus,
   GoalUsage,
   GOAL_SCHEMA_VERSION,
@@ -77,6 +80,8 @@ export class GoalStore {
             updatedAt: now,
             limits: limits.value,
             progress: { turns: 0, tokens: 0, noProgressTurns: 0 },
+            revision: 1,
+            continuation: "off",
           }
           yield* self.writeUnsafe(goal)
           return goal
@@ -126,13 +131,11 @@ export class GoalStore {
             ? "maximum tokens reached"
             : undefined
         : undefined
-      return {
-        ...goal,
+      return self.revise(goal, {
         objective: trimmed,
         limits,
         ...(goal.status === "active" && reason ? { status: "budget_limited" as const, reason } : {}),
-        updatedAt: self.now(),
-      }
+      })
     })
   }
 
@@ -151,12 +154,10 @@ export class GoalStore {
           : goal.progress.tokens >= limits.maxTokens
             ? "maximum tokens reached"
             : undefined
-      return {
-        ...goal,
+      return self.revise(goal, {
         limits,
-        updatedAt: self.now(),
         ...(goal.status === "active" && reason ? { status: "budget_limited" as const, reason } : {}),
-      }
+      })
     })
   }
 
@@ -172,9 +173,9 @@ export class GoalStore {
         if (!trimmed) {
           return new GoalError({ reason: "invalid-input", message: "pause reason must not be empty" })
         }
-        return { ...goal, status: "paused", updatedAt: self.now(), reason: trimmed }
+        return self.revise(goal, { status: "paused", reason: trimmed })
       }
-      return { ...goal, status: "paused", updatedAt: self.now() }
+      return self.revise(goal, { status: "paused" })
     })
   }
 
@@ -198,14 +199,13 @@ export class GoalStore {
         }
       }
       const now = self.now()
-      return {
-        ...goal,
+      return self.revise(goal, {
         status: "active",
         updatedAt: now,
         runStartedAt: now,
         reason: undefined,
         progress: { ...goal.progress, noProgressTurns: 0 },
-      }
+      })
     })
   }
 
@@ -238,7 +238,7 @@ export class GoalStore {
       if (parsed._tag === "None")
         return new GoalError({ reason: "evidence-required", message: "goal completion requires structured evidence" })
       if (goal.status !== "active") return invalidTransition(goal.status, "complete")
-      return { ...goal, status: "complete", updatedAt: self.now(), evidence: parsed.value, reason: undefined }
+      return self.revise(goal, { status: "complete", evidence: parsed.value, reason: undefined })
     })
   }
 
@@ -258,7 +258,7 @@ export class GoalStore {
     }
     return self.transition(sessionID, (goal) => {
       if (goal.status !== "active") return invalidTransition(goal.status, "block")
-      return { ...goal, status: "blocked", updatedAt: self.now(), reason: trimmedReason }
+      return self.revise(goal, { status: "blocked", reason: trimmedReason })
     })
   }
 
@@ -294,8 +294,69 @@ export class GoalStore {
     })
   }
 
+  setContinuation(sessionID: string, continuation: GoalContinuation): Effect.Effect<Goal, GoalError> {
+    const self = this
+    const parsed = Schema.decodeUnknownOption(GoalContinuation)(continuation)
+    if (parsed._tag === "None") {
+      return Effect.fail(new GoalError({ reason: "invalid-input", message: "continuation must be off or on" }))
+    }
+    return self.transition(sessionID, (goal) => {
+      if (goal.continuation === parsed.value) return goal
+      return self.revise(goal, { continuation: parsed.value })
+    })
+  }
+
+  /**
+   * Persists a structured decision for the current goal revision.
+   * The same decision identity reconciles without a second write.
+   * A decision for another goal or revision is refused.
+   */
+  recordDecision(sessionID: string, input: unknown): Effect.Effect<GoalReviewReceipt, GoalError> {
+    const self = this
+    const parsed = Schema.decodeUnknownOption(GoalDecision)(input)
+    if (parsed._tag === "None") {
+      return Effect.fail(new GoalError({ reason: "invalid-input", message: "invalid goal decision" }))
+    }
+    const decision = parsed.value
+    return self.semaphoreFor(sessionID).withPermits(1)(
+      self.withSessionLock(
+        sessionID,
+        Effect.gen(function* () {
+          const current = yield* self.read(sessionID)
+          if (!current) return yield* new GoalError({ reason: "missing", message: `no goal for session ${sessionID}` })
+          if (decision.goalID !== current.id || decision.revision !== (current.revision ?? 1)) {
+            return yield* new GoalError({
+              reason: "invalid-transition",
+              message: "decision revision is not current",
+            })
+          }
+          const receipt = receiptFor(decision)
+          if (current.review && current.review.decisionID === decision.decisionID) {
+            if (sameReceipt(current.review, receipt)) return current.review
+            return yield* new GoalError({
+              reason: "invalid-input",
+              message: "decision identity conflicts with the stored receipt",
+            })
+          }
+          const next = { ...current, review: receipt, updatedAt: self.now() }
+          yield* self.writeUnsafe(next)
+          return receipt
+        }),
+      ),
+    )
+  }
+
   context(sessionID: string): Effect.Effect<string | undefined, GoalError> {
     return this.read(sessionID).pipe(Effect.map((goal) => (goal ? activeGoalContext(goal) : undefined)))
+  }
+
+  private revise(goal: Goal, patch: Partial<Goal>): Goal {
+    return {
+      ...goal,
+      ...patch,
+      revision: (goal.revision ?? 1) + 1,
+      updatedAt: patch.updatedAt ?? this.now(),
+    }
   }
 
   private transition(sessionID: string, change: (goal: Goal) => Goal | GoalError): Effect.Effect<Goal, GoalError> {
@@ -377,6 +438,32 @@ export class GoalStore {
     this.semaphores.set(sessionID, semaphore)
     return semaphore
   }
+}
+
+function receiptFor(decision: GoalDecision): GoalReviewReceipt {
+  return {
+    decisionID: decision.decisionID,
+    goalID: decision.goalID,
+    revision: decision.revision,
+    state: "decided",
+    decision: decision.kind,
+    ...(decision.reason !== undefined ? { reason: decision.reason } : {}),
+    ...(decision.kind === "propose_complete" ? { evidence: decision.evidence } : {}),
+  }
+}
+
+function sameReceipt(stored: GoalReviewReceipt, next: GoalReviewReceipt): boolean {
+  return (
+    stored.decisionID === next.decisionID &&
+    stored.goalID === next.goalID &&
+    stored.revision === next.revision &&
+    stored.state === next.state &&
+    stored.decision === next.decision &&
+    stored.reason === next.reason &&
+    JSON.stringify(stored.usage ?? null) === JSON.stringify(next.usage ?? null) &&
+    JSON.stringify(stored.messageIDs ?? null) === JSON.stringify(next.messageIDs ?? null) &&
+    JSON.stringify(stored.evidence ?? null) === JSON.stringify(next.evidence ?? null)
+  )
 }
 
 function isTerminal(status: GoalStatus): boolean {

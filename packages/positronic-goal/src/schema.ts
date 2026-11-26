@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 export const GOAL_SCHEMA_VERSION = 1
 
@@ -50,6 +50,54 @@ export const GoalUsage = Schema.Struct({
 })
 export interface GoalUsage extends Schema.Schema.Type<typeof GoalUsage> {}
 
+export const GoalContinuation = Schema.Literals(["off", "on"])
+export type GoalContinuation = Schema.Schema.Type<typeof GoalContinuation>
+
+export const GoalRevision = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1))
+
+export const GoalReviewState = Schema.Literals([
+  "absent",
+  "started",
+  "decided",
+  "admitted",
+  "promoted",
+  "discarded",
+  "uncertain",
+])
+export type GoalReviewState = Schema.Schema.Type<typeof GoalReviewState>
+
+export const GoalDecisionKind = Schema.Literals(["continue", "pause", "wait", "propose_complete"])
+export type GoalDecisionKind = Schema.Schema.Type<typeof GoalDecisionKind>
+
+const DecisionIdentity = {
+  decisionID: NonBlank,
+  goalID: NonBlank,
+  revision: GoalRevision,
+  reason: Schema.optional(Schema.String),
+}
+
+export const GoalDecision = Schema.Union([
+  Schema.Struct({ ...DecisionIdentity, kind: Schema.Literal("continue") }),
+  Schema.Struct({ ...DecisionIdentity, kind: Schema.Literal("pause") }),
+  Schema.Struct({ ...DecisionIdentity, kind: Schema.Literal("wait") }),
+  Schema.Struct({ ...DecisionIdentity, kind: Schema.Literal("propose_complete"), evidence: GoalEvidence }),
+])
+export type GoalDecision = Schema.Schema.Type<typeof GoalDecision>
+
+/** Last review receipt. The model prompt is never stored here. */
+export const GoalReviewReceipt = Schema.Struct({
+  decisionID: NonBlank,
+  goalID: NonBlank,
+  revision: GoalRevision,
+  state: GoalReviewState,
+  decision: Schema.optional(GoalDecisionKind),
+  reason: Schema.optional(Schema.String),
+  usage: Schema.optional(GoalUsage),
+  messageIDs: Schema.optional(Schema.Array(NonBlank)),
+  evidence: Schema.optional(GoalEvidence),
+})
+export interface GoalReviewReceipt extends Schema.Schema.Type<typeof GoalReviewReceipt> {}
+
 export const GoalProgress = Schema.Struct({
   turns: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   tokens: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
@@ -74,6 +122,10 @@ export const Goal = Schema.Struct({
   progress: GoalProgress,
   reason: Schema.optional(Schema.String),
   evidence: Schema.optional(GoalEvidence),
+  // Shards written before continuation omit these. The next write persists them.
+  revision: GoalRevision.pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed(1))),
+  continuation: GoalContinuation.pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed("off" as const))),
+  review: Schema.optional(GoalReviewReceipt),
 })
 export interface Goal extends Schema.Schema.Type<typeof Goal> {}
 
