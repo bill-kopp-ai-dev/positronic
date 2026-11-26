@@ -210,10 +210,10 @@ index 9e4e0bf54089af28bf96db7e8825c12c92bec723..41ea3abecd992fd5dc8b5ac3b87a15ac
      })
  
 diff --git c/packages/opencode/src/permission/index.ts i/packages/opencode/src/permission/index.ts
-index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..6a379b2fc06a00221446b9ea587f877245769e40 100644
+index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..b6fcbfdc7635a32fcce3a7f4edfa4aacdb81ddf6 100644
 --- c/packages/opencode/src/permission/index.ts
 +++ i/packages/opencode/src/permission/index.ts
-@@ -2,10 +2,17 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+@@ -2,10 +2,18 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
  import { ConfigPermissionV1 } from "@opencode-ai/core/v1/config/permission"
  import { InstanceState } from "@/effect/instance-state"
  import { Wildcard } from "@opencode-ai/core/util/wildcard"
@@ -224,6 +224,7 @@ index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..6a379b2fc06a00221446b9ea587f8772
  import { EventV2Bridge } from "@/event-v2-bridge"
 +import { Policy } from "@positronic/policy-hierarchy"
 +import { ScheduleAuthorization } from "@/schedule/authorization-context"
++import { SessionExecutionOrigin } from "@positronic/opencode-core/session/execution-origin"
 +
 +// Server-owned scope for administrative requests. This is not model input or request metadata.
 +export const AuthorizationScope = Context.Reference<"location" | "global">("@opencode/PermissionAuthorizationScope", {
@@ -232,7 +233,7 @@ index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..6a379b2fc06a00221446b9ea587f8772
  
  export const Event = PermissionV1.Event
  
-@@ -43,6 +50,7 @@ const layer = Layer.effect(
+@@ -43,6 +51,7 @@ const layer = Layer.effect(
    Service,
    Effect.gen(function* () {
      const events = yield* EventV2Bridge.Service
@@ -240,13 +241,36 @@ index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..6a379b2fc06a00221446b9ea587f8772
      const state = yield* InstanceState.make<State>(
        Effect.fn("Permission.state")(function* (ctx) {
          void ctx
-@@ -67,17 +75,57 @@ const layer = Layer.effect(
+@@ -67,17 +76,80 @@ const layer = Layer.effect(
      const ask = Effect.fn("Permission.ask")(function* (input: PermissionV1.AskInput) {
        const { approved, pending } = yield* InstanceState.get(state)
        const { ruleset, ...request } = input
 +      const context = yield* InstanceState.context
 +      const authorizationScope = yield* AuthorizationScope
 +      const scheduleAuthorization = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++      const executionOrigin = yield* SessionExecutionOrigin.Current
++      const scheduledOrigin = executionOrigin?.origin?.type === "schedule" ? executionOrigin.origin : undefined
++      const activeScheduleAuthorization = executionOrigin
++        ? scheduledOrigin && scheduleAuthorization &&
++          scheduleAuthorization.scheduleID === scheduledOrigin.scheduleID &&
++          scheduleAuthorization.runID === scheduledOrigin.runID
++          ? scheduleAuthorization
++          : undefined
++        : scheduleAuthorization
++      if (
++        scheduledOrigin &&
++        !activeScheduleAuthorization
++      ) {
++        return yield* new PermissionV1.DeniedError({
++          ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
++        })
++      }
++      if (activeScheduleAuthorization && !(yield* activeScheduleAuthorization.validate?.() ?? Effect.succeed(true))) {
++        activeScheduleAuthorization.state.blocked = { action: "deny", permission: "schedule.authorization" }
++        return yield* new PermissionV1.DeniedError({
++          ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
++        })
++      }
        let needsAsk = false
  
        for (const pattern of request.patterns) {
@@ -258,15 +282,15 @@ index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..6a379b2fc06a00221446b9ea587f8772
 +            permission: request.permission,
 +            pattern,
 +            projectPath:
-+              authorizationScope === "global" ? undefined : (scheduleAuthorization?.projectPath ?? context.directory),
++              authorizationScope === "global" ? undefined : (activeScheduleAuthorization?.projectPath ?? context.directory),
 +            sessionID: request.sessionID,
 +            ...(request.tool?.callID ? { callID: request.tool.callID } : {}),
 +            inheritedRules: [...ruleset, ...approved],
-+            ...(scheduleAuthorization
++            ...(activeScheduleAuthorization
 +              ? {
-+                  scheduleID: scheduleAuthorization.scheduleID,
-+                  scheduleRunID: scheduleAuthorization.runID,
-+                  scheduleRules: scheduleAuthorization.grants.map((grant) => ({
++                  scheduleID: activeScheduleAuthorization.scheduleID,
++                  scheduleRunID: activeScheduleAuthorization.runID,
++                  scheduleRules: activeScheduleAuthorization.grants.map((grant) => ({
 +                    permission: grant.permission,
 +                    pattern: grant.pattern,
 +                    action: "allow" as const,
@@ -281,19 +305,19 @@ index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..6a379b2fc06a00221446b9ea587f8772
 +          )
 +        yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: decision.action })
 +        if (decision.action === "deny") {
-+          if (scheduleAuthorization) {
-+            scheduleAuthorization.state.blocked = { action: "deny", permission: request.permission }
++          if (activeScheduleAuthorization) {
++            activeScheduleAuthorization.state.blocked = { action: "deny", permission: request.permission }
 +          }
 +          return yield* new PermissionV1.DeniedError({
 +            ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
 +          })
 +        }
 +        if (decision.action === "allow") {
-+          if (scheduleAuthorization) scheduleAuthorization.state.hadAuthorizedTool = true
++          if (activeScheduleAuthorization) activeScheduleAuthorization.state.hadAuthorizedTool = true
 +          continue
 +        }
-+        if (scheduleAuthorization) {
-+          scheduleAuthorization.state.blocked = { action: "ask", permission: request.permission }
++        if (activeScheduleAuthorization) {
++          activeScheduleAuthorization.state.blocked = { action: "ask", permission: request.permission }
            return yield* new PermissionV1.DeniedError({
              ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
            })
@@ -302,7 +326,7 @@ index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..6a379b2fc06a00221446b9ea587f8772
          needsAsk = true
        }
  
-@@ -218,6 +266,6 @@ export function visibleTools<T>(tools: Record<string, T>, ruleset: PermissionV1.
+@@ -218,6 +290,6 @@ export function visibleTools<T>(tools: Record<string, T>, ruleset: PermissionV1.
    return Object.fromEntries(Object.entries(tools).filter(([name]) => !hidden.has(name)))
  }
  

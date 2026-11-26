@@ -211,10 +211,10 @@ index 0000000000000000000000000000000000000000..fe199858ad2f3dd636082869e67b15a6
 +root = "test"
 diff --git c/packages/opencode-core/package.json i/packages/opencode-core/package.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..74f0381a6700bd60aafd2bb411ee0e6c916b4b2a
+index 0000000000000000000000000000000000000000..a877f096c76c87846eda8b0e94226acc28b5e129
 --- /dev/null
 +++ i/packages/opencode-core/package.json
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,64 @@
 +{
 +  "name": "@positronic/opencode-core",
 +  "version": "0.1.0",
@@ -239,6 +239,7 @@ index 0000000000000000000000000000000000000000..74f0381a6700bd60aafd2bb411ee0e6c
 +    "./schema": "./src/schema.ts",
 +    "./session": "./src/session.ts",
 +    "./session/execution": "./src/session/execution.ts",
++    "./session/execution-origin": "./src/session/execution-origin.ts",
 +    "./session/message": "./src/session/message.ts",
 +    "./session/projector": "./src/session/projector.ts",
 +    "./session/schema": "./src/session/schema.ts",
@@ -428,6 +429,13 @@ index 0000000000000000000000000000000000000000..7435ac17dea3de64a9895ffab5e5034b
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/session"
+diff --git c/packages/opencode-core/src/session/execution-origin.ts i/packages/opencode-core/src/session/execution-origin.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad8d80d053fe1ce7aef850a3b335022d93a825f4
+--- /dev/null
++++ i/packages/opencode-core/src/session/execution-origin.ts
+@@ -0,0 +1 @@
++export * from "@opencode-ai/core/session/execution-origin"
 diff --git c/packages/opencode-core/src/session/execution.ts i/packages/opencode-core/src/session/execution.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a93bb4691317f4c7f3f3e1ddfb9ecd25f49bd54e

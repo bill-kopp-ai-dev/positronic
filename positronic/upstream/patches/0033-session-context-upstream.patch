@@ -1,5 +1,5 @@
 diff --git c/packages/core/src/session.ts i/packages/core/src/session.ts
-index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e62aacf24d 100644
+index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..4f25690f9ee1756d1c9d845b4e85909df75237fa 100644
 --- c/packages/core/src/session.ts
 +++ i/packages/core/src/session.ts
 @@ -3,7 +3,7 @@ export * from "./session/schema"
@@ -110,7 +110,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
    readonly events: (input: {
      sessionID: SessionSchema.ID
      after?: number
-@@ -149,8 +187,9 @@ export interface Interface {
+@@ -149,8 +187,10 @@ export interface Interface {
      sessionID: SessionSchema.ID
      prompt: PromptInput.Prompt
      delivery?: SessionInput.Delivery
@@ -118,10 +118,11 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
      resume?: boolean
 -  }) => Effect.Effect<SessionInput.Admitted, NotFoundError | PromptConflictError>
 +  }) => Effect.Effect<SessionInput.Admitted, NotFoundError | PromptConflictError | SessionAdmission.Closed>
++  readonly input: (messageID: SessionMessage.ID) => Effect.Effect<SessionInput.Admitted | undefined>
    readonly shell: (input: {
      id?: EventV2.ID
      sessionID: SessionSchema.ID
-@@ -173,8 +212,8 @@ export interface Interface {
+@@ -173,8 +213,8 @@ export interface Interface {
        sessionID: SessionSchema.ID
        messageID: SessionMessage.ID
        files?: boolean
@@ -132,7 +133,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
      readonly commit: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
    }
  }
-@@ -189,6 +228,8 @@ const layer = Layer.effect(
+@@ -189,6 +229,8 @@ const layer = Layer.effect(
      const events = yield* EventV2.Service
      const projects = yield* ProjectV2.Service
      const execution = yield* SessionExecution.Service
@@ -141,7 +142,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
      const store = yield* SessionStore.Service
      const locations = yield* LocationServiceMap.Service
      const decodeMessage = Schema.decodeUnknownEffect(SessionMessage.Message)
-@@ -207,8 +248,23 @@ const layer = Layer.effect(
+@@ -207,8 +249,23 @@ const layer = Layer.effect(
      const result = Service.of({
        create: Effect.fn("V2Session.create")(function* (input) {
          const sessionID = input.id ?? SessionSchema.ID.create()
@@ -166,7 +167,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
          const project = yield* projects.resolve(input.location.directory)
          yield* db
            .insert(ProjectTable)
-@@ -256,7 +312,7 @@ const layer = Layer.effect(
+@@ -256,7 +313,7 @@ const layer = Layer.effect(
                  )
              }),
            )
@@ -175,7 +176,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
          // TODO: Restore recorded sessions onto replacement synchronized workspaces in a future API slice.
          return yield* result.get(sessionID).pipe(Effect.orDie)
        }),
-@@ -289,7 +345,7 @@ const layer = Layer.effect(
+@@ -289,7 +346,7 @@ const layer = Layer.effect(
            )
          }
          const query = db
@@ -184,7 +185,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
            .from(SessionTable)
            .where(conditions.length > 0 ? and(...conditions) : undefined)
            .orderBy(
-@@ -343,11 +399,101 @@ const layer = Layer.effect(
+@@ -343,11 +400,101 @@ const layer = Layer.effect(
          yield* result.get(sessionID)
          return yield* store.context(sessionID)
        }),
@@ -287,7 +288,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
          ).pipe(Stream.filter((event): event is SessionEvent.DurableEvent => isDurableSessionEvent(event))),
        history: Effect.fn("V2Session.history")(function* (input) {
          yield* result.get(input.sessionID)
-@@ -358,18 +504,21 @@ const layer = Layer.effect(
+@@ -358,18 +505,21 @@ const layer = Layer.effect(
          })
        }),
        prompt: Effect.fn("V2Session.prompt")((input) =>
@@ -311,7 +312,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
              }).pipe(
                Effect.catchDefect((defect) =>
                  defect instanceof SessionInput.LifecycleConflict
-@@ -382,7 +531,9 @@ const layer = Layer.effect(
+@@ -382,8 +532,11 @@ const layer = Layer.effect(
              if (input.resume !== false) yield* execution.wake(admitted.sessionID)
              return admitted
            }),
@@ -320,9 +321,11 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
 +          (lease) => lease.release,
 +        )),
        ),
++      input: Effect.fn("V2Session.input")((messageID) => SessionInput.find(db, messageID)),
        shell: Effect.fn("V2Session.shell")(function* () {
          return yield* new OperationUnavailableError({ operation: "shell" })
-@@ -433,6 +584,8 @@ const layer = Layer.effect(
+       }),
+@@ -433,6 +586,8 @@ const layer = Layer.effect(
        revert: {
          stage: Effect.fn("V2Session.revert.stage")(function* (input) {
            const session = yield* result.get(input.sessionID)
@@ -331,7 +334,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
            return yield* SessionRevert.stage({ session, messageID: input.messageID, files: input.files }).pipe(
              Effect.provideService(Database.Service, database),
              Effect.provideService(EventV2.Service, events),
-@@ -441,6 +594,8 @@ const layer = Layer.effect(
+@@ -441,6 +596,8 @@ const layer = Layer.effect(
          }),
          clear: Effect.fn("V2Session.revert.clear")(function* (sessionID) {
            const session = yield* result.get(sessionID)
@@ -340,7 +343,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..46fb32a4f2b3316d3029662a8b44d3e6
            yield* SessionRevert.clear(session).pipe(
              Effect.provideService(EventV2.Service, events),
              Effect.provide(locations.get(session.location)),
-@@ -479,6 +634,8 @@ export const node = makeGlobalNode({
+@@ -479,6 +636,8 @@ export const node = makeGlobalNode({
      EventV2.node,
      ProjectV2.node,
      SessionExecution.node,
@@ -824,7 +827,7 @@ index 66832750fd65007941f881c0feeb1081738c7ff3..8c3076f5a6aa64feccb87336cfa69d0e
      id: SessionSchema.ID.make(row.id),
      projectID: ProjectV2.ID.make(row.project_id),
 diff --git c/packages/core/src/session/input.ts i/packages/core/src/session/input.ts
-index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c108240e7 100644
+index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..df71cb1efd456a15ccd9492f82a7c882161af295 100644
 --- c/packages/core/src/session/input.ts
 +++ i/packages/core/src/session/input.ts
 @@ -1,8 +1,8 @@
@@ -896,7 +899,15 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c
        time_created: DateTime.toEpochMillis(input.timeCreated),
      })
      .onConflictDoNothing()
-@@ -180,6 +187,7 @@ export const hasPending = Effect.fn("SessionInput.hasPending")(function* (
+@@ -122,6 +129,7 @@ export const projectPrompted = Effect.fn("SessionInput.projectPrompted")(functio
+     readonly sessionID: SessionSchema.ID
+     readonly prompt: Prompt
+     readonly delivery: Delivery
++    readonly origin?: Origin
+     readonly timeCreated: DateTime.Utc
+     readonly promotedSeq: number
+   },
+@@ -180,6 +188,7 @@ export const hasPending = Effect.fn("SessionInput.hasPending")(function* (
          eq(SessionInputTable.session_id, sessionID),
          isNull(SessionInputTable.promoted_seq),
          eq(SessionInputTable.delivery, delivery),
@@ -904,7 +915,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c
        ),
      )
      .limit(1)
-@@ -194,8 +202,9 @@ export const equivalent = (
+@@ -194,8 +203,9 @@ export const equivalent = (
      readonly sessionID: SessionSchema.ID
      readonly prompt: Prompt
      readonly delivery: Delivery
@@ -915,7 +926,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c
  
  const matchesPrompt = (input: Admitted, expected: { readonly sessionID: SessionSchema.ID; readonly prompt: Prompt }) =>
    input.sessionID === expected.sessionID &&
-@@ -228,6 +237,7 @@ const publish = Effect.fn("SessionInput.publish")(function* (
+@@ -228,6 +238,7 @@ const publish = Effect.fn("SessionInput.publish")(function* (
          messageID: id,
          prompt: decodePrompt(row.prompt),
          delivery: row.delivery,
@@ -923,7 +934,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c
        })
        .pipe(
          Effect.catchDefect((defect) =>
-@@ -239,7 +249,61 @@ const publish = Effect.fn("SessionInput.publish")(function* (
+@@ -239,7 +250,61 @@ const publish = Effect.fn("SessionInput.publish")(function* (
          ),
        )
    }
@@ -986,7 +997,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c
  })
  
  export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
-@@ -255,6 +319,7 @@ export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
+@@ -255,6 +320,7 @@ export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
        and(
          eq(SessionInputTable.session_id, sessionID),
          isNull(SessionInputTable.promoted_seq),
@@ -994,7 +1005,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c
          eq(SessionInputTable.delivery, "steer"),
          lte(SessionInputTable.admitted_seq, cutoff),
        ),
-@@ -277,6 +342,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
+@@ -277,6 +343,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
        and(
          eq(SessionInputTable.session_id, sessionID),
          isNull(SessionInputTable.promoted_seq),
@@ -1002,7 +1013,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..c77a1210a74e635f4d587b8c7806fe2c
          eq(SessionInputTable.delivery, "queue"),
        ),
      )
-@@ -284,5 +350,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
+@@ -284,5 +351,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
      .limit(1)
      .get()
      .pipe(Effect.orDie)
@@ -1065,7 +1076,7 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..a464f62ebb03f128dd12f18df6790eb3
                }),
              )
 diff --git c/packages/core/src/session/projector.ts i/packages/core/src/session/projector.ts
-index 792067017d14739f3d16ff1611c8d03b4ef247d7..6d48c2cd192482b67e53e6501a858260997142b7 100644
+index 792067017d14739f3d16ff1611c8d03b4ef247d7..78d5ec8d0346a0b62ba106bc664c3f6ace1c3665 100644
 --- c/packages/core/src/session/projector.ts
 +++ i/packages/core/src/session/projector.ts
 @@ -1,6 +1,6 @@
@@ -1240,7 +1251,15 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..6d48c2cd192482b67e53e6501a858260
        }),
      )
      yield* events.project(SessionEvent.AgentSwitched, (event) =>
-@@ -368,11 +474,38 @@ const layer = Layer.effectDiscard(
+@@ -353,6 +459,7 @@ const layer = Layer.effectDiscard(
+           sessionID: event.data.sessionID,
+           prompt: event.data.prompt,
+           delivery: event.data.delivery,
++          ...(event.data.origin ? { origin: event.data.origin } : {}),
+           timeCreated: event.data.timestamp,
+           promotedSeq: event.durable.seq,
+         })
+@@ -368,11 +475,38 @@ const layer = Layer.effectDiscard(
            sessionID: event.data.sessionID,
            prompt: event.data.prompt,
            delivery: event.data.delivery,
@@ -1279,7 +1298,7 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..6d48c2cd192482b67e53e6501a858260
      yield* events.project(SessionEvent.Synthetic, (event) => run(db, event))
      yield* events.project(SessionEvent.Shell.Started, (event) => run(db, event))
      yield* events.project(SessionEvent.Shell.Ended, (event) => run(db, event))
-@@ -424,6 +557,18 @@ const layer = Layer.effectDiscard(
+@@ -424,6 +558,18 @@ const layer = Layer.effectDiscard(
            .get()
            .pipe(Effect.orDie)
          if (!boundary) return yield* Effect.die(`Revert boundary message not found: ${event.data.messageID}`)
@@ -1314,7 +1333,7 @@ index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b586028895
    | SessionRunnerModel.Error
    | MessageDecodeError
 diff --git c/packages/core/src/session/runner/llm.ts i/packages/core/src/session/runner/llm.ts
-index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43d37a5cc6 100644
+index 874086a06bdb2587db6e0754ab73522d6595e59e..fe48fb968846f6623b347defb792a2f826425008 100644
 --- c/packages/core/src/session/runner/llm.ts
 +++ i/packages/core/src/session/runner/llm.ts
 @@ -1,3 +1,5 @@
@@ -1332,13 +1351,14 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
  import { AgentV2 } from "../../agent"
  import { Config } from "../../config"
  import { Database } from "../../database/database"
-@@ -27,14 +29,17 @@ import { ToolOutputStore } from "../../tool-output-store"
+@@ -27,14 +29,18 @@ import { ToolOutputStore } from "../../tool-output-store"
  import { SessionContextEpoch } from "../context-epoch"
  import { SessionCompaction } from "../compaction"
  import { SessionEvent } from "../event"
 +import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
  import { SessionHistory } from "../history"
  import { SessionInput } from "../input"
++import { SessionExecutionOrigin } from "../execution-origin"
 +import { SessionMessage } from "../message"
  import { SessionSchema } from "../schema"
  import { SessionStore } from "../store"
@@ -1352,7 +1372,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
  import { MAX_STEPS_PROMPT } from "./max-steps"
  import { Snapshot } from "../../snapshot"
  import { makeLocationNode } from "../../effect/app-node"
-@@ -80,7 +85,8 @@ import { llmClient } from "../../effect/app-node-platform"
+@@ -80,7 +86,8 @@ import { llmClient } from "../../effect/app-node-platform"
   * - Post-run maintenance
   *   - [ ] Settle final status and expose durable output events to replayable consumers.
   *   - [ ] Coalesce streamed deltas and add covering projected-history indexes.
@@ -1362,7 +1382,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
   *
   * Use `llm.stream(request)` for each provider turn. Keep tool execution and continuation here.
   * Durable continuation recovery remains a separate future slice with an explicit retry policy.
-@@ -90,6 +96,24 @@ import { llmClient } from "../../effect/app-node-platform"
+@@ -90,6 +97,24 @@ import { llmClient } from "../../effect/app-node-platform"
   * explicit loop starts the next provider turn after local settlement. Configured agent step limits bound the loop.
   */
  
@@ -1387,7 +1407,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
  const layer = Layer.effect(
    Service,
    Effect.gen(function* () {
-@@ -106,7 +130,7 @@ const layer = Layer.effect(
+@@ -106,7 +131,7 @@ const layer = Layer.effect(
      const config = yield* Config.Service
      const snapshots = yield* Snapshot.Service
      const db = (yield* Database.Service).db
@@ -1396,7 +1416,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
      const getSession = Effect.fn("SessionRunner.getSession")(function* (sessionID: SessionSchema.ID) {
        const session = yield* store.get(sessionID)
        if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
-@@ -170,61 +194,117 @@ const layer = Layer.effect(
+@@ -170,61 +195,122 @@ const layer = Layer.effect(
          concurrency: "unbounded",
        }).pipe(Effect.map(SystemContext.combine))
  
@@ -1461,6 +1481,10 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
          }
 -        if (promoted > 0) currentStep = 1
        }
++      const originInputs = yield* Effect.forEach(state?.inputIDs ?? [], (id) => SessionInput.find(db, id))
++      const executionOrigin = SessionExecutionOrigin.fromInputs(
++        originInputs.filter((input): input is NonNullable<typeof input> => input !== undefined),
++      )
        const system =
          initialized ?? (yield* SessionContextEpoch.prepare(db, events, loadSystemContext(agent), session.id))
        const model = yield* models.resolve(session)
@@ -1535,10 +1559,11 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
          sessionID: session.id,
          agent: agent.id,
 +        ...(context.lastUserMessageID ? { parentID: context.lastUserMessageID } : {}),
++        ...(executionOrigin?.origin ? { origin: executionOrigin.origin } : {}),
          model: {
            id: ModelV2.ID.make(model.id),
            providerID: ProviderV2.ID.make(model.provider),
-@@ -235,6 +315,7 @@ const layer = Layer.effect(
+@@ -235,6 +321,7 @@ const layer = Layer.effect(
        const withPublication = Semaphore.makeUnsafe(1).withPermit
        const publish = (event: LLMEvent, outputPaths: ReadonlyArray<string> = []) =>
          withPublication(publisher.publish(event, outputPaths))
@@ -1546,7 +1571,16 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
        let overflowFailure: ProviderErrorEvent | undefined
        const providerStream = llm.stream(request).pipe(
          Stream.runForEach((event) =>
-@@ -290,17 +371,26 @@ const layer = Layer.effect(
+@@ -261,7 +348,7 @@ const layer = Layer.effect(
+                   agent: agent.id,
+                   assistantMessageID,
+                   call: event,
+-                }),
++                }).pipe(Effect.provideService(SessionExecutionOrigin.Current, executionOrigin)),
+               ).pipe(
+                 Effect.flatMap((settlement) =>
+                   publish(
+@@ -290,17 +377,26 @@ const layer = Layer.effect(
              recoverOverflow &&
              !publisher.hasAssistantStarted() &&
              isContextOverflowFailure(overflowFailure ?? failure) &&
@@ -1576,7 +1610,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
            if (settled._tag === "Failure" && isUserDeclined(settled.cause)) {
              yield* FiberSet.clear(toolFibers)
              yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
-@@ -313,7 +403,7 @@ const layer = Layer.effect(
+@@ -313,7 +409,7 @@ const layer = Layer.effect(
              yield* FiberSet.clear(toolFibers)
              yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
              if (publisher.hasActiveAssistant())
@@ -1585,7 +1619,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
            }
            if (settled._tag === "Failure" && !Cause.hasInterrupts(settled.cause)) {
              const failure = Cause.squash(settled.cause)
-@@ -353,6 +443,36 @@ const layer = Layer.effect(
+@@ -353,6 +449,36 @@ const layer = Layer.effect(
          }),
        )
      }, Effect.scoped)
@@ -1622,7 +1656,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
      type RunTurn = (
        sessionID: SessionSchema.ID,
        promotion: SessionInput.Delivery | undefined,
-@@ -394,26 +514,43 @@ const layer = Layer.effect(
+@@ -394,26 +520,43 @@ const layer = Layer.effect(
        const hasSteer = yield* SessionInput.hasPending(db, input.sessionID, "steer")
        const hasQueue = hasSteer ? false : yield* SessionInput.hasPending(db, input.sessionID, "queue")
        if (!input.force && !hasSteer && !hasQueue) return
@@ -1684,18 +1718,21 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43
    }),
  )
 diff --git c/packages/core/src/session/runner/model.ts i/packages/core/src/session/runner/model.ts
-index 74e78120c20e41716b72e2d09f9f71033119fa1e..2da88c6a223b4694dea403488071144da2de932a 100644
+index 74e78120c20e41716b72e2d09f9f71033119fa1e..e6298dcc5f09e774220330497129d30639aefb64 100644
 --- c/packages/core/src/session/runner/model.ts
 +++ i/packages/core/src/session/runner/model.ts
-@@ -14,6 +14,7 @@ import { Integration } from "../../integration"
+@@ -12,8 +12,10 @@ import { Catalog } from "../../catalog"
+ import { Credential } from "../../credential"
+ import { Integration } from "../../integration"
  import { ModelV2 } from "../../model"
++import { PluginV2 } from "../../plugin"
  import { ProviderV2 } from "../../provider"
  import { SessionSchema } from "../schema"
 +import { route as chatgptRoute } from "./openai-chatgpt"
  
  export class ModelNotSelectedError extends Schema.TaggedErrorClass<ModelNotSelectedError>()(
    "SessionRunnerModel.ModelNotSelectedError",
-@@ -140,6 +141,25 @@ export const fromCatalogModel = (
+@@ -140,6 +142,25 @@ export const fromCatalogModel = (
          })
    const key = apiKey(resolved, credential)
    if (resolved.api.type === "aisdk" && resolved.api.package === "@ai-sdk/openai") {
@@ -1721,7 +1758,7 @@ index 74e78120c20e41716b72e2d09f9f71033119fa1e..2da88c6a223b4694dea403488071144d
      return Effect.succeed(
        withDefaults(resolved, OpenAIResponses.route)
          .with({ auth: key === undefined ? Auth.none : Auth.bearer(key) })
-@@ -172,11 +192,7 @@ export const fromCatalogModel = (
+@@ -172,11 +193,7 @@ export const fromCatalogModel = (
  export const resolve = (session: SessionSchema.Info, model: ModelV2.Info, credential?: Credential.Value) =>
    withVariant(model, session.model?.variant).pipe(Effect.flatMap((model) => fromCatalogModel(model, credential)))
  
@@ -1734,11 +1771,29 @@ index 74e78120c20e41716b72e2d09f9f71033119fa1e..2da88c6a223b4694dea403488071144d
  
  /** Resolves models from the catalog belonging to the current Location runtime. */
  export const locationLayer = Layer.effect(
+@@ -184,8 +201,11 @@ export const locationLayer = Layer.effect(
+   Effect.gen(function* () {
+     const catalog = yield* Catalog.Service
+     const integrations = yield* Integration.Service
++    const plugins = yield* PluginV2.Service
+     return Service.of({
+       resolve: Effect.fn("SessionRunnerModel.resolve")(function* (session) {
++        yield* plugins.wait(PluginV2.ID.make("config-provider"))
++        yield* catalog.reload()
+         // Location plugins populate and filter the catalog asynchronously during layer startup.
+         const defaultModel = session.model ? undefined : yield* catalog.model.default()
+         const selected = session.model
+@@ -215,4 +235,4 @@ export const locationLayer = Layer.effect(
+   }),
+ )
+ 
+-export const node = makeLocationNode({ service: Service, layer: locationLayer, deps: [Catalog.node, Integration.node] })
++export const node = makeLocationNode({ service: Service, layer: locationLayer, deps: [Catalog.node, Integration.node, PluginV2.node] })
 diff --git c/packages/core/src/session/runner/publish-llm-event.ts i/packages/core/src/session/runner/publish-llm-event.ts
-index 33652a618c93ebc6edd1a54410983d361e8f5e48..ffa7e3316a808264686189cce1c20660801b9427 100644
+index 33652a618c93ebc6edd1a54410983d361e8f5e48..6821f33a0c00aa20076cb483247cd3fd260c31f0 100644
 --- c/packages/core/src/session/runner/publish-llm-event.ts
 +++ i/packages/core/src/session/runner/publish-llm-event.ts
-@@ -1,4 +1,11 @@
+@@ -1,16 +1,26 @@
 -import { ToolOutput, type LLMEvent, type ProviderMetadata, type ToolResultValue, type Usage } from "@opencode-ai/llm"
 +import {
 +  ToolOutput,
@@ -1751,15 +1806,22 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..ffa7e3316a808264686189cce1c20660
  import { DateTime, Effect } from "effect"
  import { EventV2 } from "../../event"
  import { ModelV2 } from "../../model"
-@@ -10,6 +17,7 @@ type Input = {
+ import { SessionEvent } from "../event"
+ import { SessionMessage } from "../message"
+ import { SessionSchema } from "../schema"
++import type { Origin } from "@opencode-ai/schema/session-input"
+ 
+ type Input = {
    readonly sessionID: SessionSchema.ID
    readonly agent: string
    readonly model: ModelV2.Ref
 +  readonly parentID?: SessionMessage.ID
    readonly snapshot?: string
++  readonly origin?: Origin
  }
  
-@@ -39,12 +47,95 @@ const message = (value: unknown) => {
+ const safe = (value: number | undefined) => Math.max(0, Number.isFinite(value) ? (value ?? 0) : 0)
+@@ -39,12 +49,95 @@ const message = (value: unknown) => {
    }
  }
  
@@ -1857,7 +1919,7 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..ffa7e3316a808264686189cce1c20660
    const settled = value ?? ToolOutput.fromResultValue(result)
    if (!settled) throw new Error(`Unsupported tool result: ${message(result)}`)
    return { structured: record(settled.structured), content: settled.content }
-@@ -79,6 +170,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -79,6 +172,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
        ...input,
        assistantMessageID,
        timestamp: yield* timestamp,
@@ -1865,7 +1927,7 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..ffa7e3316a808264686189cce1c20660
        snapshot: input.snapshot,
      })
      return assistantMessageID
-@@ -196,7 +288,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -196,7 +290,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
      yield* flushFragments()
    })
  
@@ -1874,7 +1936,7 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..ffa7e3316a808264686189cce1c20660
      if (assistantFailed) return
      yield* flush()
      const assistantMessageID = yield* startAssistant()
-@@ -206,7 +298,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -206,7 +300,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
        sessionID: input.sessionID,
        timestamp: yield* timestamp,
        assistantMessageID,
@@ -1883,17 +1945,34 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..ffa7e3316a808264686189cce1c20660
      })
    })
  
-@@ -355,7 +447,8 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -327,6 +421,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+           callID: event.id,
+           tool: event.name,
+           input: record(event.input),
++          ...(input.origin ? { origin: input.origin } : {}),
+           provider: {
+             executed: tool.providerExecuted,
+             ...(event.providerMetadata === undefined ? {} : { metadata: event.providerMetadata }),
+@@ -355,7 +450,9 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
              timestamp: yield* timestamp,
              assistantMessageID: tool.assistantMessageID,
              callID: event.id,
 -            error: result.error,
++            ...(input.origin ? { origin: input.origin } : {}),
 +            ...result,
 +            outputPaths,
              result: event.result,
              provider,
            })
-@@ -403,7 +496,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -366,6 +463,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+           timestamp: yield* timestamp,
+           assistantMessageID: tool.assistantMessageID,
+           callID: event.id,
++          ...(input.origin ? { origin: input.origin } : {}),
+           ...result,
+           outputPaths,
+           ...(provider.executed ? { result: event.result } : {}),
+@@ -403,7 +501,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
          return
        case "provider-error":
          providerFailed = true
@@ -2307,7 +2386,7 @@ index 7ebcd97314e202cf0d341b7bc155aee372dd078b..6a3527076bd3845709562201127d02e1
 +  )
  })
 diff --git c/packages/core/test/session-prompt.test.ts i/packages/core/test/session-prompt.test.ts
-index c6bc9430b3ac0467db3e00d437d2b321ad963e47..ea0b43811848269fd75d80957837b6eb393216b2 100644
+index c6bc9430b3ac0467db3e00d437d2b321ad963e47..298e2a427fdbeb81d40935a6be5feced9397e386 100644
 --- c/packages/core/test/session-prompt.test.ts
 +++ i/packages/core/test/session-prompt.test.ts
 @@ -16,6 +16,7 @@ import { SessionMessage } from "@opencode-ai/core/session/message"
@@ -2424,6 +2503,25 @@ index c6bc9430b3ac0467db3e00d437d2b321ad963e47..ea0b43811848269fd75d80957837b6eb
    it.effect("wakes execution when an exact prompt retry recovers a committed message", () =>
      Effect.gen(function* () {
        yield* setup
+@@ -365,7 +451,8 @@ describe("SessionV2.prompt", () => {
+       const { db } = yield* Database.Service
+       const session = yield* SessionV2.Service
+       const events = yield* EventV2.Service
+-      yield* session.prompt({ id: messageID, sessionID, prompt: Prompt.make({ text: "Promote once" }), resume: false })
++      const origin = { type: "schedule" as const, scheduleID: "schedule-promote", runID: "run-promote" }
++      yield* session.prompt({ id: messageID, sessionID, prompt: Prompt.make({ text: "Promote once" }), origin, resume: false })
+ 
+       yield* Effect.all(
+         [
+@@ -376,7 +463,7 @@ describe("SessionV2.prompt", () => {
+       )
+ 
+       expect(yield* eventCount(EventV2.versionedType(SessionEvent.Prompted.type, 1))).toBe(1)
+-      expect(yield* admitted(messageID)).toMatchObject({ promotedSeq: 1 })
++      expect(yield* admitted(messageID)).toMatchObject({ promotedSeq: 1, origin })
+       expect(yield* session.messages({ sessionID })).toMatchObject([
+         { id: messageID, type: "user", text: "Promote once" },
+       ])
 diff --git c/packages/core/test/session-runner-model.test.ts i/packages/core/test/session-runner-model.test.ts
 index 49bbce95a3816f0fff5ae896f51c6b781a604d94..b8a7e312623095d5f822e9b4b47a72686e7ec335 100644
 --- c/packages/core/test/session-runner-model.test.ts

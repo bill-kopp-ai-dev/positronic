@@ -38,6 +38,12 @@ could authorize unrelated manual work in the same session.
   resume; explicit reapproval is required before unattended dispatch can use
   the grants again. This does not alter legacy v1 fingerprint calculation.
   Legacy definitions without grants remain unapproved.
+- Desativação não equivale a retry: depois de pausar uma definição V2, a
+  runtime deve localizar entradas abertas pela identidade original e usar a
+  operação de cancelamento V2 suportada. O cancelamento fecha o recibo e o run
+  de forma atômica; não reutiliza o retry legado, não apaga histórico e não
+  concede autoridade à versão anterior para promover um contrato que ela não
+  reconhece.
 - A CLI authorization state describes the Markdown definition read at that
   moment. The dispatcher reads the definition again at execution time; a
   `current` state reported earlier does not guarantee a future run. The CLI
@@ -61,6 +67,10 @@ could authorize unrelated manual work in the same session.
   new occurrence.
 - The dispatcher must not automatically replay a run after an ambiguous
   external effect. Only a known pre-dispatch policy block is retryable.
+- A recovery de uma versão anterior deve ser ensaiada em cópia dos dois
+  domínios de estado. Falha de leitura do schema V2 interrompe o dispatcher;
+  restauração conjunta exige registrar a janela entre o backup coerente e a
+  recuperação, além dos IDs de schedule/run afetados.
 - Schedule history records state transitions and the retry attempt count.
   Policy audit continues to record permission decisions; audit metadata must
   not include prompt bodies, tool payloads, email content or secrets.

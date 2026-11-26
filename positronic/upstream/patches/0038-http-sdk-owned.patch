@@ -1020,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75f7c1c240
+index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c6301c1ea
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1782 @@
+@@ -0,0 +1,1811 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1074,6 +1074,7 @@ index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75
 +  goalComplete: "/experimental/positronic/goal/:sessionID/complete",
 +  goalBlock: "/experimental/positronic/goal/:sessionID/block",
 +  schedule: "/experimental/positronic/schedule",
++  scheduleSessions: "/experimental/positronic/schedule/sessions",
 +  scheduleItem: "/experimental/positronic/schedule/:name",
 +  schedulePause: "/experimental/positronic/schedule/:name/pause",
 +  scheduleResume: "/experimental/positronic/schedule/:name/resume",
@@ -1444,6 +1445,7 @@ index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75
 +    projectKey: Schema.optional(Schema.String),
 +    projectPath: Schema.optional(Schema.String),
 +    sessionID: Schema.optional(Schema.String),
++    target: Schema.optional(Schedule.Schema.ScheduleTarget),
 +    skill: Schema.optional(Schema.String),
 +    grants: Schema.optional(Schema.Array(Schedule.Schema.AuthorizationGrant)),
 +  }),
@@ -1453,6 +1455,16 @@ index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75
 +const ScheduleListResponse = Schema.Struct({
 +  schedules: Schema.Array(ScheduleSummarySchema),
 +}).annotate({ identifier: "PositronicScheduleList" })
++const ScheduleSessionSummary = Schema.Struct({
++  id: Schema.String,
++  title: Schema.String,
++  projectKey: Schema.String,
++  projectPath: Schema.String,
++  directory: Schema.String,
++  updatedAt: Schema.Number,
++}).annotate({ identifier: "PositronicScheduleSession" })
++const ScheduleSessionListResponse = Schema.Struct({ sessions: Schema.Array(ScheduleSessionSummary) }).annotate({ identifier: "PositronicScheduleSessionList" })
++const ScheduleSessionQuery = Schema.Struct({ projectKey: Schema.String })
 +
 +const ScheduleNamePath = Schema.Struct({ name: Schema.String })
 +const ScheduleCreateRequest = Schema.Struct({
@@ -1466,6 +1478,7 @@ index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75
 +  projectKey: Schema.optional(Schema.String),
 +  projectPath: Schema.optional(Schema.String),
 +  sessionID: Schema.optional(Schema.String),
++  target: Schema.optional(Schedule.Schema.ScheduleTarget),
 +  skill: Schema.optional(Schema.String),
 +  grants: Schema.optional(Schema.Array(Schedule.Schema.AuthorizationGrant)),
 +}).annotate({ identifier: "PositronicScheduleCreateRequest" })
@@ -1480,6 +1493,7 @@ index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75
 +  expected: Schedule.Schema.Schedule,
 +  confirmAuthorizationInvalidation: Schema.optional(Schema.Boolean),
 +}).annotate({ identifier: "PositronicScheduleUpdateRequest" })
++const ScheduleTargetUpdateRequest = Schema.Struct({ target: Schema.optional(Schedule.Schema.ScheduleTarget), expected: Schedule.Schema.Schedule }).annotate({ identifier: "PositronicScheduleTargetUpdateRequest" })
 +const ScheduleAuthorizationRequest = Schema.Struct({
 +  grants: Schema.Array(Schedule.Schema.AuthorizationGrant),
 +  expected: Schedule.Schema.Schedule,
@@ -2386,6 +2400,15 @@ index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75
 +            description: "Return every durable schedule definition with its next eligible run.",
 +          }),
 +        ),
++        HttpApiEndpoint.get("listScheduleSessions", PositronicPaths.scheduleSessions, {
++          query: ScheduleSessionQuery,
++          success: described(ScheduleSessionListResponse, "Eligible V2 schedule sessions"),
++          error: ScheduleErrors,
++        }).annotateMerge(OpenApi.annotations({
++          identifier: "experimental.positronic.schedule.sessions",
++          summary: "List eligible V2 schedule sessions",
++          description: "List active sessions with implicit-local placement in the selected registered project. This is read-only and does not wake sessions.",
++        })),
 +        HttpApiEndpoint.post("createSchedule", PositronicPaths.schedule, {
 +          payload: ScheduleCreateRequest,
 +          success: ScheduleReadResponse,
@@ -2413,6 +2436,12 @@ index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75
 +              "Changing a prompt with current approval requires confirmAuthorizationInvalidation: true; otherwise the request returns 409. A confirmed update preserves the grants for explicit reapproval and sets authorizationInvalidated to true.",
 +          }),
 +        ),
++        HttpApiEndpoint.put("updateScheduleTarget", `${PositronicPaths.scheduleItem}/target`, {
++          params: ScheduleNamePath,
++          payload: ScheduleTargetUpdateRequest,
++          success: ScheduleReadResponse,
++          error: ScheduleErrors,
++        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.schedule.target", summary: "Change verified schedule destination" })),
 +        HttpApiEndpoint.put("updateScheduleAuthorization", PositronicPaths.scheduleAuthorization, {
 +          params: ScheduleNamePath,
 +          payload: ScheduleAuthorizationRequest,
@@ -3053,10 +3082,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be86a5a293
+index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671de26a09f3
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1905 @@
+@@ -0,0 +1,1956 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -3068,7 +3097,7 @@ index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be
 +import { DreamReview } from "@/positronic/memory/dream-review"
 +import { MemoryGraph } from "@positronic/memory-graphify"
 +import { asMemoryError } from "../groups/memory"
-+import { Effect } from "effect"
++import { DateTime, Effect } from "effect"
 +import { HttpServerRequest } from "effect/unstable/http"
 +import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 +import { Projects } from "@positronic/projects"
@@ -3088,6 +3117,7 @@ index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be
 +import { ProjectV2 } from "@opencode-ai/core/project"
 +import { Location } from "@opencode-ai/core/location"
 +import { AbsolutePath } from "@opencode-ai/core/schema"
++import { realpath } from "node:fs/promises"
 +import { resolve } from "node:path"
 +import { Policy } from "@positronic/policy-hierarchy"
 +import { GlobalAgent } from "@positronic/global-agent"
@@ -3107,6 +3137,7 @@ index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be
 +import type { McpManagedCommand, McpTransitionChoices, McpTransitionApply } from "../groups/positronic"
 +import { ServiceUnavailableError } from "../errors"
 +import { discoverManagedTools } from "../mcp-discovery"
++import { V2Target } from "@/schedule/v2-target"
 +
 +const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
 +  void cause
@@ -4052,6 +4083,7 @@ index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be
 +            ...(item.schedule.projectKey !== undefined ? { projectKey: item.schedule.projectKey } : {}),
 +            ...(item.schedule.projectPath !== undefined ? { projectPath: item.schedule.projectPath } : {}),
 +            ...(item.schedule.sessionID !== undefined ? { sessionID: item.schedule.sessionID } : {}),
++            ...(item.schedule.target !== undefined ? { target: item.schedule.target } : {}),
 +            ...(item.schedule.skill !== undefined ? { skill: item.schedule.skill } : {}),
 +            ...(item.schedule.grants !== undefined ? { grants: item.schedule.grants } : {}),
 +          },
@@ -4060,10 +4092,48 @@ index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be
 +      }
 +    })
 +
++    const listScheduleSessions = Effect.fn("PositronicHttpApi.listScheduleSessions")(function* (ctx: { query: { projectKey: string } }) {
++      const owner = yield* projects.owner(ctx.query.projectKey).pipe(Effect.mapError(() => new HttpApiError.NotFound({})))
++      const canonicalProject = yield* Effect.tryPromise({
++        try: () => realpath(owner.projectRoot),
++        catch: () => new HttpApiError.Conflict({}),
++      })
++      const project = yield* upstreamProjects.resolve(AbsolutePath.make(canonicalProject))
++      const candidates = yield* sessionV2.list({ project: project.id })
++      const sessions = yield* Effect.forEach(candidates, (session) =>
++        V2Target.resolveV2Target({
++          sessionID: session.id,
++          projectKey: owner.projectKey,
++          projectPath: canonicalProject,
++        }, sessionV2, projects, upstreamProjects).pipe(
++          Effect.map((target) => ({
++            id: target.sessionID,
++            title: session.title,
++            projectKey: target.projectKey,
++            projectPath: target.projectPath,
++            directory: target.sessionDirectory,
++            updatedAt: DateTime.toEpochMillis(session.time.updated),
++          })),
++          Effect.catch(() => Effect.succeed(undefined)),
++        ),
++      )
++      return { sessions: sessions.filter((session): session is NonNullable<typeof session> => session !== undefined) }
++    })
++
++    const resolveScheduleTarget = (target: Schedule.Schema.ScheduleTarget) => {
++      if (target.generation !== "v2") return Effect.void
++      return V2Target.resolveV2Target(target, sessionV2, projects, upstreamProjects).pipe(
++        Effect.asVoid,
++        Effect.mapError((cause) => cause === "session-unavailable" ? new HttpApiError.NotFound({}) :
++          cause === "project-path-stale" || cause === "placement-unsupported" ? new HttpApiError.Conflict({}) : new HttpApiError.BadRequest({})),
++      )
++    }
++
 +    const createSchedule = Effect.fn("PositronicHttpApi.createSchedule")(function* (ctx: {
 +      payload: Schedule.Schema.CreateInput
 +    }) {
 +      const input = ctx.payload
++      if (input.target?.generation === "v2") yield* resolveScheduleTarget(input.target)
 +      if (input.sessionID) {
 +        const sessionID = yield* Effect.try({
 +          try: () => SessionID.make(input.sessionID!),
@@ -4106,6 +4176,14 @@ index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be
 +          ctx.payload.confirmAuthorizationInvalidation,
 +        )
 +        .pipe(Effect.mapError(asScheduleError))
++    })
++    const updateScheduleTarget = Effect.fn("PositronicHttpApi.updateScheduleTarget")(function* (ctx: {
++      params: { name: string }
++      payload: { target?: Schedule.Schema.ScheduleTarget; expected: Schedule.Schema.Schedule }
++    }) {
++      if (ctx.payload.expected.name !== ctx.params.name) return yield* new HttpApiError.BadRequest({})
++      if (ctx.payload.target?.generation === "v2") yield* resolveScheduleTarget(ctx.payload.target)
++      return yield* schedule.updateTarget(ctx.params.name, ctx.payload.target, ctx.payload.expected).pipe(Effect.mapError(asScheduleError))
 +    })
 +    const updateScheduleAuthorization = Effect.fn("PositronicHttpApi.updateScheduleAuthorization")(function* (ctx: {
 +      params: { name: string }
@@ -4759,9 +4837,11 @@ index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be
 +      .handle("goalBlock", goalBlock)
 +      .handle("clearGoal", clearGoal)
 +      .handle("listSchedules", listSchedules)
++      .handle("listScheduleSessions", listScheduleSessions)
 +      .handle("createSchedule", createSchedule)
 +      .handle("getSchedule", getSchedule)
 +      .handle("updateSchedulePrompt", updateSchedulePrompt)
++      .handle("updateScheduleTarget", updateScheduleTarget)
 +      .handle("updateScheduleAuthorization", updateScheduleAuthorization)
 +      .handle("pauseSchedule", pauseSchedule)
 +      .handle("resumeSchedule", resumeSchedule)
@@ -7708,10 +7788,10 @@ index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b
 +})
 diff --git c/packages/opencode/test/server/httpapi-positronic-schedule.test.ts i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea731e27ab
+index 0000000000000000000000000000000000000000..7e956a8608ffbc15a03499c4d5a10932133c2157
 --- /dev/null
 +++ i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
-@@ -0,0 +1,424 @@
+@@ -0,0 +1,540 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -7720,6 +7800,8 @@ index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea
 +import { TestLLMServer } from "../lib/llm-server"
 +import { testProviderConfig } from "../lib/test-provider"
 +import { ServerAuth } from "../../src/server/auth"
++import { AppRuntime } from "../../src/effect/app-runtime"
++import { Projects } from "@positronic/projects"
 +
 +const home = process.env.POSITRONIC_HOME!
 +const { Schedule } = await import("@positronic/schedule")
@@ -7877,6 +7959,35 @@ index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea
 +  expect((await request(`${base}/absent/resume`, project.path, { method: "POST" })).status).toBe(404)
 +})
 +
++test("schedule create rejects an unavailable explicit V2 target before persisting it", async () => {
++  await using project = await projectDir({ git: true })
++  const response = await request("/experimental/positronic/schedule", project.path, json("POST", {
++    name: "missing-v2-session",
++    kind: "once",
++    runAt: Date.now() + 60_000,
++    trigger: "wake_session",
++    prompt: "Check the project.",
++    target: { generation: "v2", sessionID: "ses_missing_v2_target", projectKey: "sample", projectPath: project.path },
++  }))
++  expect(response.status).toBe(404)
++})
++
++test("schedule sessions lists eligible V2 sessions without waking them", async () => {
++  const projects = await AppRuntime.runPromise(Projects.Service)
++  const project = await AppRuntime.runPromise(projects.create({ name: `schedule-v2-${crypto.randomUUID().slice(0, 8)}` }))
++  try {
++    const sessionResponse = await request("/api/session", project.projectRoot, json("POST", { location: { directory: project.projectRoot } }))
++    expect(sessionResponse.status).toBe(200)
++    const session = (await sessionResponse.json()) as { data: { id: string; title: string } }
++    const sessionsResponse = await request(`/experimental/positronic/schedule/sessions?projectKey=${encodeURIComponent(project.projectKey)}`, project.projectRoot)
++    expect(sessionsResponse.status).toBe(200)
++    const listed = (await sessionsResponse.json()) as { sessions: { id: string; title: string; projectKey: string }[] }
++    expect(listed.sessions.some((item) => item.id === session.data.id && item.projectKey === project.projectKey)).toBe(true)
++  } finally {
++    await AppRuntime.runPromise(projects.delete(project.projectKey).pipe(Effect.ignore))
++  }
++})
++
 +test("once wake_session reaches the session and completes its run", async () => {
 +  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
 +  await Effect.runPromise(Effect.gen(function* () {
@@ -7920,6 +8031,91 @@ index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea
 +    ))).toBe(true)
 +  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 +}, 30_000)
++
++test("V2 schedule pilot delivers to an idle session and waits behind an occupied session", async () => {
++  await mkdir(home, { recursive: true })
++  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
++  const projects = await AppRuntime.runPromise(Projects.Service)
++  const project = await AppRuntime.runPromise(projects.create({ name: `schedule-v2-pilot-${crypto.randomUUID().slice(0, 8)}`, git: { enabled: true, commitInitial: true } }))
++  try {
++    await Effect.runPromise(Effect.gen(function* () {
++      const llm = yield* TestLLMServer
++      yield* Effect.promise(() => mkdir(join(project.projectRoot, ".opencode"), { recursive: true }))
++      yield* Effect.promise(() => writeFile(join(project.projectRoot, ".opencode", "opencode.json"), JSON.stringify({
++        $schema: "https://opencode.ai/config.json",
++        providers: {
++          test: {
++            api: { type: "aisdk", package: "@ai-sdk/openai-compatible", url: llm.url },
++            request: { body: { apiKey: "test-key" } },
++            models: {
++              "test-model": {
++                api: { type: "aisdk", package: "@ai-sdk/openai-compatible", id: "test-model", url: llm.url },
++                capabilities: { tools: true, input: [], output: [] },
++                limit: { context: 100_000, output: 10_000 },
++              },
++            },
++          },
++        },
++      })))
++      yield* Effect.promise(() => disposeAllInstances())
++      const catalogWarmup = yield* Effect.promise(() => request(`/experimental/positronic/schedule/sessions?projectKey=${encodeURIComponent(project.projectKey)}`, project.projectRoot))
++      expect(catalogWarmup.status).toBe(200)
++      const sessionResponse = yield* Effect.promise(() => request("/api/session", project.projectRoot, json("POST", {
++        location: { directory: project.projectRoot },
++        agent: "build",
++        model: { id: "test-model", providerID: "test" },
++      })))
++      expect(sessionResponse.status).toBe(200)
++      const session = (yield* Effect.promise(() => sessionResponse.json())) as { data: { id: string } }
++      yield* Effect.sleep("1 second")
++      const target = { generation: "v2", sessionID: session.data.id, projectKey: project.projectKey, projectPath: project.projectRoot }
++      const grants = [{ permission: "agentmail_send_email", pattern: "*" }]
++      const create = (name: string, prompt: string) => request("/experimental/positronic/schedule", project.projectRoot, json("POST", {
++        name,
++        kind: "once",
++        // Leave enough time for the isolated serve fixture to persist the
++        // schedule and wake the dispatcher when the complete file runs.
++        runAt: Date.now() + 3_000,
++        trigger: "wake_session",
++        prompt,
++        target,
++        grants,
++      }))
++      expect((yield* Effect.promise(() => create("v2-idle", "Idle V2 prompt"))).status).toBe(200)
++      let idleRun: { status: string; detail?: string } | undefined
++      for (let attempt = 0; attempt < 35; attempt++) {
++        yield* Effect.sleep("500 millis")
++        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-idle/runs", project.projectRoot))
++        idleRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string; detail?: string }[] }).runs[0]
++        if (idleRun?.status === "succeeded") break
++      }
++      expect(idleRun).toMatchObject({ status: "succeeded" })
++
++      let release!: () => void
++      const held = new Promise<void>((resolve) => { release = resolve })
++      yield* llm.hold("occupied", held)
++      expect((yield* Effect.promise(() => create("v2-occupied", "Occupied V2 prompt"))).status).toBe(200)
++      let occupiedRun: { status: string } | undefined
++      for (let attempt = 0; attempt < 25; attempt++) {
++        yield* Effect.sleep("500 millis")
++        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
++        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
++        if (occupiedRun?.status === "running") break
++      }
++      expect(occupiedRun?.status).toBe("running")
++      release()
++      for (let attempt = 0; attempt < 25; attempt++) {
++        yield* Effect.sleep("500 millis")
++        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
++        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
++        if (occupiedRun?.status === "succeeded") break
++      }
++      expect(occupiedRun?.status).toBe("succeeded")
++    }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
++  } finally {
++    await AppRuntime.runPromise(projects.delete(project.projectKey).pipe(Effect.ignore))
++  }
++}, 60_000)
 +
 +test("wake_session accepts a global session outside the schedule project", async () => {
 +  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "minimal" }))

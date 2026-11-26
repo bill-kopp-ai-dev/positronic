@@ -800,10 +800,10 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/src/positronic/runtime/access.ts i/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2316f81e76e3d37bf0bc14d4dca111c6f7d59960
+index 0000000000000000000000000000000000000000..58a007d3f0de1cd7fb44274119381e08aac44b8a
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/access.ts
-@@ -0,0 +1,884 @@
+@@ -0,0 +1,905 @@
 +import { Context, Effect, Layer, Option, Schema } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Policy } from "@positronic/policy-hierarchy"
@@ -820,6 +820,8 @@ index 0000000000000000000000000000000000000000..2316f81e76e3d37bf0bc14d4dca111c6
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
 +import { RuntimeContracts } from "./contracts"
 +import { ScheduleAuthorization } from "@/schedule/authorization-context"
++import type { ScheduleAuthorizationContext } from "@/schedule/authorization-context"
++import { SessionExecutionOrigin } from "@positronic/opencode-core/session/execution-origin"
 +
 +export * as RuntimeAccess from "./access"
 +
@@ -885,11 +887,28 @@ index 0000000000000000000000000000000000000000..2316f81e76e3d37bf0bc14d4dca111c6
 +      // are execution inputs and may differ because of the deployment mapping.
 +      return yield* projectDirectory(project)
 +    })
++  const scheduleFor = (
++    schedule: ScheduleAuthorizationContext | undefined,
++    origin: SessionExecutionOrigin.ContextValue | undefined,
++  ) => {
++    if (!origin) return schedule
++    if (origin.origin?.type !== "schedule") return undefined
++    if (!schedule || schedule.scheduleID !== origin.origin.scheduleID || schedule.runID !== origin.origin.runID) return undefined
++    return schedule
++  }
 +  const decision = (actor: Actor, name: RuntimeContracts.Name, permission: string, pattern: string, target: string) =>
 +    Effect.gen(function* () {
 +      const directory = yield* directoryFor(actor, target)
 +      if (!directory) return "deny" as const
 +      const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++      const origin = yield* SessionExecutionOrigin.Current
++      const activeSchedule = scheduleFor(schedule, origin)
++      const scheduledOrigin = origin?.origin?.type === "schedule" ? origin.origin : undefined
++      if (
++        scheduledOrigin &&
++        !activeSchedule
++      ) return "deny" as const
++      if (activeSchedule && !(yield* activeSchedule.validate?.() ?? Effect.succeed(true))) return "deny" as const
 +      return yield* authorize({
 +        permission,
 +        pattern,
@@ -897,11 +916,11 @@ index 0000000000000000000000000000000000000000..2316f81e76e3d37bf0bc14d4dca111c6
 +        sessionID: actor.sessionID,
 +        ...(actor.callID ? { callID: actor.callID } : {}),
 +        inheritedRules: actor.rules,
-+        ...(schedule
++        ...(activeSchedule
 +          ? {
-+              scheduleID: schedule.scheduleID,
-+              scheduleRunID: schedule.runID,
-+              scheduleRules: schedule.grants.map((grant) => ({
++              scheduleID: activeSchedule.scheduleID,
++              scheduleRunID: activeSchedule.runID,
++              scheduleRules: activeSchedule.grants.map((grant) => ({
 +                permission: grant.permission,
 +                pattern: grant.pattern,
 +                action: "allow" as const,
@@ -955,8 +974,9 @@ index 0000000000000000000000000000000000000000..2316f81e76e3d37bf0bc14d4dca111c6
 +        decision(actor, name, check.permission, check.pattern, target),
 +      )
 +      const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++      const activeSchedule = scheduleFor(schedule, yield* SessionExecutionOrigin.Current)
 +      return states.includes("deny") ||
-+        (schedule && states.some((state, index) => state === "ask" && entries[index]?.permission !== "bash"))
++        (activeSchedule && states.some((state, index) => state === "ask" && entries[index]?.permission !== "bash"))
 +        ? ("deny" as const)
 +        : states.includes("ask")
 +          ? ("ask" as const)
@@ -973,16 +993,17 @@ index 0000000000000000000000000000000000000000..2316f81e76e3d37bf0bc14d4dca111c6
 +      for (const check of checks(name, target, action, shell)) {
 +        const state = yield* decision(actor, name, check.permission, check.pattern, target)
 +        const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
-+        if (state === "deny" || (schedule && state === "ask" && check.permission !== "bash")) {
-+          if (schedule) schedule.state.blocked = { action: "deny", permission: check.permission }
++        const activeSchedule = scheduleFor(schedule, yield* SessionExecutionOrigin.Current)
++        if (state === "deny" || (activeSchedule && state === "ask" && check.permission !== "bash")) {
++          if (activeSchedule) activeSchedule.state.blocked = { action: "deny", permission: check.permission }
 +          return yield* fail("permission-denied")
 +        }
-+        if (schedule && state === "ask" && check.permission === "bash") continue
++        if (activeSchedule && state === "ask" && check.permission === "bash") continue
 +        if (!actor.ask) return yield* fail("permission-context-unavailable")
 +        const directory = yield* directoryFor(actor, target)
 +        if (!directory) return yield* fail("project-not-resolved")
 +        yield* actor.ask(check.permission, [check.pattern], directory, state)
-+        if (schedule) schedule.state.hadAuthorizedTool = true
++        if (activeSchedule) activeSchedule.state.hadAuthorizedTool = true
 +      }
 +    })
 +  const requests = (actor: Actor) =>
@@ -4551,10 +4572,10 @@ index 0000000000000000000000000000000000000000..c3409881dfd3b5aeeca3ee7ca5776746
 +)
 diff --git c/packages/opencode/test/runtime-tools-v2.test.ts i/packages/opencode/test/runtime-tools-v2.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fba6976cc12f1d76b4fe704e792b516fd3b50426
+index 0000000000000000000000000000000000000000..df163f8645d620f6635b670803e135801b6f8d77
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools-v2.test.ts
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,367 @@
 +import { expect } from "bun:test"
 +import { DateTime, Effect, Layer } from "effect"
 +import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
@@ -4575,6 +4596,7 @@ index 0000000000000000000000000000000000000000..fba6976cc12f1d76b4fe704e792b516f
 +import { RuntimeToolsV2 } from "../src/positronic/runtime/tools-v2"
 +import { RuntimeContracts } from "../src/positronic/runtime/contracts"
 +import { ScheduleAuthorization } from "../src/schedule/authorization-context"
++import { SessionExecutionOrigin } from "@positronic/opencode-core/session/execution-origin"
 +import { testEffect } from "./lib/effect"
 +
 +const permissionCalls: PermissionV2.AssertInput[] = []
@@ -4787,6 +4809,23 @@ index 0000000000000000000000000000000000000000..fba6976cc12f1d76b4fe704e792b516f
 +    expect(denied.result.type).toBe("error")
 +    expect(ungranted.blocked).toMatchObject({ action: "deny", permission: "runtime_capabilities" })
 +    expect(ungranted.hadAuthorizedTool).toBe(false)
++
++    const missingScheduleContext = yield* materialized
++      .settle({
++        sessionID: session.id,
++        agent: AgentV2.ID.make("build"),
++        assistantMessageID: SessionMessage.ID.make("msg_schedule_missing_context"),
++        call: { type: "tool-call", name: "runtime_capabilities", id: "call_schedule_missing_context", input: {} },
++      })
++      .pipe(
++        Effect.provideService(SessionExecutionOrigin.Current, {
++          origin: { type: "schedule", scheduleID: "schedule_v2", runID: "run_v2_missing_context" },
++          ambiguous: false,
++          inputIDs: [],
++          tool: () => Effect.void,
++        }),
++      )
++    expect(missingScheduleContext.result.type).toBe("error")
 +
 +    const granted = { hadAuthorizedTool: false }
 +    const discovered = yield* materialized

@@ -505,6 +505,61 @@ export class ScheduleStore {
     })
   }
 
+  cancelV2Run(runID: string, detail = "V2 run cancelled during schedule deactivation"): Effect.Effect<ScheduleRun, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          return db.transaction(() => {
+            const run = db.query<{ schedule_id: string; started_at: number; status: RunStatus; attempts: number }, [string]>(
+              "SELECT schedule_id, started_at, status, attempts FROM schedule_runs WHERE id = ?",
+            ).get(runID)
+            if (!run) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
+            if (run.status !== "running") {
+              throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
+            }
+            const receiptRow = db.query<{ receipt_json: string }, [string]>(
+              "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
+            ).get(runID)
+            if (!receiptRow) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is not a V2 run` })
+            const receipt = Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(receiptRow.receipt_json))
+            const updatedAt = Math.max(self.now(), run.started_at + 1, receipt.updatedAt + 1)
+            const nextReceipt = Schema.decodeUnknownSync(ScheduleReceipt)({
+              ...receipt,
+              stage: "cancelled",
+              updatedAt,
+            })
+            const receiptUpdate = db.prepare(
+              "UPDATE schedule_v2_receipts SET receipt_json = ?, updated_at = ? WHERE run_id = ? AND receipt_json = ?",
+            ).run(JSON.stringify(nextReceipt), updatedAt, runID, receiptRow.receipt_json)
+            if (receiptUpdate.changes !== 1) throw new ScheduleError({ reason: "stale-definition", message: "V2 receipt changed concurrently" })
+            db.prepare("INSERT INTO schedule_v2_receipt_events (run_id, stage, at, receipt_json) VALUES (?, ?, ?, ?)")
+              .run(runID, "cancelled", updatedAt, JSON.stringify(nextReceipt))
+            const update = db.prepare(
+              "UPDATE schedule_runs SET finished_at = ?, status = 'skipped', detail = ?, reason_code = NULL WHERE id = ? AND status = 'running'",
+            ).run(updatedAt, detail, runID)
+            if (update.changes !== 1) throw new ScheduleError({ reason: "stale-definition", message: "V2 run changed concurrently" })
+            db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
+              .run(crypto.randomUUID(), runID, updatedAt, "skipped", run.attempts, detail)
+            return {
+              id: runID,
+              scheduleID: run.schedule_id,
+              startedAt: run.started_at,
+              finishedAt: updatedAt,
+              status: "skipped" as const,
+              attempts: run.attempts,
+              detail,
+            }
+          })()
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
+    })
+  }
+
   v2Intent(runID: string): Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError> {
     const self = this
     return Effect.try({

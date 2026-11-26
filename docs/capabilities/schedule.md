@@ -150,6 +150,19 @@ Atomically claims one due schedule run for dispatch.
 const run = yield* schedules.claimDue(schedule.id)
 ```
 
+## `experimental.positronic.schedule.cancel-v2-run`
+
+Cancels one still-open V2 run by its original identity and closes its receipt and run history atomically.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ runID: string, detail?: string }`
+- **Schema de output:** `ScheduleRun`
+- **ADR:** [0010](../../positronic/docs/decisions/0010-schedules.md)
+
+```ts
+yield* schedules.cancelV2Run(runID, "operator deactivation")
+```
+
 ## `experimental.positronic.schedule.complete-run`
 
 Finalizes a claimed schedule run after policy-aware dispatch.

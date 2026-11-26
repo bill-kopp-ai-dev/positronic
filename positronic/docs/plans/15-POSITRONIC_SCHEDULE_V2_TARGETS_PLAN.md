@@ -339,7 +339,7 @@ retry de transporte. A retomada de um run não altera o calendário de outro.
   cron, intervalo, leitura v1 e operações de agenda já existentes nas
   regressões do pacote. Registrar os IDs e conferir a evolução do mesmo
   run no HTTP, CLI e TUI.
-- [ ] Ensaiar a desativação. Identificar e pausar as definições com destino
+- [x] Ensaiar a desativação em fixture isolada. Identificar e pausar as definições com destino
   V2, reconciliar entradas pendentes pela identidade original e conservar
   histórico e recibos.
   Antes de voltar a uma versão anterior, verificar em uma cópia a leitura
@@ -348,12 +348,21 @@ retry de transporte. A retomada de um run não altera o calendário de outro.
   pendentes por uma operação suportada no runtime que entende sua origem.
   Se a versão anterior não ler os schemas em segurança, ensaiar restauração
   de um backup coerente dos dois domínios de estado e registrar a janela de
-  dados afetada.
-- [ ] Atualizar o guia da capability e as ADRs conforme o contrato entregue.
+  dados afetada. O store agora oferece `cancelV2Run`, operação atômica por
+  `run.id` que fecha o recibo como `cancelled` e o run como `skipped`, sem
+  apagar a definição pausada ou seu histórico. A regressão copia o domínio de
+  agendas para uma nova HOME e confirma a restauração do estado e do recibo.
+  A leitura por uma versão anterior real e a janela de dados de uma instalação
+  operacional continuam sendo ação do operador.
+- [x] Atualizar o guia da capability e as ADRs conforme o contrato entregue.
   Regenerar e verificar o catálogo de patches se houver mudanças em fontes
   incorporadas. Registrar a revisão, os resultados e as limitações no fim
   deste plano. Qualificação em release instalada fica vinculada a um escopo
-  de instalação autorizado e à identificação da implantação.
+  de instalação autorizado e à identificação da implantação. O guia gerado de
+  `experimental.positronic.schedule.*` agora inclui `cancel-v2-run`; as ADRs
+  0010, 0020 e 0036 registram o contrato de destino V2, a desativação por
+  identidade, a proteção contra promoção por contrato desconhecido e o limite
+  entre evidência de checkout e qualificação operacional.
 
 **Concluída quando** a mesma ocorrência puder ser criada, autorizada,
 entregue e acompanhada até o resultado pelas superfícies existentes de
@@ -419,9 +428,10 @@ CLI mantém as invocações legadas e possui criação/alteração V2 pelo servi
 além de exibir geração, sessão, autorização e recibos em texto ou JSON. O
 cliente gerado foi atualizado para o contrato HTTP.
 
-A Fase 5 permanece aberta. A implementação das três superfícies está entregue,
-mas a desativação/rollback e a qualificação da release instalada ainda estão
-abertas. O piloto HTTP passa em sessão ociosa e ocupada, incluindo a
+A Fase 5 permanece aberta. A implementação das três superfícies e o ensaio de
+desativação em fixture estão entregues, mas o rollback/compatibilidade com uma
+versão anterior instalada e a qualificação da release instalada ainda estão
+abertos. O piloto HTTP passa em sessão ociosa e ocupada, incluindo a
 espera/reconciliação da sessão ocupada; durante a correção foi necessário
 sincronizar a carga do plugin de providers e recarregar o catálogo antes de
 resolver o modelo V2. A ocorrência pública também foi executada por um
@@ -431,8 +441,12 @@ HTTP e o adaptador usado pela TUI consultaram o mesmo `schedule.id`, `session.id
 e `run.id`, que terminou em `succeeded`. A ocorrência V2 recebeu margem de três
 segundos antes do horário para evitar que a inicialização do fixture isolado
 consuma a janela de disparo. Cron, intervalo, leitura v1 e operações legadas
-continuam cobertos pela suíte completa do pacote. Nenhuma release instalada e
-nenhum estado operacional foram alterados.
+continuam cobertos pela suíte completa do pacote. A regressão de desativação
+pausa a definição V2, cancela a entrada pendente pelo `run.id` original,
+preserva o `schedule.id`, o histórico e o recibo, e restaura a cópia coerente.
+O recovery já recusa identidade, revisão, alvo ou payload incompatíveis antes
+de promover; não foi feita leitura por binário anterior nem alterado estado
+operacional de uma release instalada.
 
 Checks executados neste checkout com Bun 1.4.2: `packages/positronic-schedule`
 — `bun test test/`, 44/44; `packages/tui` —
@@ -445,9 +459,10 @@ wake, invalidação da autorização ao trocar o destino, conflito de snapshot
 obsoleto, preservação de recibo em cópia e o piloto V2 concluindo no mesmo run
 com sessão ociosa e ocupada. O teste público cria uma sessão no `serve`, cria a
 agenda pela CLI, aguarda o dispatcher e verifica o mesmo run por HTTP, CLI e
-TUI API. `bun typecheck` passou em `packages/opencode` e `packages/tui` (e a
+TUI API. `bun typecheck` passou em `packages/opencode`,
+`packages/positronic-schedule` e `packages/tui` (e a
 evidência anterior de `packages/core` permanece válida); `git diff --check`
-deve ser refeito após este registro. O ensaio de desativação/rollback e a
+passou após este registro. O rollback/compatibilidade com versão anterior e a
 qualificação em release instalada ainda estão pendentes.
 
 **Ação do operador — release instalada:** em uma janela autorizada, identificar
@@ -460,8 +475,33 @@ qualificação falhar, restaurar o backup/release anterior pelo instalador. Esta
 etapa requer intervenção no host da instalação e permanece sem execução neste
 checkout.
 
+**Ação do operador — compatibilidade e rollback da desativação:** em uma cópia
+coerente da HOME Positronic e do estado da sessão, abrir os bancos com a
+versão de destino e confirmar que ela lê o schema; iniciar a runtime de destino
+com a definição V2 pausada e verificar que um recibo de contrato desconhecido
+fica bloqueado, sem promoção. Pela runtime que entende a origem, drenar ou
+cancelar cada entrada V2 pendente usando o `schedule.id`/`run.id` original e
+guardar a saída de histórico. Se a leitura falhar, não iniciar o dispatcher:
+restaurar conjuntamente o backup da HOME de agendas e o domínio de estado das
+sessões, registrar o intervalo entre o último backup coerente e a restauração,
+os IDs afetados e o resultado da reabertura. Não executar esse procedimento
+contra a instalação ativa sem uma janela autorizada e sem confirmar a identidade
+da release, HOME, projetos e serviço.
+
+**Registro documental e de procedência — 2026-11-25:** `bun run
+docs:capabilities` regenerou `docs/capabilities/schedule.md` e o índice; `bun
+run docs:capabilities:check` passou sem drift. A alteração do contrato tocou a
+fonte gerenciada da família `scheduled-dispatch`; `python3
+positronic/scripts/positronic-fork.py catalog` regenerou o catálogo completo
+(28 patches, 1.603 caminhos, 7.407 fontes gerenciadas), e `verify`/`check:arch`
+passaram com cobertura de ADR, testes, fontes e fronteira de dependências.
+`git diff --check` também passou. A documentação não qualifica uma release
+instalada: a identidade da implantação, HOME, versão servida, sessões, MCP e
+janela autorizada continuam obrigatórias antes de qualquer instalação,
+desativação ou rollback no host.
+
 | Entrega | Ambiente e revisão | Evidência a registrar |
 | --- | --- | --- |
-| Sessão existente (fases 1–5) | Fluxo público qualificado; desativação/rollback pendente | Matriz de autorização por origem, `schedule.id`, `session.id` e `run.id` acompanhados por HTTP, CLI e TUI API; ainda faltam falhas de desativação e compatibilidade com versão anterior. |
+| Sessão existente (fases 1–5) | Fluxo público e desativação em fixture qualificados; rollback/versão anterior pendentes | Matriz de autorização por origem, `schedule.id`, `session.id` e `run.id` acompanhados por HTTP, CLI e TUI API; cancelamento V2 atômico e backup coerente cobertos; falta leitura por versão anterior instalada. |
 | Sessão filha (fase 6) | Pendente | Revisão do vínculo do Plano 19, IDs de pai/filha/run/mensagem, limites de delegação e prova de retomada. |
 | Release instalada, se autorizada | Pendente | Identidade e tipo de implantação, resultado com TUI reaberta e limites da recuperação. |

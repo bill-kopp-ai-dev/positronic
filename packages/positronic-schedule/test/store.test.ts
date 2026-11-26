@@ -466,13 +466,18 @@ describe("ScheduleStore", () => {
       payload: created.schedule.prompt,
     }))
     await Effect.runPromise(schedules.pause(created.schedule.name))
+    const cancelled = await Effect.runPromise(schedules.cancelV2Run(run!.id, "operator deactivation rehearsal"))
+    expect(cancelled.status).toBe("skipped")
     const backup = await mkdtemp(join(tmpdir(), "positronic-schedule-backup-"))
     await cp(join(home, "schedules"), join(backup, "schedules"), { recursive: true })
     const restored = new ScheduleStore({ home: backup, now: () => now })
     expect((await Effect.runPromise(restored.get(created.schedule.name))).schedule.enabled).toBeFalse()
     const history = await Effect.runPromise(restored.history(created.schedule.id))
     expect(history[0]?.receipt?.messageID).toBe(receipt.messageID)
-    expect(history[0]?.receipt?.stage).toBe("intent-recorded")
+    expect(history[0]?.status).toBe("skipped")
+    expect(history[0]?.receipt?.stage).toBe("cancelled")
+    expect(history[0]?.events?.at(-1)?.detail).toBe("operator deactivation rehearsal")
+    await expect(Effect.runPromise(restored.cancelV2Run(run!.id))).rejects.toMatchObject({ reason: "invalid-input" })
   })
 
   test("rejects stale snapshots and serializes edits with pause", async () => {

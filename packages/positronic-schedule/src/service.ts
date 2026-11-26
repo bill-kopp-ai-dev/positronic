@@ -143,6 +143,17 @@ export interface Interface {
     readonly payload: string
   }) => Effect.Effect<ScheduleReceipt, ScheduleError>
   readonly transitionV2Receipt: (runID: string, expectedStage: ScheduleReceiptStage, stage: ScheduleReceiptStage, admissionSequence?: number) => Effect.Effect<ScheduleReceipt, ScheduleError>
+  /**
+   * Cancels one still-open V2 run by its original identity and closes its
+   * receipt and run history atomically.
+   * @capability experimental.positronic.schedule.cancel-v2-run
+   * @invoker operator
+   * @input { runID: string, detail?: string }
+   * @output ScheduleRun
+   * @example yield* schedules.cancelV2Run(runID, "operator deactivation")
+   * @adr 0010
+   */
+  readonly cancelV2Run: (runID: string, detail?: string) => Effect.Effect<ScheduleRun, ScheduleError>
   readonly v2Intent: (runID: string) => Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError>
   /**
    * Finalizes a claimed schedule run after policy-aware dispatch.
@@ -209,6 +220,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     markRunningUncertain: store.markRunningUncertain.bind(store),
     recordV2Intent: store.recordV2Intent.bind(store),
     transitionV2Receipt: store.transitionV2Receipt.bind(store),
+    cancelV2Run: store.cancelV2Run.bind(store),
     v2Intent: store.v2Intent.bind(store),
     completeRun: store.completeRun.bind(store),
     retryRun: store.retryRunWithAcknowledgement.bind(store),

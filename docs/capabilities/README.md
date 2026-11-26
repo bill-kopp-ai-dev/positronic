@@ -54,6 +54,7 @@ A [ADR 0057](../../positronic/docs/decisions/0057-native-agent-runtime.md) defin
 | `experimental.positronic.schedule.delete` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.due` | scheduler | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.claim-due` | scheduler | [schedule.md](./schedule.md) |
+| `experimental.positronic.schedule.cancel-v2-run` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.complete-run` | scheduler | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.retry-run` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.history` | operator | [schedule.md](./schedule.md) |

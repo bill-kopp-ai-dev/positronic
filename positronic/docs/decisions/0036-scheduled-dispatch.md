@@ -14,6 +14,15 @@ Dispatch externo precisa compor instâncias e admissão de prompts upstream.
 
 Preservar dispatcher e grants por run, coordenação por HOME e estado opt-in.
 
+Runs V2 mantêm um recibo por ocorrência e não podem ser tratados como runs
+legados durante desativação ou recovery. A runtime valida a identidade do
+schedule, run, revisão, alvo e payload antes de admitir ou promover; uma
+entrada incompatível fica sem promoção. Após pausa, `cancelV2Run` permite ao
+operador fechar a ocorrência original atomicamente, com recibo `cancelled`, run
+`skipped` e histórico preservado. Compatibilidade de versão anterior e
+restauração dos domínios HOME/sessão são qualificação operacional em cópia, não
+uma propriedade presumida do checkout.
+
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `scheduled-dispatch`.
 O inventário [audit.json](../../upstream/audit.json) preserva a revisão original;

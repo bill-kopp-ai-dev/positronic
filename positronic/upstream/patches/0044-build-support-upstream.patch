@@ -2340,7 +2340,7 @@ index 27ec3d81ba2c050574feb0b9bbd37d2969c492cd..8dbcf364ec7da4c41c8ce4e2c459057e
            },
            requestOptions,
 diff --git c/packages/client/src/generated/types.ts i/packages/client/src/generated/types.ts
-index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf3233763add244d 100644
+index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..34853d1ee46fedd6caf43efa45c660a76811db91 100644
 --- c/packages/client/src/generated/types.ts
 +++ i/packages/client/src/generated/types.ts
 @@ -25,14 +25,6 @@ export type InvalidCursorError = { readonly _tag: "InvalidCursorError"; readonly
@@ -2409,7 +2409,27 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
      readonly agent?: string | null
      readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
      readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
-@@ -642,7 +653,56 @@ export type SessionsContextOutput = {
+@@ -477,6 +488,10 @@ export type SessionsPromptOutput = {
+       }>
+     }
+     readonly delivery: "steer" | "queue"
++    readonly origin?:
++      | { readonly type: "human" }
++      | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
++    readonly disposition?: "blocked" | "skipped"
+     readonly timeCreated: number
+     readonly promotedSeq?: number
+   }
+@@ -586,6 +601,8 @@ export type SessionsContextOutput = {
+         readonly time: { readonly created: number; readonly completed?: number }
+         readonly type: "assistant"
+         readonly agent: string
++        readonly mode?: string
++        readonly parentID?: string
+         readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
+         readonly content: ReadonlyArray<
+           | { readonly type: "text"; readonly id: string; readonly text: string }
+@@ -642,7 +659,56 @@ export type SessionsContextOutput = {
                        | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
@@ -2467,7 +2487,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -662,7 +722,55 @@ export type SessionsContextOutput = {
+@@ -662,7 +728,55 @@ export type SessionsContextOutput = {
            readonly reasoning: number
            readonly cache: { readonly read: number; readonly write: number }
          }
@@ -2524,7 +2544,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
        }
      | {
          readonly type: "compaction"
-@@ -723,6 +831,25 @@ export type SessionsHistoryOutput = {
+@@ -723,6 +837,25 @@ export type SessionsHistoryOutput = {
            readonly subdirectory?: string
          }
        }
@@ -2550,10 +2570,39 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
      | {
          readonly id: string
          readonly metadata?: { readonly [x: string]: JsonValue }
-@@ -777,6 +904,34 @@ export type SessionsHistoryOutput = {
+@@ -748,6 +881,9 @@ export type SessionsHistoryOutput = {
+             }>
+           }
            readonly delivery: "steer" | "queue"
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
          }
        }
+     | {
+@@ -775,8 +911,53 @@ export type SessionsHistoryOutput = {
+             }>
+           }
+           readonly delivery: "steer" | "queue"
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+         }
+       }
++    | {
++        readonly id: string
++        readonly metadata?: { readonly [x: string]: JsonValue }
++        readonly type: "session.next.prompt.dispositioned"
++        readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++        readonly location?: { readonly directory: string; readonly workspaceID?: string }
++        readonly data: {
++          readonly timestamp: number
++          readonly sessionID: string
++          readonly messageID: string
++          readonly disposition: "blocked" | "skipped"
++          readonly reason: string
++        }
++      }
 +    | {
 +        readonly id: string
 +        readonly metadata?: { readonly [x: string]: JsonValue }
@@ -2585,7 +2634,16 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
      | {
          readonly id: string
          readonly metadata?: { readonly [x: string]: JsonValue }
-@@ -877,7 +1032,55 @@ export type SessionsHistoryOutput = {
+@@ -842,6 +1023,8 @@ export type SessionsHistoryOutput = {
+           readonly assistantMessageID: string
+           readonly agent: string
+           readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
++          readonly mode?: string
++          readonly parentID?: string
+           readonly snapshot?: string
+         }
+       }
+@@ -877,7 +1060,55 @@ export type SessionsHistoryOutput = {
            readonly timestamp: number
            readonly sessionID: string
            readonly assistantMessageID: string
@@ -2642,11 +2700,64 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
          }
        }
      | {
-@@ -1007,7 +1210,61 @@ export type SessionsHistoryOutput = {
+@@ -918,6 +1149,9 @@ export type SessionsHistoryOutput = {
+           readonly sessionID: string
+           readonly assistantMessageID: string
+           readonly callID: string
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+           readonly name: string
+         }
+       }
+@@ -932,6 +1166,9 @@ export type SessionsHistoryOutput = {
+           readonly sessionID: string
+           readonly assistantMessageID: string
+           readonly callID: string
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+           readonly text: string
+         }
+       }
+@@ -946,6 +1183,9 @@ export type SessionsHistoryOutput = {
+           readonly sessionID: string
+           readonly assistantMessageID: string
+           readonly callID: string
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+           readonly tool: string
+           readonly input: { readonly [x: string]: JsonValue }
+           readonly provider: {
+@@ -965,6 +1205,9 @@ export type SessionsHistoryOutput = {
+           readonly sessionID: string
+           readonly assistantMessageID: string
+           readonly callID: string
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+           readonly structured: { readonly [x: string]: JsonValue }
+           readonly content: ReadonlyArray<
+             | { readonly type: "text"; readonly text: string }
+@@ -983,6 +1226,9 @@ export type SessionsHistoryOutput = {
+           readonly sessionID: string
+           readonly assistantMessageID: string
+           readonly callID: string
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+           readonly structured: { readonly [x: string]: JsonValue }
+           readonly content: ReadonlyArray<
+             | { readonly type: "text"; readonly text: string }
+@@ -1007,7 +1253,64 @@ export type SessionsHistoryOutput = {
            readonly sessionID: string
            readonly assistantMessageID: string
            readonly callID: string
 -          readonly error: { readonly type: "unknown"; readonly message: string }
++          readonly origin?:
++            | { readonly type: "human" }
++            | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
 +          readonly error:
 +            | { readonly type: "unknown"; readonly message: string }
 +            | { readonly type: "transport"; readonly message: string; readonly kind?: string }
@@ -2705,7 +2816,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
            readonly result?: JsonValue
            readonly provider: {
              readonly executed: boolean
-@@ -1181,6 +1438,25 @@ export type SessionsEventsOutput =
+@@ -1181,6 +1484,25 @@ export type SessionsEventsOutput =
          readonly subdirectory?: string
        }
      }
@@ -2731,10 +2842,39 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
    | {
        readonly id: string
        readonly metadata?: { readonly [x: string]: unknown }
-@@ -1235,6 +1511,34 @@ export type SessionsEventsOutput =
+@@ -1206,6 +1528,9 @@ export type SessionsEventsOutput =
+           }>
+         }
          readonly delivery: "steer" | "queue"
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
        }
      }
+   | {
+@@ -1233,8 +1558,53 @@ export type SessionsEventsOutput =
+           }>
+         }
+         readonly delivery: "steer" | "queue"
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+       }
+     }
++  | {
++      readonly id: string
++      readonly metadata?: { readonly [x: string]: unknown }
++      readonly type: "session.next.prompt.dispositioned"
++      readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++      readonly location?: { readonly directory: string; readonly workspaceID?: string }
++      readonly data: {
++        readonly timestamp: number
++        readonly sessionID: string
++        readonly messageID: string
++        readonly disposition: "blocked" | "skipped"
++        readonly reason: string
++      }
++    }
 +  | {
 +      readonly id: string
 +      readonly metadata?: { readonly [x: string]: unknown }
@@ -2766,7 +2906,16 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
    | {
        readonly id: string
        readonly metadata?: { readonly [x: string]: unknown }
-@@ -1335,7 +1639,55 @@ export type SessionsEventsOutput =
+@@ -1300,6 +1670,8 @@ export type SessionsEventsOutput =
+         readonly assistantMessageID: string
+         readonly agent: string
+         readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
++        readonly mode?: string
++        readonly parentID?: string
+         readonly snapshot?: string
+       }
+     }
+@@ -1335,7 +1707,55 @@ export type SessionsEventsOutput =
          readonly timestamp: number
          readonly sessionID: string
          readonly assistantMessageID: string
@@ -2823,11 +2972,64 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
        }
      }
    | {
-@@ -1465,7 +1817,61 @@ export type SessionsEventsOutput =
+@@ -1376,6 +1796,9 @@ export type SessionsEventsOutput =
+         readonly sessionID: string
+         readonly assistantMessageID: string
+         readonly callID: string
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+         readonly name: string
+       }
+     }
+@@ -1390,6 +1813,9 @@ export type SessionsEventsOutput =
+         readonly sessionID: string
+         readonly assistantMessageID: string
+         readonly callID: string
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+         readonly text: string
+       }
+     }
+@@ -1404,6 +1830,9 @@ export type SessionsEventsOutput =
+         readonly sessionID: string
+         readonly assistantMessageID: string
+         readonly callID: string
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+         readonly tool: string
+         readonly input: { readonly [x: string]: unknown }
+         readonly provider: {
+@@ -1423,6 +1852,9 @@ export type SessionsEventsOutput =
+         readonly sessionID: string
+         readonly assistantMessageID: string
+         readonly callID: string
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+         readonly structured: { readonly [x: string]: unknown }
+         readonly content: ReadonlyArray<
+           | { readonly type: "text"; readonly text: string }
+@@ -1441,6 +1873,9 @@ export type SessionsEventsOutput =
+         readonly sessionID: string
+         readonly assistantMessageID: string
+         readonly callID: string
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+         readonly structured: { readonly [x: string]: unknown }
+         readonly content: ReadonlyArray<
+           | { readonly type: "text"; readonly text: string }
+@@ -1465,7 +1900,64 @@ export type SessionsEventsOutput =
          readonly sessionID: string
          readonly assistantMessageID: string
          readonly callID: string
 -        readonly error: { readonly type: "unknown"; readonly message: string }
++        readonly origin?:
++          | { readonly type: "human" }
++          | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
 +        readonly error:
 +          | { readonly type: "unknown"; readonly message: string }
 +          | { readonly type: "transport"; readonly message: string; readonly kind?: string }
@@ -2886,7 +3088,16 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
          readonly result?: unknown
          readonly provider: {
            readonly executed: boolean
-@@ -1720,7 +2126,56 @@ export type SessionsMessageOutput = {
+@@ -1664,6 +2156,8 @@ export type SessionsMessageOutput = {
+         readonly time: { readonly created: number; readonly completed?: number }
+         readonly type: "assistant"
+         readonly agent: string
++        readonly mode?: string
++        readonly parentID?: string
+         readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
+         readonly content: ReadonlyArray<
+           | { readonly type: "text"; readonly id: string; readonly text: string }
+@@ -1720,7 +2214,56 @@ export type SessionsMessageOutput = {
                        | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
@@ -2944,7 +3155,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -1740,7 +2195,55 @@ export type SessionsMessageOutput = {
+@@ -1740,7 +2283,55 @@ export type SessionsMessageOutput = {
            readonly reasoning: number
            readonly cache: { readonly read: number; readonly write: number }
          }
@@ -3001,7 +3212,16 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
        }
      | {
          readonly type: "compaction"
-@@ -1892,7 +2395,56 @@ export type MessagesListOutput = {
+@@ -1836,6 +2427,8 @@ export type MessagesListOutput = {
+         readonly time: { readonly created: number; readonly completed?: number }
+         readonly type: "assistant"
+         readonly agent: string
++        readonly mode?: string
++        readonly parentID?: string
+         readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
+         readonly content: ReadonlyArray<
+           | { readonly type: "text"; readonly id: string; readonly text: string }
+@@ -1892,7 +2485,56 @@ export type MessagesListOutput = {
                        | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
@@ -3059,7 +3279,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b7fa9400e9432f9c5e8577b2bf323376
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -1912,7 +2464,55 @@ export type MessagesListOutput = {
+@@ -1912,7 +2554,55 @@ export type MessagesListOutput = {
            readonly reasoning: number
            readonly cache: { readonly read: number; readonly write: number }
          }
@@ -4241,7 +4461,7 @@ index 45226df28ee3f809b2bd5aa2daa289ca2d565eb6..88d5146f53e49dd2cbc5a953d10dcbf7
  }).annotate({ identifier: "SnapshotFileDiff" })
  export interface Info extends Schema.Schema.Type<typeof Info> {}
 diff --git c/packages/schema/src/session-event.ts i/packages/schema/src/session-event.ts
-index 3a559c3e38a401218ac36e3f79051172df4dbe3d..3aef13ff67e81e5fb6a7d602804f3340b9ccf2e8 100644
+index 3a559c3e38a401218ac36e3f79051172df4dbe3d..98b9f606af43256ed6ea4738bc4c482d99dbae8b 100644
 --- c/packages/schema/src/session-event.ts
 +++ i/packages/schema/src/session-event.ts
 @@ -11,6 +11,7 @@ import { FileAttachment, Prompt } from "./prompt"
@@ -4360,7 +4580,15 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..3aef13ff67e81e5fb6a7d602804f3340
      },
    })
    export type Failed = typeof Failed.Type
-@@ -361,7 +426,10 @@ export namespace Tool {
+@@ -275,6 +340,7 @@ export namespace Tool {
+     ...Base,
+     assistantMessageID: SessionMessage.ID,
+     callID: Schema.String,
++    origin: Origin.pipe(optional),
+   }
+ 
+   export namespace Input {
+@@ -361,7 +427,10 @@ export namespace Tool {
      ...options,
      schema: {
        ...ToolBase,
@@ -4372,7 +4600,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..3aef13ff67e81e5fb6a7d602804f3340
        result: Schema.Unknown.pipe(optional),
        provider: Schema.Struct({
          executed: Schema.Boolean,
-@@ -449,8 +517,12 @@ export const DurableDefinitions = Event.inventory(
+@@ -449,8 +518,12 @@ export const DurableDefinitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
@@ -4385,7 +4613,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..3aef13ff67e81e5fb6a7d602804f3340
    ContextUpdated,
    Synthetic,
    Shell.Started,
-@@ -480,8 +552,12 @@ export const Definitions = Event.inventory(
+@@ -480,8 +553,12 @@ export const Definitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,

@@ -112,13 +112,23 @@ uses a versioned fingerprint and a persisted invalidation marker: pausing a V2
 schedule requires reapproval after resume. Existing v1 definitions and their
 fingerprints are unchanged.
 
+Desativação de uma agenda V2 é em duas etapas: o operador pausa a definição,
+que permanece legível e conserva a próxima ocorrência, e a runtime que entende
+a origem reconcilia cada run aberto pelo `run.id` original. `cancelV2Run` fecha
+atomicamente o recibo como `cancelled` e o run como `skipped`, preservando a
+definição, o histórico e os eventos append-only. Uma runtime de versão anterior
+deve primeiro ler uma cópia coerente da HOME de agendas e do estado de sessão;
+se não reconhecer o contrato V2, não pode promover a entrada. O fallback é
+restaurar conjuntamente os dois domínios e registrar a janela de dados afetada.
+
 ### Interfaces
 
 - Service: `Schedule.Service` expõe `create`, `get`, `list`, `pause`,
   `resume`, `delete`, `due`, `claimDue`, `completeRun`, `history` e
   `updatePrompt` e `updateTarget`; ambas as edições usam a definição esperada
   como snapshot e mudanças de destino invalidam a aprovação vigente. V2 also exposes internal receipt intent, lookup and
-  compare-and-set transition operations. A edição do prompt compara a definição canônica completa
+  compare-and-set transition operations and operator-scoped `cancelV2Run` for
+  identity-based deactivation. A edição do prompt compara a definição canônica completa
   com o snapshot informado; conflito retorna `stale-definition`. O ID, o
   histórico e o próximo horário já agendado permanecem estáveis. Mutações da
   mesma definição são serializadas no processo do serviço.

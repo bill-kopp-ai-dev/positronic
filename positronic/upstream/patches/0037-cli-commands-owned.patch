@@ -3300,10 +3300,10 @@ index 0000000000000000000000000000000000000000..2860744959904d51054dccfd729fbb48
 +})
 diff --git c/packages/opencode/src/cli/cmd/positronic-schedule.ts i/packages/opencode/src/cli/cmd/positronic-schedule.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f5957e52c
+index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46fea2947a
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/positronic-schedule.ts
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,378 @@
 +import type { Argv } from "yargs"
 +import { Effect } from "effect"
 +import { Schedule } from "@positronic/schedule"
@@ -3318,6 +3318,7 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +  builder: (yargs: Argv) =>
 +    yargs
 +      .command(PositronicScheduleAddCommand)
++      .command(PositronicScheduleTargetCommand)
 +      .command(PositronicScheduleListCommand)
 +      .command(PositronicScheduleAuditCommand)
 +      .command(PositronicSchedulePauseCommand)
@@ -3345,6 +3346,8 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +    `Enabled:  ${item.schedule.enabled}`,
 +    `Schedule: ${item.schedule.kind === "cron" ? item.schedule.cron : item.schedule.kind === "interval" ? `${item.schedule.intervalMs}ms` : new Date(item.schedule.runAt!).toISOString()}`,
 +    `Trigger:  ${item.schedule.trigger}`,
++    `Generation: ${item.schedule.target?.generation ?? "v1"}`,
++    ...(item.schedule.target?.generation === "v2" ? [`Target session: ${item.schedule.target.sessionID}`, `Target project: ${item.schedule.target.projectKey} (${item.schedule.target.projectPath})`] : []),
 +    `Authorization: ${Schedule.Authorization.authorizationState(item.schedule)} at last read (rechecked at run)`,
 +    `Grants:   ${item.schedule.grants?.length ? item.schedule.grants.map((grant) => `${grant.permission}=${grant.pattern}`).join(", ") : "none"}`,
 +    `Next run: ${formatNextRun(item.nextRunAt)}`,
@@ -3363,6 +3366,10 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +      .option("trigger", { type: "string", choices: ["wake_session", "run_skill", "notify_only"], demandOption: true })
 +      .option("prompt", { alias: "p", type: "string", demandOption: true, describe: "trigger payload" })
 +      .option("session", { type: "string", describe: "target session for wake_session" })
++      .option("target-session", { type: "string", describe: "V2 target session; requires --server" })
++      .option("target-project-key", { type: "string", describe: "registered project key for the V2 target" })
++      .option("target-project-path", { type: "string", describe: "canonical project root for the V2 target" })
++      .option("server", { type: "string", describe: "opencode serve URL used to validate and create a V2 target" })
 +      .option("skill", { type: "string", describe: "target skill for run_skill" })
 +      .option("project-key", { type: "string" })
 +      .option("project-path", { type: "string", describe: "project policy scope; project sessions must be inside this path, while global sessions may run from elsewhere" })
@@ -3375,12 +3382,46 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +    if (runAt !== undefined && Number.isNaN(runAt)) return yield* new CliError({ message: `invalid --once timestamp: ${args.once}` })
 +    const kind = args.cron !== undefined ? "cron" : args.interval !== undefined ? "interval" : "once"
 +    const grants = parseGrants(args.grant)
++    const targetParts = [args.targetSession, args.targetProjectKey, args.targetProjectPath]
++    if (targetParts.some((part) => part !== undefined) && targetParts.some((part) => part === undefined)) {
++      return yield* new CliError({ message: "V2 targets require --target-session, --target-project-key, and --target-project-path" })
++    }
++    if (args.targetSession && !args.server) return yield* new CliError({ message: "V2 target selection requires --server so opencode serve can validate the session" })
++    if (args.targetSession && args.session) return yield* new CliError({ message: "--session and V2 target options are mutually exclusive" })
 +    if (grants === undefined) return yield* new CliError({ message: "each --grant must be permission=pattern" })
 +    if (grants.length && !args.approveAutomation) {
 +      return yield* new CliError({ message: "--grant requires explicit --approve-automation" })
 +    }
 +    const created = yield* withCliError(
 +      Effect.gen(function* () {
++        const target = args.targetSession ? {
++          generation: "v2" as const,
++          sessionID: args.targetSession as string,
++          projectKey: args.targetProjectKey as string,
++          projectPath: args.targetProjectPath as string,
++        } : undefined
++        if (target) {
++          const response = yield* Effect.promise(() => fetch(`${String(args.server).replace(/\/$/, "")}/experimental/positronic/schedule`, {
++            method: "POST",
++            headers: { "content-type": "application/json" },
++            body: JSON.stringify({
++              name: args.name,
++              kind,
++              trigger: args.trigger,
++              prompt: args.prompt,
++              ...(args.cron === undefined ? {} : { cron: args.cron }),
++              ...(args.interval === undefined ? {} : { intervalMs: (args.interval as number) * 1000 }),
++              ...(runAt === undefined ? {} : { runAt }),
++              target,
++              ...(args.skill === undefined ? {} : { skill: args.skill }),
++              ...(args.projectKey === undefined ? {} : { projectKey: args.projectKey }),
++              ...(args.projectPath === undefined ? {} : { projectPath: args.projectPath }),
++              ...(grants.length ? { grants } : {}),
++            }),
++          }))
++          if (!response.ok) return yield* new CliError({ message: `server rejected V2 target (${response.status}): ${yield* Effect.promise(() => response.text())}` })
++          return yield* Effect.promise(() => response.json() as Promise<Schedule.Store.ScheduleWithNextRun>)
++        }
 +        const schedules = yield* Schedule.Service
 +        const created = yield* schedules.create({
 +          name: args.name as string,
@@ -3403,6 +3444,36 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +    console.log(formatSchedule(created))
 +    const dispatcher = yield* Effect.promise(() => Schedule.RuntimeStatus.read(Paths.resolvePositronicPaths().home))
 +    console.log(`Dispatcher: ${dispatcher.active ? "active" : "inactive — start Positronic or run positronic serve"}`)
++  }),
++})
++
++export const PositronicScheduleTargetCommand = effectCmd({
++  command: "target <name>",
++  describe: "select a verified V2 session target through opencode serve",
++  instance: false,
++  builder: (yargs) => yargs
++    .positional("name", { type: "string", demandOption: true })
++    .option("server", { type: "string", demandOption: true, describe: "opencode serve URL" })
++    .option("session", { type: "string", demandOption: true, describe: "eligible V2 session ID" })
++    .option("project-key", { type: "string", demandOption: true })
++    .option("project-path", { type: "string", demandOption: true }),
++  handler: Effect.fn("Cli.positronic.schedule.target")(function* (args) {
++    const base = String(args.server).replace(/\/$/, "")
++    const currentResponse = yield* Effect.promise(() => fetch(`${base}/experimental/positronic/schedule/${encodeURIComponent(String(args.name))}`))
++    if (!currentResponse.ok) return yield* new CliError({ message: `server rejected schedule read (${currentResponse.status})` })
++    const current = yield* Effect.promise(() => currentResponse.json() as Promise<{ schedule: Schedule.Schema.Schedule }>)
++    const response = yield* Effect.promise(() => fetch(`${base}/experimental/positronic/schedule/${encodeURIComponent(String(args.name))}/target`, {
++      method: "PUT",
++      headers: { "content-type": "application/json" },
++      body: JSON.stringify({
++        target: { generation: "v2", sessionID: args.session, projectKey: args.projectKey, projectPath: args.projectPath },
++        expected: current.schedule,
++      }),
++    }))
++    if (!response.ok) return yield* new CliError({ message: `server rejected V2 target (${response.status}): ${yield* Effect.promise(() => response.text())}` })
++    const updated = yield* Effect.promise(() => response.json() as Promise<Schedule.Store.ScheduleWithNextRun>)
++    UI.println(`updated V2 target for ${args.name}`)
++    console.log(formatSchedule(updated))
 +  }),
 +})
 +
@@ -3431,11 +3502,11 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +    }
 +    const dispatcher = yield* Effect.promise(() => Schedule.RuntimeStatus.read(Paths.resolvePositronicPaths().home))
 +    console.log(`Dispatcher: ${dispatcher.active ? "active" : "inactive — start Positronic or run positronic serve"}`)
-+    console.log("NAME  ENABLED  KIND      TRIGGER        AUTHORIZATION   NEXT RUN")
++    console.log("NAME  ENABLED  KIND      TRIGGER        GENERATION  TARGET SESSION  AUTHORIZATION   NEXT RUN")
 +    console.log("─".repeat(105))
 +    schedules.forEach((item) => {
 +      console.log(
-+        `${item.schedule.name.padEnd(20)} ${String(item.schedule.enabled).padEnd(8)} ${item.schedule.kind.padEnd(9)} ${item.schedule.trigger.padEnd(14)} ${Schedule.Authorization.authorizationState(item.schedule).padEnd(15)} ${formatNextRun(item.nextRunAt)}`,
++        `${item.schedule.name.padEnd(20)} ${String(item.schedule.enabled).padEnd(8)} ${item.schedule.kind.padEnd(9)} ${item.schedule.trigger.padEnd(14)} ${(item.schedule.target?.generation ?? "v1").padEnd(10)} ${(item.schedule.target?.sessionID ?? item.schedule.sessionID ?? "-").padEnd(15)} ${Schedule.Authorization.authorizationState(item.schedule).padEnd(15)} ${formatNextRun(item.nextRunAt)}`,
 +      )
 +    })
 +  }),
@@ -3531,7 +3602,7 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +  command: "history <id>",
 +  describe: "show the run history for a schedule ID",
 +  instance: false,
-+  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }),
++  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).option("format", { type: "string", choices: ["text", "json"], default: "text" }),
 +  handler: Effect.fn("Cli.positronic.schedule.history")(function* (args) {
 +    const history = yield* withCliError(
 +      Effect.gen(function* () {
@@ -3543,7 +3614,10 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +      UI.println("no recorded runs")
 +      return
 +    }
-+    console.log(JSON.stringify(history, null, 2))
++    if (args.format === "json") console.log(JSON.stringify(history, null, 2))
++    else history.forEach((run) => {
++      console.log(`${run.id} · ${run.status} · attempt ${run.attempts}${run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}${run.detail ? ` · ${run.detail}` : ""}`)
++    })
 +  }),
 +})
 +
@@ -4775,10 +4849,10 @@ index 0000000000000000000000000000000000000000..e53c78b62bc40088c59780c87cacb3ce
 \ No newline at end of file
 diff --git c/packages/opencode/src/command/template/positronic/schedule-add.txt i/packages/opencode/src/command/template/positronic/schedule-add.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..83e02e947111c615b6415214cd2491c58bec176d
+index 0000000000000000000000000000000000000000..f4f9d8d04fbe69653076af0fe251f9812b768db9
 --- /dev/null
 +++ i/packages/opencode/src/command/template/positronic/schedule-add.txt
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,35 @@
 +/schedule-add $ARGUMENTS
 +
 +The operator wants to create a durable schedule. Schedules are operator-only
@@ -4791,7 +4865,12 @@ index 0000000000000000000000000000000000000000..83e02e947111c615b6415214cd2491c5
 +- once: an ISO 8601 timestamp
 +
 +The trigger must be one of `wake_session`, `run_skill`, or `notify_only`.
-+`wake_session` requires a target session ID; `run_skill` requires the skill
++`wake_session` may use the legacy session ID or an explicit V2 destination
++containing a V2 session ID, registered project key, and canonical project path.
++For V2, resolve and verify that the session is active, belongs to that project,
++and has implicit-local placement through the schedule HTTP API before creation.
++The Workshop's `t` action can update the target with an expected definition
++snapshot; a changed target invalidates prior approval. `run_skill` requires the skill
 +name. Before creating anything, review the final project/session, frequency,
 +and prompt with the operator. Ask which exact tool permissions and patterns
 +should be preapproved for unattended runs. Never infer executable grants from the
@@ -6346,6 +6425,85 @@ index 0000000000000000000000000000000000000000..574ac94725d12cdca98a3edceac3475d
 +    30000,
 +  )
 +})
+diff --git c/packages/opencode/test/cli/positronic-schedule.test.ts i/packages/opencode/test/cli/positronic-schedule.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..291b1b06221278d5882893bad534f1b4e8b26e19
+--- /dev/null
++++ i/packages/opencode/test/cli/positronic-schedule.test.ts
+@@ -0,0 +1,73 @@
++import { expect } from "bun:test"
++import { mkdir, writeFile } from "node:fs/promises"
++import { join } from "node:path"
++import { Effect } from "effect"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { schedulesApi } from "../../../tui/src/feature-plugins/positronic/schedules/api"
++import { cliIt } from "../lib/cli-process"
++
++cliIt.live(
++  "schedule run keeps one identity across serve HTTP CLI and TUI API",
++  (fixture) =>
++    Effect.gen(function* () {
++      const state = join(fixture.home, ".positronic")
++      yield* Effect.promise(() => mkdir(state, { recursive: true }))
++      yield* Effect.promise(() => writeFile(join(state, "policy.json"), JSON.stringify({ trust: "full" })))
++
++      const server = yield* fixture.opencode.serve({ port: 0, env: { POSITRONIC_HOME: state, POSITRONIC_PROJECTS: fixture.home } })
++      const name = `cross-surface-${crypto.randomUUID().slice(0, 8)}`
++      const sessionResponse = yield* Effect.promise(() => fetch(`${server.url}/session`, {
++        method: "POST",
++        headers: { "content-type": "application/json", "x-opencode-directory": fixture.home },
++        body: JSON.stringify({ title: "Cross-surface session", model: { providerID: "test", id: "test-model" } }),
++      }))
++      expect(sessionResponse.status).toBe(200)
++      const session = (yield* Effect.promise(() => sessionResponse.json())) as { id: string }
++      const created = yield* fixture.opencode.spawn([
++        "schedule",
++        "add",
++        name,
++        "--once",
++        new Date(Date.now() + 2_000).toISOString(),
++        "--trigger",
++        "wake_session",
++        "--prompt",
++        "Cross-surface fixture run",
++        "--session",
++        session.id,
++      ], { env: { POSITRONIC_HOME: state, POSITRONIC_PROJECTS: fixture.home }, cwd: fixture.home })
++      fixture.opencode.expectExit(created, 0, "schedule add")
++
++      const list = yield* Effect.promise(() => fetch(`${server.url}/experimental/positronic/schedule`))
++      expect(list.status).toBe(200)
++      const listed = (yield* Effect.promise(() => list.json())) as { schedules: { schedule: { id: string; name: string } }[] }
++      const schedule = listed.schedules.find((item) => item.schedule.name === name)?.schedule
++      expect(schedule).toBeDefined()
++      if (!schedule) throw new Error("cross-surface schedule was not listed")
++
++      let run: { id: string; status: string } | undefined
++      for (let attempt = 0; attempt < 25; attempt++) {
++        yield* Effect.sleep("500 millis")
++        const response = yield* Effect.promise(() => fetch(`${server.url}/experimental/positronic/schedule/${name}/runs`))
++        const history = (yield* Effect.promise(() => response.json())) as { runs: { id: string; status: string }[] }
++        run = history.runs[0]
++        if (run?.status === "succeeded") break
++      }
++      expect(run).toMatchObject({ status: "succeeded" })
++      if (!run) throw new Error("cross-surface run was not recorded")
++
++      const cliHistory = yield* fixture.opencode.spawn(["schedule", "history", schedule.id, "--format", "json"], {
++        env: { POSITRONIC_HOME: state, POSITRONIC_PROJECTS: fixture.home },
++        cwd: fixture.home,
++      })
++      fixture.opencode.expectExit(cliHistory, 0, "schedule history")
++      expect(JSON.parse(cliHistory.stdout)).toMatchObject([{ id: run.id, status: "succeeded" }])
++
++      const tuiApi = {
++        request: (path: string, init?: RequestInit) => fetch(`${server.url}${path}`, init),
++      } as unknown as TuiPluginApi
++      const tuiHistory = yield* Effect.promise(() => schedulesApi.history(tuiApi, name))
++      expect(tuiHistory.runs[0]).toMatchObject({ id: run.id, status: "succeeded" })
++    }),
++  45_000,
++)
 diff --git c/packages/opencode/test/cli/positronic-skill-cli.test.ts i/packages/opencode/test/cli/positronic-skill-cli.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c8fac6dac4dbd3d274d598fa1affc3a69e9ec72e

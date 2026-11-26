@@ -647,11 +647,12 @@ index 0000000000000000000000000000000000000000..1e7c7b7a130fd2d5c68589c16923eb65
 +export * as HeartbeatTasks from "./task-store"
 diff --git c/packages/opencode/src/schedule/authorization-context.ts i/packages/opencode/src/schedule/authorization-context.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..aab76ef6b16c92ad800bacb66f7db772f5e9c47a
+index 0000000000000000000000000000000000000000..a7df4f6b86ec40518fae33c6f2615cd04d64364c
 --- /dev/null
 +++ i/packages/opencode/src/schedule/authorization-context.ts
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,19 @@
 +import { Context } from "effect"
++import type { Effect } from "effect"
 +import type { Schedule } from "@positronic/schedule"
 +
 +export interface ScheduleAuthorizationContext {
@@ -659,6 +660,7 @@ index 0000000000000000000000000000000000000000..aab76ef6b16c92ad800bacb66f7db772
 +  readonly runID: string
 +  readonly projectPath?: string
 +  readonly grants: readonly Schedule.Schema.AuthorizationGrant[]
++  readonly validate?: () => Effect.Effect<boolean>
 +  readonly state: {
 +    hadAuthorizedTool: boolean
 +    blocked?: { action: "ask" | "deny"; permission: string }
@@ -670,10 +672,10 @@ index 0000000000000000000000000000000000000000..aab76ef6b16c92ad800bacb66f7db772
 +) {}
 diff --git c/packages/opencode/src/schedule/runtime.ts i/packages/opencode/src/schedule/runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..18a25fb8c1a61854cb637658358b7cf5b4cbaba7
+index 0000000000000000000000000000000000000000..3368e104360231b00917d27bdf08a9e07578be0b
 --- /dev/null
 +++ i/packages/opencode/src/schedule/runtime.ts
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,372 @@
 +import { isAbsolute, relative, sep } from "node:path"
 +import { Effect, Layer, Option, Scope } from "effect"
 +import { Schedule } from "@positronic/schedule"
@@ -686,6 +688,11 @@ index 0000000000000000000000000000000000000000..18a25fb8c1a61854cb637658358b7cf5
 +import { MessageID, PartID, SessionID } from "@/session/schema"
 +import { ScheduleAuthorization } from "./authorization-context"
 +import type { ScheduleAuthorizationContext } from "./authorization-context"
++import { SessionV2 } from "@opencode-ai/core/session"
++import { SessionMessage } from "@opencode-ai/core/session/message"
++import { Projects } from "@positronic/projects"
++import { V2Target } from "./v2-target"
++import { FSUtil } from "@positronic/opencode-core/fs-util"
 +
 +const home = Paths.resolvePositronicPaths().home
 +
@@ -695,14 +702,149 @@ index 0000000000000000000000000000000000000000..18a25fb8c1a61854cb637658358b7cf5
 +  const instances = yield* InstanceStore.Service
 +  const sessions = yield* Session.Service
 +  const prompts = yield* SessionPrompt.Service
++  const sessionsV2 = yield* SessionV2.Service
++  const projects = yield* Projects.Service
++  const upstreamProjects = yield* ProjectV2.Service
++  const fs = yield* FSUtil.Service
 +  const scope = yield* Scope.Scope
 +  const owner = crypto.randomUUID()
 +
 +  const dispatcher = Schedule.Dispatcher.makeDispatcher({
 +    home,
++    owner,
 +    trigger: (schedule, run) => Effect.gen(function* () {
 +      if (schedule.trigger !== "wake_session") {
 +        return { status: "skipped" as const, detail: `${schedule.trigger} has no runtime adapter` }
++      }
++      if (schedule.target?.generation === "v2") {
++        const resolved = yield* V2Target.resolveV2Target(
++          schedule.target,
++          sessionsV2,
++          projects,
++          upstreamProjects,
++        ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.option)
++        if (Option.isNone(resolved)) return { status: "skipped" as const, detail: "V2 target unavailable" }
++
++        const authorization = Schedule.Authorization.authorizationState(schedule)
++        const approved = authorization === "current"
++        const grants = approved ? schedule.grants ?? [] : []
++        if (!approved) {
++          return {
++            status: authorization === "grants-absent" ? "blocked" as const : "skipped" as const,
++            detail: `schedule authorization is ${authorization}`,
++            reasonCode: authorization === "grants-absent" ? "grants-absent" as const : "approval-stale" as const,
++          }
++        }
++        const decision = yield* Schedule.Policy.gateTrigger(
++          policy,
++          schedule.name,
++          schedule.trigger,
++          resolved.value.sessionID,
++          resolved.value.projectPath,
++          run.id,
++          [
++            ...grants.map((grant) => ({ ...grant, action: "allow" as const })),
++            ...(approved ? [{ permission: `schedule.trigger.${schedule.trigger}`, pattern: schedule.name, action: "allow" as const }] : []),
++          ],
++          schedule.id,
++        )
++        if (!decision.allowed) {
++          const reasonCode = decision.status === "skipped"
++            ? "policy-deny" as const
++            : authorization === "current" ? "policy-ask" as const : authorization
++          return {
++            status: decision.status ?? "skipped",
++            detail: decision.reason ?? "policy did not allow trigger",
++            reasonCode,
++          }
++        }
++
++        const messageID = SessionMessage.ID.make(`msg_${run.id.replaceAll("-", "")}`)
++        const receipt = yield* schedules.recordV2Intent({
++          receipt: {
++            scheduleID: schedule.id,
++            runID: run.id,
++            occurrenceAt: run.startedAt,
++            action: "wake_session",
++            generation: "v2",
++            revision: schedule.approvalFingerprint!,
++            authorizationScope: schedule.id,
++            sessionID: resolved.value.sessionID,
++            sessionDirectory: resolved.value.sessionDirectory,
++            projectKey: resolved.value.projectKey,
++            projectPath: resolved.value.projectPath,
++            ...(resolved.value.placementRevision === undefined ? {} : { placementRevision: resolved.value.placementRevision }),
++            messageID,
++            delivery: "queue",
++          },
++          payload: schedule.prompt,
++        })
++        const authorizationState: ScheduleAuthorizationContext["state"] = { hadAuthorizedTool: false }
++        const context: ScheduleAuthorizationContext = {
++          scheduleID: schedule.id,
++          runID: run.id,
++          projectPath: resolved.value.projectPath,
++          grants,
++          state: authorizationState,
++          validate: () => Effect.gen(function* () {
++            const current = yield* schedules.get(schedule.name)
++            if (
++              !current.schedule.enabled ||
++              !Schedule.Authorization.hasCurrentAuthorization(current.schedule) ||
++              JSON.stringify(current.schedule.target) !== JSON.stringify(schedule.target) ||
++              current.schedule.approvalFingerprint !== schedule.approvalFingerprint ||
++              current.schedule.target?.generation !== "v2"
++            ) return false
++            const fresh = yield* V2Target.resolveV2Target(current.schedule.target, sessionsV2, projects, upstreamProjects).pipe(
++              Effect.provideService(FSUtil.Service, fs),
++              Effect.option,
++            )
++            return Option.isSome(fresh) &&
++              fresh.value.sessionID === resolved.value.sessionID &&
++              fresh.value.sessionDirectory === resolved.value.sessionDirectory &&
++              fresh.value.projectPath === resolved.value.projectPath
++          }).pipe(Effect.catch(() => Effect.succeed(false))),
++        }
++        const admittedExit = yield* sessionsV2.prompt({
++          id: messageID,
++          sessionID: resolved.value.sessionID,
++          prompt: { text: schedule.prompt },
++          delivery: "queue",
++          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
++          resume: false,
++        }).pipe(Effect.provideService(ScheduleAuthorization, context), Effect.exit)
++        if (admittedExit._tag === "Failure") {
++          yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "failed")
++          return { status: "failed" as const, detail: "V2 session input admission failed" }
++        }
++        const admitted = admittedExit.value
++        yield* schedules.transitionV2Receipt(run.id, receipt.stage, "admitted", admitted.admittedSeq)
++        yield* schedules.transitionV2Receipt(run.id, "admitted", "promoted")
++        yield* schedules.transitionV2Receipt(run.id, "promoted", "running")
++        const resumed = yield* sessionsV2.resume(resolved.value.sessionID).pipe(
++          Effect.provideService(ScheduleAuthorization, context),
++          Effect.exit,
++        )
++        if (authorizationState.blocked) {
++          const detail = `tool permission ${authorizationState.blocked.permission} was ${authorizationState.blocked.action === "ask" ? "not preapproved" : "denied"}`
++          if (authorizationState.hadAuthorizedTool) {
++            yield* schedules.transitionV2Receipt(run.id, "running", "uncertain")
++            return { status: "uncertain" as const, detail: `${detail}; an earlier tool may already have had an effect` }
++          }
++          const status = authorizationState.blocked.action === "ask" ? "blocked" as const : "skipped" as const
++          yield* schedules.transitionV2Receipt(run.id, "running", status)
++          return { status, detail }
++        }
++        if (resumed._tag === "Failure") {
++          const detail = "V2 session execution failed"
++          const status = authorizationState.hadAuthorizedTool ? "uncertain" as const : "failed" as const
++          yield* schedules.transitionV2Receipt(run.id, "running", status)
++          return status === "uncertain"
++            ? { status, detail: `${detail}; operator review required` }
++            : { status, detail }
++        }
++        yield* schedules.transitionV2Receipt(run.id, "running", "succeeded")
++        return { status: "succeeded" as const, detail: `V2 session turn completed for ${resolved.value.sessionID}` }
 +      }
 +      if (!schedule.sessionID) return { status: "skipped" as const, detail: "missing target session" }
 +      const sessionID = yield* Effect.try({
@@ -812,6 +954,69 @@ index 0000000000000000000000000000000000000000..18a25fb8c1a61854cb637658358b7cf5
 +          : { status: "failed" as const, detail: "session turn ended with an assistant error" }
 +      }
 +      return { status: "succeeded" as const, detail: `session turn completed for ${schedule.sessionID}` }
++    }),
++    recover: (schedule, run, receipt) => Effect.gen(function* () {
++      if (schedule.target?.generation !== "v2" || !receipt) return { status: "uncertain" as const, detail: "missing V2 recovery identity" }
++      const resolved = yield* V2Target.resolveV2Target(
++        schedule.target,
++        sessionsV2,
++        projects,
++        upstreamProjects,
++      ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.option)
++      if (Option.isNone(resolved) ||
++        receipt.scheduleID !== schedule.id ||
++        receipt.runID !== run.id ||
++        receipt.revision !== schedule.approvalFingerprint ||
++        receipt.sessionID !== resolved.value.sessionID ||
++        receipt.sessionDirectory !== resolved.value.sessionDirectory ||
++        receipt.projectPath !== resolved.value.projectPath ||
++        Schedule.Authorization.authorizationState(schedule) !== "current") {
++        if (receipt.stage !== "intent-recorded") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
++        return { status: "uncertain" as const, detail: "V2 recovery identity or authorization changed" }
++      }
++
++      const grants = schedule.grants ?? []
++      const state: ScheduleAuthorizationContext["state"] = { hadAuthorizedTool: false }
++      const context: ScheduleAuthorizationContext = {
++        scheduleID: schedule.id,
++        runID: run.id,
++        projectPath: resolved.value.projectPath,
++        grants,
++        state,
++      }
++      const input = yield* sessionsV2.input(SessionMessage.ID.make(receipt.messageID))
++      const payloadHash = new Bun.CryptoHasher("sha256").update(schedule.prompt).digest("hex")
++      if (receipt.payloadHash !== payloadHash) {
++        if (receipt.stage !== "intent-recorded") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
++        return { status: "uncertain" as const, detail: "V2 recovery payload changed" }
++      }
++      if (!input && receipt.stage === "intent-recorded") {
++        const admitted = yield* sessionsV2.prompt({
++          id: SessionMessage.ID.make(receipt.messageID),
++          sessionID: resolved.value.sessionID,
++          prompt: { text: schedule.prompt },
++          delivery: "queue",
++          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
++          resume: false,
++        }).pipe(Effect.provideService(ScheduleAuthorization, context))
++        yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", admitted.admittedSeq)
++        yield* sessionsV2.resume(resolved.value.sessionID).pipe(
++          Effect.provideService(ScheduleAuthorization, context),
++          Effect.forkIn(scope, { startImmediately: true }),
++        )
++        return { status: "pending" as const, detail: "V2 admission recovered; execution wake requested" }
++      }
++      if (input?.promotedSeq === undefined && receipt.stage === "admitted") {
++        yield* sessionsV2.resume(resolved.value.sessionID).pipe(
++          Effect.provideService(ScheduleAuthorization, context),
++          Effect.forkIn(scope, { startImmediately: true }),
++        )
++        return { status: "pending" as const, detail: "V2 input remains pending; execution wake requested" }
++      }
++      if (yield* sessionsV2.active.pipe(Effect.map((active) => active.has(resolved.value.sessionID))))
++        return { status: "pending" as const, detail: "V2 execution is still active" }
++      if (receipt.stage !== "uncertain") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
++      return { status: "uncertain" as const, detail: "V2 execution was promoted before restart; operator review required" }
 +    }),
 +  })
 +
@@ -3410,10 +3615,10 @@ index 0000000000000000000000000000000000000000..d18041714961329055d2e57274e8d552
 +export * as Cron from "./cron"
 diff --git c/packages/positronic-schedule/src/dispatcher.ts i/packages/positronic-schedule/src/dispatcher.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a754092d445e67
+index 0000000000000000000000000000000000000000..9fada31ac75fee500a4d2f6d64939c1c02fd8c5a
 --- /dev/null
 +++ i/packages/positronic-schedule/src/dispatcher.ts
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,165 @@
 +import { Effect, Exit } from "effect"
 +import { ScheduleStore } from "./store"
 +import type { RunReasonCode, Schedule, ScheduleRun } from "./schema"
@@ -3421,12 +3626,14 @@ index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a75409
 +
 +export interface DispatcherOptions {
 +  readonly home: string
++  readonly owner?: string
 +  readonly now?: () => number
 +  readonly trigger: (schedule: Schedule, run: ScheduleRun) => Effect.Effect<TriggerOutcome, unknown>
++  readonly recover?: (schedule: Schedule, run: ScheduleRun, receipt: ScheduleRun["receipt"]) => Effect.Effect<TriggerOutcome, unknown>
 +}
 +
 +export interface TriggerOutcome {
-+  readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain"
++  readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain" | "pending"
 +  readonly detail?: string
 +  readonly reasonCode?: RunReasonCode
 +}
@@ -3434,7 +3641,7 @@ index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a75409
 +export interface DispatchOutcome {
 +  readonly scheduleID: string
 +  readonly scheduleName: string
-+  readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain" | "not-due"
++  readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain" | "pending" | "not-due"
 +  readonly runID?: string
 +  readonly detail?: string
 +  readonly reasonCode?: RunReasonCode
@@ -3463,6 +3670,7 @@ index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a75409
 +
 +  const tick: Dispatcher["tick"] = Effect.fn("ScheduleDispatcher.tick")(function* (at) {
 +    const timestamp = at ?? now()
++    if (options.owner && !(yield* store.acquireDispatcherLease(options.owner, timestamp).pipe(Effect.orElseSucceed(() => false)))) return []
 +    const pending = yield* store.running().pipe(
 +      Effect.tapError((error) => Effect.logError("schedule recovery failed", { error })),
 +      Effect.orElseSucceed(() => []),
@@ -3480,6 +3688,9 @@ index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a75409
 +
 +  const runOne: Dispatcher["runOne"] = Effect.fn("ScheduleDispatcher.runOne")(function* (scheduleID, at) {
 +    const timestamp = at ?? now()
++    if (options.owner && !(yield* store.acquireDispatcherLease(options.owner, timestamp).pipe(Effect.orElseSucceed(() => false)))) {
++      return { scheduleID, scheduleName: scheduleID, status: "not-due" as const, detail: "dispatcher lease is held by another owner" }
++    }
 +    const items: readonly ScheduleWithNextRun[] = yield* store.list().pipe(
 +      Effect.orElseSucceed(() => [] as readonly ScheduleWithNextRun[]),
 +    )
@@ -3516,7 +3727,12 @@ index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a75409
 +      }
 +      inFlight.add(run.id)
 +      return Effect.gen(function* () {
-+        const attempt = yield* Effect.exit(options.trigger(schedule, run))
++        const receipt = yield* store.v2Intent(run.id).pipe(Effect.orElseSucceed(() => undefined))
++        const attempt = yield* Effect.exit(
++          receipt && options.recover
++            ? options.recover(schedule, run, receipt.receipt)
++            : options.trigger(schedule, run),
++        )
 +        if (Exit.isFailure(attempt)) {
 +          const detail = "trigger failed; external outcome may be ambiguous; operator review required before retry"
 +          yield* Effect.logError("schedule trigger outcome is uncertain; automatic replay disabled", {
@@ -3537,6 +3753,15 @@ index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a75409
 +          }
 +        }
 +        const outcome = attempt.value
++        if (outcome.status === "pending") {
++          return {
++            scheduleID: schedule.id,
++            scheduleName: schedule.name,
++            status: "pending" as const,
++            runID: run.id,
++            ...(outcome.detail ? { detail: outcome.detail } : {}),
++          }
++        }
 +        const finished = yield* store.completeRun(run.id, outcome.status, outcome.detail, outcome.reasonCode).pipe(
 +          Effect.tapError((error) => Effect.logError("schedule completion failed; run remains recoverable", { runID: run.id, error })),
 +          Effect.orElseSucceed(() => undefined),
@@ -3878,10 +4103,10 @@ index 0000000000000000000000000000000000000000..bdeec8312b2e2f0cacd88860bbf72d80
 +export * as Schema from "./schema"
 diff --git c/packages/positronic-schedule/src/service.ts i/packages/positronic-schedule/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e74def8e185566d81b634f15f7c8f80c0e9c053d
+index 0000000000000000000000000000000000000000..eb2f4118b5609ee369ac25221ad807c88a0957ad
 --- /dev/null
 +++ i/packages/positronic-schedule/src/service.ts
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,245 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Paths } from "@positronic/projects"
@@ -3939,6 +4164,7 @@ index 0000000000000000000000000000000000000000..e74def8e185566d81b634f15f7c8f80c
 +    expected: Schedule,
 +    confirmAuthorizationInvalidation?: boolean,
 +  ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
++  readonly updateTarget: (name: string, target: Schedule["target"], expected: Schedule) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
 +  /**
 +   * Approves exact tool permission/pattern grants for this schedule revision; an empty list revokes them.
 +   * @capability experimental.positronic.schedule.authorization
@@ -4026,6 +4252,17 @@ index 0000000000000000000000000000000000000000..e74def8e185566d81b634f15f7c8f80c
 +    readonly payload: string
 +  }) => Effect.Effect<ScheduleReceipt, ScheduleError>
 +  readonly transitionV2Receipt: (runID: string, expectedStage: ScheduleReceiptStage, stage: ScheduleReceiptStage, admissionSequence?: number) => Effect.Effect<ScheduleReceipt, ScheduleError>
++  /**
++   * Cancels one still-open V2 run by its original identity and closes its
++   * receipt and run history atomically.
++   * @capability experimental.positronic.schedule.cancel-v2-run
++   * @invoker operator
++   * @input { runID: string, detail?: string }
++   * @output ScheduleRun
++   * @example yield* schedules.cancelV2Run(runID, "operator deactivation")
++   * @adr 0010
++   */
++  readonly cancelV2Run: (runID: string, detail?: string) => Effect.Effect<ScheduleRun, ScheduleError>
 +  readonly v2Intent: (runID: string) => Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError>
 +  /**
 +   * Finalizes a claimed schedule run after policy-aware dispatch.
@@ -4080,6 +4317,7 @@ index 0000000000000000000000000000000000000000..e74def8e185566d81b634f15f7c8f80c
 +    get: store.get.bind(store),
 +    audit: store.audit.bind(store),
 +    updatePrompt: store.updatePrompt.bind(store),
++    updateTarget: store.updateTarget.bind(store),
 +    setGrants: store.setGrants.bind(store),
 +    list: store.list.bind(store),
 +    pause: store.pause.bind(store),
@@ -4091,6 +4329,7 @@ index 0000000000000000000000000000000000000000..e74def8e185566d81b634f15f7c8f80c
 +    markRunningUncertain: store.markRunningUncertain.bind(store),
 +    recordV2Intent: store.recordV2Intent.bind(store),
 +    transitionV2Receipt: store.transitionV2Receipt.bind(store),
++    cancelV2Run: store.cancelV2Run.bind(store),
 +    v2Intent: store.v2Intent.bind(store),
 +    completeRun: store.completeRun.bind(store),
 +    retryRun: store.retryRunWithAcknowledgement.bind(store),
@@ -4115,10 +4354,10 @@ index 0000000000000000000000000000000000000000..e74def8e185566d81b634f15f7c8f80c
 +export * from "./policy-decision"
 diff --git c/packages/positronic-schedule/src/store.ts i/packages/positronic-schedule/src/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a8d48b36cb6cf7d05b0b80ceaa6ae3993b2b82d
+index 0000000000000000000000000000000000000000..a66058bad343ef9e44c9f6dfed8fc2c050a266c0
 --- /dev/null
 +++ i/packages/positronic-schedule/src/store.ts
-@@ -0,0 +1,1189 @@
+@@ -0,0 +1,1271 @@
 +import { mkdirSync } from "node:fs"
 +import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 +import { appendFileSync } from "node:fs"
@@ -4300,6 +4539,33 @@ index 0000000000000000000000000000000000000000..5a8d48b36cb6cf7d05b0b80ceaa6ae39
 +        }
 +      }),
 +    )
++  }
++
++  updateTarget(name: string, target: Schedule["target"], expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
++    const self = this
++    return self.withDefinition(name, Effect.gen(function* () {
++      const path = yield* self.pathFor(name)
++      if (expected.name !== name) return yield* new ScheduleError({ reason: "invalid-input", path, message: "name must match" })
++      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
++      const current = yield* self.read(path)
++      if (fingerprint(current) !== fingerprint(expected)) return yield* new ScheduleError({ reason: "stale-definition", path, message: "definition changed; reload before changing target" })
++      const updated = { ...current, updatedAt: Math.max(self.now(), current.updatedAt + 1) }
++      if (target === undefined) delete updated.target
++      else {
++        updated.target = target
++        if (target.generation === "v2") {
++          delete updated.sessionID
++          delete updated.projectKey
++          delete updated.projectPath
++        } else {
++          updated.sessionID = target.sessionID
++        }
++      }
++      if (authorizationState(current) === "current" && fingerprint(current) !== fingerprint(updated)) updated.authorizationInvalidatedAt = updated.updatedAt
++      yield* self.write(path, updated)
++      const indexed = yield* self.upsert(updated, true)
++      return { ...indexed, ...(authorizationState(current) === "current" && authorizationState(updated) !== "current" ? { authorizationInvalidated: true } : {}) }
++    }))
 +  }
 +
 +  setGrants(name: string, grants: readonly { permission: string; pattern: string }[], expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
@@ -4599,6 +4865,61 @@ index 0000000000000000000000000000000000000000..5a8d48b36cb6cf7d05b0b80ceaa6ae39
 +    })
 +  }
 +
++  cancelV2Run(runID: string, detail = "V2 run cancelled during schedule deactivation"): Effect.Effect<ScheduleRun, ScheduleError> {
++    const self = this
++    return Effect.try({
++      try: () => {
++        const db = self.open()
++        try {
++          return db.transaction(() => {
++            const run = db.query<{ schedule_id: string; started_at: number; status: RunStatus; attempts: number }, [string]>(
++              "SELECT schedule_id, started_at, status, attempts FROM schedule_runs WHERE id = ?",
++            ).get(runID)
++            if (!run) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
++            if (run.status !== "running") {
++              throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
++            }
++            const receiptRow = db.query<{ receipt_json: string }, [string]>(
++              "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
++            ).get(runID)
++            if (!receiptRow) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is not a V2 run` })
++            const receipt = Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(receiptRow.receipt_json))
++            const updatedAt = Math.max(self.now(), run.started_at + 1, receipt.updatedAt + 1)
++            const nextReceipt = Schema.decodeUnknownSync(ScheduleReceipt)({
++              ...receipt,
++              stage: "cancelled",
++              updatedAt,
++            })
++            const receiptUpdate = db.prepare(
++              "UPDATE schedule_v2_receipts SET receipt_json = ?, updated_at = ? WHERE run_id = ? AND receipt_json = ?",
++            ).run(JSON.stringify(nextReceipt), updatedAt, runID, receiptRow.receipt_json)
++            if (receiptUpdate.changes !== 1) throw new ScheduleError({ reason: "stale-definition", message: "V2 receipt changed concurrently" })
++            db.prepare("INSERT INTO schedule_v2_receipt_events (run_id, stage, at, receipt_json) VALUES (?, ?, ?, ?)")
++              .run(runID, "cancelled", updatedAt, JSON.stringify(nextReceipt))
++            const update = db.prepare(
++              "UPDATE schedule_runs SET finished_at = ?, status = 'skipped', detail = ?, reason_code = NULL WHERE id = ? AND status = 'running'",
++            ).run(updatedAt, detail, runID)
++            if (update.changes !== 1) throw new ScheduleError({ reason: "stale-definition", message: "V2 run changed concurrently" })
++            db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
++              .run(crypto.randomUUID(), runID, updatedAt, "skipped", run.attempts, detail)
++            return {
++              id: runID,
++              scheduleID: run.schedule_id,
++              startedAt: run.started_at,
++              finishedAt: updatedAt,
++              status: "skipped" as const,
++              attempts: run.attempts,
++              detail,
++            }
++          })()
++        } finally {
++          db.close()
++        }
++      },
++      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
++    })
++  }
++
 +  v2Intent(runID: string): Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError> {
 +    const self = this
 +    return Effect.try({
@@ -4706,7 +5027,7 @@ index 0000000000000000000000000000000000000000..5a8d48b36cb6cf7d05b0b80ceaa6ae39
 +        try {
 +          return db.transaction(() => {
 +            const rows = db.query<{ id: string; attempts: number }, []>(
-+              "SELECT id, attempts FROM schedule_runs WHERE status = 'running'",
++              "SELECT schedule_runs.id, schedule_runs.attempts FROM schedule_runs LEFT JOIN schedule_v2_receipts ON schedule_v2_receipts.run_id = schedule_runs.id WHERE schedule_runs.status = 'running' AND schedule_v2_receipts.run_id IS NULL",
 +            ).all()
 +            const now = self.now()
 +            const update = db.prepare(
@@ -5345,10 +5666,10 @@ index 0000000000000000000000000000000000000000..6abfa43ed6ff6b0e0b55778bd5b42205
 +})
 diff --git c/packages/positronic-schedule/test/dispatcher.test.ts i/packages/positronic-schedule/test/dispatcher.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..66906c01672c6a78fdb0e1fb822cd4e13c106dff
+index 0000000000000000000000000000000000000000..2a22ac89d1a4e13bb1f2cead74c7a17996dd86f7
 --- /dev/null
 +++ i/packages/positronic-schedule/test/dispatcher.test.ts
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,279 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp, readFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -5526,6 +5847,107 @@ index 0000000000000000000000000000000000000000..66906c01672c6a78fdb0e1fb822cd4e1
 +    expect(await Effect.runPromise(store.acquireDispatcherLease("second", 1_700_000_001_000))).toBe(false)
 +    expect(await Effect.runPromise(store.acquireDispatcherLease("second", 1_700_000_015_000))).toBe(true)
 +  })
++
++  test("keeps an identified V2 run open while recovery is still pending", async () => {
++    const { home, store } = await setup()
++    const created = await Effect.runPromise(store.create({
++      name: "recover-v2",
++      kind: "once",
++      runAt: 1_700_000_001_000,
++      trigger: "wake_session",
++      prompt: "Recover the report.",
++      target: {
++        generation: "v2",
++        sessionID: "ses_123",
++        projectKey: "project",
++        projectPath: "/tmp/project",
++      },
++    }))
++    const run = await Effect.runPromise(store.claimDue(created.schedule.id, 1_700_000_001_000))
++    if (!run) throw new Error("run was not claimed")
++    await Effect.runPromise(store.recordV2Intent({
++      receipt: {
++        scheduleID: created.schedule.id,
++        runID: run.id,
++        occurrenceAt: run.startedAt,
++        action: "wake_session",
++        generation: "v2",
++        revision: "revision",
++        authorizationScope: created.schedule.id,
++        sessionID: "ses_123",
++        sessionDirectory: "/tmp/project/session",
++        projectKey: "project",
++        projectPath: "/tmp/project",
++        messageID: "msg_recover",
++        delivery: "queue",
++      },
++      payload: created.schedule.prompt,
++    }))
++    let recovered = 0
++    const dispatcher = makeDispatcher({
++      home,
++      now: () => 1_700_000_001_000,
++      trigger: () => Effect.succeed({ status: "succeeded" as const }),
++      recover: () => Effect.sync(() => {
++        recovered += 1
++        return { status: "pending" as const, detail: "wake still in flight" }
++      }),
++    })
++
++    const outcome = await Effect.runPromise(dispatcher.tick())
++    expect(outcome[0]).toMatchObject({ status: "pending", runID: run.id })
++    expect(recovered).toBe(1)
++    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.status).toBe("running")
++  })
++
++  test("startup recovery marks legacy runs uncertain but preserves V2 receipts", async () => {
++    const { store } = await setup()
++    const legacy = await Effect.runPromise(store.create({
++      name: "legacy-open",
++      kind: "once",
++      runAt: 1_700_000_001_000,
++      trigger: "notify_only",
++      prompt: "Legacy.",
++    }))
++    const v2 = await Effect.runPromise(store.create({
++      name: "v2-open",
++      kind: "once",
++      runAt: 1_700_000_001_000,
++      trigger: "wake_session",
++      prompt: "V2.",
++      target: {
++        generation: "v2",
++        sessionID: "ses_123",
++        projectKey: "project",
++        projectPath: "/tmp/project",
++      },
++    }))
++    const legacyRun = await Effect.runPromise(store.claimDue(legacy.schedule.id, 1_700_000_001_000))
++    const v2Run = await Effect.runPromise(store.claimDue(v2.schedule.id, 1_700_000_001_000))
++    if (!legacyRun || !v2Run) throw new Error("runs were not claimed")
++    await Effect.runPromise(store.recordV2Intent({
++      receipt: {
++        scheduleID: v2.schedule.id,
++        runID: v2Run.id,
++        occurrenceAt: v2Run.startedAt,
++        action: "wake_session",
++        generation: "v2",
++        revision: "revision",
++        authorizationScope: v2.schedule.id,
++        sessionID: "ses_123",
++        sessionDirectory: "/tmp/project/session",
++        projectKey: "project",
++        projectPath: "/tmp/project",
++        messageID: "msg_open",
++        delivery: "queue",
++      },
++      payload: v2.schedule.prompt,
++    }))
++
++    expect(await Effect.runPromise(store.markRunningUncertain())).toBe(1)
++    expect((await Effect.runPromise(store.history(legacy.schedule.id)))[0]?.status).toBe("uncertain")
++    expect((await Effect.runPromise(store.history(v2.schedule.id)))[0]?.status).toBe("running")
++  })
 +})
 diff --git c/packages/positronic-schedule/test/policy-decision.test.ts i/packages/positronic-schedule/test/policy-decision.test.ts
 new file mode 100644
@@ -5614,12 +6036,12 @@ index 0000000000000000000000000000000000000000..0192a963926ba7379aae57f7584f80cc
 +})
 diff --git c/packages/positronic-schedule/test/store.test.ts i/packages/positronic-schedule/test/store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bd6cb9f9a799d00e93c493080a3146ebb84e0afe
+index 0000000000000000000000000000000000000000..6fb2df17166c13d091c92d37d603b3cae1b6ba94
 --- /dev/null
 +++ i/packages/positronic-schedule/test/store.test.ts
-@@ -0,0 +1,474 @@
+@@ -0,0 +1,540 @@
 +import { describe, expect, test } from "bun:test"
-+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
++import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
 +import { tmpdir } from "node:os"
 +import { Database } from "bun:sqlite"
@@ -6032,6 +6454,72 @@ index 0000000000000000000000000000000000000000..bd6cb9f9a799d00e93c493080a3146eb
 +    expect(edited.nextRunAt).toBe(before.nextRunAt)
 +    expect((await Effect.runPromise(schedules.history(created.schedule.id))).map((item) => item.id)).toEqual([run!.id])
 +    expect((await Effect.runPromise(schedules.get("preserve-run"))).nextRunAt).toBe(before.nextRunAt)
++  })
++
++  test("updates a V2 target from the expected definition and invalidates its approval", async () => {
++    const { schedules } = await store()
++    const created = await Effect.runPromise(schedules.create({
++      name: "target-edit",
++      kind: "once",
++      runAt: now + 60_000,
++      trigger: "wake_session",
++      prompt: "Review the project.",
++      target: { generation: "v2", sessionID: "ses_before", projectKey: "sample", projectPath: "/projects/sample" },
++      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
++    }))
++    const changed = await Effect.runPromise(schedules.updateTarget("target-edit", {
++      generation: "v2", sessionID: "ses_after", projectKey: "sample", projectPath: "/projects/sample",
++    }, created.schedule))
++    expect(changed.schedule.target?.sessionID).toBe("ses_after")
++    expect(changed.authorization).toBe("approval-stale")
++    expect(changed.authorizationInvalidated).toBeTrue()
++    await expect(Effect.runPromise(schedules.updateTarget("target-edit", created.schedule.target, created.schedule)))
++      .rejects.toMatchObject({ reason: "stale-definition" })
++  })
++
++  test("pauses a V2 schedule and restores its receipt from a coherent backup", async () => {
++    const { home, schedules } = await store()
++    const created = await Effect.runPromise(schedules.create({
++      name: "deactivation-v2",
++      kind: "once",
++      runAt: now + 60_000,
++      trigger: "wake_session",
++      prompt: "Review before deactivation.",
++      target: { generation: "v2", sessionID: "ses_backup", projectKey: "sample", projectPath: "/projects/sample" },
++      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
++    }))
++    const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 60_000))
++    const receipt = await Effect.runPromise(schedules.recordV2Intent({
++      receipt: {
++        scheduleID: created.schedule.id,
++        runID: run!.id,
++        occurrenceAt: run!.startedAt,
++        action: "wake_session",
++        generation: "v2",
++        revision: created.schedule.approvalFingerprint!,
++        authorizationScope: created.schedule.id,
++        sessionID: "ses_backup",
++        sessionDirectory: "/projects/sample",
++        projectKey: "sample",
++        projectPath: "/projects/sample",
++        messageID: "msg_backup",
++        delivery: "queue",
++      },
++      payload: created.schedule.prompt,
++    }))
++    await Effect.runPromise(schedules.pause(created.schedule.name))
++    const cancelled = await Effect.runPromise(schedules.cancelV2Run(run!.id, "operator deactivation rehearsal"))
++    expect(cancelled.status).toBe("skipped")
++    const backup = await mkdtemp(join(tmpdir(), "positronic-schedule-backup-"))
++    await cp(join(home, "schedules"), join(backup, "schedules"), { recursive: true })
++    const restored = new ScheduleStore({ home: backup, now: () => now })
++    expect((await Effect.runPromise(restored.get(created.schedule.name))).schedule.enabled).toBeFalse()
++    const history = await Effect.runPromise(restored.history(created.schedule.id))
++    expect(history[0]?.receipt?.messageID).toBe(receipt.messageID)
++    expect(history[0]?.status).toBe("skipped")
++    expect(history[0]?.receipt?.stage).toBe("cancelled")
++    expect(history[0]?.events?.at(-1)?.detail).toBe("operator deactivation rehearsal")
++    await expect(Effect.runPromise(restored.cancelV2Run(run!.id))).rejects.toMatchObject({ reason: "invalid-input" })
 +  })
 +
 +  test("rejects stale snapshots and serializes edits with pause", async () => {

@@ -13906,15 +13906,16 @@ index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb8
 +export default plugin
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/api.ts i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b3b721ee43f42bae60f0004f8f64ec4594210e32
+index 0000000000000000000000000000000000000000..185c185330ffe181f6211400f788ddacf2876ba9
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,48 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-+import type { ScheduleRead, ScheduleRun, ScheduleSummary } from "./types"
++import type { ScheduleRead, ScheduleRun, ScheduleSession, ScheduleSummary } from "./types"
 +
 +const base = "/experimental/positronic/schedule"
 +const item = (name: string) => `${base}/${encodeURIComponent(name)}`
++const sessions = `${base}/sessions`
 +
 +export class ScheduleRequestError extends Error {
 +  constructor(
@@ -13943,9 +13944,12 @@ index 0000000000000000000000000000000000000000..b3b721ee43f42bae60f0004f8f64ec45
 +
 +export const schedulesApi = {
 +  list: (api: TuiPluginApi) => request<{ schedules: ScheduleSummary[] }>(api, base),
++  sessions: (api: TuiPluginApi, projectKey: string) => request<{ sessions: ScheduleSession[] }>(api, `${sessions}?projectKey=${encodeURIComponent(projectKey)}`),
 +  get: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, item(name)),
 +  update: (api: TuiPluginApi, name: string, prompt: string, expected: ScheduleRead["schedule"], confirmAuthorizationInvalidation = false) =>
 +    request<ScheduleRead>(api, item(name), json("PUT", { prompt, expected, confirmAuthorizationInvalidation })),
++  updateTarget: (api: TuiPluginApi, name: string, target: ScheduleRead["schedule"]["target"], expected: ScheduleRead["schedule"]) =>
++    request<ScheduleRead>(api, `${item(name)}/target`, json("PUT", { target, expected })),
 +  pause: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/pause`, { method: "POST" }),
 +  resume: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/resume`, { method: "POST" }),
 +  delete: (api: TuiPluginApi, name: string) =>
@@ -13956,10 +13960,10 @@ index 0000000000000000000000000000000000000000..b3b721ee43f42bae60f0004f8f64ec45
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts i/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d8224ba38fbab8fe6eca2fd12abd81bf9b14e020
+index 0000000000000000000000000000000000000000..b9bb049d876a0661d01ab57ab3ec4c21d332c1b0
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,64 @@
 +import type { Accessor } from "solid-js"
 +import { useBindings } from "../../../keymap"
 +import type { ScheduleTab } from "./tabs"
@@ -13991,6 +13995,7 @@ index 0000000000000000000000000000000000000000..d8224ba38fbab8fe6eca2fd12abd81bf
 +          { key: "down,j", cmd: command("next"), desc: "Next" },
 +          { key: "tab", cmd: command("pane"), desc: "List/detail" },
 +          { key: "e", cmd: command("edit"), desc: "Edit prompt" },
++          { key: "t", cmd: command("target"), desc: "Set V2 session target" },
 +          { key: "a", cmd: command("grants"), desc: "View stored grants" },
 +          { key: "p", cmd: command("pause"), desc: "Pause" },
 +          { key: "r", cmd: command("resume"), desc: "Resume" },
@@ -14250,10 +14255,10 @@ index 0000000000000000000000000000000000000000..e45bbcba4428fc51839e04284c72caa8
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx i/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..61b455822ffcaa8fb80a752fef31c0c809d594fa
+index 0000000000000000000000000000000000000000..baf27cc8801d95a75cc0b74c35ded589b23a241e
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,116 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -14318,7 +14323,7 @@ index 0000000000000000000000000000000000000000..61b455822ffcaa8fb80a752fef31c0c8
 +                <text>Trigger: {item().schedule.trigger}</text>
 +                <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>
 +                <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
-+                <text>Destination: {item().schedule.sessionID ?? item().schedule.skill ?? "notification"}</text>
++                <text>Destination: {scheduleDestination(item().schedule)}</text>
 +                <text>Stored grants: {item().schedule.grants?.length ?? 0}</text>
 +                <For each={item().schedule.grants ?? []}>
 +                  {(grant) => <text>  {grant.permission} → {grant.pattern}</text>}
@@ -14346,7 +14351,7 @@ index 0000000000000000000000000000000000000000..61b455822ffcaa8fb80a752fef31c0c8
 +                    <For each={props.runs?.runs ?? []} fallback={<text>No runs recorded.</text>}>
 +                      {(run) => (
 +                        <text>
-+                          {date(run.startedAt)} · {run.status} · attempt {run.attempts}{run.reasonCode ? ` · reason ${run.reasonCode}` : ""} {run.detail ?? ""}
++                          {date(run.startedAt)} · {run.status} · attempt {run.attempts}{run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}{run.reasonCode ? ` · reason ${run.reasonCode}` : ""} {run.detail ?? ""}
 +                          {run.events?.map((event) => `\n  ${date(event.at)} · ${event.status} · attempt ${event.attempt}${event.reasonCode ? ` · reason ${event.reasonCode}` : ""}${event.detail ? ` · ${event.detail}` : ""}`).join("") ?? ""}
 +                        </text>
 +                      )}
@@ -14363,6 +14368,12 @@ index 0000000000000000000000000000000000000000..61b455822ffcaa8fb80a752fef31c0c8
 +      </scrollbox>
 +    </box>
 +  )
++}
++
++function scheduleDestination(schedule: ScheduleSummary["schedule"]) {
++  const target = schedule.target
++  if (target?.generation === "v2") return `V2 session ${target.sessionID} · ${target.projectKey}`
++  return schedule.sessionID ?? schedule.skill ?? "notification"
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/edit.ts i/packages/tui/src/feature-plugins/positronic/schedules/edit.ts
 new file mode 100644
@@ -14467,10 +14478,10 @@ index 0000000000000000000000000000000000000000..b008da7f0d3bdeb4e73a237ad7899a57
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx i/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba564cab62
+index 0000000000000000000000000000000000000000..7a9bbe91fe337de3e3a113bf239df3cb5981de70
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx
-@@ -0,0 +1,410 @@
+@@ -0,0 +1,476 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { useTerminalDimensions } from "@opentui/solid"
@@ -14489,7 +14500,30 @@ index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba
 +import { errorMessage } from "./presentation"
 +import { reconcileSelection, type Selection } from "./reconcile"
 +import { ScheduleTabs, type ScheduleTab } from "./tabs"
-+import type { Mode, ScheduleRead, ScheduleSummary } from "./types"
++import type { Mode, ScheduleRead, ScheduleSession, ScheduleSummary } from "./types"
++
++function chooseSession(api: TuiPluginApi, projectKey: string, sessions: ScheduleSession[], current?: string) {
++  return new Promise<string | undefined>((done) => {
++    api.ui.dialog.replace(
++      () => (
++        <api.ui.DialogSelect
++          title={`Choose a V2 session in ${projectKey}`}
++          options={sessions.map((session) => ({
++            title: session.title || session.id,
++            value: session.id,
++            description: `${session.id} · ${session.directory}`,
++          }))}
++          current={current}
++          onSelect={(option) => {
++            done(option.value)
++            api.ui.dialog.clear()
++          }}
++        />
++      ),
++      () => done(undefined),
++    )
++  })
++}
 +
 +export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
 +  const dimensions = useTerminalDimensions()
@@ -14670,6 +14704,48 @@ index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba
 +    }
 +  }
 +
++  async function changeTarget() {
++    const name = selectedName()
++    if (!name || pending()) return
++    setPending(true)
++    try {
++      const current = await schedulesApi.get(props.api, name)
++      const projectKey = current.schedule.target?.generation === "v2" ? current.schedule.target.projectKey : current.schedule.projectKey
++      if (!projectKey) {
++        setNotice("Select a registered project before choosing a V2 session target.")
++        return
++      }
++      const eligible = await schedulesApi.sessions(props.api, projectKey)
++      if (eligible.sessions.length === 0) {
++        setNotice(`No eligible V2 sessions in project ${projectKey}.`)
++        return
++      }
++      setMode("dialog")
++      const answer = await chooseSession(
++        props.api,
++        projectKey,
++        eligible.sessions,
++        current.schedule.target?.generation === "v2" ? current.schedule.target.sessionID : eligible.sessions[0]!.id,
++      )
++      setMode("browse")
++      if (answer === undefined) return
++      const selectedSession = eligible.sessions.find((session) => session.id === answer.trim())
++      if (!selectedSession) {
++        setNotice("Choose one of the listed eligible session IDs.")
++        return
++      }
++      const updated = await schedulesApi.updateTarget(props.api, name, { generation: "v2", sessionID: selectedSession.id, projectKey: selectedSession.projectKey, projectPath: selectedSession.projectPath }, current.schedule)
++      await refresh()
++      await refetchRead()
++      setNotice(updated.authorizationInvalidated ? "Target updated; approval is stale and grants require reapproval." : "V2 target updated.")
++    } catch (cause) {
++      setNotice(errorMessage(cause))
++    } finally {
++      setPending(false)
++      setMode("browse")
++    }
++  }
++
 +  async function reloadConflict() {
 +    const draft = conflict()
 +    if (!draft) return
@@ -14739,6 +14815,7 @@ index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba
 +    prompt: () => setDetailTab("prompt"),
 +    runs: () => setDetailTab("runs"),
 +    edit: () => void edit(),
++    target: () => void changeTarget(),
 +    grants: () => void openGrantsView(),
 +    cancelGrantsView,
 +    retryBlocked: () => void retryBlocked(),
@@ -14790,7 +14867,7 @@ index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba
 +            : mode() === "help"
 +              ? "esc/? close help"
 +          : tab() === "schedules"
-+            ? "1/2 tabs · e edit · a stored grants · p pause · r resume · R retry blocked · x delete"
++            ? "1/2 tabs · e edit · t target · a stored grants · p pause · r resume · R retry blocked · x delete"
 +            : heartbeatEmpty()
 +              ? "1/2 tabs · s set · o OpenClaw · e Hermes · p pause · r resume · c clear · F5 refresh"
 +              : "1/2 tabs · s set · p pause · r resume · c clear · F5 refresh"
@@ -14802,7 +14879,7 @@ index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba
 +      <Show when={mode() === "help"}>
 +        <Card api={props.api} title="Keyboard shortcuts">
 +          <text>1/2 tabs · Tab list/detail · ↑/↓ select · / filter · F5 refresh · ? help · Esc close</text>
-+          <text>Schedules: e edit prompt · a view stored grants · p pause · r resume · R retry blocked · x delete · d/o/h detail tabs</text>
++          <text>Schedules: e edit prompt · t choose V2 session · a view stored grants · p pause · r resume · R retry blocked · x delete · d/o/h detail tabs</text>
 +          <text>Create: positronic schedule add &lt;name&gt; ... · Change grants: positronic schedule authorize &lt;name&gt; ...</text>
 +          <text>After edit conflict: L reloads the snapshot; e reopens the saved draft.</text>
 +        </Card>
@@ -14948,10 +15025,10 @@ index 0000000000000000000000000000000000000000..d2be799efe37ffccd6747bfd2ee56b84
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/types.ts i/packages/tui/src/feature-plugins/positronic/schedules/types.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99eb9ea4ea
+index 0000000000000000000000000000000000000000..d66c5ff8612566e7ebb1f93b506304812cd0a4b5
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/types.ts
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,47 @@
 +export type Schedule = {
 +  schemaVersion: 1
 +  id: string
@@ -14966,6 +15043,7 @@ index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99
 +  projectKey?: string
 +  projectPath?: string
 +  sessionID?: string
++  target?: { generation: "v1"; sessionID: string } | { generation: "v2"; sessionID: string; projectKey: string; projectPath: string; placementRevision?: number }
 +  skill?: string
 +  grants?: { permission: string; pattern: string }[]
 +  approvalFingerprint?: string
@@ -14984,6 +15062,7 @@ index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99
 +  authorization?: "current" | "approval-stale" | "grants-absent"
 +  authorizationInvalidated?: boolean
 +}
++export type ScheduleSession = { id: string; title: string; projectKey: string; projectPath: string; directory: string; updatedAt: number }
 +export type ScheduleRun = {
 +  id: string
 +  scheduleID: string
@@ -14994,6 +15073,7 @@ index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99
 +  reasonCode?: "grants-absent" | "approval-stale" | "policy-ask" | "policy-deny"
 +  attempts: number
 +  events?: { at: number; status: string; attempt: number; detail?: string; reasonCode?: string }[]
++  receipt?: { generation: "v2"; stage: string; sessionID: string; messageID: string; payloadHash: string; admissionSequence?: number }
 +}
 +export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete" | "grants-view"
 diff --git c/packages/tui/src/feature-plugins/positronic/session-project.ts i/packages/tui/src/feature-plugins/positronic/session-project.ts
@@ -35234,10 +35314,10 @@ index 0000000000000000000000000000000000000000..e0c9cd726a92851769f1aaf143f41f55
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f5828cd8056d06f4ff96efbcaff06d401ae63f1b
+index 0000000000000000000000000000000000000000..944082c7699b8439556655eb6ba67a6177178bb4
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
-@@ -0,0 +1,564 @@
+@@ -0,0 +1,568 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -35303,11 +35383,15 @@ index 0000000000000000000000000000000000000000..f5828cd8056d06f4ff96efbcaff06d40
 +    updatedAt: 1,
 +  }
 +  await schedulesApi.update(api, "review", "After.", expected, true)
++  const target = { generation: "v2" as const, sessionID: "ses_target", projectKey: "sample", projectPath: "/projects/sample" }
++  await schedulesApi.updateTarget(api, "review", target, expected)
 +  await schedulesApi.history(api, "review")
 +  expect(calls[0]?.path).toBe("/experimental/positronic/schedule/review")
 +  expect(calls[0]?.init?.method).toBe("PUT")
 +  expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ prompt: "After.", expected, confirmAuthorizationInvalidation: true })
-+  expect(calls[1]?.path).toBe("/experimental/positronic/schedule/review/runs?limit=50")
++  expect(calls[1]?.path).toBe("/experimental/positronic/schedule/review/target")
++  expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ target, expected })
++  expect(calls[2]?.path).toBe("/experimental/positronic/schedule/review/runs?limit=50")
 +})
 +
 +test("schedule API sends duplicate acknowledgement on retry", async () => {
