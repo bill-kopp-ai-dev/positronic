@@ -1,6 +1,11 @@
 import { isAbsolute, relative, sep } from "node:path"
 import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
-import { Effect, Layer, Option, Scope } from "effect"
+import { ChildProcess } from "effect/unstable/process"
+import { Duration, Effect, Layer, Option, Scope } from "effect"
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { AppProcess } from "@opencode-ai/core/process"
+import { BackgroundJob } from "@opencode-ai/core/background-job"
+import { ShellSupervisor } from "@opencode-ai/core/shell-supervisor"
 import { Schedule } from "@positronic/schedule"
 import { Paths } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
@@ -32,6 +37,9 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
   const fs = yield* FSUtil.Service
   const scope = yield* Scope.Scope
   const owner = crypto.randomUUID()
+  const supervisor = yield* ShellSupervisor.make().pipe(
+    Effect.provide(Layer.mergeAll(LayerNode.compile(AppProcess.node), LayerNode.compile(BackgroundJob.node))),
+  )
 
   const dispatcher = Schedule.Dispatcher.makeDispatcher({
     home,
@@ -44,7 +52,54 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         toolCallID: request.toolCallID,
         command: request.command,
         now: request.now,
-      }).pipe(Effect.asVoid),
+      }).pipe(Effect.map((receipt) => ({ state: receipt.state }))),
+    authorizeShell: (schedule, run) =>
+      Schedule.Policy.gateTrigger(
+        policy,
+        schedule.name,
+        schedule.trigger,
+        undefined,
+        schedule.projectPath,
+        run.id,
+        [{ permission: `schedule.trigger.${schedule.trigger}`, pattern: schedule.name, action: "allow" as const }],
+        schedule.id,
+      ).pipe(Effect.map((decision) => decision.allowed
+        ? { allowed: true as const }
+        : {
+            allowed: false as const,
+            status: decision.status ?? "skipped" as const,
+            reason: decision.reason ?? "policy did not allow trigger",
+            reasonCode: decision.status === "blocked" ? "policy-ask" as const : "policy-deny" as const,
+          })),
+    launchShell: (request) => Effect.gen(function* () {
+      const launched = yield* supervisor.launch({
+        directory: request.directory,
+        id: request.jobID,
+        owner: { type: "schedule", scheduleID: request.scheduleID, runID: request.runID },
+        location: request.location,
+        toolCallID: request.toolCallID,
+        commandText: request.command,
+        command: ChildProcess.make(request.command, [], {
+          cwd: request.workdir,
+          shell: request.shell,
+          stdin: "ignore",
+          detached: process.platform !== "win32",
+          forceKillAfter: Duration.seconds(3),
+        }),
+        wait: Duration.millis(request.waitMs),
+        deadline: Duration.millis(request.deadlineMs),
+      })
+      if (launched.outcome === "running") return { outcome: "running" as const }
+      const state = launched.receipt.state
+      const status = state === "completed"
+        ? "succeeded" as const
+        : state === "uncertain"
+          ? "uncertain" as const
+          : state === "cancelled"
+            ? "skipped" as const
+            : "failed" as const
+      return { outcome: "inline" as const, status, detail: `shell ${state} exit ${launched.exitCode}` }
+    }),
     trigger: (schedule, run) => Effect.gen(function* () {
       if (schedule.trigger !== "wake_session") {
         return { status: "skipped" as const, detail: `${schedule.trigger} has no runtime adapter` }

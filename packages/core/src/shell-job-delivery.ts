@@ -27,6 +27,8 @@ export const pathFor = (directory: string, id: string) => path.join(directory, `
 export const attach = (directory: string, receipt: ShellJobReceipt.Receipt) =>
   Effect.promise(async () => {
     if (!terminal.has(receipt.state)) return "skipped" as const
+    // A schedule owner has no session part. The run history is the record.
+    if (receipt.owner.type !== "session") return "skipped" as const
     const file = pathFor(directory, receipt.id)
     const output = await readFile(path.join(directory, `${receipt.id}.out`), "utf8").catch(() => "")
     const body: Delivery = {
