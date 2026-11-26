@@ -10,6 +10,7 @@ import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builde
 import { LayerNode } from "@positronic/runtime/layer-node"
 import { SystemContextExtension } from "@positronic/opencode-core/system-context/extension"
 import { SystemContextRegistry } from "@positronic/opencode-core/system-context/registry"
+import { Goal } from "@positronic/goal"
 import { GlobalAgent } from "@positronic/global-agent"
 import { Paths, Projects } from "@positronic/projects"
 import { PositronicSystemContext } from "../../src/system-context/positronic"
@@ -18,6 +19,7 @@ import { testEffect } from "../lib/effect"
 const payload = Ref.makeUnsafe("<positronic_global_agent>original</positronic_global_agent>")
 // Harness regression isolates unrelated Journal/Memory placement services.
 const contextDependencies = [
+  [Goal.node, Layer.mock(Goal.Service)({ context: () => Effect.succeed(undefined) })],
   [MemoryRecall.node, Layer.mock(MemoryRecall.Service)({ load: () => Effect.succeed(undefined) })],
   [
     JournalAccess.node,

@@ -14,6 +14,7 @@ import { SessionV2 } from "@positronic/opencode-core/session"
 import { SystemContext } from "@positronic/opencode-core/system-context"
 import { SystemContextExtension } from "@positronic/opencode-core/system-context/extension"
 import { GlobalAgent } from "@positronic/global-agent"
+import { Goal } from "@positronic/goal"
 import { Projects } from "@positronic/projects"
 
 const layer = Layer.effect(
@@ -26,6 +27,7 @@ const layer = Layer.effect(
     const projects = yield* Projects.Service
     const upstream = yield* ProjectV2.Service
     const runtime = yield* RuntimeAccess.Service
+    const goal = yield* Goal.Service
     const effectiveDirectory = (sessionID: string, directory: string) =>
       Effect.serviceOption(SessionV2.Service).pipe(
         Effect.flatMap((sessions) =>
@@ -39,6 +41,19 @@ const layer = Layer.effect(
     return SystemContextExtension.Service.of({
       install: (registry) =>
         Effect.gen(function* () {
+          yield* registry.registerTurn({
+            key: SystemContext.Key.make("positronic/active-goal"),
+            load: (input) =>
+              goal.context(input.sessionID).pipe(
+                Effect.catch((cause) => {
+                  if (cause.reason === "missing" || cause.reason === "invalid-input") return Effect.succeed(undefined)
+                  return Effect.sync(() => {
+                    process.stderr.write(`[system-context.goal] skipping goal context for ${input.sessionID}: ${cause.reason}\n`)
+                    return undefined
+                  })
+                }),
+              ),
+          })
           yield* registry.registerTurn({
             key: SystemContext.Key.make("positronic/runtime-capabilities"),
             load: (input) =>
@@ -114,5 +129,6 @@ export const node = makeGlobalNode({
     Projects.node,
     ProjectV2.node,
     RuntimeAccess.node,
+    Goal.node,
   ],
 })

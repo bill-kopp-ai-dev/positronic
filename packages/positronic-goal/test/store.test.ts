@@ -428,6 +428,28 @@ describe("GoalStore", () => {
     expect((await Effect.runPromise(goalStore.read("session-1")))?.status).toBe("paused")
   })
 
+  test("counts one V2 operation once and keeps review usage apart", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    const first = await Effect.runPromise(
+      goalStore.recordUsage("session-1", { turns: 1, tokens: 40, operationID: "msg_step", kind: "execution" }),
+    )
+    const again = await Effect.runPromise(
+      goalStore.recordUsage("session-1", { turns: 1, tokens: 40, operationID: "msg_step", kind: "execution" }),
+    )
+    expect(again.progress).toEqual(first.progress)
+    expect(again.updatedAt).toBe(first.updatedAt)
+    expect(again.usageKeys).toEqual(["execution:msg_step"])
+
+    const review = await Effect.runPromise(
+      goalStore.recordUsage("session-1", { turns: 1, tokens: 7, operationID: "msg_step", kind: "review" }),
+    )
+    expect(review.progress).toEqual({ turns: 2, tokens: 47, noProgressTurns: 0 })
+    const legacy = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 3 }))
+    expect(legacy.progress.tokens).toBe(50)
+    expect(legacy.revision).toBe(1)
+  })
+
   test("clears a goal shard", async () => {
     const goalStore = await store()
     await create(goalStore)

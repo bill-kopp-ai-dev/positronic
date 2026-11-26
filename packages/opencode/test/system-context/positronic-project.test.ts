@@ -14,6 +14,8 @@ import { SystemContextExtension } from "@positronic/opencode-core/system-context
 import { SystemContextRegistry } from "@positronic/opencode-core/system-context/registry"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { Reference } from "@positronic/opencode-core/reference"
+import { Goal } from "@positronic/goal"
+import { GoalStore } from "@positronic/goal/store"
 import { GlobalAgent } from "@positronic/global-agent"
 import { Note } from "@positronic/journal"
 import { Paths, Projects } from "@positronic/projects"
@@ -72,6 +74,7 @@ async function fixture(env: Readonly<Record<string, string | undefined>> = {}) {
     ]),
     [
       [Projects.node, Layer.succeed(Projects.Service, projects)],
+      [Goal.node, Layer.succeed(Goal.Service, Goal.make(paths))],
       [
         GlobalAgent.node,
         Layer.succeed(GlobalAgent.Service, {
@@ -115,6 +118,69 @@ async function fixture(env: Readonly<Record<string, string | undefined>> = {}) {
     [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
   }
 }
+
+describe("V2 goal context", () => {
+  test("injects the active goal once and omits a paused goal", async () => {
+    await using f = await fixture()
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sessions = yield* SessionV2.Service
+        const context = yield* SystemContextRegistry.Service
+        const prompt = yield* SystemPrompt.Service
+        const goals = new GoalStore({ home: f.paths.home })
+        const active = yield* sessions.create({
+          location: Location.Ref.make({ directory: AbsolutePath.make(f.alpha.projectRoot) }),
+        })
+        const paused = yield* sessions.create({
+          location: Location.Ref.make({ directory: AbsolutePath.make(f.alpha.projectRoot) }),
+        })
+        yield* goals.create({
+          sessionID: active.id,
+          projectKey: f.alpha.projectKey,
+          projectPath: f.alpha.projectRoot,
+          displayName: f.alpha.displayName,
+          objective: "Ship the alpha capsule.",
+        })
+        yield* goals.create({
+          sessionID: paused.id,
+          projectKey: f.alpha.projectKey,
+          projectPath: f.alpha.projectRoot,
+          displayName: f.alpha.displayName,
+          objective: "This paused goal stays out of context.",
+        })
+        yield* goals.pause(paused.id)
+        const activeTurn = (yield* context.loadTurn({
+          sessionID: active.id,
+          directory: f.alpha.projectRoot,
+          text: "",
+          permissions: [],
+        })).join("\n")
+        const legacy = yield* prompt.goal(active.id)
+        const composed = [activeTurn, legacy].filter((part) => part !== undefined).join("\n")
+        expect(composed.match(/<positronic_active_goal>/g)).toEqual(["<positronic_active_goal>"])
+        expect(composed).toContain("Ship the alpha capsule.")
+        expect(composed).not.toContain("This paused goal stays out of context.")
+        const pausedTurn = (yield* context.loadTurn({
+          sessionID: paused.id,
+          directory: f.alpha.projectRoot,
+          text: "",
+          permissions: [],
+        })).join("\n")
+        expect(pausedTurn).not.toContain("<positronic_active_goal>")
+        const other = yield* sessions.create({
+          location: Location.Ref.make({ directory: AbsolutePath.make(f.alpha.projectRoot) }),
+        })
+        const otherTurn = (yield* context.loadTurn({
+          sessionID: other.id,
+          directory: f.alpha.projectRoot,
+          text: "",
+          permissions: [],
+        })).join("\n")
+        expect(otherTurn).not.toContain("Ship the alpha capsule.")
+      }).pipe(Effect.provide(f.layer)),
+    )
+  })
+})
 
 describe("upstream session project reconciliation", () => {
   test("V2 worktree turn selects the registered capsule and authorized Journal target, without changing state", async () => {

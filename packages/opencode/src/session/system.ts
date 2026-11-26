@@ -228,6 +228,16 @@ const layer = Layer.effect(
       }),
 
       goal: Effect.fn("SystemPrompt.goal")(function* (sessionID: string) {
+        // A V2 session receives the same block from the system-context registry.
+        // Skip it here so the two composers do not repeat the tag.
+        const sessions = yield* Effect.serviceOption(SessionV2.Service)
+        if (Option.isSome(sessions)) {
+          const known = yield* sessions.value.get(SessionV2.ID.make(sessionID)).pipe(
+            Effect.as(true),
+            Effect.catch(() => Effect.succeed(false)),
+          )
+          if (known) return undefined
+        }
         // Goal absence (`missing`/`undefined`) is the common case and
         // must not abort system-prompt assembly. Other `GoalError`
         // reasons (`corrupt-state`, `io`) signal real problems; we

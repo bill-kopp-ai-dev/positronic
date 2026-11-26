@@ -44,9 +44,15 @@ export const GoalEvidence = Schema.Struct({
 })
 export interface GoalEvidence extends Schema.Schema.Type<typeof GoalEvidence> {}
 
+export const GoalUsageKind = Schema.Literals(["execution", "review"])
+export type GoalUsageKind = Schema.Schema.Type<typeof GoalUsageKind>
+
 export const GoalUsage = Schema.Struct({
   turns: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   tokens: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  // Present on V2 deliveries. Legacy `{ turns, tokens }` stays additive.
+  operationID: Schema.optional(NonBlank),
+  kind: Schema.optional(GoalUsageKind),
 })
 export interface GoalUsage extends Schema.Schema.Type<typeof GoalUsage> {}
 
@@ -126,6 +132,8 @@ export const Goal = Schema.Struct({
   revision: GoalRevision.pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed(1))),
   continuation: GoalContinuation.pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed("off" as const))),
   review: Schema.optional(GoalReviewReceipt),
+  // Keys already added to progress. `kind:operationID`, so review and execution stay apart.
+  usageKeys: Schema.optional(Schema.Array(Schema.String)),
 })
 export interface Goal extends Schema.Schema.Type<typeof Goal> {}
 

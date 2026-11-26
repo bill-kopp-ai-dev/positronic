@@ -14,6 +14,7 @@ import {
   GoalReviewReceipt,
   GoalStatus,
   GoalUsage,
+  GoalUsageKind,
   GOAL_SCHEMA_VERSION,
 } from "./schema"
 import * as Paths from "./paths"
@@ -268,6 +269,9 @@ export class GoalStore {
       const parsed = Schema.decodeUnknownOption(GoalUsage)(usage)
       if (parsed._tag === "None") return new GoalError({ reason: "invalid-input", message: "invalid goal usage" })
       if (goal.status !== "active") return goal
+      const key = usageKey(parsed.value)
+      const applied = goal.usageKeys ?? []
+      if (key && applied.includes(key)) return goal
       const progress = {
         turns: goal.progress.turns + parsed.value.turns,
         tokens: goal.progress.tokens + parsed.value.tokens,
@@ -290,6 +294,7 @@ export class GoalStore {
         status: reason ? "budget_limited" : "active",
         updatedAt: now,
         ...(reason ? { reason } : {}),
+        ...(key ? { usageKeys: [...applied, key] } : {}),
       }
     })
   }
@@ -369,6 +374,7 @@ export class GoalStore {
           if (!current) return yield* new GoalError({ reason: "missing", message: `no goal for session ${sessionID}` })
           const next = change(current)
           if (next instanceof GoalError) return yield* next
+          if (next === current) return current
           yield* self.writeUnsafe(next)
           return next
         }),
@@ -472,6 +478,12 @@ function isTerminal(status: GoalStatus): boolean {
 
 function invalidTransition(status: GoalStatus, operation: string): GoalError {
   return new GoalError({ reason: "invalid-transition", message: `cannot ${operation} a ${status} goal` })
+}
+
+function usageKey(usage: GoalUsage): string | undefined {
+  if (!usage.operationID) return undefined
+  const kind: GoalUsageKind = usage.kind ?? "execution"
+  return `${kind}:${usage.operationID}`
 }
 
 function message(cause: unknown): string {

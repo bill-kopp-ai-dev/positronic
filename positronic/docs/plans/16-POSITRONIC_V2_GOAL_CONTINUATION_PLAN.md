@@ -1,6 +1,6 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**Prioridade alta · Etapa 1 no checkout.** Integrar o `/goal` existente ao
+**Prioridade alta · Etapa 2 no checkout.** Integrar o `/goal` existente ao
 runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
 trabalho em segundo plano. Contexto, limites e evidência já existem no
 `Goal.Service`. A execução que os consome hoje é a do processor legado. O
@@ -17,7 +17,7 @@ estagnação.
   goal, runner e origem de execução. Registrar lacunas antes de implementar.
 - [x] **Etapa 1 — Geração, opt-in e decisão persistida no goal.** Sem chamada
   ao modelo e sem acordar o runner.
-- [ ] **Etapa 2 — Contexto e contabilidade no caminho V2.** Continuação
+- [x] **Etapa 2 — Contexto e contabilidade no caminho V2.** Continuação
   automática permanece desligada. O processor legado continua a funcionar.
 - [ ] **Etapa 3 — Fronteira de ociosidade no runner.** O Core oferece o gancho;
   o adapter Positronic decide. Nesta etapa o gancho só observa e recusa.
@@ -148,20 +148,20 @@ mesma decisão só reconciliar com o mesmo goal, a mesma revisão e o mesmo ID.
 A continuação segue desligada. Esta etapa faz o turno V2 enxergar o goal e
 descontar o saldo uma vez.
 
-- [ ] Injetar `Goal.Service.context` no system context da sessão V2 pelo
+- [x] Injetar `Goal.Service.context` no system context da sessão V2 pelo
   produtor Positronic já registrado em `opencode`. Usar o mesmo texto e o
   mesmo corte de 2000 caracteres. Não injetar para status diferente de
   `active`.
-- [ ] Evitar duas injeções na sessão que ainda monta contexto pelo
+- [x] Evitar duas injeções na sessão que ainda monta contexto pelo
   `session/system.ts` e pelo registry V2. Um teste de composição deve ver
   um único bloco `<positronic_active_goal>`.
-- [ ] Encaminhar o uso do turno V2 para o saldo do goal com uma chave
+- [x] Encaminhar o uso do turno V2 para o saldo do goal com uma chave
   `(sessionID, operationID)`. Repetir a mesma chave não soma de novo.
   Uso do processor legado permanece; a chave nova não altera chamadas
   legadas que só passam `{ turns, tokens }`.
-- [ ] Separar uso de revisão e uso de execução na chave, para a Etapa 4
+- [x] Separar uso de revisão e uso de execução na chave, para a Etapa 4
   contabilizar a revisão descartada sem misturar com o turno seguinte.
-- [ ] Testar contexto na sessão certa, goal pausado sem bloco, soma única
+- [x] Testar contexto na sessão certa, goal pausado sem bloco, soma única
   e segunda entrega da mesma operação.
 
 **Concluída quando** um turno V2 de fixture com goal ativo mostrar o bloco
@@ -343,4 +343,15 @@ schema é `invalid-input`. A mesma identidade reconcilia sem segunda
 escrita. Outra revisão ou outro goal é `invalid-transition`. O recibo fica
 no shard (`review`) e não guarda o prompt. Sem chamada de modelo e sem
 `wake`. Verificação: `packages/positronic-goal` com Bun 1.4.2, `bun test test/`
-28/28 e `bun typecheck`. Etapas 2–8 pendentes.
+28/28 e `bun typecheck`.
+
+Etapa 2 concluída no checkout em 2026-11-26. O produtor
+`positronic/active-goal` injeta `Goal.Service.context` no turno V2. Sessão
+V2 com placement omite o bloco em `SystemPrompt.goal`, então a composição
+vê uma tag. `recordUsage` com `operationID` grava a chave `kind:operationID`
+(`execution` ou `review`); a mesma chave não soma de novo e não reescreve o
+shard. Chamadas `{ turns, tokens }` continuam aditivas. `Step.Ended` do
+runner V2 alimenta o saldo com kind `execution`. Continuação permanece
+desligada. Sem chamada de modelo e sem `wake`. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/` 29/29 e
+`bun typecheck`; `packages/opencode` os testes de system context, `session/system`
+e `goal-v2-usage` 17/17 e `bun typecheck`. Etapas 3–8 pendentes.
