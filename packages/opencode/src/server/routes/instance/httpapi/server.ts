@@ -59,6 +59,8 @@ import { Heartbeat } from "@positronic/heartbeat"
 import { layer as heartbeatRuntimeLayer } from "@/heartbeat/runtime"
 import { layer as scheduleRuntimeLayer } from "@/schedule/runtime"
 import { layer as goalV2UsageLayer } from "@/positronic/goal-v2-usage"
+import { layer as goalIdleBoundaryLayer } from "@/positronic/goal-idle-boundary"
+import { SessionIdleBoundary } from "@opencode-ai/core/session/idle-boundary"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
@@ -334,6 +336,7 @@ export function createRoutes(
         [Watcher.demandNode, Layer.succeed(Watcher.Demand, watcherDemand)],
         [ToolRegistrationExtension.node, McpLocationTools.node(mcp, instances)],
         [SystemContextExtension.node, PositronicSystemContext.node],
+        [SessionIdleBoundary.node, goalIdleBoundaryLayer],
         [
           SystemContextExtension.installNode,
           // Replacements must preserve both the source identity and its location tag.

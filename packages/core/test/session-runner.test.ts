@@ -33,6 +33,7 @@ import { Prompt } from "@opencode-ai/core/session/prompt"
 import { SessionPlacementGuard } from "@opencode-ai/core/session/placement-guard"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
+import { SessionIdleBoundary } from "@opencode-ai/core/session/idle-boundary"
 import { SessionRunCoordinator } from "@opencode-ai/core/session/run-coordinator"
 import { SessionRunner } from "@opencode-ai/core/session/runner"
 import * as SessionRunnerLLM from "@opencode-ai/core/session/runner/llm"
@@ -156,6 +157,22 @@ const echo = Layer.effectDiscard(
 )
 const echoNode = makeLocationNode({ name: "test/session-runner-tools", layer: echo, deps: [ToolRegistry.node] })
 let modelResolveHook: Effect.Effect<void, SessionRunnerModel.Error> = Effect.void
+const idleObservations: SessionIdleBoundary.Observation[] = []
+let idleAdmit:
+  | ((input: SessionIdleBoundary.Observation) => Effect.Effect<boolean, never, Database.Service | EventV2.Service>)
+  | undefined
+const idleBoundary = Layer.succeed(
+  SessionIdleBoundary.Service,
+  SessionIdleBoundary.Service.of({
+    observe: (input) =>
+      Effect.gen(function* () {
+        idleObservations.push(input)
+        if (!idleAdmit) return false
+        // The drain already provides the database and the event bus.
+        return yield* idleAdmit(input) as Effect.Effect<boolean>
+      }),
+  }),
+)
 let currentModel = model
 const models = SessionRunnerModel.layerWith((session) =>
   modelResolveHook.pipe(Effect.as(session.model?.id === "replacement" ? replacementModel : currentModel)),
@@ -238,6 +255,7 @@ const runnerLayer = AppNodeBuilder.build(SessionRunnerLLM.node, [
   [ReferenceGuidance.node, referenceGuidance],
   [PermissionV2.node, permission],
   [Config.node, config],
+  [SessionIdleBoundary.node, idleBoundary],
 ])
 const execution = Layer.effect(
   SessionExecution.Service,
@@ -288,6 +306,7 @@ const it = testEffect(
       [ReferenceGuidance.node, referenceGuidance],
       [Snapshot.node, Snapshot.noopLayer],
       [SessionExecution.node, execution],
+      [SessionIdleBoundary.node, idleBoundary],
       [Config.node, config],
     ],
   ),
@@ -321,6 +340,8 @@ const setup = Effect.gen(function* () {
   systemUnavailable = false
   systemLoadHook = Effect.void
   modelResolveHook = Effect.void
+  idleObservations.length = 0
+  idleAdmit = undefined
   currentModel = model
   skillBaselines.clear()
   responses = undefined
@@ -3761,6 +3782,136 @@ describe("SessionRunnerLLM", () => {
         if (previous === undefined) delete process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"]
         else process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"] = previous
       }
+    }),
+  )
+
+  it.effect("publishes idle when the idle boundary refuses an empty inbox", () =>
+    Effect.gen(function* () {
+      yield* setup
+      requests.length = 0
+      const session = yield* SessionV2.Service
+      const events = yield* EventV2.Service
+      const statuses = yield* sessionStatuses(events)
+      yield* Effect.yieldNow
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Say done" }), resume: false })
+      response = [
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.textStart({ id: "text-boundary" }),
+        LLMEvent.textDelta({ id: "text-boundary", text: "Done" }),
+        LLMEvent.textEnd({ id: "text-boundary" }),
+        LLMEvent.stepFinish({ index: 0, reason: "stop" }),
+        LLMEvent.finish({ reason: "stop" }),
+      ]
+      yield* session.resume(sessionID)
+      expect(Array.from(yield* Fiber.join(statuses))).toEqual(["busy", "idle"])
+      expect(requests).toHaveLength(1)
+      expect(idleObservations).toHaveLength(1)
+      expect(idleObservations[0]?.sessionID).toBe(sessionID)
+      expect(idleObservations[0]?.origin?.ambiguous).toBe(false)
+      expect(idleObservations[0]?.origin?.origin).toEqual({ type: "human" })
+    }),
+  )
+
+  it.effect("promotes an input admitted by the idle boundary in the same drain", () =>
+    Effect.gen(function* () {
+      yield* setup
+      requests.length = 0
+      const session = yield* SessionV2.Service
+      const events = yield* EventV2.Service
+      const statuses = yield* sessionStatuses(events)
+      yield* Effect.yieldNow
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Start" }), resume: false })
+      const continued = SessionMessage.ID.make("msg_idle_boundary")
+      idleAdmit = (input) =>
+        Effect.gen(function* () {
+          if (idleObservations.length > 1) return false
+          const { db } = yield* Database.Service
+          const bus = yield* EventV2.Service
+          yield* SessionInput.admit(db, bus, {
+            id: continued,
+            sessionID: input.sessionID,
+            prompt: Prompt.make({ text: "Continue the capsule" }),
+            delivery: "queue",
+          })
+          return true
+        })
+      const turn = [
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.textStart({ id: "text-continue" }),
+        LLMEvent.textDelta({ id: "text-continue", text: "Done" }),
+        LLMEvent.textEnd({ id: "text-continue" }),
+        LLMEvent.stepFinish({ index: 0, reason: "stop" }),
+        LLMEvent.finish({ reason: "stop" }),
+      ]
+      responses = [turn, turn.map((event) => ({ ...event }))]
+      response = []
+      yield* session.resume(sessionID)
+      expect(Array.from(yield* Fiber.join(statuses))).toEqual(["busy", "idle"])
+      expect(requests).toHaveLength(2)
+      expect(userTexts(requests[1]!)).toContain("Continue the capsule")
+      expect(idleObservations).toHaveLength(2)
+      expect(yield* session.context(sessionID)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: "user", text: "Start" }),
+          expect.objectContaining({ type: "user", id: continued, text: "Continue the capsule" }),
+        ]),
+      )
+    }),
+  )
+
+  it.effect("skips the idle boundary when a steer arrives before idle", () =>
+    Effect.gen(function* () {
+      yield* setup
+      requests.length = 0
+      const session = yield* SessionV2.Service
+      streamGate = yield* Deferred.make<void>()
+      streamStarted = yield* Deferred.make<void>()
+      response = [
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.textStart({ id: "text-steer" }),
+        LLMEvent.textDelta({ id: "text-steer", text: "Done" }),
+        LLMEvent.textEnd({ id: "text-steer" }),
+        LLMEvent.stepFinish({ index: 0, reason: "stop" }),
+        LLMEvent.finish({ reason: "stop" }),
+      ]
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Start" }), resume: false })
+      const fiber = yield* session.resume(sessionID).pipe(Effect.forkScoped)
+      yield* Deferred.await(streamStarted!)
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Steer during the turn" }), resume: false })
+      yield* Deferred.succeed(streamGate, undefined)
+      yield* Fiber.join(fiber)
+      expect(requests).toHaveLength(2)
+      expect(userTexts(requests[1]!)).toContain("Steer during the turn")
+      expect(idleObservations).toHaveLength(1)
+    }),
+  )
+
+  it.effect("skips the idle boundary while a steer or queue is already pending", () =>
+    Effect.gen(function* () {
+      yield* setup
+      requests.length = 0
+      const session = yield* SessionV2.Service
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "First steer" }), resume: false })
+      yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "Queued after" }),
+        delivery: "queue",
+        resume: false,
+      })
+      const turn = [
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.textStart({ id: "text-pending" }),
+        LLMEvent.textDelta({ id: "text-pending", text: "Done" }),
+        LLMEvent.textEnd({ id: "text-pending" }),
+        LLMEvent.stepFinish({ index: 0, reason: "stop" }),
+        LLMEvent.finish({ reason: "stop" }),
+      ]
+      responses = [turn, turn]
+      response = []
+      yield* session.resume(sessionID)
+      expect(requests).toHaveLength(2)
+      expect(userTexts(requests[1]!)).toContain("Queued after")
+      expect(idleObservations).toHaveLength(1)
     }),
   )
 

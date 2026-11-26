@@ -1,6 +1,6 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**Prioridade alta · Etapa 2 no checkout.** Integrar o `/goal` existente ao
+**Prioridade alta · Etapa 3 no checkout.** Integrar o `/goal` existente ao
 runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
 trabalho em segundo plano. Contexto, limites e evidência já existem no
 `Goal.Service`. A execução que os consome hoje é a do processor legado. O
@@ -19,7 +19,7 @@ estagnação.
   ao modelo e sem acordar o runner.
 - [x] **Etapa 2 — Contexto e contabilidade no caminho V2.** Continuação
   automática permanece desligada. O processor legado continua a funcionar.
-- [ ] **Etapa 3 — Fronteira de ociosidade no runner.** O Core oferece o gancho;
+- [x] **Etapa 3 — Fronteira de ociosidade no runner.** O Core oferece o gancho;
   o adapter Positronic decide. Nesta etapa o gancho só observa e recusa.
 - [ ] **Etapa 4 — Revisor estruturado e admissão da continuação.**
 - [ ] **Etapa 5 — Humano, agenda e origem ambígua.** Consome o marcador das
@@ -172,21 +172,21 @@ no contexto e o saldo refletir uma única escrita de uso.
 O runner ainda não chama modelo de revisão. O gancho existe e o default
 não admite nada.
 
-- [ ] Definir no Core um serviço interno de fronteira de ociosidade, com
+- [x] Definir no Core um serviço interno de fronteira de ociosidade, com
   implementação vazia. O adapter Positronic substitui o serviço na
   composição de `opencode serve`. Pacotes Core e Server continuam sem
   depender de `@positronic/goal`.
-- [ ] Chamar o gancho dentro de `SessionRunner.run`, no ponto em que o laço
+- [x] Chamar o gancho dentro de `SessionRunner.run`, no ponto em que o laço
   não tem `steer` nem `queue` pendente e ainda não publicou `idle`.
   Passar `sessionID` e a origem da última cadeia promovida
   (`SessionExecutionOrigin`). Não passar grants.
-- [ ] Se o gancho admitir uma entrada, o mesmo drain a promove pela seleção
+- [x] Se o gancho admitir uma entrada, o mesmo drain a promove pela seleção
   existente. Se recusar ou não houver opt-in, o fluxo publica `idle` como
   hoje.
-- [ ] Provar com teste de runner que inbox vazio publica `idle` quando o
+- [x] Provar com teste de runner que inbox vazio publica `idle` quando o
   gancho recusa, e que uma entrada admitida pelo gancho entra no turno
   seguinte sem um `wake` externo.
-- [ ] Provar que `steer` ou `queue` já pendente impede a chamada ao gancho.
+- [x] Provar que `steer` ou `queue` já pendente impede a chamada ao gancho.
 
 **Concluída quando** a suíte do runner cobrir recusa, admissão interna e
 precedência do inbox, com a continuação de goal ainda desligada no adapter.
@@ -355,3 +355,14 @@ runner V2 alimenta o saldo com kind `execution`. Continuação permanece
 desligada. Sem chamada de modelo e sem `wake`. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/` 29/29 e
 `bun typecheck`; `packages/opencode` os testes de system context, `session/system`
 e `goal-v2-usage` 17/17 e `bun typecheck`. Etapas 3–8 pendentes.
+
+Etapa 3 concluída no checkout em 2026-11-26. `SessionIdleBoundary` no Core
+observa a fronteira e, por omissão, não admite. `SessionRunner.run` chama o
+gancho quando não há `steer` nem `queue` pendente, antes de publicar
+`idle`, com `sessionID` e a origem da última cadeia promovida. Entrada
+admitida pelo gancho segue no mesmo drain. `steer` ou `queue` já pendente
+não chama o gancho. O adapter de `opencode serve` substitui o serviço e
+recusa; a continuação de goal permanece desligada. Sem chamada de modelo.
+Verificação com Bun 1.4.2: `packages/core` `bun test` dos três arquivos do
+runner 111/111 e `bun typecheck`; `packages/opencode` `goal-idle-boundary`
+1/1 e `bun typecheck`. Etapas 4–8 pendentes.

@@ -33,6 +33,7 @@ import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
 import { SessionHistory } from "../history"
 import { SessionInput } from "../input"
 import { SessionExecutionOrigin } from "../execution-origin"
+import { SessionIdleBoundary } from "../idle-boundary"
 import { SessionMessage } from "../message"
 import { SessionSchema } from "../schema"
 import { SessionStore } from "../store"
@@ -131,6 +132,7 @@ const layer = Layer.effect(
     const config = yield* Config.Service
     const snapshots = yield* Snapshot.Service
     const db = (yield* Database.Service).db
+    const idleBoundary = yield* SessionIdleBoundary.Service
     const compaction = SessionCompaction.make({ events, llm, config: yield* config.entries(), db })
     const getSession = Effect.fn("SessionRunner.getSession")(function* (sessionID: SessionSchema.ID) {
       const session = yield* store.get(sessionID)
@@ -240,9 +242,11 @@ const layer = Layer.effect(
       const toolFibers = yield* FiberSet.make<void, ToolOutputStore.Error>()
       let needsContinuation = false
       let currentStep = step
+      let promotedChain = false
       if (promotion) {
         const promoted = yield* SessionInput.promoteSelected(db, events, session.id, selected)
         if (promoted.length > 0) {
+          promotedChain = true
           if (state) state.inputIDs = promoted.map((input) => input.id)
           currentStep = 1
           yield* updateDefaultTitle(session, promoted)
@@ -394,7 +398,7 @@ const layer = Layer.effect(
             yield* FiberSet.clear(toolFibers)
             yield* withPublication(publisher.failUnsettledTools("Tool execution timed out"))
             yield* withPublication(publisher.failAssistant({ type: "unknown", message: "Tool execution timed out" }))
-            return { needsContinuation: false, step: currentStep }
+            return { needsContinuation: false, step: currentStep, origin: executionOrigin, promoted: promotedChain }
           }
           const settled = waited._tag === "Failure" ? waited : Exit.succeed(undefined)
           if (settled._tag === "Failure" && isUserDeclined(settled.cause)) {
@@ -445,7 +449,12 @@ const layer = Layer.effect(
           if (stream._tag === "Failure") return yield* Effect.failCause(stream.cause)
           if (settled._tag === "Failure" && Cause.hasInterrupts(settled.cause))
             return yield* Effect.failCause(settled.cause)
-          return { needsContinuation: !publisher.hasProviderError() && needsContinuation, step: currentStep }
+          return {
+            needsContinuation: !publisher.hasProviderError() && needsContinuation,
+            step: currentStep,
+            origin: executionOrigin,
+            promoted: promotedChain,
+          }
         }),
       )
     }, Effect.scoped)
@@ -479,11 +488,17 @@ const layer = Layer.effect(
         }),
       )
     }
+    type TurnResult = {
+      readonly needsContinuation: boolean
+      readonly step: number
+      readonly origin: SessionExecutionOrigin.ContextValue | undefined
+      readonly promoted: boolean
+    }
     type RunTurn = (
       sessionID: SessionSchema.ID,
       promotion: SessionInput.Delivery | undefined,
       step: number,
-    ) => Effect.Effect<{ readonly needsContinuation: boolean; readonly step: number }, RunError>
+    ) => Effect.Effect<TurnResult, RunError>
 
     const runAfterOverflowCompaction: RunTurn = Effect.fnUntraced(function* (sessionID, promotion, step) {
       return yield* runTurnAttempt(sessionID, promotion, step).pipe(
@@ -529,18 +544,37 @@ const layer = Layer.effect(
           yield* failInterruptedTools(input.sessionID)
           let promotion: SessionInput.Delivery | undefined = hasSteer ? "steer" : hasQueue ? "queue" : undefined
           let shouldRun = input.force || hasSteer || hasQueue
+          let lastOrigin: SessionExecutionOrigin.ContextValue | undefined
           while (shouldRun) {
             let needsContinuation = true
             let step = 1
             while (needsContinuation) {
               const result = yield* runTurn(input.sessionID, promotion, step)
+              if (result.promoted) lastOrigin = result.origin
               needsContinuation = result.needsContinuation
               step = result.step + 1
               promotion = "steer"
               if (!needsContinuation) needsContinuation = yield* SessionInput.hasPending(db, input.sessionID, "steer")
             }
-            shouldRun = yield* SessionInput.hasPending(db, input.sessionID, "queue")
-            promotion = shouldRun ? "queue" : undefined
+            const steered = yield* SessionInput.hasPending(db, input.sessionID, "steer")
+            const queued = steered ? false : yield* SessionInput.hasPending(db, input.sessionID, "queue")
+            if (steered || queued) {
+              shouldRun = true
+              promotion = steered ? "steer" : "queue"
+              continue
+            }
+            const admitted = yield* idleBoundary.observe({
+              sessionID: input.sessionID,
+              ...(lastOrigin ? { origin: lastOrigin } : {}),
+            })
+            if (!admitted) {
+              shouldRun = false
+              continue
+            }
+            const steeredAfter = yield* SessionInput.hasPending(db, input.sessionID, "steer")
+            const queuedAfter = steeredAfter ? false : yield* SessionInput.hasPending(db, input.sessionID, "queue")
+            shouldRun = steeredAfter || queuedAfter
+            promotion = steeredAfter ? "steer" : "queue"
           }
         }),
         events.publish(SessionStatusEvent.Status, {
@@ -578,5 +612,6 @@ export const node = makeLocationNode({
     Config.node,
     Snapshot.node,
     Database.node,
+    SessionIdleBoundary.node,
   ],
 })
