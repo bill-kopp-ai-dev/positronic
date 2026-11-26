@@ -42,25 +42,53 @@ export interface ReviewPorts {
   readonly prepare: () => Effect.Effect<boolean>
   readonly call: (input: { readonly objective: string; readonly history: string }) => Effect.Effect<ReviewModel>
   readonly admission: (input: ReviewAdmission) => Effect.Effect<AdmissionState>
+  /** Human steer or queue admitted while this review is in flight. */
+  readonly humanPending?: () => Effect.Effect<boolean>
+  /** Removes a goal continuation from selection. Plan 15 disposition. */
+  readonly dispose?: (input: ReviewAdmission) => Effect.Effect<void>
+}
+
+export interface Chain {
+  readonly ambiguous: boolean
+  readonly origin?: { readonly type: string }
 }
 
 /** One idle-boundary review. True only when this drain should promote a goal continuation. */
-export function reviewIdle(sessionID: string, ports: ReviewPorts) {
+export function reviewIdle(sessionID: string, ports: ReviewPorts, chain?: Chain) {
   return Effect.gen(function* () {
     const goal = yield* ports.read(sessionID).pipe(Effect.catch(() => Effect.succeed(undefined)))
     if (!goal || goal.status !== "active" || goal.continuation !== "on") return false
     const revision = goal.revision ?? 1
     const open = goal.review
-    if (open && open.goalID === goal.id && open.revision === revision && open.decision === "continue") {
+    if (open && open.goalID === goal.id && open.decision === "continue") {
       if (open.state === "decided" || open.state === "admitted") {
         const settled = yield* reconcileContinue(sessionID, goal, open, ports)
         if (settled === "pending") return true
         if (settled === "failed") return false
       }
     }
+    if (waitsForHuman(chain)) {
+      if (open?.reason === "waiting-human" && open.revision === revision && open.goalID === goal.id) return false
+      yield* ports.saveReview(sessionID, {
+        decisionID: `goaldec${crypto.randomUUID().replaceAll("-", "")}`,
+        goalID: goal.id,
+        revision,
+        state: "decided",
+        decision: "wait",
+        reason: "waiting-human",
+      })
+      return false
+    }
     if (open && open.goalID === goal.id && open.revision === revision && open.state === "started") return false
+    if (yield* humanWaiting(ports)) return true
     return yield* callReviewer(sessionID, goal, revision, ports)
   })
+}
+
+export function waitsForHuman(chain: Chain | undefined) {
+  if (!chain) return false
+  if (chain.ambiguous) return true
+  return chain.origin?.type === "schedule"
 }
 
 export function clipHistory(messages: readonly unknown[]) {
@@ -92,6 +120,17 @@ function callReviewer(sessionID: string, goal: Goal.Schema.Goal, revision: numbe
     yield* ports.saveReview(sessionID, started)
     const history = yield* ports.history(sessionID).pipe(Effect.catch(() => Effect.succeed("")))
     const model = yield* ports.call({ objective: goal.objective, history })
+    if (yield* humanWaiting(ports)) {
+      const tokens = model.outcome.type === "text" || model.outcome.type === "timeout" ? model.outcome.tokens : 0
+      yield* account(sessionID, decisionID, tokens, ports)
+      yield* ports.saveReview(sessionID, {
+        ...started,
+        state: "discarded",
+        reason: "human-input",
+        usage: reviewUsage(decisionID, tokens),
+      })
+      return true
+    }
     const current = yield* ports.read(sessionID).pipe(Effect.catch(() => Effect.succeed(undefined)))
     if (!current || current.status !== "active" || current.continuation !== "on" || (current.revision ?? 1) !== revision) {
       const tokens = model.outcome.type === "text" || model.outcome.type === "timeout" ? model.outcome.tokens : 0
@@ -177,6 +216,20 @@ function reconcileContinue(
     origin: { type: "goal", goalID: goal.id, decisionID: receipt.decisionID, revision: receipt.revision },
   }
   return Effect.gen(function* () {
+    const live = yield* ports.read(sessionID).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    if (!live || live.id !== receipt.goalID || live.status !== "active" || live.continuation !== "on" || (live.revision ?? 1) !== receipt.revision) {
+      if (ports.dispose) yield* ports.dispose(admission)
+      if (live) {
+        yield* ports.saveReview(sessionID, {
+          decisionID: receipt.decisionID,
+          goalID: live.id,
+          revision: live.revision ?? 1,
+          state: "discarded",
+          reason: "generation-changed",
+        }).pipe(Effect.catch(() => Effect.void))
+      }
+      return "failed" as const
+    }
     const state = yield* ports.admission(admission)
     if (state === "missing") return "failed" as const
     if (state === "promoted") {
@@ -188,6 +241,11 @@ function reconcileContinue(
     yield* ports.saveReview(sessionID, { ...receipt, state: "admitted", decision: "continue", messageIDs: [messageID] })
     return "pending" as const
   })
+}
+
+function humanWaiting(ports: ReviewPorts) {
+  if (!ports.humanPending) return Effect.succeed(false)
+  return ports.humanPending()
 }
 
 function account(sessionID: string, decisionID: string, tokens: number, ports: ReviewPorts) {

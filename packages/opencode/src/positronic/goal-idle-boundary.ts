@@ -7,10 +7,13 @@ import { SessionIdleBoundary } from "@opencode-ai/core/session/idle-boundary"
 import { SessionInput } from "@opencode-ai/core/session/input"
 import { SessionRunnerModel } from "@opencode-ai/core/session/runner/model"
 import { SessionStore } from "@opencode-ai/core/session/store"
+import { SessionInputTable } from "@opencode-ai/core/session/sql"
 import { LLM, LLMClient, LLMResponse, type Model } from "@opencode-ai/llm"
 import { Prompt } from "@opencode-ai/schema/prompt"
+import { Origin } from "@opencode-ai/schema/session-input"
 import { Goal } from "@positronic/goal"
-import { Duration, Effect, Layer, Stream } from "effect"
+import { and, eq, isNull } from "drizzle-orm"
+import { Duration, Effect, Layer, Schema, Stream } from "effect"
 import { clipHistory, continuationMessageID, reviewIdle, type ReviewAdmission } from "./goal-review"
 
 const reviewTimeout = Duration.seconds(45)
@@ -97,11 +100,44 @@ export const layer = Layer.effect(
               }
             }),
           admission: (row) => admitGoal(database.db, events, row),
-        }).pipe(Effect.catch(() => Effect.succeed(false)))
+          humanPending: () => pendingHuman(database.db, input.sessionID),
+          dispose: (row) =>
+            SessionInput.dispose(database.db, events, {
+              sessionID: SessionV2.ID.make(row.sessionID),
+              id: continuationMessageID(row.origin.decisionID),
+              disposition: "skipped",
+              reason: "goal revision changed",
+            }).pipe(Effect.asVoid, Effect.catch(() => Effect.void)),
+        }, input.origin ? { ambiguous: input.origin.ambiguous, origin: input.origin.origin } : undefined).pipe(
+          Effect.catch(() => Effect.succeed(false)),
+        )
       },
     })
   }),
 )
+
+function pendingHuman(db: Database.Interface["db"], sessionID: string) {
+  return Effect.gen(function* () {
+    const rows = yield* db
+      .select({ origin: SessionInputTable.origin, delivery: SessionInputTable.delivery })
+      .from(SessionInputTable)
+      .where(
+        and(
+          eq(SessionInputTable.session_id, SessionV2.ID.make(sessionID)),
+          isNull(SessionInputTable.promoted_seq),
+          isNull(SessionInputTable.disposition),
+        ),
+      )
+      .all()
+      .pipe(Effect.orDie)
+    return rows.some((row) => {
+      if (row.delivery !== "steer" && row.delivery !== "queue") return false
+      if (!row.origin) return true
+      const origin = Schema.decodeUnknownOption(Origin)(row.origin)
+      return origin._tag === "Some" && origin.value.type === "human"
+    })
+  }).pipe(Effect.catch(() => Effect.succeed(false)))
+}
 
 function admitGoal(
   db: Database.Interface["db"],

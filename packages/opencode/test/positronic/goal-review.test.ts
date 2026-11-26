@@ -40,6 +40,8 @@ function harness(
   const admitted: ReviewAdmission[] = []
   const calls: string[] = []
   let promoted = options?.promoted ?? false
+  let human = false
+  const disposed: ReviewAdmission[] = []
   let respond = () => {
     calls.push(reply ?? "")
     return Effect.succeed({ outcome: { type: "text" as const, text: reply ?? "", tokens: 11 } })
@@ -53,6 +55,11 @@ function harness(
     history: () => Effect.succeed("user: start"),
     prepare: () => Effect.succeed(options?.prepare ?? true),
     call: () => respond(),
+    humanPending: () => Effect.succeed(human),
+    dispose: (input) =>
+      Effect.sync(() => {
+        disposed.push(input)
+      }),
     admission: (input) => {
       const known = admitted.find((row) => row.messageID === input.messageID)
       if (known && promoted) return Effect.succeed("promoted" as AdmissionState)
@@ -69,6 +76,10 @@ function harness(
     replaceCall: (next: typeof respond) => {
       respond = next
     },
+    setHuman: () => {
+      human = true
+    },
+    disposed,
   }
 }
 
@@ -200,6 +211,85 @@ describe("goal review", () => {
       }),
     )
     expect((await Effect.runPromise(store.read("ses_review")))?.review?.state).toBe("started")
+  })
+
+  test("waits for a human after schedule or ambiguous work and reviews the next human chain", async () => {
+    const scheduled = await openedStore()
+    const schedule = harness(scheduled.store, JSON.stringify({ kind: "continue" }))
+    expect(
+      await Effect.runPromise(
+        reviewIdle("ses_review", schedule.ports, { ambiguous: false, origin: { type: "schedule" } }),
+      ),
+    ).toBe(false)
+    expect(schedule.calls).toHaveLength(0)
+    expect(schedule.admitted).toHaveLength(0)
+    expect((await Effect.runPromise(scheduled.store.read("ses_review")))?.review?.reason).toBe("waiting-human")
+    expect(
+      await Effect.runPromise(
+        reviewIdle("ses_review", schedule.ports, { ambiguous: false, origin: { type: "human" } }),
+      ),
+    ).toBe(true)
+    expect(schedule.calls).toHaveLength(1)
+    expect(schedule.admitted[0]?.origin).toEqual({
+      type: "goal",
+      goalID: schedule.admitted[0]?.origin.goalID,
+      decisionID: schedule.admitted[0]?.origin.decisionID,
+      revision: schedule.admitted[0]?.origin.revision,
+    })
+
+    const mixed = await openedStore()
+    const ambiguous = harness(mixed.store, JSON.stringify({ kind: "continue" }))
+    expect(await Effect.runPromise(reviewIdle("ses_review", ambiguous.ports, { ambiguous: true }))).toBe(false)
+    expect(ambiguous.calls).toHaveLength(0)
+    expect((await Effect.runPromise(mixed.store.read("ses_review")))?.review?.reason).toBe("waiting-human")
+  })
+
+  test("discards the review when a human steer arrives during the call", async () => {
+    const { store } = await openedStore()
+    const { ports, admitted, calls, setHuman, replaceCall } = harness(store, JSON.stringify({ kind: "continue" }))
+    replaceCall(() => {
+      setHuman()
+      calls.push("continue")
+      return Effect.succeed({ outcome: { type: "text" as const, text: JSON.stringify({ kind: "continue" }), tokens: 6 } })
+    })
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(true)
+    expect(admitted).toHaveLength(0)
+    const goal = await Effect.runPromise(store.read("ses_review"))
+    expect(goal?.review).toMatchObject({ state: "discarded", reason: "human-input" })
+    expect(goal?.usageKeys?.some((key) => key.startsWith("review:"))).toBe(true)
+  })
+
+  test("yields when a human queue is already ahead of the review", async () => {
+    const { store } = await openedStore()
+    const { ports, admitted, calls, setHuman } = harness(store, JSON.stringify({ kind: "continue" }))
+    setHuman()
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(true)
+    expect(calls).toHaveLength(0)
+    expect(admitted).toHaveLength(0)
+    expect((await Effect.runPromise(store.read("ses_review")))?.review).toBeUndefined()
+  })
+
+  test("drops an admitted continuation when the goal generation changes", async () => {
+    const { store } = await openedStore()
+    const { ports, disposed } = harness(store, JSON.stringify({ kind: "continue" }))
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(true)
+    await Effect.runPromise(store.edit("ses_review", "A revised objective"))
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(false)
+    expect(disposed).toHaveLength(1)
+    expect((await Effect.runPromise(store.read("ses_review")))?.review).toMatchObject({
+      state: "discarded",
+      reason: "generation-changed",
+    })
+  })
+
+  test("a child session does not read or review the parent goal", async () => {
+    const { store } = await openedStore()
+    const parent = await Effect.runPromise(store.read("ses_review"))
+    expect(await Effect.runPromise(store.context("ses_child"))).toBeUndefined()
+    const { ports, calls } = harness(store, JSON.stringify({ kind: "continue" }))
+    expect(await Effect.runPromise(reviewIdle("ses_child", ports, { ambiguous: false, origin: { type: "schedule" } }))).toBe(false)
+    expect(calls).toHaveLength(0)
+    expect(await Effect.runPromise(store.read("ses_review"))).toEqual(parent)
   })
 
   test("asks the model with no tools", () => {

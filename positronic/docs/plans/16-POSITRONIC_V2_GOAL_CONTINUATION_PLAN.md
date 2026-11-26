@@ -1,6 +1,6 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**Prioridade alta · Etapa 4 no checkout.** Integrar o `/goal` existente ao
+**Prioridade alta · Etapa 5 no checkout.** Integrar o `/goal` existente ao
 runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
 trabalho em segundo plano. Contexto, limites e evidência já existem no
 `Goal.Service`. A execução que os consome hoje é a do processor legado. O
@@ -22,7 +22,7 @@ estagnação.
 - [x] **Etapa 3 — Fronteira de ociosidade no runner.** O Core oferece o gancho;
   o adapter Positronic decide. Nesta etapa o gancho só observa e recusa.
 - [x] **Etapa 4 — Revisor estruturado e admissão da continuação.**
-- [ ] **Etapa 5 — Humano, agenda e origem ambígua.** Consome o marcador das
+- [x] **Etapa 5 — Humano, agenda e origem ambígua.** Consome o marcador das
   fases 2–3 do Plano 15.
 - [ ] **Etapa 6 — Estagnação, orçamento e recuperação após queda.**
 - [ ] **Etapa 7 — CLI, HTTP, TUI e piloto.**
@@ -222,23 +222,23 @@ validada.
 
 ## Etapa 5 — Humano, agenda e origem ambígua
 
-- [ ] Não revisar quando a última cadeia promovida tem origem `schedule`
+- [x] Não revisar quando a última cadeia promovida tem origem `schedule`
   ou `ambiguous: true`. Guardar motivo `waiting-human` no recibo. A
   próxima cadeia humana não ambígua reabre a revisão se o opt-in seguir
   ligado e a geração for a mesma.
-- [ ] Se `steer` ou `queue` humano chegar durante o revisor, descartar a
+- [x] Se `steer` ou `queue` humano chegar durante o revisor, descartar a
   decisão, contabilizar o uso já observado e promover a entrada humana.
-- [ ] Se a entrada humana chegar depois da admissão da continuação e antes
+- [x] Se a entrada humana chegar depois da admissão da continuação e antes
   da promoção, a seleção existente dá a vez ao `steer`. A entrada de goal
   só promove se continuar sendo a próxima da fila e a geração ainda
   valer. Geração diferente marca a entrada como descartada e a retira da
   seleção, no mesmo padrão de disposição do Plano 15.
-- [ ] A continuação não herda `scheduleID` nem grants. A primeira
+- [x] A continuação não herda `scheduleID` nem grants. A primeira
   ferramenta do turno de goal usa a política da sessão. Um turno humano
   depois disso também não herda autoridade do goal além da política normal.
-- [ ] Sessão filha de agenda não lê o goal do pai. Goal no pai não revisa
+- [x] Sessão filha de agenda não lê o goal do pai. Goal no pai não revisa
   por causa de atividade só na filha.
-- [ ] Cobrir: agenda como último trabalho, origem mista, steer durante a
+- [x] Cobrir: agenda como último trabalho, origem mista, steer durante a
   revisão, queue humano à frente, edição da goal com continuação já
   admitida, pausa e duas chamadas concorrentes de retomada.
 
@@ -378,4 +378,6 @@ uma `queue` com origem `goal` e ID `msg_<decisionID>`; a admissão não acorda
 outro drain. A mesma decisão pendente reencontra a linha; `promoted` não
 readmite. `pause`, `wait` e `propose_complete` não admitem. Evidência
 inválida permanece `decided` com `invalid-evidence`. A API pública de
-prompt recusa origem `goal`. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 26/26 e `bun typecheck`; `packages/opencode` `goal-review` e `goal-idle-boundary` 10/10 e `bun typecheck`; `packages/core` `bun typecheck`. Etapas 5–8 pendentes.
+prompt recusa origem `goal`. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 26/26 e `bun typecheck`; `packages/opencode` `goal-review` e `goal-idle-boundary` 10/10 e `bun typecheck`; `packages/core` `bun typecheck`.
+
+Etapa 5 concluída no checkout em 2026-11-26. Cadeia `schedule` ou ambígua grava `wait` / `waiting-human` e não chama o modelo. A cadeia humana seguinte, com o mesmo opt-in e a mesma geração, revisa. `steer` ou `queue` humano durante a chamada descarta a decisão, contabiliza o uso e devolve o drain para promover a entrada humana. `steer` continua na frente pela seleção já existente. Geração diferente dispõe a continuação com `skipped` e motivo `goal revision changed`. A origem `goal` não carrega `scheduleID` nem grants; a primeira ferramenta usa a política da sessão, e o turno humano seguinte também. A sessão filha não lê o shard do pai. Duas retomadas concorrentes: uma conclui e a outra vê o goal já ativo. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 27/27; `packages/opencode` `goal-review` e `goal-idle-boundary` 15/15, o teste de grants do runtime V2 1/1 e `bun typecheck`. Etapas 6–8 pendentes.

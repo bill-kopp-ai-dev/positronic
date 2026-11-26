@@ -486,6 +486,21 @@ describe("GoalStore", () => {
     ).rejects.toMatchObject({ reason: "invalid-transition" })
   })
 
+  test("one of two concurrent resumes wins and the other sees the active goal", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    await Effect.runPromise(goalStore.pause("session-1", "hold"))
+    const resumed = await Promise.allSettled([
+      Effect.runPromise(goalStore.resume("session-1")),
+      Effect.runPromise(goalStore.resume("session-1")),
+    ])
+    const fulfilled = resumed.filter((result) => result.status === "fulfilled")
+    const rejected = resumed.filter((result) => result.status === "rejected")
+    expect(fulfilled).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    expect((await Effect.runPromise(goalStore.read("session-1")))?.status).toBe("active")
+  })
+
   test("clears a goal shard", async () => {
     const goalStore = await store()
     await create(goalStore)

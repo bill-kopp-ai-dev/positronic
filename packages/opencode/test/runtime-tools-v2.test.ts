@@ -283,6 +283,52 @@ it.live("V2 runtime discovery honors session denies and explicit schedule grants
         }),
       )
     expect(sessionDenied.result.type).toBe("error")
+
+    const goalOrigin = yield* materialized
+      .settle({
+        sessionID: session.id,
+        agent: AgentV2.ID.make("build"),
+        assistantMessageID: SessionMessage.ID.make("msg_goal_origin"),
+        call: { type: "tool-call", name: "runtime_capabilities", id: "call_goal_origin", input: {} },
+      })
+      .pipe(
+        Effect.provideService(ScheduleAuthorization, {
+          scheduleID: "schedule_v2",
+          runID: "run_goal",
+          state: { hadAuthorizedTool: false },
+          grants: [],
+        }),
+        Effect.provideService(SessionExecutionOrigin.Current, {
+          origin: { type: "goal", goalID: "goal_v2", decisionID: "decision_v2", revision: 1 },
+          ambiguous: false,
+          inputIDs: [],
+          tool: () => Effect.void,
+        }),
+      )
+    expect(goalOrigin.result.type).toBe("text")
+
+    const humanAfterGoal = yield* materialized
+      .settle({
+        sessionID: session.id,
+        agent: AgentV2.ID.make("build"),
+        assistantMessageID: SessionMessage.ID.make("msg_human_after_goal"),
+        call: { type: "tool-call", name: "runtime_capabilities", id: "call_human_after_goal", input: {} },
+      })
+      .pipe(
+        Effect.provideService(ScheduleAuthorization, {
+          scheduleID: "schedule_v2",
+          runID: "run_human_after_goal",
+          state: { hadAuthorizedTool: false },
+          grants: [{ permission: "runtime_capabilities", pattern: "*" }],
+        }),
+        Effect.provideService(SessionExecutionOrigin.Current, {
+          origin: { type: "human" },
+          ambiguous: false,
+          inputIDs: [],
+          tool: () => Effect.void,
+        }),
+      )
+    expect(humanAfterGoal.result.type).toBe("text")
   }),
 )
 

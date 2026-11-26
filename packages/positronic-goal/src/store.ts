@@ -528,7 +528,10 @@ function reviewAdvances(existing: GoalReviewReceipt, next: GoalReviewReceipt): b
   if (existing.decision && next.decision && existing.decision !== next.decision) return false
   if (existing.goalID !== next.goalID) return false
   // A generation change keeps the started receipt on the shard and discards it at the new revision.
-  if (existing.revision !== next.revision) return existing.state === "started" && next.state === "discarded"
+  if (existing.revision !== next.revision) {
+    const open = existing.state === "started" || existing.state === "decided" || existing.state === "admitted"
+    return open && next.state === "discarded"
+  }
   if (existing.state === next.state) return true
   if (existing.state === "started") return next.state === "decided" || next.state === "discarded" || next.state === "uncertain"
   if (existing.state === "decided") return next.state === "admitted" || next.state === "discarded" || next.state === "uncertain"
