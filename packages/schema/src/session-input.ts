@@ -11,6 +11,12 @@ import { SessionMessage } from "./session-message"
 export const Origin = Schema.Union([
   Schema.Struct({ type: Schema.Literal("human") }),
   Schema.Struct({ type: Schema.Literal("schedule"), scheduleID: Schema.String, runID: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("goal"),
+    goalID: Schema.String,
+    decisionID: Schema.String,
+    revision: Schema.Number,
+  }),
 ]).annotate({ identifier: "SessionInput.Origin" })
 export type Origin = Schema.Schema.Type<typeof Origin>
 

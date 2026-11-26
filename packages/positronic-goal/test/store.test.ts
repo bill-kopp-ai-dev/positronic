@@ -450,6 +450,42 @@ describe("GoalStore", () => {
     expect(legacy.revision).toBe(1)
   })
 
+  test("advances one review receipt and keeps an in-flight review", async () => {
+    const goalStore = await store()
+    const created = await create(goalStore)
+    const started = {
+      decisionID: "decision-review",
+      goalID: created.id,
+      revision: created.revision,
+      state: "started" as const,
+    }
+    const first = await Effect.runPromise(goalStore.saveReview("session-1", started))
+    const again = await Effect.runPromise(goalStore.saveReview("session-1", started))
+    expect(again).toEqual(first)
+    const decided = await Effect.runPromise(
+      goalStore.saveReview("session-1", { ...started, state: "decided", decision: "continue", reason: "still open" }),
+    )
+    expect(decided.state).toBe("decided")
+    await expect(
+      Effect.runPromise(
+        goalStore.saveReview("session-1", { ...started, state: "decided", decision: "pause", reason: "other" }),
+      ),
+    ).rejects.toMatchObject({ reason: "invalid-input" })
+    await Effect.runPromise(
+      goalStore.saveReview("session-1", { ...decided, state: "admitted", messageIDs: ["msg_decision-review"] }),
+    )
+    await expect(
+      Effect.runPromise(
+        goalStore.saveReview("session-1", {
+          decisionID: "decision-other",
+          goalID: created.id,
+          revision: created.revision,
+          state: "started",
+        }),
+      ),
+    ).rejects.toMatchObject({ reason: "invalid-transition" })
+  })
+
   test("clears a goal shard", async () => {
     const goalStore = await store()
     await create(goalStore)

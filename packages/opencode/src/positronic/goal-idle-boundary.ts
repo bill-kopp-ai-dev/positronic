@@ -1,12 +1,133 @@
+import { Database } from "@opencode-ai/core/database/database"
+import { makeLocationNode } from "@opencode-ai/core/effect/app-node"
+import { llmClient } from "@opencode-ai/core/effect/app-node-platform"
+import { EventV2 } from "@opencode-ai/core/event"
+import { SessionV2 } from "@opencode-ai/core/session"
 import { SessionIdleBoundary } from "@opencode-ai/core/session/idle-boundary"
-import { Effect, Layer } from "effect"
+import { SessionInput } from "@opencode-ai/core/session/input"
+import { SessionRunnerModel } from "@opencode-ai/core/session/runner/model"
+import { SessionStore } from "@opencode-ai/core/session/store"
+import { LLM, LLMClient, LLMResponse, type Model } from "@opencode-ai/llm"
+import { Prompt } from "@opencode-ai/schema/prompt"
+import { Goal } from "@positronic/goal"
+import { Duration, Effect, Layer, Stream } from "effect"
+import { clipHistory, continuationMessageID, reviewIdle, type ReviewAdmission } from "./goal-review"
 
-/** Positronic idle boundary. Goal continuation stays off, so the hook observes and refuses. */
-export const layer = Layer.succeed(
+const reviewTimeout = Duration.seconds(45)
+const reviewMaxTokens = 1_024
+
+export function reviewRequest(model: Model, objective: string, history: string) {
+  return LLM.request({
+    model,
+    tools: [],
+    toolChoice: "none",
+    generation: { maxTokens: reviewMaxTokens },
+    system: reviewInstructions,
+    prompt: `Objective:\n${objective.slice(0, 2000)}\n\nRecent session:\n${history}`,
+  })
+}
+
+const reviewInstructions = [
+  "You review an active goal after the session has gone idle.",
+  "Reply with one JSON object and no other text.",
+  'The object is {"kind":"continue"|"pause"|"wait"|"propose_complete","reason":"...","evidence":{...}}.',
+  "propose_complete includes evidence with summary, criteria, checks, and changedFiles.",
+  "You have no tools. Do not ask to call one.",
+].join(" ")
+
+export const layer = Layer.effect(
   SessionIdleBoundary.Service,
-  SessionIdleBoundary.Service.of({
-    observe: () => Effect.succeed(false),
+  Effect.gen(function* () {
+    const goal = yield* Goal.Service
+    const sessions = yield* SessionStore.Service
+    const models = yield* SessionRunnerModel.Service
+    const llm = yield* LLMClient.Service
+    const database = yield* Database.Service
+    const events = yield* EventV2.Service
+    return SessionIdleBoundary.Service.of({
+      observe: (input) => {
+        let resolved: Model | undefined
+        return reviewIdle(input.sessionID, {
+          read: (sessionID) => goal.read(sessionID),
+          saveReview: (sessionID, receipt) => goal.saveReview(sessionID, receipt),
+          recordUsage: (sessionID, usage) => goal.recordUsage(sessionID, usage),
+          pause: (sessionID, reason) => goal.pause(sessionID, reason),
+          complete: (sessionID, evidence) => goal.complete(sessionID, evidence),
+          history: (sessionID) =>
+            sessions.context(SessionV2.ID.make(sessionID)).pipe(
+              Effect.map((messages) => clipHistory(messages)),
+              Effect.catch(() => Effect.succeed("")),
+            ),
+          prepare: () =>
+            Effect.gen(function* () {
+              const session = yield* sessions.get(SessionV2.ID.make(input.sessionID))
+              if (!session) return false
+              const model = yield* models.resolve(session).pipe(
+                Effect.catch((cause) => {
+                  if (
+                    cause instanceof SessionRunnerModel.ModelUnavailableError ||
+                    cause instanceof SessionRunnerModel.ModelNotSelectedError ||
+                    cause instanceof SessionRunnerModel.VariantUnavailableError
+                  )
+                    return Effect.succeed(undefined)
+                  return Effect.fail(cause)
+                }),
+              )
+              resolved = model
+              return model !== undefined
+            }).pipe(Effect.catch(() => Effect.succeed(false))),
+          call: (request) =>
+            Effect.gen(function* () {
+              if (!resolved) return { outcome: { type: "unavailable" as const } }
+              const collected = yield* llm.stream(reviewRequest(resolved, request.objective, request.history)).pipe(
+                Stream.runCollect,
+                Effect.timeout(reviewTimeout),
+                Effect.catch(() => Effect.succeed(undefined)),
+              )
+              if (!collected) return { outcome: { type: "timeout" as const, tokens: 0 } }
+              const streamed = Array.from(collected)
+              const usage = LLMResponse.usage({ events: streamed })
+              const tokens = usage?.totalTokens ?? (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0) + (usage?.reasoningTokens ?? 0)
+              return {
+                outcome: {
+                  type: "text" as const,
+                  text: LLMResponse.text({ events: streamed }),
+                  tokens: Number.isFinite(tokens) ? Math.max(0, Math.round(tokens)) : 0,
+                },
+              }
+            }),
+          admission: (row) => admitGoal(database.db, events, row),
+        }).pipe(Effect.catch(() => Effect.succeed(false)))
+      },
+    })
   }),
 )
+
+function admitGoal(
+  db: Database.Interface["db"],
+  events: EventV2.Interface,
+  row: ReviewAdmission,
+) {
+  const messageID = continuationMessageID(row.origin.decisionID)
+  return Effect.gen(function* () {
+    const existing = yield* SessionInput.find(db, messageID)
+    if (existing?.promotedSeq !== undefined) return "promoted" as const
+    if (existing) return "pending" as const
+    yield* SessionInput.admit(db, events, {
+      id: messageID,
+      sessionID: SessionV2.ID.make(row.sessionID),
+      prompt: Prompt.fromUserMessage({ text: row.prompt }),
+      delivery: "queue",
+      origin: row.origin,
+    })
+    return "pending" as const
+  }).pipe(Effect.catch(() => Effect.succeed("missing" as const)))
+}
+
+export const node = makeLocationNode({
+  service: SessionIdleBoundary.Service,
+  layer,
+  deps: [Goal.node, SessionStore.node, SessionRunnerModel.node, llmClient, Database.node, EventV2.node],
+})
 
 export * as GoalIdleBoundary from "./goal-idle-boundary"

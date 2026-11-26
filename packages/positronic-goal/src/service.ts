@@ -124,6 +124,8 @@ export interface Interface {
   readonly setContinuation: (sessionID: string, continuation: GoalContinuation) => Effect.Effect<Goal, GoalError>
   /** Records a structured decision for the current revision. Invalid input is not a continuation. */
   readonly recordDecision: (sessionID: string, input: unknown) => Effect.Effect<GoalReviewReceipt, GoalError>
+  /** Advances the review receipt for the current revision. The same receipt reconciles. */
+  readonly saveReview: (sessionID: string, input: unknown) => Effect.Effect<GoalReviewReceipt, GoalError>
   readonly context: (sessionID: string) => Effect.Effect<string | undefined, GoalError>
 }
 
@@ -161,6 +163,7 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
     recordUsage: store.recordUsage.bind(store),
     setContinuation: store.setContinuation.bind(store),
     recordDecision: store.recordDecision.bind(store),
+    saveReview: store.saveReview.bind(store),
     context: store.context.bind(store),
   }
 }

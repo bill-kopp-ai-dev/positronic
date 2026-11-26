@@ -1,6 +1,6 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**Prioridade alta · Etapa 3 no checkout.** Integrar o `/goal` existente ao
+**Prioridade alta · Etapa 4 no checkout.** Integrar o `/goal` existente ao
 runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
 trabalho em segundo plano. Contexto, limites e evidência já existem no
 `Goal.Service`. A execução que os consome hoje é a do processor legado. O
@@ -21,7 +21,7 @@ estagnação.
   automática permanece desligada. O processor legado continua a funcionar.
 - [x] **Etapa 3 — Fronteira de ociosidade no runner.** O Core oferece o gancho;
   o adapter Positronic decide. Nesta etapa o gancho só observa e recusa.
-- [ ] **Etapa 4 — Revisor estruturado e admissão da continuação.**
+- [x] **Etapa 4 — Revisor estruturado e admissão da continuação.**
 - [ ] **Etapa 5 — Humano, agenda e origem ambígua.** Consome o marcador das
   fases 2–3 do Plano 15.
 - [ ] **Etapa 6 — Estagnação, orçamento e recuperação após queda.**
@@ -193,26 +193,26 @@ precedência do inbox, com a continuação de goal ainda desligada no adapter.
 
 ## Etapa 4 — Revisor estruturado e admissão
 
-- [ ] Implementar o revisor no adapter. Modelo elegível da sessão; se o
+- [x] Implementar o revisor no adapter. Modelo elegível da sessão; se o
   modelo estiver indisponível, aguardar sem admitir continuação e sem
   trocar de modelo. Histórico delimitado. Timeout de duração e teto de
   tokens da revisão. Cancelar se a sessão for interrompida ou a geração
   mudar durante a chamada.
-- [ ] O revisor não recebe o registry de ferramentas. A chamada é um único
+- [x] O revisor não recebe o registry de ferramentas. A chamada é um único
   `llm.stream` ou o equivalente já usado para um turno sem tools, isolado
   do turno do agente.
-- [ ] Gravar `started` antes da chamada. Ao terminar, gravar `decided` com
+- [x] Gravar `started` antes da chamada. Ao terminar, gravar `decided` com
   motivo e uso. Contabilizar esse uso na chave da revisão mesmo se a
   decisão for descartada depois.
-- [ ] Para `continue`, admitir no inbox com ID de mensagem derivado do ID
+- [x] Para `continue`, admitir no inbox com ID de mensagem derivado do ID
   da decisão, entrega `queue`, origem interna `goal` (`goalID`, decision
   ID, revisão). `resume: false` na admissão; o drain atual promove em
   seguida. Repetir a mesma decisão reencontra a mesma entrada.
-- [ ] Para `pause`, chamar `Goal.Service.pause` com o motivo. Para `wait`,
+- [x] Para `pause`, chamar `Goal.Service.pause` com o motivo. Para `wait`,
   não admitir e publicar `idle`. Para `propose_complete`, chamar
   `complete` com a evidência; evidência inválida não completa e não
   continua — o recibo fica `decided` com motivo `invalid-evidence`.
-- [ ] Se goal e inbox não compartilham a mesma transação, reconciliar pela
+- [x] Se goal e inbox não compartilham a mesma transação, reconciliar pela
   identidade persistida: decisão `admitted` sem linha no inbox pode
   readmitir a mesma identidade; decisão `promoted` não readmite.
 
@@ -366,3 +366,16 @@ recusa; a continuação de goal permanece desligada. Sem chamada de modelo.
 Verificação com Bun 1.4.2: `packages/core` `bun test` dos três arquivos do
 runner 111/111 e `bun typecheck`; `packages/opencode` `goal-idle-boundary`
 1/1 e `bun typecheck`. Etapas 4–8 pendentes.
+
+Etapa 4 concluída no checkout em 2026-11-26. O adapter de
+`SessionIdleBoundary` em `opencode serve` revisa um goal ativo com opt-in.
+Modelo indisponível grava `wait` / `model-unavailable` e não troca de
+modelo. A chamada é um `llm.stream` sem ferramentas, com histórico
+cortado, teto de 1024 tokens e timeout de 45s. `started` precede a
+chamada; interrupção deixa esse estado. Geração alterada durante a chamada
+descarta o recibo e contabiliza o uso na chave `review`. `continue` admite
+uma `queue` com origem `goal` e ID `msg_<decisionID>`; a admissão não acorda
+outro drain. A mesma decisão pendente reencontra a linha; `promoted` não
+readmite. `pause`, `wait` e `propose_complete` não admitem. Evidência
+inválida permanece `decided` com `invalid-evidence`. A API pública de
+prompt recusa origem `goal`. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 26/26 e `bun typecheck`; `packages/opencode` `goal-review` e `goal-idle-boundary` 10/10 e `bun typecheck`; `packages/core` `bun typecheck`. Etapas 5–8 pendentes.

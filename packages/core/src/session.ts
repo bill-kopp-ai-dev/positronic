@@ -514,6 +514,8 @@ const layer = Layer.effect(
             yield* result.get(input.sessionID)
             const prompt = resolvePrompt(input.prompt)
             const messageID = input.id ?? SessionMessage.ID.create()
+            // Goal continuation is admitted by the idle-boundary adapter, never by a public prompt.
+            if (input.origin?.type === "goal") return yield* new PromptConflictError({ sessionID: input.sessionID, messageID })
             const delivery = input.delivery ?? "steer"
             const expected = { sessionID: input.sessionID, messageID, prompt, delivery, origin: input.origin }
             const admitted = yield* SessionInput.admit(db, events, {

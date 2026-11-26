@@ -351,6 +351,54 @@ export class GoalStore {
     )
   }
 
+  /**
+   * Writes the review receipt for the current goal revision.
+   * The same decision advances started → decided → admitted → promoted.
+   * A different decision replaces a settled receipt and leaves an in-flight one alone.
+   */
+  saveReview(sessionID: string, input: unknown): Effect.Effect<GoalReviewReceipt, GoalError> {
+    const self = this
+    const parsed = Schema.decodeUnknownOption(GoalReviewReceipt)(input)
+    if (parsed._tag === "None") {
+      return Effect.fail(new GoalError({ reason: "invalid-input", message: "invalid goal review" }))
+    }
+    const receipt = parsed.value
+    return self.semaphoreFor(sessionID).withPermits(1)(
+      self.withSessionLock(
+        sessionID,
+        Effect.gen(function* () {
+          const current = yield* self.read(sessionID)
+          if (!current) return yield* new GoalError({ reason: "missing", message: `no goal for session ${sessionID}` })
+          if (receipt.goalID !== current.id || receipt.revision !== (current.revision ?? 1)) {
+            return yield* new GoalError({
+              reason: "invalid-transition",
+              message: "decision revision is not current",
+            })
+          }
+          const existing = current.review
+          if (existing && existing.decisionID === receipt.decisionID) {
+            if (sameReceipt(existing, receipt)) return existing
+            if (!reviewAdvances(existing, receipt)) {
+              return yield* new GoalError({
+                reason: "invalid-input",
+                message: "decision identity conflicts with the stored receipt",
+              })
+            }
+          }
+          if (existing && existing.decisionID !== receipt.decisionID && reviewInFlight(existing.state)) {
+            return yield* new GoalError({
+              reason: "invalid-transition",
+              message: "a review is already in progress",
+            })
+          }
+          const next = { ...current, review: receipt, updatedAt: self.now() }
+          yield* self.writeUnsafe(next)
+          return receipt
+        }),
+      ),
+    )
+  }
+
   context(sessionID: string): Effect.Effect<string | undefined, GoalError> {
     return this.read(sessionID).pipe(Effect.map((goal) => (goal ? activeGoalContext(goal) : undefined)))
   }
@@ -470,6 +518,22 @@ function sameReceipt(stored: GoalReviewReceipt, next: GoalReviewReceipt): boolea
     JSON.stringify(stored.messageIDs ?? null) === JSON.stringify(next.messageIDs ?? null) &&
     JSON.stringify(stored.evidence ?? null) === JSON.stringify(next.evidence ?? null)
   )
+}
+
+function reviewInFlight(state: GoalReviewReceipt["state"]): boolean {
+  return state === "started" || state === "admitted"
+}
+
+function reviewAdvances(existing: GoalReviewReceipt, next: GoalReviewReceipt): boolean {
+  if (existing.decision && next.decision && existing.decision !== next.decision) return false
+  if (existing.goalID !== next.goalID) return false
+  // A generation change keeps the started receipt on the shard and discards it at the new revision.
+  if (existing.revision !== next.revision) return existing.state === "started" && next.state === "discarded"
+  if (existing.state === next.state) return true
+  if (existing.state === "started") return next.state === "decided" || next.state === "discarded" || next.state === "uncertain"
+  if (existing.state === "decided") return next.state === "admitted" || next.state === "discarded" || next.state === "uncertain"
+  if (existing.state === "admitted") return next.state === "promoted" || next.state === "discarded"
+  return false
 }
 
 function isTerminal(status: GoalStatus): boolean {
