@@ -288,11 +288,11 @@ test("V2 schedule pilot delivers to an idle session and waits behind an occupied
         grants,
       }))
       expect((yield* Effect.promise(() => create("v2-idle", "Idle V2 prompt"))).status).toBe(200)
-      let idleRun: { status: string; detail?: string } | undefined
+      let idleRun: { status: string; detail?: string; receipt?: { parentSessionID?: string; childSessionID?: string } } | undefined
       for (let attempt = 0; attempt < 35; attempt++) {
         yield* Effect.sleep("500 millis")
         const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-idle/runs", project.projectRoot))
-        idleRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string; detail?: string }[] }).runs[0]
+        idleRun = ((yield* Effect.promise(() => response.json())) as { runs: typeof idleRun[] }).runs[0]
         if (idleRun?.status === "succeeded") break
       }
       expect(idleRun).toMatchObject({ status: "succeeded" })
@@ -301,11 +301,11 @@ test("V2 schedule pilot delivers to an idle session and waits behind an occupied
       const held = new Promise<void>((resolve) => { release = resolve })
       yield* llm.hold("occupied", held)
       expect((yield* Effect.promise(() => create("v2-occupied", "Occupied V2 prompt"))).status).toBe(200)
-      let occupiedRun: { status: string } | undefined
+      let occupiedRun: { status: string; receipt?: { parentSessionID?: string; childSessionID?: string } } | undefined
       for (let attempt = 0; attempt < 25; attempt++) {
         yield* Effect.sleep("500 millis")
         const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
-        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
+        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: typeof occupiedRun[] }).runs[0]
         if (occupiedRun?.status === "running") break
       }
       expect(occupiedRun?.status).toBe("running")
@@ -313,10 +313,15 @@ test("V2 schedule pilot delivers to an idle session and waits behind an occupied
       for (let attempt = 0; attempt < 25; attempt++) {
         yield* Effect.sleep("500 millis")
         const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
-        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
+        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: typeof occupiedRun[] }).runs[0]
         if (occupiedRun?.status === "succeeded") break
       }
       expect(occupiedRun?.status).toBe("succeeded")
+      expect(idleRun?.receipt).toMatchObject({ parentSessionID: session.data.id })
+      expect(occupiedRun?.receipt).toMatchObject({ parentSessionID: session.data.id })
+      expect(idleRun?.receipt?.childSessionID).toBeDefined()
+      expect(occupiedRun?.receipt?.childSessionID).toBeDefined()
+      expect(occupiedRun?.receipt?.childSessionID).not.toBe(idleRun?.receipt?.childSessionID)
     }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
   } finally {
     await AppRuntime.runPromise(projects.delete(project.projectKey).pipe(Effect.ignore))

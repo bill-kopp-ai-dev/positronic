@@ -51,6 +51,8 @@ export const ScheduleReceipt = Schema.Struct({
   revision: Schema.String.check(Schema.isMinLength(1)),
   authorizationScope: Schema.String.check(Schema.isMinLength(1)),
   sessionID: Schema.String.check(Schema.isMinLength(1)),
+  parentSessionID: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  childSessionID: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
   sessionDirectory: Schema.String.check(Schema.isMinLength(1)),
   projectKey: Schema.String.check(Schema.isMinLength(1)),
   projectPath: Schema.String.check(Schema.isMinLength(1)),

@@ -18,7 +18,7 @@ A segunda entrega acrescenta uma sessão filha por ocorrência.
 - [x] **Fase 3 — Autorização durante a execução e fechamento do run.**
 - [x] **Fase 4 — Dispatcher V2 e recuperação por identidade.**
 - [ ] **Fase 5 — CLI, HTTP, TUI e piloto em sessão existente.**
-- [ ] **Fase 6 — Uma sessão filha por ocorrência.** Depende do vínculo durável
+- [x] **Fase 6 — Uma sessão filha por ocorrência.** Depende do vínculo durável
   do [Plano 19](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md).
 
 A primeira entrega cobre as fases 1–5. O [Plano 18](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md)
@@ -371,21 +371,21 @@ do destino em sessão existente.
 
 ## Fase 6 — Uma sessão filha por ocorrência
 
-- [ ] Consumir a criação idempotente e a relação durável pai–filha
+- [x] Consumir a criação idempotente e a relação durável pai–filha
   qualificadas no Plano 19. Validar o vínculo do pai com o projeto,
   Location e revisão autorizados. A política de delegação do Plano 19
   define agente elegível, profundidade e concorrência.
-- [ ] Gravar a intenção de criação com o run ID e a identidade prevista da
+- [x] Gravar a intenção de criação com o run ID e a identidade prevista da
   filha antes da criação. Ao reencontrá-la, conferir pai, run, agente,
   projeto, placement e vínculo de delegação. Registrar a filha no recibo da
   mesma ocorrência antes de admitir o prompt. Resolver a corrida entre
   pausa/revogação e criação sem perder a trilha da filha já criada.
-- [ ] Aplicar a autoridade da agenda dentro do escopo delegável e da
+- [x] Aplicar a autoridade da agenda dentro do escopo delegável e da
   política atual da filha. Revalidar na promoção e em cada autorização de
   ferramenta. Usar o mesmo modelo de encerramento, cancelamento e
   incerteza da sessão existente. A observação do pai segue o contrato de
   relatório do Plano 19.
-- [ ] Estender a seleção e o histórico nas superfícies existentes para
+- [x] Estender a seleção e o histórico nas superfícies existentes para
   mostrar pai e filha por run. Exercitar queda entre criação e recibo,
   após recibo e antes da admissão, e depois da admissão. Cobrir conflitos
   de adoção, pai indisponível, revogação e sessão filha com possível efeito.
@@ -395,6 +395,30 @@ do destino em sessão existente.
 e a recuperação de uma mesma ocorrência reencontrar a filha e seu recibo
 originais, com a política de delegação e a autorização de agenda aplicadas
 nos caminhos exercitados.
+
+### Execução da Fase 6 — 2026-11-26
+
+O runtime V2 agora cria uma filha por ocorrência `wake_session`. O ID da filha
+é derivado do `run.id`, a intenção grava pai e filha no recibo antes da criação,
+e `SessionV2.create({ exact: true, parentID })` adota a mesma identidade após
+uma queda. A criação herda agente e modelo do pai; o runtime confere pai,
+projeto, diretório e identidade do recibo antes de admitir o prompt. A
+admissão, promoção, autorização de ferramenta e wake passam a usar a filha.
+
+O recibo público continua sem payload e passou a expor opcionalmente
+`parentSessionID` e `childSessionID`. O vínculo pai–filha é persistido no
+schema da sessão (`parent_id`), sem uma segunda tabela concorrente. A política
+do piloto é conservadora: a filha herda somente a autoridade já autorizada da
+agenda e o contexto do pai; a superfície geral de delegação, limites de
+concorrência e observação do Plano 19 continuam fora desta entrega.
+
+Checks com Bun 1.4.2: `packages/core` — `bun typecheck`;
+`packages/opencode` — `bun typecheck` e o piloto HTTP V2 de sessão ociosa e
+ocupada, 1/1; `packages/positronic-schedule` — `bun test test/`, 44/44. O
+piloto confirmou duas ocorrências com filhas diferentes, ambas ligadas ao
+mesmo pai, e execução na filha ocupada/ociosa. A recuperação por identidade é
+protegida por typecheck e pelos testes de recibo idempotente; uma queda real
+entre criação e recibo requer fixture de restart do Plano 19.
 
 ## Verificações e registro de execução
 

@@ -97,7 +97,7 @@ describe("ScheduleStore", () => {
       receipt: {
         scheduleID: created.schedule.id, runID: run.id, occurrenceAt: run.startedAt, action: "wake_session" as const,
         generation: "v2" as const, revision: Authorization.authorizationFingerprint(created.schedule),
-        authorizationScope: created.schedule.id, sessionID: "ses_v2", sessionDirectory: "/projects/sample", projectKey: "sample", projectPath: "/projects/sample",
+        authorizationScope: created.schedule.id, sessionID: "ses_v2", parentSessionID: "ses_parent", childSessionID: "ses_child", sessionDirectory: "/projects/sample", projectKey: "sample", projectPath: "/projects/sample",
         messageID: "msg_stable", delivery: "queue" as const,
       },
       payload: "Do private work",
@@ -113,7 +113,7 @@ describe("ScheduleStore", () => {
     await expect(Effect.runPromise(schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", 8)))
       .rejects.toMatchObject({ reason: "stale-definition" })
     expect((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt).toMatchObject({
-      stage: "admitted", messageID: "msg_stable", payloadHash: intent.payloadHash,
+      stage: "admitted", messageID: "msg_stable", parentSessionID: "ses_parent", childSessionID: "ses_child", payloadHash: intent.payloadHash,
     })
     expect(JSON.stringify((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt)).not.toContain("Do private work")
     await Effect.runPromise(schedules.completeRun(run.id, "blocked", "requires review"))

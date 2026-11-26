@@ -15,6 +15,7 @@ import { SessionMessage } from "@opencode-ai/core/session/message"
 import { Projects } from "@positronic/projects"
 import { V2Target } from "./v2-target"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
+import { AbsolutePath } from "@positronic/opencode-core/schema"
 
 const home = Paths.resolvePositronicPaths().home
 
@@ -81,6 +82,9 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
           }
         }
 
+        const parent = yield* sessionsV2.get(resolved.value.sessionID).pipe(Effect.option)
+        if (Option.isNone(parent)) return { status: "skipped" as const, detail: "V2 parent session unavailable" }
+        const childSessionID = SessionV2.SessionSchema.ID.make(`ses_schedule_${run.id.replaceAll("-", "")}`)
         const messageID = SessionMessage.ID.make(`msg_${run.id.replaceAll("-", "")}`)
         const receipt = yield* schedules.recordV2Intent({
           receipt: {
@@ -91,7 +95,9 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
             generation: "v2",
             revision: schedule.approvalFingerprint!,
             authorizationScope: schedule.id,
-            sessionID: resolved.value.sessionID,
+            sessionID: childSessionID,
+            parentSessionID: resolved.value.sessionID,
+            childSessionID,
             sessionDirectory: resolved.value.sessionDirectory,
             projectKey: resolved.value.projectKey,
             projectPath: resolved.value.projectPath,
@@ -101,6 +107,18 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
           },
           payload: schedule.prompt,
         })
+        const child = yield* sessionsV2.create({
+          id: childSessionID,
+          exact: true,
+          parentID: resolved.value.sessionID,
+          ...(parent.value.agent ? { agent: parent.value.agent } : {}),
+          ...(parent.value.model ? { model: parent.value.model } : {}),
+          location: { directory: AbsolutePath.make(resolved.value.sessionDirectory) },
+        }).pipe(Effect.option)
+        if (Option.isNone(child) || child.value.parentID !== resolved.value.sessionID || child.value.projectID !== parent.value.projectID) {
+          yield* schedules.transitionV2Receipt(run.id, receipt.stage, "failed")
+          return { status: "failed" as const, detail: "V2 child session identity did not match its parent" }
+        }
         const authorizationState: ScheduleAuthorizationContext["state"] = { hadAuthorizedTool: false }
         const context: ScheduleAuthorizationContext = {
           scheduleID: schedule.id,
@@ -129,7 +147,7 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         }
         const admittedExit = yield* sessionsV2.prompt({
           id: messageID,
-          sessionID: resolved.value.sessionID,
+          sessionID: childSessionID,
           prompt: { text: schedule.prompt },
           delivery: "queue",
           origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
@@ -143,7 +161,7 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         yield* schedules.transitionV2Receipt(run.id, receipt.stage, "admitted", admitted.admittedSeq)
         yield* schedules.transitionV2Receipt(run.id, "admitted", "promoted")
         yield* schedules.transitionV2Receipt(run.id, "promoted", "running")
-        const resumed = yield* sessionsV2.resume(resolved.value.sessionID).pipe(
+        const resumed = yield* sessionsV2.resume(childSessionID).pipe(
           Effect.provideService(ScheduleAuthorization, context),
           Effect.exit,
         )
@@ -166,7 +184,7 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
             : { status, detail }
         }
         yield* schedules.transitionV2Receipt(run.id, "running", "succeeded")
-        return { status: "succeeded" as const, detail: `V2 session turn completed for ${resolved.value.sessionID}` }
+        return { status: "succeeded" as const, detail: `V2 child session turn completed for ${childSessionID}` }
       }
       if (!schedule.sessionID) return { status: "skipped" as const, detail: "missing target session" }
       const sessionID = yield* Effect.try({
@@ -285,11 +303,22 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         projects,
         upstreamProjects,
       ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.option)
+      const childSessionID = receipt.childSessionID
+        ? SessionV2.SessionSchema.ID.make(receipt.childSessionID)
+        : SessionV2.SessionSchema.ID.make(receipt.sessionID)
+      const child = receipt.childSessionID
+        ? yield* sessionsV2.get(childSessionID).pipe(Effect.option)
+        : Option.none()
       if (Option.isNone(resolved) ||
         receipt.scheduleID !== schedule.id ||
         receipt.runID !== run.id ||
         receipt.revision !== schedule.approvalFingerprint ||
-        receipt.sessionID !== resolved.value.sessionID ||
+        (receipt.childSessionID
+          ? receipt.parentSessionID !== resolved.value.sessionID ||
+            Option.isNone(child) ||
+            child.value.parentID !== resolved.value.sessionID ||
+            child.value.projectID !== resolved.value.projectID
+          : receipt.sessionID !== resolved.value.sessionID) ||
         receipt.sessionDirectory !== resolved.value.sessionDirectory ||
         receipt.projectPath !== resolved.value.projectPath ||
         Schedule.Authorization.authorizationState(schedule) !== "current") {
@@ -315,27 +344,27 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
       if (!input && receipt.stage === "intent-recorded") {
         const admitted = yield* sessionsV2.prompt({
           id: SessionMessage.ID.make(receipt.messageID),
-          sessionID: resolved.value.sessionID,
+          sessionID: childSessionID!,
           prompt: { text: schedule.prompt },
           delivery: "queue",
           origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
           resume: false,
         }).pipe(Effect.provideService(ScheduleAuthorization, context))
         yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", admitted.admittedSeq)
-        yield* sessionsV2.resume(resolved.value.sessionID).pipe(
+        yield* sessionsV2.resume(childSessionID!).pipe(
           Effect.provideService(ScheduleAuthorization, context),
           Effect.forkIn(scope, { startImmediately: true }),
         )
         return { status: "pending" as const, detail: "V2 admission recovered; execution wake requested" }
       }
       if (input?.promotedSeq === undefined && receipt.stage === "admitted") {
-        yield* sessionsV2.resume(resolved.value.sessionID).pipe(
+        yield* sessionsV2.resume(childSessionID!).pipe(
           Effect.provideService(ScheduleAuthorization, context),
           Effect.forkIn(scope, { startImmediately: true }),
         )
         return { status: "pending" as const, detail: "V2 input remains pending; execution wake requested" }
       }
-      if (yield* sessionsV2.active.pipe(Effect.map((active) => active.has(resolved.value.sessionID))))
+      if (yield* sessionsV2.active.pipe(Effect.map((active) => active.has(childSessionID!))))
         return { status: "pending" as const, detail: "V2 execution is still active" }
       if (receipt.stage !== "uncertain") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
       return { status: "uncertain" as const, detail: "V2 execution was promoted before restart; operator review required" }

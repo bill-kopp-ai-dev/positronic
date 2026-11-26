@@ -16,6 +16,8 @@ invalidates existing approval and uses an expected-definition snapshot.
 The Schedule Workshop accepts a V2 Session ID, project key, and canonical
 project path, then relies on the server resolver to reject unavailable,
 out-of-project, archived, or unsupported-placement targets. V2 receipts expose
-stage and session/message identity, never prompt payload. Session-child
-destinations remain deferred to Phase 6 and Plan 19. See
+stage, parent/child session and message identity, never prompt payload. Each
+V2 scheduled occurrence creates or adopts one child session with a durable
+parent link; legacy receipts targeting an existing session remain readable.
+The general delegation surface remains governed by Plan 19. See
 [ADR 0010](../../positronic/docs/decisions/0010-schedules.md).
