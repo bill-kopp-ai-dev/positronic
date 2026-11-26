@@ -12,7 +12,7 @@ Location implicitamente local do pai.
 
 - [x] **Revisão do plano.** Conferir os Planos 15–18, o checkout e as mudanças
   de referência do OpenCode.
-- [ ] **Etapa 1 — Vínculo durável e criação exata.**
+- [x] **Etapa 1 — Vínculo durável e criação exata.**
 - [ ] **Etapa 2 — Agentes elegíveis, limites e autoridade efetiva.**
 - [ ] **Etapa 3 — Ferramenta V2, execução e espera.**
 - [ ] **Etapa 4 — Estado, resultado e consulta pelo pai.**
@@ -58,26 +58,26 @@ isoladamente qualquer candidato a cherry-pick. [PR #63382](https://github.com/an
 
 ## Etapa 1 — Vínculo durável e criação exata
 
-- [ ] Definir o registro de delegação no domínio de Session, com persistência
+- [x] Definir o registro de delegação no domínio de Session, com persistência
   coerente com o estado V2. Reservar antes da criação o ID da intenção, pai,
   filho previsto, primeiro message ID, origem, projeto, Location, revisão
   de placement quando aplicável, agente, modelo, modo, prazo e referência
   protegida ao payload original. A origem discrimina a chamada de ferramenta
   do run de agenda. Fixar a identidade interna da chamada por pai, mensagem
   assistente e tool-call. Para agenda, conservar a identidade emitida pelo run.
-- [ ] Reusar `SessionV2.create` e `parent_id`. Verificar dono, projeto, pai,
+- [x] Reusar `SessionV2.create` e `parent_id`. Verificar dono, projeto, pai,
   diretório canônico, workspace, placement, agente e modelo na criação e na
   adoção. Reservar e validar sob a exclusão necessária para criação,
   concorrência e mudança de placement. Manter essa exclusão curta, antes de
   aguardar o provider. O mesmo pedido reconcilia o vínculo existente. Mudança
   de payload, modo, agente, escopo ou dono sob o mesmo ID é conflito.
-- [ ] Definir transições condicionais para intenção registrada, filha vinculada,
+- [x] Definir transições condicionais para intenção registrada, filha vinculada,
   entrada admitida, execução iniciada e terminal. Separar o pedido de
   cancelamento da confirmação e a entrega do resultado do término da filha.
   Fechar a relação entre migração, replay, projeção e exclusão. Preservar a
   leitura de sessões antigas com `parent_id` e reconhecer filhas de agenda
   anteriores por seus recibos originais, sem reconstruir autoridade pela árvore.
-- [ ] Provar migração aditiva e reabertura, duas criações simultâneas da mesma
+- [x] Provar migração aditiva e reabertura, duas criações simultâneas da mesma
   intenção, conflito contra outro pai e contra sessão preexistente divergente,
   além da corrida com arquivamento ou mudança de placement.
 
@@ -296,3 +296,4 @@ ligá-la explicitamente à superfície V2 do servidor. [Protocol V2](../../../pa
 | Data | Escopo | Resultado |
 | --- | --- | --- |
 | 2026-11-26 | Revisão documental sobre o checkout `39063d81b6827137028e05d30afdb5b645069d70`, Planos 15–18 e referências upstream. | Confirmados o vínculo de sessão já utilizado por agenda, a ausência de `task` no catálogo V2, o stub de espera e os limites da evidência de restart. Definidos o piloto por `serve`, consulta do resultado pelo pai, limites iniciais de profundidade e concorrência por pai e integração com o goal. As etapas de implementação e qualificação estão abertas. |
+| 2026-11-26 | Etapa 1 no checkout. Tabela `session_delegation`, serviço `SessionDelegation` e migração aditiva. | A reserva grava o hash do payload e os IDs previstos antes de `SessionV2.create`. Retries concorrentes devolvem a mesma filha. Conflito de pai, payload ou sessão divergente fica em `registered` e não admite entrada. Arquivamento ou mudança de placement entre reserva e vínculo recusa a criação. Replay de sessão não reconstrói o vínculo. `parent_id` antigo continua legível sem linha de delegação. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 6/6, `test/database-migration.test.ts` 20/20, `bun typecheck` limpo. A Etapa 1 não qualifica a release instalada. |

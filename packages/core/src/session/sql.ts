@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm"
 import { sqliteTable, text, integer, index, primaryKey, real, uniqueIndex } from "drizzle-orm/sqlite-core"
 import * as DatabasePath from "../database/path"
 import { ProjectTable } from "../project/sql"
@@ -183,6 +184,51 @@ export const SessionInputTable = sqliteTable(
     ),
     uniqueIndex("session_input_session_admitted_seq_idx").on(table.session_id, table.admitted_seq),
     uniqueIndex("session_input_session_promoted_seq_idx").on(table.session_id, table.promoted_seq),
+  ],
+)
+
+export const SessionDelegationTable = sqliteTable(
+  "session_delegation",
+  {
+    id: text().primaryKey(),
+    origin: text().$type<"tool" | "schedule">().notNull(),
+    parent_session_id: text().$type<SessionSchema.ID>().notNull(),
+    assistant_message_id: text(),
+    tool_call_id: text(),
+    schedule_id: text(),
+    run_id: text(),
+    child_session_id: text().$type<SessionSchema.ID>().notNull(),
+    message_id: text().notNull(),
+    project_id: text().$type<ProjectV2.ID>().notNull(),
+    directory: DatabasePath.directoryColumn().notNull(),
+    workspace_id: text().$type<WorkspaceV2.ID>(),
+    placement_kind: text().$type<"global" | "project">(),
+    placement_key: text(),
+    placement_revision: integer().notNull(),
+    agent: text(),
+    model: text({ mode: "json" }).$type<{ id: string; providerID: string; variant?: string }>(),
+    mode: text().$type<"sync" | "background">().notNull(),
+    deadline: integer().notNull(),
+    payload_hash: text().notNull(),
+    state: text().$type<"registered" | "linked" | "admitted" | "started" | "terminal">().notNull(),
+    outcome: text().$type<"success" | "failure" | "cancelled" | "uncertain">(),
+    result_id: text(),
+    cancel_requested_at: integer(),
+    finished_at: integer(),
+    delivered_at: integer(),
+    time_created: integer().notNull(),
+    time_updated: integer().notNull(),
+  },
+  (table) => [
+    uniqueIndex("session_delegation_child_idx").on(table.child_session_id),
+    uniqueIndex("session_delegation_message_idx").on(table.message_id),
+    uniqueIndex("session_delegation_tool_idx")
+      .on(table.parent_session_id, table.assistant_message_id, table.tool_call_id)
+      .where(sql`${table.origin} = 'tool'`),
+    uniqueIndex("session_delegation_schedule_idx")
+      .on(table.schedule_id, table.run_id)
+      .where(sql`${table.origin} = 'schedule'`),
+    index("session_delegation_parent_idx").on(table.parent_session_id),
   ],
 )
 
