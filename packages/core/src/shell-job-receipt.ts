@@ -28,6 +28,10 @@ export type Receipt = {
   readonly reservedAt: number
   readonly startedAt?: number
   readonly completedAt?: number
+  readonly pid?: number
+  readonly identity?: string
+  readonly cancelRequestedAt?: number
+  readonly reason?: string
   readonly authorization: { readonly action: "bash"; readonly granted: true }
 }
 
@@ -84,7 +88,13 @@ export const reserve = (directory: string, input: ReserveInput) =>
     }),
   )
 
-export const transition = (directory: string, id: string, state: State, now: number) =>
+export const transition = (
+  directory: string,
+  id: string,
+  state: State,
+  now: number,
+  extra?: { readonly reason?: string },
+) =>
   Effect.promise(() =>
     locked(directory, async () => {
       const existing = await readRecord(directory, id)
@@ -95,9 +105,25 @@ export const transition = (directory: string, id: string, state: State, now: num
       const receipt = {
         ...existing.receipt,
         state,
+        ...(extra?.reason ? { reason: extra.reason } : {}),
         ...(state === "running" ? { startedAt: existing.receipt.startedAt ?? now } : {}),
         ...(terminal.has(state) ? { completedAt: existing.receipt.completedAt ?? now } : {}),
       }
+      await writeRecord(directory, receipt, existing.command)
+      return receipt
+    }),
+  )
+
+export const note = (
+  directory: string,
+  id: string,
+  patch: { readonly pid?: number; readonly identity?: string; readonly cancelRequestedAt?: number; readonly reason?: string },
+) =>
+  Effect.promise(() =>
+    locked(directory, async () => {
+      const existing = await readRecord(directory, id)
+      if (!existing) throw new TransitionError(`shell job ${id} does not exist`)
+      const receipt = { ...existing.receipt, ...patch }
       await writeRecord(directory, receipt, existing.command)
       return receipt
     }),

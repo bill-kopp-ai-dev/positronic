@@ -1,0 +1,215 @@
+export * as ShellSupervisor from "./shell-supervisor"
+
+import { readFile } from "fs/promises"
+import { Deferred, Duration, Effect, Exit, Scope, Stream, SynchronizedRef } from "effect"
+import type { Closeable } from "effect/Scope"
+import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
+import { BackgroundJob } from "./background-job"
+import { AppProcess } from "./process"
+import { ShellJobReceipt } from "./shell-job-receipt"
+
+export type LaunchInput = {
+  readonly directory: string
+  readonly id: string
+  readonly owner: ShellJobReceipt.Owner
+  readonly location: string
+  readonly toolCallID: string
+  readonly commandText: string
+  readonly command: ChildProcess.Command
+  readonly wait: Duration.Input
+  readonly deadline: Duration.Input
+}
+
+export type LaunchResult =
+  | { readonly outcome: "inline"; readonly receipt: ShellJobReceipt.Receipt; readonly exitCode: number }
+  | { readonly outcome: "running"; readonly receipt: ShellJobReceipt.Receipt }
+
+type Intent = "exit" | "deadline" | "cancel" | "shutdown"
+
+type Live = {
+  readonly directory: string
+  readonly id: string
+  readonly handle: ChildProcessSpawner.ChildProcessHandle
+  readonly scope: Closeable
+  readonly pid: number
+  readonly identity: string
+  readonly done: Deferred.Deferred<ShellJobReceipt.Receipt>
+  readonly claimed: SynchronizedRef.SynchronizedRef<boolean>
+  intent: Intent
+  exitCode?: number
+}
+
+/**
+ * Owns spawned processes for this server process. The durable receipt is the
+ * record that survives the interactive wait. BackgroundJob only mirrors work
+ * still alive in this process.
+ */
+export const make = (input?: { readonly killGrace?: Duration.Input; readonly shutdownWait?: Duration.Input }) =>
+  Effect.gen(function* () {
+    const processes = yield* AppProcess.Service
+    const jobs = yield* BackgroundJob.Service
+    const lives = yield* SynchronizedRef.make(new Map<string, Live>())
+    const killGrace = input?.killGrace ?? Duration.seconds(2)
+    const shutdownWait = input?.shutdownWait ?? Duration.millis(500)
+
+    const finish = (live: Live, state: ShellJobReceipt.State, reason: string, close = true) =>
+      Effect.gen(function* () {
+        const won = yield* SynchronizedRef.modify(live.claimed, (taken) => [!taken, true] as const)
+        if (!won) return yield* Deferred.await(live.done)
+        const attempted = yield* Effect.exit(
+          ShellJobReceipt.transition(live.directory, live.id, state, Date.now(), { reason }),
+        )
+        const receipt = Exit.isSuccess(attempted)
+          ? attempted.value
+          : yield* ShellJobReceipt.get(live.directory, live.id, Date.now())
+        if (receipt) yield* Deferred.succeed(live.done, receipt).pipe(Effect.ignore)
+        yield* SynchronizedRef.update(lives, (map) => {
+          const next = new Map(map)
+          next.delete(live.id)
+          return next
+        })
+        if (close) yield* Scope.close(live.scope, Exit.void).pipe(Effect.ignore)
+        if (receipt) return receipt
+        return yield* Deferred.await(live.done)
+      })
+
+    const matchesIdentity = (live: Live) =>
+      Effect.gen(function* () {
+        const receipt = yield* ShellJobReceipt.get(live.directory, live.id, Date.now())
+        const current = yield* Effect.promise(() => processIdentity(live.pid))
+        return current !== "" && current === receipt?.identity
+      })
+
+    const signal = (live: Live) =>
+      Effect.gen(function* () {
+        if (!(yield* matchesIdentity(live))) {
+          yield* finish(live, "uncertain", "identity", false)
+          return false
+        }
+        yield* live.handle.kill({ forceKillAfter: killGrace }).pipe(Effect.ignore)
+        return true
+      })
+
+    const watchExit = (live: Live) =>
+      Effect.forkDetach(
+        Effect.gen(function* () {
+          const ended = yield* Effect.exit(live.handle.exitCode)
+          if (Exit.isSuccess(ended)) live.exitCode = Number(ended.value)
+          if (yield* Deferred.isDone(live.done)) return
+          const intent = live.intent
+          const state =
+            intent === "cancel" || intent === "shutdown"
+              ? "cancelled"
+              : intent === "deadline"
+                ? "error"
+                : live.exitCode === 0
+                  ? "completed"
+                  : "error"
+          yield* finish(live, state, intent === "exit" ? "exit" : intent)
+        }),
+        { startImmediately: true },
+      )
+
+    const launch = (request: LaunchInput) =>
+      Effect.gen(function* () {
+        yield* ShellJobReceipt.reserve(request.directory, {
+          id: request.id,
+          owner: request.owner,
+          location: request.location,
+          toolCallID: request.toolCallID,
+          command: request.commandText,
+          now: Date.now(),
+        })
+        const scope = yield* Scope.make()
+        const handle = yield* processes.spawn(request.command).pipe(Scope.provide(scope))
+        const pid = Number(handle.pid)
+        const identity = yield* Effect.promise(() => processIdentity(pid))
+        yield* ShellJobReceipt.note(request.directory, request.id, { pid, identity })
+        const running = yield* ShellJobReceipt.transition(request.directory, request.id, "running", Date.now())
+        const done = yield* Deferred.make<ShellJobReceipt.Receipt>()
+        const claimed = yield* SynchronizedRef.make(false)
+        const live: Live = {
+          directory: request.directory,
+          id: request.id,
+          handle,
+          scope,
+          pid,
+          identity,
+          done,
+          claimed,
+          intent: "exit",
+        }
+        yield* SynchronizedRef.update(lives, (map) => new Map(map).set(request.id, live))
+        yield* jobs.start({
+          id: request.id,
+          type: "shell",
+          metadata: { receipt: true },
+          run: Deferred.await(done).pipe(Effect.as("settled")),
+        })
+        yield* Effect.forkDetach(
+          Stream.runForEach(handle.all, (chunk) =>
+            ShellJobReceipt.appendOutput(request.directory, request.id, chunk).pipe(Effect.ignore),
+          ),
+          { startImmediately: true },
+        )
+        yield* watchExit(live)
+        yield* Effect.forkDetach(
+          Effect.gen(function* () {
+            yield* Effect.sleep(request.deadline)
+            if (yield* Deferred.isDone(done)) return
+            live.intent = "deadline"
+            const signalled = yield* signal(live)
+            if (!signalled) return
+            const ended = yield* Effect.exit(handle.exitCode).pipe(Effect.timeoutOption(shutdownWait))
+            if (ended._tag === "None") yield* finish(live, "uncertain", "deadline")
+          }),
+          { startImmediately: true },
+        )
+
+        const early = yield* Deferred.await(done).pipe(Effect.timeoutOption(request.wait))
+        if (early._tag === "Some")
+          return { outcome: "inline" as const, receipt: early.value, exitCode: live.exitCode ?? -1 }
+        const receipt = (yield* ShellJobReceipt.get(request.directory, request.id, Date.now())) ?? running
+        return { outcome: "running" as const, receipt }
+      })
+
+    const cancel = (directory: string, id: string) =>
+      Effect.gen(function* () {
+        const live = (yield* SynchronizedRef.get(lives)).get(id)
+        if (!live) return yield* ShellJobReceipt.get(directory, id, Date.now())
+        yield* ShellJobReceipt.note(directory, id, { cancelRequestedAt: Date.now() })
+        live.intent = "cancel"
+        const signalled = yield* signal(live)
+        if (!signalled) return yield* Deferred.await(live.done)
+        const ended = yield* Effect.exit(live.handle.exitCode).pipe(Effect.timeoutOption(shutdownWait))
+        if (ended._tag === "None") return yield* finish(live, "uncertain", "cancel")
+        return yield* Deferred.await(live.done)
+      })
+
+    const stop = Effect.gen(function* () {
+      const current = yield* SynchronizedRef.get(lives)
+      yield* Effect.forEach(
+        [...current.keys()],
+        (id) =>
+          Effect.gen(function* () {
+            const live = (yield* SynchronizedRef.get(lives)).get(id)
+            if (!live || (yield* Deferred.isDone(live.done))) return
+            live.intent = "shutdown"
+            const signalled = yield* signal(live)
+            if (!signalled) return
+            const ended = yield* Effect.exit(live.handle.exitCode).pipe(Effect.timeoutOption(shutdownWait))
+            if (ended._tag === "None") yield* finish(live, "uncertain", "shutdown")
+          }),
+        { discard: true },
+      )
+    })
+
+    return { launch, cancel, stop }
+  })
+
+async function processIdentity(pid: number) {
+  const stat = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => "")
+  const marker = stat.lastIndexOf(")")
+  if (marker < 0) return ""
+  return stat.slice(marker + 2).split(" ")[19] ?? ""
+}

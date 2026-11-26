@@ -1,0 +1,221 @@
+import fs from "fs/promises"
+import path from "path"
+import { describe, expect } from "bun:test"
+import { Effect, Fiber, Layer } from "effect"
+import { ChildProcess } from "effect/unstable/process"
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { AppProcess } from "@opencode-ai/core/process"
+import { BackgroundJob } from "@opencode-ai/core/background-job"
+import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
+import { ShellSupervisor } from "@opencode-ai/core/shell-supervisor"
+import { testEffect } from "./lib/effect"
+
+const it = testEffect(Layer.mergeAll(LayerNode.compile(AppProcess.node), LayerNode.compile(BackgroundJob.node)))
+const node = process.execPath
+const owner = { type: "session" as const, sessionID: "ses_supervisor" }
+
+const markerCommand = (marker: string, childPid: string, trap: boolean) => {
+  const child = `const fs=require('fs');const marker=process.argv[1];setInterval(()=>fs.appendFileSync(marker,'c'),40)`
+  const parent = [
+    "const fs=require('fs');const {spawn}=require('child_process');",
+    `const marker=${JSON.stringify(marker)};const childPid=${JSON.stringify(childPid)};`,
+    `const child=spawn(process.execPath,['-e',${JSON.stringify(child)},marker],{stdio:'ignore'});`,
+    "fs.writeFileSync(childPid,String(child.pid));",
+    trap ? "process.on('SIGTERM',()=>setTimeout(()=>process.exit(0),300));" : "",
+    "setInterval(()=>fs.appendFileSync(marker,'p'),40);",
+  ].join("")
+  return ChildProcess.make(node, ["-e", parent])
+}
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const reap = (pid: number | undefined) => {
+  if (!pid) return
+  try {
+    process.kill(-pid, "SIGKILL")
+  } catch {
+    // The fixture process has already left the process group.
+  }
+}
+
+describe("ShellSupervisor", () => {
+  if (process.platform === "win32") return
+
+  it.live("returns one inline result when the command ends inside the wait", () =>
+    Effect.gen(function* () {
+      const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+      const supervisor = yield* ShellSupervisor.make()
+      const result = yield* supervisor.launch({
+        directory: dir,
+        id: "job_inline",
+        owner,
+        location: dir,
+        toolCallID: "call_inline",
+        commandText: "exit-4",
+        command: ChildProcess.make(node, ["-e", "process.exit(4)"]),
+        wait: "2 seconds",
+        deadline: "5 seconds",
+      })
+      expect(result.outcome).toBe("inline")
+      if (result.outcome === "inline") expect(result.exitCode).toBe(4)
+      expect(result.receipt.state).toBe("error")
+      expect(result.receipt.reason).toBe("exit")
+      const again = yield* ShellJobReceipt.get(dir, "job_inline", Date.now())
+      expect(again?.completedAt).toBe(result.receipt.completedAt)
+      yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+    }),
+  )
+
+  it.live(
+    "keeps the child after the wait and reaps it on cancel",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+        const marker = path.join(dir, "marker")
+        const childPid = path.join(dir, "child.pid")
+        const supervisor = yield* ShellSupervisor.make({ killGrace: "2 seconds", shutdownWait: "1 second" })
+        const jobs = yield* BackgroundJob.Service
+        const launched = yield* supervisor.launch({
+          directory: dir,
+          id: "job_live",
+          owner,
+          location: dir,
+          toolCallID: "call_live",
+          commandText: "marker",
+          command: markerCommand(marker, childPid, true),
+          wait: "200 millis",
+          deadline: "10 seconds",
+        })
+        expect(launched.outcome).toBe("running")
+        expect((yield* jobs.get("job_live"))?.status).toBe("running")
+        const restarted = yield* BackgroundJob.make.pipe(Effect.scoped)
+        expect(yield* restarted.get("job_live")).toBeUndefined()
+        const pid = Number(yield* Effect.promise(() => fs.readFile(childPid, "utf8")))
+        yield* Effect.sleep("200 millis")
+        const grown = (yield* Effect.promise(() => fs.stat(marker))).size
+        expect(grown).toBeGreaterThan(1)
+        const canceling = yield* supervisor.cancel(dir, "job_live").pipe(Effect.forkChild)
+        const open = yield* Effect.gen(function* () {
+          for (let attempt = 0; attempt < 40; attempt++) {
+            const receipt = yield* ShellJobReceipt.get(dir, "job_live", Date.now())
+            if (receipt?.cancelRequestedAt && receipt.state === "running") return receipt
+            yield* Effect.sleep("20 millis")
+          }
+          return yield* ShellJobReceipt.get(dir, "job_live", Date.now())
+        })
+        expect(typeof open?.cancelRequestedAt).toBe("number")
+        expect(open?.state).toBe("running")
+        const cancelled = yield* Fiber.join(canceling)
+        expect(cancelled?.state).toBe("cancelled")
+        expect(cancelled?.reason).toBe("cancel")
+        yield* Effect.sleep("200 millis")
+        expect((yield* Effect.promise(() => fs.stat(marker))).size).toBeGreaterThanOrEqual(grown)
+        const settled = (yield* Effect.promise(() => fs.stat(marker))).size
+        yield* Effect.sleep("250 millis")
+        expect((yield* Effect.promise(() => fs.stat(marker))).size).toBe(settled)
+        expect(alive(pid)).toBe(false)
+        reap(launched.receipt.pid)
+        yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+      }),
+    15_000,
+  )
+
+  it.live(
+    "ends the group once when the absolute deadline wins",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+        const marker = path.join(dir, "marker")
+        const childPid = path.join(dir, "child.pid")
+        const supervisor = yield* ShellSupervisor.make({ killGrace: "1 second", shutdownWait: "1 second" })
+        const launched = yield* supervisor.launch({
+          directory: dir,
+          id: "job_deadline",
+          owner,
+          location: dir,
+          toolCallID: "call_deadline",
+          commandText: "marker",
+          command: markerCommand(marker, childPid, false),
+          wait: "150 millis",
+          deadline: "400 millis",
+        })
+        expect(launched.outcome).toBe("running")
+        const terminal = yield* Effect.gen(function* () {
+          for (let attempt = 0; attempt < 40; attempt++) {
+            const receipt = yield* ShellJobReceipt.get(dir, "job_deadline", Date.now())
+            if (receipt && receipt.state !== "running" && receipt.state !== "reserved") return receipt
+            yield* Effect.sleep("50 millis")
+          }
+          return yield* ShellJobReceipt.get(dir, "job_deadline", Date.now())
+        })
+        expect(terminal?.state).toBe("error")
+        expect(terminal?.reason).toBe("deadline")
+        const pid = Number(yield* Effect.promise(() => fs.readFile(childPid, "utf8")))
+        yield* Effect.sleep("200 millis")
+        const size = (yield* Effect.promise(() => fs.stat(marker))).size
+        yield* Effect.sleep("250 millis")
+        expect((yield* Effect.promise(() => fs.stat(marker))).size).toBe(size)
+        expect(alive(pid)).toBe(false)
+        reap(launched.receipt.pid)
+        yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+      }),
+    15_000,
+  )
+
+  it.live(
+    "stop reaps a running job and leaves a mismatched identity uncertain",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+        const supervisor = yield* ShellSupervisor.make({ killGrace: "500 millis", shutdownWait: "500 millis" })
+        const covered = path.join(dir, "covered")
+        const coveredPid = path.join(dir, "covered.pid")
+        const launched = yield* supervisor.launch({
+          directory: dir,
+          id: "job_stop",
+          owner,
+          location: dir,
+          toolCallID: "call_stop",
+          commandText: "covered",
+          command: markerCommand(covered, coveredPid, false),
+          wait: "100 millis",
+          deadline: "20 seconds",
+        })
+        expect(launched.outcome).toBe("running")
+        const stray = yield* supervisor.launch({
+          directory: dir,
+          id: "job_stray",
+          owner,
+          location: dir,
+          toolCallID: "call_stray",
+          commandText: "stray",
+          command: ChildProcess.make(node, ["-e", "setInterval(() => {}, 1000)"]),
+          wait: "100 millis",
+          deadline: "20 seconds",
+        })
+        yield* ShellJobReceipt.note(dir, "job_stray", { identity: "not-the-process" })
+        yield* supervisor.stop
+        const stopped = yield* ShellJobReceipt.get(dir, "job_stop", Date.now())
+        expect(stopped?.state).toBe("cancelled")
+        expect(stopped?.reason).toBe("shutdown")
+        const child = Number(yield* Effect.promise(() => fs.readFile(coveredPid, "utf8")))
+        expect(alive(child)).toBe(false)
+        const uncertain = yield* ShellJobReceipt.get(dir, "job_stray", Date.now())
+        expect(uncertain?.state).toBe("uncertain")
+        expect(uncertain?.reason).toBe("identity")
+        expect(uncertain?.identity).toBe("not-the-process")
+        expect(alive(stray.receipt.pid ?? -1)).toBe(true)
+        reap(stray.receipt.pid)
+        reap(launched.receipt.pid)
+        yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+      }),
+    15_000,
+  )
+})
