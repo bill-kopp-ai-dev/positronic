@@ -68,6 +68,7 @@
 
 | [0057](./0057-native-agent-runtime.md) | Execução nativa do agente Positronic | Accepted; refatoração e transição pendentes | 2026-11-17 | Runtime |
 | [0058](./0058-v2-background-shell.md) | Supervisor do shell V2 em segundo plano | Accepted no checkout; release instalada não qualificada | 2026-11-26 | Runtime |
+| [0059](./0059-v2-session-delegation.md) | Delegação de subagentes da Session V2 | Accepted no checkout; release instalada não qualificada | 2026-11-26 | Runtime |
 
 A ADR 0057 estabelece a direção nativa do agente. A ADR 0058 registra o
 supervisor do shell que continua depois da espera interativa. A ADR 0055 preserva a

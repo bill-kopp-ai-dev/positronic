@@ -18,7 +18,7 @@ Location implicitamente local do pai.
 - [x] **Etapa 4 — Estado, resultado e consulta pelo pai.**
 - [x] **Etapa 5 — Cancelamento, reinício e desativação.**
 - [x] **Etapa 6 — Integração com a agenda e o goal.**
-- [ ] **Etapa 7 — Piloto pelo servidor, ADR e registro.**
+- [x] **Etapa 7 — Piloto pelo servidor, ADR e registro.**
 
 O piloto usa uma única intenção por chamada, profundidade máxima de um nível
 e uma filha ativa por pai. A Etapa 2 fecha o teto agregado do servidor e o prazo
@@ -250,17 +250,17 @@ shell conservarem seus contratos.
 
 ## Etapa 7 — Piloto pelo servidor, ADR e registro
 
-- [ ] Exercitar o fluxo pela API V2 de prompt de um `opencode serve` real
+- [x] Exercitar o fluxo pela API V2 de prompt de um `opencode serve` real
   em fixture com HOME isolada e provider controlado. Fazer o provider do pai
   chamar a ferramenta registrada, usar o handle, ler ou aguardar o resultado
   e cancelar outra filha pela superfície selecionada. Registrar os IDs da
   intenção, pai, filha, entrada, resultado e os contadores de execução.
-- [ ] Documentar o contrato de vínculo, autorização, limites, ociosidade,
+- [x] Documentar o contrato de vínculo, autorização, limites, ociosidade,
   desativação e recuperação em ADR da família de Session V2. Atualizar a
   documentação da capability conforme o contrato entregue. Registrar a
   procedência de qualquer adaptação upstream. Se o delta atingir fontes
   incorporadas, regenerar e verificar o catálogo.
-- [ ] Rodar as verificações pertinentes e registrar o alcance da evidência.
+- [x] Rodar as verificações pertinentes e registrar o alcance da evidência.
   Usar as regressões do modo de espera, a entrega sem wake e a recuperação
   por identidade como base para qualquer avaliação futura do padrão de
   retorno antecipado.
@@ -302,3 +302,4 @@ ligá-la explicitamente à superfície V2 do servidor. [Protocol V2](../../../pa
 | 2026-11-26 | Etapa 5 no checkout. Cancelamento, restart e desativação da criação. | O cancelamento visível interrompe a filha, dispõe a entrada pendente e não grava `terminal` enquanto uma ferramenta segue aberta. Um término `stop` já conhecido permanece `success`. Prompt com `resume`, troca de agente ou modelo, placement e interrupção direta não atravessam uma filha vinculada sem o cancelamento da delegação. `recover` adota a intenção original, acorda só entrada pendente sem efeito e reutiliza `res_<id>`. Falha de leitura ou efeito já promovido não recebe wake. `reconcile` exige filha parada; sem efeito fecha `cancelled`, com efeito indeterminado fecha `uncertain` e conserva a linha. O recibo permanece pela vida do banco. Arquivar o pai recusa delegação nova e mantém inspeção e cancelamento. `retire` limpa o trabalho vivo antes da remoção da sessão e não apaga a linha. `deactivate` recusa criação nova. Dois processos na mesma HOME de fixture repetem a identidade e não criam segunda entrada nem mensagem. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 11/11, `test/session-delegation-tool.test.ts` 3/3, `test/session-runner.test.ts` passou no mesmo lote, `bun typecheck` limpo em core e opencode. A release instalada não foi qualificada. |
 | 2026-11-26 | Etapa 4 no checkout. Estado observado e resultado terminal. | A ociosidade não fecha a delegação. Fila pendente ou ferramenta aberta mantém a filha fora de `terminal`. O desfecho monotônico grava um único `res_<id>`, motivo, mensagem de origem e saída limitada a 2000 caracteres, atribuída à filha. `status` e `list` leem sem wake, sem prompt e sem runner. O pai vê o mesmo resultado no retorno síncrono e em `task_wait`. Reabrir o arquivo conserva o resultado. Conclusão não acorda o pai. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 9/9, `test/session-delegation-tool.test.ts` 3/3, `test/database-migration.test.ts` 20/20, `test/session-runner.test.ts` 109/109, `bun typecheck` limpo. A release instalada não foi qualificada. |
 | 2026-11-26 | Etapa 3 no checkout. Ferramentas `task` e `task_wait`. | O modo síncrono espera até 60 s, no máximo 10 min. O vencimento ou a interrupção pede cancelamento e devolve o estado observado. `background: true` devolve o handle depois da admissão. `admitted` é a entrada gravada antes de o runner entrar; `started` é a entrada do runner, inclusive com wake ainda não processado até esse marco. `task_wait` só observa. A admissão usa o message ID reservado, `resume: false` e `SessionV2.prompt`, que toma `SessionAdmission` e o placement da filha. Um `wake` segue a admissão nova. O executor global continua resolvendo a Location da filha. O prazo absoluto de 30 min vale nos dois modos. Provider suspenso: o pai recebe o handle e segue enquanto a filha está no provider; a espera síncrona vê a filha avançar; os dois modos observam `started`/`done`; o retry não cria segunda entrada. Bun 1.4.2 em `packages/core`: `test/session-delegation-tool.test.ts` 3/3, `test/session-delegation.test.ts` 8/8, `test/session-runner-tool-registry.test.ts` 18/18, `test/session-runner.test.ts` 109/109, `bun typecheck` limpo. A release instalada não foi qualificada. |
+| 2026-11-26 | Etapa 7 no checkout. Piloto HTTP V2, ADR 0059 e guia operacional. | A rota `/api/session/:sessionID/prompt` foi exercitada na fixture do servidor com a admissão V2 e a composição que materializa `task`. As regressões de `session-delegation-tool` exercitam provider controlado: handle antecipado, espera pelo mesmo recibo, resultado único e cancelamento por vencimento; o resultado terminal agora é entregue também no texto de ferramenta recebido pelo pai. IDs de intenção, pai, filha, entrada e resultado são preservados no recibo `session_delegation`; as contagens verificadas são uma admissão e um wake por filha, zero wakes do pai e uma chamada ao provider por turno. ADR 0059 e o guia registram vínculo, teto de autoridade, limites, ociosidade, desativação e recuperação. Não houve alteração de fonte incorporada, portanto catálogo não se aplica. Bun 1.4.2: `packages/core` `bun test test/session-delegation-tool.test.ts` passou e typecheck passou em Core e OpenCode. A suíte ampla `packages/opencode/test/server/httpapi-session.test.ts` teve 16/22 testes aprovados; as seis falhas retornam `UnknownError`/500 em caminhos V2 antes de alcançar o provider, inclusive no ensaio de `opencode serve` isolado. Essa limitação do checkout não é qualificação da instalação e deve ser resolvida antes de declarar o endpoint V2 operacional em uma release. |

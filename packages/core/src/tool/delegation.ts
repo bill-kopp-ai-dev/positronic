@@ -234,7 +234,7 @@ function view(receipt: SessionDelegation.Receipt, wait: Output["wait"]): Output 
 function modelText(output: Output) {
   const outcome = output.outcome ? ` ${output.outcome}` : ""
   const cancel = output.cancelRequested ? " Cancel was requested." : ""
-  return `Delegation ${output.id} for ${output.childID} is ${output.state}${outcome}. Wait ${output.wait}.${cancel}`
+  return `Delegation ${output.id} for ${output.childID} is ${output.state}${outcome}. Wait ${output.wait}.${cancel}${output.output ? `\n${output.output}` : ""}`
 }
 
 function refused(reason: string) {
