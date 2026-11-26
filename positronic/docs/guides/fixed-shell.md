@@ -89,7 +89,9 @@ supervisor que reservou o ID.
 Os estados do recibo continuam `reserved`, `running`, `completed`, `error`,
 `cancelled` e `uncertain`. Reserva sem spawn reabre como `reserved`. Um
 `running` que este processo não lançou abre como `uncertain`, sem sinal ao
-PID e sem segundo processo.
+PID e sem segundo processo. Falha ao ler o recibo também deixa o run
+`uncertain` e segura o slot. Ausência do arquivo continua sendo reserva sem
+efeito.
 
 Quando o estado é `uncertain`, a frase do operador é: "A execução pode ter
 tido efeito e não será relançada."

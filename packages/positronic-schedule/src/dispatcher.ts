@@ -415,22 +415,34 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
 
   function settleShell(schedule: Schedule, run: ScheduleRun, store: ScheduleStore): Effect.Effect<DispatchOutcome> {
     if (!options.observeShell) return dispatchShell(schedule, run, store)
-    const request: ShellReserveRequest = {
-      directory: shellReceiptDirectory(options.home),
-      jobID: run.id,
-      scheduleID: schedule.id,
-      runID: run.id,
-      location: schedule.location ?? "",
-      command: schedule.command ?? "",
-      toolCallID: run.id,
-      now: run.startedAt,
-    }
     return Effect.gen(function* () {
-      const read = () => options.observeShell!(request).pipe(Effect.orElseSucceed(() => ({ state: "missing" as const })))
-      let observed = yield* read()
+      const intent = yield* store.shellIntent(run.id).pipe(Effect.orElseSucceed(() => undefined))
+      const request: ShellReserveRequest = {
+        directory: intent?.receiptDirectory ?? shellReceiptDirectory(options.home),
+        jobID: intent?.jobID ?? run.id,
+        scheduleID: schedule.id,
+        runID: run.id,
+        location: schedule.location ?? "",
+        command: schedule.command ?? "",
+        toolCallID: run.id,
+        now: run.startedAt,
+      }
+      const read = () => options.observeShell!(request).pipe(Effect.exit)
+      const first = yield* read()
+      // A read failure is not an absent receipt. Closing it as "no effect" would free the slot and allow another spawn.
+      if (Exit.isFailure(first)) {
+        return yield* close(store, schedule, run, "uncertain", `shell observation failed; ${SHELL_UNCERTAIN}`)
+      }
+      let observed = first.value
       if (observed.state === "running" && options.recoverShell) {
         const recovered = yield* options.recoverShell(request.directory).pipe(Effect.exit)
-        if (Exit.isSuccess(recovered)) observed = yield* read()
+        if (Exit.isSuccess(recovered)) {
+          const again = yield* read()
+          if (Exit.isFailure(again)) {
+            return yield* close(store, schedule, run, "uncertain", `shell observation failed; ${SHELL_UNCERTAIN}`)
+          }
+          observed = again.value
+        }
       }
       if (observed.state === "running") {
         return {

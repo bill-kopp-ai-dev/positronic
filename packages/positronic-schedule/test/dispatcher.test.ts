@@ -791,4 +791,52 @@ updated_at: ${now}
     expect(outcome[0]).toMatchObject({ status: "skipped", reasonCode: "approval-stale" })
     expect(prompts).toBe(0)
   })
+
+  test("holds the shell slot when receipt observation fails", async () => {
+    const now = 1_700_000_000_000
+    const home = await mkdtemp(join(tmpdir(), "positronic-schedule-shell-observe-"))
+    const directory = await mkdtemp(join(tmpdir(), "positronic-shell-observe-dir-"))
+    const store = new ScheduleStore({ home, now: () => now })
+    let launches = 0
+    let failObserve = false
+    const dispatcher = makeDispatcher({
+      home,
+      now: () => now,
+      reserveShell: () => Effect.succeed({ state: "reserved" as const }),
+      authorizeShell: () => Effect.succeed({ allowed: true }),
+      launchShell: () => {
+        launches += 1
+        return Effect.succeed({ outcome: "running" as const })
+      },
+      observeShell: () => (failObserve ? Effect.fail("receipt unreadable") : Effect.succeed({ state: "running" as const })),
+      trigger: () => Effect.die("shell must not admit a prompt"),
+    })
+    const created = await Effect.runPromise(store.create({
+      name: "observe-fail",
+      kind: "interval",
+      intervalMs: 60_000,
+      trigger: "fixed_shell",
+      action: "shell",
+      command: "printf stay",
+      shell: "/bin/sh",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      location: directory,
+      directory,
+      deadlineMs: 60_000,
+    }))
+    await Effect.runPromise(store.approveShell("observe-fail", created.schedule))
+    const started = await Effect.runPromise(dispatcher.tick(now + 60_000))
+    const runID = started[0]?.runID
+    if (!runID) throw new Error("missing running shell")
+    expect(started[0]?.status).toBe("pending")
+    expect(launches).toBe(1)
+    failObserve = true
+    const held = await Effect.runPromise(dispatcher.tick(now + 60_100))
+    expect(held.find((outcome) => outcome.runID === runID)).toMatchObject({ status: "uncertain" })
+    expect(held.find((outcome) => outcome.runID === runID)?.detail).toContain("não será relançada")
+    const next = await Effect.runPromise(dispatcher.tick(now + 120_000))
+    expect(next.some((outcome) => outcome.detail?.startsWith("uncertain:"))).toBe(true)
+    expect(launches).toBe(1)
+  })
 })
