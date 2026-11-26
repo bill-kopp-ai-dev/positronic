@@ -116,15 +116,17 @@ fingerprints are unchanged.
 
 - Service: `Schedule.Service` expõe `create`, `get`, `list`, `pause`,
   `resume`, `delete`, `due`, `claimDue`, `completeRun`, `history` e
-  `updatePrompt`. V2 also exposes internal receipt intent, lookup and
+  `updatePrompt` e `updateTarget`; ambas as edições usam a definição esperada
+  como snapshot e mudanças de destino invalidam a aprovação vigente. V2 also exposes internal receipt intent, lookup and
   compare-and-set transition operations. A edição do prompt compara a definição canônica completa
   com o snapshot informado; conflito retorna `stale-definition`. O ID, o
   histórico e o próximo horário já agendado permanecem estáveis. Mutações da
   mesma definição são serializadas no processo do serviço.
 - CLI: `opencode schedule add`, `list`, `pause`, `resume`, `delete`, `history`.
-- HTTP: listagem, criação, leitura, edição de prompt, pausa, retomada,
+- HTTP: listagem, criação, leitura, edição de prompt/destino, pausa, retomada,
   exclusão idempotente e histórico limitado a 200 entradas por consulta.
-- TUI: `/schedule-workshop`, com abas Schedules e Heartbeats; a rota dedicada
+- TUI: `/schedule-workshop`, com seleção de destino V2 via resolução do servidor,
+  runs e recibos consultados sem wake ou dispatch; abas Schedules e Heartbeats; a rota dedicada
   `/heartbeat-monitor` continua disponível.
 - Slash: `/schedule-add`, `/schedule-list`, `/schedule-pause` e
   `/schedule-workshop` (orienta a abrir a TUI); `/schedule` permanece alias

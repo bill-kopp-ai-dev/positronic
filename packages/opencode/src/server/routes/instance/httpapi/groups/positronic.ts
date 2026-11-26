@@ -48,6 +48,7 @@ export const PositronicPaths = {
   goalComplete: "/experimental/positronic/goal/:sessionID/complete",
   goalBlock: "/experimental/positronic/goal/:sessionID/block",
   schedule: "/experimental/positronic/schedule",
+  scheduleSessions: "/experimental/positronic/schedule/sessions",
   scheduleItem: "/experimental/positronic/schedule/:name",
   schedulePause: "/experimental/positronic/schedule/:name/pause",
   scheduleResume: "/experimental/positronic/schedule/:name/resume",
@@ -418,6 +419,7 @@ const ScheduleSummarySchema = Schema.Struct({
     projectKey: Schema.optional(Schema.String),
     projectPath: Schema.optional(Schema.String),
     sessionID: Schema.optional(Schema.String),
+    target: Schema.optional(Schedule.Schema.ScheduleTarget),
     skill: Schema.optional(Schema.String),
     grants: Schema.optional(Schema.Array(Schedule.Schema.AuthorizationGrant)),
   }),
@@ -427,6 +429,16 @@ const ScheduleSummarySchema = Schema.Struct({
 const ScheduleListResponse = Schema.Struct({
   schedules: Schema.Array(ScheduleSummarySchema),
 }).annotate({ identifier: "PositronicScheduleList" })
+const ScheduleSessionSummary = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  projectKey: Schema.String,
+  projectPath: Schema.String,
+  directory: Schema.String,
+  updatedAt: Schema.Number,
+}).annotate({ identifier: "PositronicScheduleSession" })
+const ScheduleSessionListResponse = Schema.Struct({ sessions: Schema.Array(ScheduleSessionSummary) }).annotate({ identifier: "PositronicScheduleSessionList" })
+const ScheduleSessionQuery = Schema.Struct({ projectKey: Schema.String })
 
 const ScheduleNamePath = Schema.Struct({ name: Schema.String })
 const ScheduleCreateRequest = Schema.Struct({
@@ -440,6 +452,7 @@ const ScheduleCreateRequest = Schema.Struct({
   projectKey: Schema.optional(Schema.String),
   projectPath: Schema.optional(Schema.String),
   sessionID: Schema.optional(Schema.String),
+  target: Schema.optional(Schedule.Schema.ScheduleTarget),
   skill: Schema.optional(Schema.String),
   grants: Schema.optional(Schema.Array(Schedule.Schema.AuthorizationGrant)),
 }).annotate({ identifier: "PositronicScheduleCreateRequest" })
@@ -454,6 +467,7 @@ const ScheduleUpdateRequest = Schema.Struct({
   expected: Schedule.Schema.Schedule,
   confirmAuthorizationInvalidation: Schema.optional(Schema.Boolean),
 }).annotate({ identifier: "PositronicScheduleUpdateRequest" })
+const ScheduleTargetUpdateRequest = Schema.Struct({ target: Schema.optional(Schedule.Schema.ScheduleTarget), expected: Schedule.Schema.Schedule }).annotate({ identifier: "PositronicScheduleTargetUpdateRequest" })
 const ScheduleAuthorizationRequest = Schema.Struct({
   grants: Schema.Array(Schedule.Schema.AuthorizationGrant),
   expected: Schedule.Schema.Schedule,
@@ -1360,6 +1374,15 @@ export const PositronicApi = HttpApi.make("positronic")
             description: "Return every durable schedule definition with its next eligible run.",
           }),
         ),
+        HttpApiEndpoint.get("listScheduleSessions", PositronicPaths.scheduleSessions, {
+          query: ScheduleSessionQuery,
+          success: described(ScheduleSessionListResponse, "Eligible V2 schedule sessions"),
+          error: ScheduleErrors,
+        }).annotateMerge(OpenApi.annotations({
+          identifier: "experimental.positronic.schedule.sessions",
+          summary: "List eligible V2 schedule sessions",
+          description: "List active sessions with implicit-local placement in the selected registered project. This is read-only and does not wake sessions.",
+        })),
         HttpApiEndpoint.post("createSchedule", PositronicPaths.schedule, {
           payload: ScheduleCreateRequest,
           success: ScheduleReadResponse,
@@ -1387,6 +1410,12 @@ export const PositronicApi = HttpApi.make("positronic")
               "Changing a prompt with current approval requires confirmAuthorizationInvalidation: true; otherwise the request returns 409. A confirmed update preserves the grants for explicit reapproval and sets authorizationInvalidated to true.",
           }),
         ),
+        HttpApiEndpoint.put("updateScheduleTarget", `${PositronicPaths.scheduleItem}/target`, {
+          params: ScheduleNamePath,
+          payload: ScheduleTargetUpdateRequest,
+          success: ScheduleReadResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.schedule.target", summary: "Change verified schedule destination" })),
         HttpApiEndpoint.put("updateScheduleAuthorization", PositronicPaths.scheduleAuthorization, {
           params: ScheduleNamePath,
           payload: ScheduleAuthorizationRequest,

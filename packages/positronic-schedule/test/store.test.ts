@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { Database } from "bun:sqlite"
@@ -412,6 +412,67 @@ describe("ScheduleStore", () => {
     expect(edited.nextRunAt).toBe(before.nextRunAt)
     expect((await Effect.runPromise(schedules.history(created.schedule.id))).map((item) => item.id)).toEqual([run!.id])
     expect((await Effect.runPromise(schedules.get("preserve-run"))).nextRunAt).toBe(before.nextRunAt)
+  })
+
+  test("updates a V2 target from the expected definition and invalidates its approval", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "target-edit",
+      kind: "once",
+      runAt: now + 60_000,
+      trigger: "wake_session",
+      prompt: "Review the project.",
+      target: { generation: "v2", sessionID: "ses_before", projectKey: "sample", projectPath: "/projects/sample" },
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+    }))
+    const changed = await Effect.runPromise(schedules.updateTarget("target-edit", {
+      generation: "v2", sessionID: "ses_after", projectKey: "sample", projectPath: "/projects/sample",
+    }, created.schedule))
+    expect(changed.schedule.target?.sessionID).toBe("ses_after")
+    expect(changed.authorization).toBe("approval-stale")
+    expect(changed.authorizationInvalidated).toBeTrue()
+    await expect(Effect.runPromise(schedules.updateTarget("target-edit", created.schedule.target, created.schedule)))
+      .rejects.toMatchObject({ reason: "stale-definition" })
+  })
+
+  test("pauses a V2 schedule and restores its receipt from a coherent backup", async () => {
+    const { home, schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "deactivation-v2",
+      kind: "once",
+      runAt: now + 60_000,
+      trigger: "wake_session",
+      prompt: "Review before deactivation.",
+      target: { generation: "v2", sessionID: "ses_backup", projectKey: "sample", projectPath: "/projects/sample" },
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+    }))
+    const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 60_000))
+    const receipt = await Effect.runPromise(schedules.recordV2Intent({
+      receipt: {
+        scheduleID: created.schedule.id,
+        runID: run!.id,
+        occurrenceAt: run!.startedAt,
+        action: "wake_session",
+        generation: "v2",
+        revision: created.schedule.approvalFingerprint!,
+        authorizationScope: created.schedule.id,
+        sessionID: "ses_backup",
+        sessionDirectory: "/projects/sample",
+        projectKey: "sample",
+        projectPath: "/projects/sample",
+        messageID: "msg_backup",
+        delivery: "queue",
+      },
+      payload: created.schedule.prompt,
+    }))
+    await Effect.runPromise(schedules.pause(created.schedule.name))
+    const backup = await mkdtemp(join(tmpdir(), "positronic-schedule-backup-"))
+    await cp(join(home, "schedules"), join(backup, "schedules"), { recursive: true })
+    const restored = new ScheduleStore({ home: backup, now: () => now })
+    expect((await Effect.runPromise(restored.get(created.schedule.name))).schedule.enabled).toBeFalse()
+    const history = await Effect.runPromise(restored.history(created.schedule.id))
+    expect(history[0]?.receipt?.messageID).toBe(receipt.messageID)
+    expect(history[0]?.receipt?.stage).toBe("intent-recorded")
   })
 
   test("rejects stale snapshots and serializes edits with pause", async () => {

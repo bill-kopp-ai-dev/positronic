@@ -62,7 +62,7 @@ export function ScheduleDetail(props: {
                 <text>Trigger: {item().schedule.trigger}</text>
                 <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>
                 <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
-                <text>Destination: {item().schedule.sessionID ?? item().schedule.skill ?? "notification"}</text>
+                <text>Destination: {scheduleDestination(item().schedule)}</text>
                 <text>Stored grants: {item().schedule.grants?.length ?? 0}</text>
                 <For each={item().schedule.grants ?? []}>
                   {(grant) => <text>  {grant.permission} → {grant.pattern}</text>}
@@ -90,7 +90,7 @@ export function ScheduleDetail(props: {
                     <For each={props.runs?.runs ?? []} fallback={<text>No runs recorded.</text>}>
                       {(run) => (
                         <text>
-                          {date(run.startedAt)} · {run.status} · attempt {run.attempts}{run.reasonCode ? ` · reason ${run.reasonCode}` : ""} {run.detail ?? ""}
+                          {date(run.startedAt)} · {run.status} · attempt {run.attempts}{run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}{run.reasonCode ? ` · reason ${run.reasonCode}` : ""} {run.detail ?? ""}
                           {run.events?.map((event) => `\n  ${date(event.at)} · ${event.status} · attempt ${event.attempt}${event.reasonCode ? ` · reason ${event.reasonCode}` : ""}${event.detail ? ` · ${event.detail}` : ""}`).join("") ?? ""}
                         </text>
                       )}
@@ -107,4 +107,10 @@ export function ScheduleDetail(props: {
       </scrollbox>
     </box>
   )
+}
+
+function scheduleDestination(schedule: ScheduleSummary["schedule"]) {
+  const target = schedule.target
+  if (target?.generation === "v2") return `V2 session ${target.sessionID} · ${target.projectKey}`
+  return schedule.sessionID ?? schedule.skill ?? "notification"
 }

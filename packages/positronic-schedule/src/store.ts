@@ -181,6 +181,33 @@ export class ScheduleStore {
     )
   }
 
+  updateTarget(name: string, target: Schedule["target"], expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return self.withDefinition(name, Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      if (expected.name !== name) return yield* new ScheduleError({ reason: "invalid-input", path, message: "name must match" })
+      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
+      const current = yield* self.read(path)
+      if (fingerprint(current) !== fingerprint(expected)) return yield* new ScheduleError({ reason: "stale-definition", path, message: "definition changed; reload before changing target" })
+      const updated = { ...current, updatedAt: Math.max(self.now(), current.updatedAt + 1) }
+      if (target === undefined) delete updated.target
+      else {
+        updated.target = target
+        if (target.generation === "v2") {
+          delete updated.sessionID
+          delete updated.projectKey
+          delete updated.projectPath
+        } else {
+          updated.sessionID = target.sessionID
+        }
+      }
+      if (authorizationState(current) === "current" && fingerprint(current) !== fingerprint(updated)) updated.authorizationInvalidatedAt = updated.updatedAt
+      yield* self.write(path, updated)
+      const indexed = yield* self.upsert(updated, true)
+      return { ...indexed, ...(authorizationState(current) === "current" && authorizationState(updated) !== "current" ? { authorizationInvalidated: true } : {}) }
+    }))
+  }
+
   setGrants(name: string, grants: readonly { permission: string; pattern: string }[], expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
     const self = this
     return self.withDefinition(name, Effect.gen(function* () {

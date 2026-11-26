@@ -10,7 +10,12 @@ prompt. The timing mode is one of:
 - once: an ISO 8601 timestamp
 
 The trigger must be one of `wake_session`, `run_skill`, or `notify_only`.
-`wake_session` requires a target session ID; `run_skill` requires the skill
+`wake_session` may use the legacy session ID or an explicit V2 destination
+containing a V2 session ID, registered project key, and canonical project path.
+For V2, resolve and verify that the session is active, belongs to that project,
+and has implicit-local placement through the schedule HTTP API before creation.
+The Workshop's `t` action can update the target with an expected definition
+snapshot; a changed target invalidates prior approval. `run_skill` requires the skill
 name. Before creating anything, review the final project/session, frequency,
 and prompt with the operator. Ask which exact tool permissions and patterns
 should be preapproved for unattended runs. Never infer executable grants from the

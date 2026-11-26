@@ -197,6 +197,43 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
     }
   }
 
+  async function changeTarget() {
+    const name = selectedName()
+    if (!name || pending()) return
+    setPending(true)
+    try {
+      const current = await schedulesApi.get(props.api, name)
+      const projectKey = current.schedule.target?.generation === "v2" ? current.schedule.target.projectKey : current.schedule.projectKey
+      if (!projectKey) {
+        setNotice("Select a registered project before choosing a V2 session target.")
+        return
+      }
+      const eligible = await schedulesApi.sessions(props.api, projectKey)
+      if (eligible.sessions.length === 0) {
+        setNotice(`No eligible V2 sessions in project ${projectKey}.`)
+        return
+      }
+      setMode("dialog")
+      const answer = await ask(props.api, `Choose a V2 session in ${projectKey}:\n${eligible.sessions.map((session) => `${session.id} — ${session.title} (${session.directory})`).join("\n")}\nEnter session ID`, current.schedule.target?.generation === "v2" ? current.schedule.target.sessionID : eligible.sessions[0]!.id)
+      setMode("browse")
+      if (answer === undefined) return
+      const selectedSession = eligible.sessions.find((session) => session.id === answer.trim())
+      if (!selectedSession) {
+        setNotice("Choose one of the listed eligible session IDs.")
+        return
+      }
+      const updated = await schedulesApi.updateTarget(props.api, name, { generation: "v2", sessionID: selectedSession.id, projectKey: selectedSession.projectKey, projectPath: selectedSession.projectPath }, current.schedule)
+      await refresh()
+      await refetchRead()
+      setNotice(updated.authorizationInvalidated ? "Target updated; approval is stale and grants require reapproval." : "V2 target updated.")
+    } catch (cause) {
+      setNotice(errorMessage(cause))
+    } finally {
+      setPending(false)
+      setMode("browse")
+    }
+  }
+
   async function reloadConflict() {
     const draft = conflict()
     if (!draft) return
@@ -266,6 +303,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
     prompt: () => setDetailTab("prompt"),
     runs: () => setDetailTab("runs"),
     edit: () => void edit(),
+    target: () => void changeTarget(),
     grants: () => void openGrantsView(),
     cancelGrantsView,
     retryBlocked: () => void retryBlocked(),

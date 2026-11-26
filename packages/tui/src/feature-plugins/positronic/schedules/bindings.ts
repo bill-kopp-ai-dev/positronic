@@ -29,6 +29,7 @@ export function scheduleBindings(mode: Mode, tab: ScheduleTab) {
           { key: "down,j", cmd: command("next"), desc: "Next" },
           { key: "tab", cmd: command("pane"), desc: "List/detail" },
           { key: "e", cmd: command("edit"), desc: "Edit prompt" },
+          { key: "t", cmd: command("target"), desc: "Set V2 session target" },
           { key: "a", cmd: command("grants"), desc: "View stored grants" },
           { key: "p", cmd: command("pause"), desc: "Pause" },
           { key: "r", cmd: command("resume"), desc: "Resume" },

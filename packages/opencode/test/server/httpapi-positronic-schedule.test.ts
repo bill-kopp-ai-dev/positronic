@@ -6,6 +6,8 @@ import { ProjectV2 } from "@positronic/opencode-core/project"
 import { TestLLMServer } from "../lib/llm-server"
 import { testProviderConfig } from "../lib/test-provider"
 import { ServerAuth } from "../../src/server/auth"
+import { AppRuntime } from "../../src/effect/app-runtime"
+import { Projects } from "@positronic/projects"
 
 const home = process.env.POSITRONIC_HOME!
 const { Schedule } = await import("@positronic/schedule")
@@ -163,6 +165,35 @@ test("schedule create validates timing and destination", async () => {
   expect((await request(`${base}/absent/resume`, project.path, { method: "POST" })).status).toBe(404)
 })
 
+test("schedule create rejects an unavailable explicit V2 target before persisting it", async () => {
+  await using project = await projectDir({ git: true })
+  const response = await request("/experimental/positronic/schedule", project.path, json("POST", {
+    name: "missing-v2-session",
+    kind: "once",
+    runAt: Date.now() + 60_000,
+    trigger: "wake_session",
+    prompt: "Check the project.",
+    target: { generation: "v2", sessionID: "ses_missing_v2_target", projectKey: "sample", projectPath: project.path },
+  }))
+  expect(response.status).toBe(404)
+})
+
+test("schedule sessions lists eligible V2 sessions without waking them", async () => {
+  const projects = await AppRuntime.runPromise(Projects.Service)
+  const project = await AppRuntime.runPromise(projects.create({ name: `schedule-v2-${crypto.randomUUID().slice(0, 8)}` }))
+  try {
+    const sessionResponse = await request("/api/session", project.projectRoot, json("POST", { location: { directory: project.projectRoot } }))
+    expect(sessionResponse.status).toBe(200)
+    const session = (await sessionResponse.json()) as { data: { id: string; title: string } }
+    const sessionsResponse = await request(`/experimental/positronic/schedule/sessions?projectKey=${encodeURIComponent(project.projectKey)}`, project.projectRoot)
+    expect(sessionsResponse.status).toBe(200)
+    const listed = (await sessionsResponse.json()) as { sessions: { id: string; title: string; projectKey: string }[] }
+    expect(listed.sessions.some((item) => item.id === session.data.id && item.projectKey === project.projectKey)).toBe(true)
+  } finally {
+    await AppRuntime.runPromise(projects.delete(project.projectKey).pipe(Effect.ignore))
+  }
+})
+
 test("once wake_session reaches the session and completes its run", async () => {
   await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
   await Effect.runPromise(Effect.gen(function* () {
@@ -206,6 +237,73 @@ test("once wake_session reaches the session and completes its run", async () => 
     ))).toBe(true)
   }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 }, 30_000)
+
+test("V2 schedule pilot delivers to an idle session and waits behind an occupied session", async () => {
+  await mkdir(home, { recursive: true })
+  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
+  const projects = await AppRuntime.runPromise(Projects.Service)
+  const project = await AppRuntime.runPromise(projects.create({ name: `schedule-v2-pilot-${crypto.randomUUID().slice(0, 8)}` }))
+  try {
+    await Effect.runPromise(Effect.gen(function* () {
+      const llm = yield* TestLLMServer
+      yield* Effect.promise(() => writeFile(join(project.projectRoot, "opencode.json"), JSON.stringify({
+        ...testProviderConfig(llm.url),
+        agent: { build: { model: "test/test-model" } },
+      })))
+      yield* Effect.promise(() => disposeAllInstances())
+      const sessionResponse = yield* Effect.promise(() => request("/api/session", project.projectRoot, json("POST", {
+        location: { directory: project.projectRoot },
+        agent: "build",
+        model: { id: "test-model", providerID: "test" },
+      })))
+      expect(sessionResponse.status).toBe(200)
+      const session = (yield* Effect.promise(() => sessionResponse.json())) as { data: { id: string } }
+      const target = { generation: "v2", sessionID: session.data.id, projectKey: project.projectKey, projectPath: project.projectRoot }
+      const grants = [{ permission: "agentmail_send_email", pattern: "*" }]
+      const create = (name: string, prompt: string) => request("/experimental/positronic/schedule", project.projectRoot, json("POST", {
+        name,
+        kind: "once",
+        runAt: Date.now() + 1_000,
+        trigger: "wake_session",
+        prompt,
+        target,
+        grants,
+      }))
+      expect((yield* Effect.promise(() => create("v2-idle", "Idle V2 prompt"))).status).toBe(200)
+      let idleRun: { status: string; detail?: string } | undefined
+      for (let attempt = 0; attempt < 35; attempt++) {
+        yield* Effect.sleep("500 millis")
+        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-idle/runs", project.projectRoot))
+        idleRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string; detail?: string }[] }).runs[0]
+        if (idleRun?.status === "succeeded") break
+      }
+      expect(idleRun).toMatchObject({ status: "succeeded" })
+
+      let release!: () => void
+      const held = new Promise<void>((resolve) => { release = resolve })
+      yield* llm.hold("occupied", held)
+      expect((yield* Effect.promise(() => create("v2-occupied", "Occupied V2 prompt"))).status).toBe(200)
+      let occupiedRun: { status: string } | undefined
+      for (let attempt = 0; attempt < 25; attempt++) {
+        yield* Effect.sleep("500 millis")
+        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
+        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
+        if (occupiedRun?.status === "running") break
+      }
+      expect(occupiedRun?.status).toBe("running")
+      release()
+      for (let attempt = 0; attempt < 25; attempt++) {
+        yield* Effect.sleep("500 millis")
+        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
+        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
+        if (occupiedRun?.status === "succeeded") break
+      }
+      expect(occupiedRun?.status).toBe("succeeded")
+    }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
+  } finally {
+    await AppRuntime.runPromise(projects.delete(project.projectKey).pipe(Effect.ignore))
+  }
+}, 60_000)
 
 test("wake_session accepts a global session outside the schedule project", async () => {
   await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "minimal" }))

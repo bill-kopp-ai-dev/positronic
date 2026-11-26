@@ -9,7 +9,7 @@ import { InstanceStore } from "@/project/instance-store"
 import { DreamReview } from "@/positronic/memory/dream-review"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { asMemoryError } from "../groups/memory"
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import { HttpServerRequest } from "effect/unstable/http"
 import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import { Projects } from "@positronic/projects"
@@ -29,6 +29,7 @@ import { SessionV2 } from "@opencode-ai/core/session"
 import { ProjectV2 } from "@opencode-ai/core/project"
 import { Location } from "@opencode-ai/core/location"
 import { AbsolutePath } from "@opencode-ai/core/schema"
+import { realpath } from "node:fs/promises"
 import { resolve } from "node:path"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
@@ -48,6 +49,7 @@ import { requireAttachedMeasureOperator, requireMcpOperator } from "../middlewar
 import type { McpManagedCommand, McpTransitionChoices, McpTransitionApply } from "../groups/positronic"
 import { ServiceUnavailableError } from "../errors"
 import { discoverManagedTools } from "../mcp-discovery"
+import { V2Target } from "@/schedule/v2-target"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
   void cause
@@ -993,6 +995,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             ...(item.schedule.projectKey !== undefined ? { projectKey: item.schedule.projectKey } : {}),
             ...(item.schedule.projectPath !== undefined ? { projectPath: item.schedule.projectPath } : {}),
             ...(item.schedule.sessionID !== undefined ? { sessionID: item.schedule.sessionID } : {}),
+            ...(item.schedule.target !== undefined ? { target: item.schedule.target } : {}),
             ...(item.schedule.skill !== undefined ? { skill: item.schedule.skill } : {}),
             ...(item.schedule.grants !== undefined ? { grants: item.schedule.grants } : {}),
           },
@@ -1001,10 +1004,48 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       }
     })
 
+    const listScheduleSessions = Effect.fn("PositronicHttpApi.listScheduleSessions")(function* (ctx: { query: { projectKey: string } }) {
+      const owner = yield* projects.owner(ctx.query.projectKey).pipe(Effect.mapError(() => new HttpApiError.NotFound({})))
+      const canonicalProject = yield* Effect.tryPromise({
+        try: () => realpath(owner.projectRoot),
+        catch: () => new HttpApiError.Conflict({}),
+      })
+      const project = yield* upstreamProjects.resolve(AbsolutePath.make(canonicalProject))
+      const candidates = yield* sessionV2.list({ project: project.id })
+      const sessions = yield* Effect.forEach(candidates, (session) =>
+        V2Target.resolveV2Target({
+          sessionID: session.id,
+          projectKey: owner.projectKey,
+          projectPath: canonicalProject,
+        }, sessionV2, projects, upstreamProjects).pipe(
+          Effect.map((target) => ({
+            id: target.sessionID,
+            title: session.title,
+            projectKey: target.projectKey,
+            projectPath: target.projectPath,
+            directory: target.sessionDirectory,
+            updatedAt: DateTime.toEpochMillis(session.time.updated),
+          })),
+          Effect.catch(() => Effect.succeed(undefined)),
+        ),
+      )
+      return { sessions: sessions.filter((session): session is NonNullable<typeof session> => session !== undefined) }
+    })
+
+    const resolveScheduleTarget = (target: Schedule.Schema.ScheduleTarget) => {
+      if (target.generation !== "v2") return Effect.void
+      return V2Target.resolveV2Target(target, sessionV2, projects, upstreamProjects).pipe(
+        Effect.asVoid,
+        Effect.mapError((cause) => cause === "session-unavailable" ? new HttpApiError.NotFound({}) :
+          cause === "project-path-stale" || cause === "placement-unsupported" ? new HttpApiError.Conflict({}) : new HttpApiError.BadRequest({})),
+      )
+    }
+
     const createSchedule = Effect.fn("PositronicHttpApi.createSchedule")(function* (ctx: {
       payload: Schedule.Schema.CreateInput
     }) {
       const input = ctx.payload
+      if (input.target?.generation === "v2") yield* resolveScheduleTarget(input.target)
       if (input.sessionID) {
         const sessionID = yield* Effect.try({
           try: () => SessionID.make(input.sessionID!),
@@ -1047,6 +1088,14 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           ctx.payload.confirmAuthorizationInvalidation,
         )
         .pipe(Effect.mapError(asScheduleError))
+    })
+    const updateScheduleTarget = Effect.fn("PositronicHttpApi.updateScheduleTarget")(function* (ctx: {
+      params: { name: string }
+      payload: { target?: Schedule.Schema.ScheduleTarget; expected: Schedule.Schema.Schedule }
+    }) {
+      if (ctx.payload.expected.name !== ctx.params.name) return yield* new HttpApiError.BadRequest({})
+      if (ctx.payload.target?.generation === "v2") yield* resolveScheduleTarget(ctx.payload.target)
+      return yield* schedule.updateTarget(ctx.params.name, ctx.payload.target, ctx.payload.expected).pipe(Effect.mapError(asScheduleError))
     })
     const updateScheduleAuthorization = Effect.fn("PositronicHttpApi.updateScheduleAuthorization")(function* (ctx: {
       params: { name: string }
@@ -1700,9 +1749,11 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("goalBlock", goalBlock)
       .handle("clearGoal", clearGoal)
       .handle("listSchedules", listSchedules)
+      .handle("listScheduleSessions", listScheduleSessions)
       .handle("createSchedule", createSchedule)
       .handle("getSchedule", getSchedule)
       .handle("updateSchedulePrompt", updateSchedulePrompt)
+      .handle("updateScheduleTarget", updateScheduleTarget)
       .handle("updateScheduleAuthorization", updateScheduleAuthorization)
       .handle("pauseSchedule", pauseSchedule)
       .handle("resumeSchedule", resumeSchedule)

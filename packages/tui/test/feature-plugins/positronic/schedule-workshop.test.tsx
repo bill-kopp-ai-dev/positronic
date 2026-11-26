@@ -63,11 +63,15 @@ test("schedule API sends snapshot updates and fetches bounded history over TuiPl
     updatedAt: 1,
   }
   await schedulesApi.update(api, "review", "After.", expected, true)
+  const target = { generation: "v2" as const, sessionID: "ses_target", projectKey: "sample", projectPath: "/projects/sample" }
+  await schedulesApi.updateTarget(api, "review", target, expected)
   await schedulesApi.history(api, "review")
   expect(calls[0]?.path).toBe("/experimental/positronic/schedule/review")
   expect(calls[0]?.init?.method).toBe("PUT")
   expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ prompt: "After.", expected, confirmAuthorizationInvalidation: true })
-  expect(calls[1]?.path).toBe("/experimental/positronic/schedule/review/runs?limit=50")
+  expect(calls[1]?.path).toBe("/experimental/positronic/schedule/review/target")
+  expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ target, expected })
+  expect(calls[2]?.path).toBe("/experimental/positronic/schedule/review/runs?limit=50")
 })
 
 test("schedule API sends duplicate acknowledgement on retry", async () => {

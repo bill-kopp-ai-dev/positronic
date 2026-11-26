@@ -12,6 +12,7 @@ export const PositronicScheduleCommand = cmd({
   builder: (yargs: Argv) =>
     yargs
       .command(PositronicScheduleAddCommand)
+      .command(PositronicScheduleTargetCommand)
       .command(PositronicScheduleListCommand)
       .command(PositronicScheduleAuditCommand)
       .command(PositronicSchedulePauseCommand)
@@ -39,6 +40,8 @@ const formatSchedule = (item: Schedule.Store.ScheduleWithNextRun): string =>
     `Enabled:  ${item.schedule.enabled}`,
     `Schedule: ${item.schedule.kind === "cron" ? item.schedule.cron : item.schedule.kind === "interval" ? `${item.schedule.intervalMs}ms` : new Date(item.schedule.runAt!).toISOString()}`,
     `Trigger:  ${item.schedule.trigger}`,
+    `Generation: ${item.schedule.target?.generation ?? "v1"}`,
+    ...(item.schedule.target?.generation === "v2" ? [`Target session: ${item.schedule.target.sessionID}`, `Target project: ${item.schedule.target.projectKey} (${item.schedule.target.projectPath})`] : []),
     `Authorization: ${Schedule.Authorization.authorizationState(item.schedule)} at last read (rechecked at run)`,
     `Grants:   ${item.schedule.grants?.length ? item.schedule.grants.map((grant) => `${grant.permission}=${grant.pattern}`).join(", ") : "none"}`,
     `Next run: ${formatNextRun(item.nextRunAt)}`,
@@ -57,6 +60,10 @@ export const PositronicScheduleAddCommand = effectCmd({
       .option("trigger", { type: "string", choices: ["wake_session", "run_skill", "notify_only"], demandOption: true })
       .option("prompt", { alias: "p", type: "string", demandOption: true, describe: "trigger payload" })
       .option("session", { type: "string", describe: "target session for wake_session" })
+      .option("target-session", { type: "string", describe: "V2 target session; requires --server" })
+      .option("target-project-key", { type: "string", describe: "registered project key for the V2 target" })
+      .option("target-project-path", { type: "string", describe: "canonical project root for the V2 target" })
+      .option("server", { type: "string", describe: "opencode serve URL used to validate and create a V2 target" })
       .option("skill", { type: "string", describe: "target skill for run_skill" })
       .option("project-key", { type: "string" })
       .option("project-path", { type: "string", describe: "project policy scope; project sessions must be inside this path, while global sessions may run from elsewhere" })
@@ -69,12 +76,46 @@ export const PositronicScheduleAddCommand = effectCmd({
     if (runAt !== undefined && Number.isNaN(runAt)) return yield* new CliError({ message: `invalid --once timestamp: ${args.once}` })
     const kind = args.cron !== undefined ? "cron" : args.interval !== undefined ? "interval" : "once"
     const grants = parseGrants(args.grant)
+    const targetParts = [args.targetSession, args.targetProjectKey, args.targetProjectPath]
+    if (targetParts.some((part) => part !== undefined) && targetParts.some((part) => part === undefined)) {
+      return yield* new CliError({ message: "V2 targets require --target-session, --target-project-key, and --target-project-path" })
+    }
+    if (args.targetSession && !args.server) return yield* new CliError({ message: "V2 target selection requires --server so opencode serve can validate the session" })
+    if (args.targetSession && args.session) return yield* new CliError({ message: "--session and V2 target options are mutually exclusive" })
     if (grants === undefined) return yield* new CliError({ message: "each --grant must be permission=pattern" })
     if (grants.length && !args.approveAutomation) {
       return yield* new CliError({ message: "--grant requires explicit --approve-automation" })
     }
     const created = yield* withCliError(
       Effect.gen(function* () {
+        const target = args.targetSession ? {
+          generation: "v2" as const,
+          sessionID: args.targetSession as string,
+          projectKey: args.targetProjectKey as string,
+          projectPath: args.targetProjectPath as string,
+        } : undefined
+        if (target) {
+          const response = yield* Effect.promise(() => fetch(`${String(args.server).replace(/\/$/, "")}/experimental/positronic/schedule`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              name: args.name,
+              kind,
+              trigger: args.trigger,
+              prompt: args.prompt,
+              ...(args.cron === undefined ? {} : { cron: args.cron }),
+              ...(args.interval === undefined ? {} : { intervalMs: (args.interval as number) * 1000 }),
+              ...(runAt === undefined ? {} : { runAt }),
+              target,
+              ...(args.skill === undefined ? {} : { skill: args.skill }),
+              ...(args.projectKey === undefined ? {} : { projectKey: args.projectKey }),
+              ...(args.projectPath === undefined ? {} : { projectPath: args.projectPath }),
+              ...(grants.length ? { grants } : {}),
+            }),
+          }))
+          if (!response.ok) return yield* new CliError({ message: `server rejected V2 target (${response.status}): ${yield* Effect.promise(() => response.text())}` })
+          return yield* Effect.promise(() => response.json() as Promise<Schedule.Store.ScheduleWithNextRun>)
+        }
         const schedules = yield* Schedule.Service
         const created = yield* schedules.create({
           name: args.name as string,
@@ -97,6 +138,36 @@ export const PositronicScheduleAddCommand = effectCmd({
     console.log(formatSchedule(created))
     const dispatcher = yield* Effect.promise(() => Schedule.RuntimeStatus.read(Paths.resolvePositronicPaths().home))
     console.log(`Dispatcher: ${dispatcher.active ? "active" : "inactive — start Positronic or run positronic serve"}`)
+  }),
+})
+
+export const PositronicScheduleTargetCommand = effectCmd({
+  command: "target <name>",
+  describe: "select a verified V2 session target through opencode serve",
+  instance: false,
+  builder: (yargs) => yargs
+    .positional("name", { type: "string", demandOption: true })
+    .option("server", { type: "string", demandOption: true, describe: "opencode serve URL" })
+    .option("session", { type: "string", demandOption: true, describe: "eligible V2 session ID" })
+    .option("project-key", { type: "string", demandOption: true })
+    .option("project-path", { type: "string", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.schedule.target")(function* (args) {
+    const base = String(args.server).replace(/\/$/, "")
+    const currentResponse = yield* Effect.promise(() => fetch(`${base}/experimental/positronic/schedule/${encodeURIComponent(String(args.name))}`))
+    if (!currentResponse.ok) return yield* new CliError({ message: `server rejected schedule read (${currentResponse.status})` })
+    const current = yield* Effect.promise(() => currentResponse.json() as Promise<{ schedule: Schedule.Schema.Schedule }>)
+    const response = yield* Effect.promise(() => fetch(`${base}/experimental/positronic/schedule/${encodeURIComponent(String(args.name))}/target`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        target: { generation: "v2", sessionID: args.session, projectKey: args.projectKey, projectPath: args.projectPath },
+        expected: current.schedule,
+      }),
+    }))
+    if (!response.ok) return yield* new CliError({ message: `server rejected V2 target (${response.status}): ${yield* Effect.promise(() => response.text())}` })
+    const updated = yield* Effect.promise(() => response.json() as Promise<Schedule.Store.ScheduleWithNextRun>)
+    UI.println(`updated V2 target for ${args.name}`)
+    console.log(formatSchedule(updated))
   }),
 })
 
@@ -125,11 +196,11 @@ export const PositronicScheduleListCommand = effectCmd({
     }
     const dispatcher = yield* Effect.promise(() => Schedule.RuntimeStatus.read(Paths.resolvePositronicPaths().home))
     console.log(`Dispatcher: ${dispatcher.active ? "active" : "inactive — start Positronic or run positronic serve"}`)
-    console.log("NAME  ENABLED  KIND      TRIGGER        AUTHORIZATION   NEXT RUN")
+    console.log("NAME  ENABLED  KIND      TRIGGER        GENERATION  TARGET SESSION  AUTHORIZATION   NEXT RUN")
     console.log("─".repeat(105))
     schedules.forEach((item) => {
       console.log(
-        `${item.schedule.name.padEnd(20)} ${String(item.schedule.enabled).padEnd(8)} ${item.schedule.kind.padEnd(9)} ${item.schedule.trigger.padEnd(14)} ${Schedule.Authorization.authorizationState(item.schedule).padEnd(15)} ${formatNextRun(item.nextRunAt)}`,
+        `${item.schedule.name.padEnd(20)} ${String(item.schedule.enabled).padEnd(8)} ${item.schedule.kind.padEnd(9)} ${item.schedule.trigger.padEnd(14)} ${(item.schedule.target?.generation ?? "v1").padEnd(10)} ${(item.schedule.target?.sessionID ?? item.schedule.sessionID ?? "-").padEnd(15)} ${Schedule.Authorization.authorizationState(item.schedule).padEnd(15)} ${formatNextRun(item.nextRunAt)}`,
       )
     })
   }),
@@ -225,7 +296,7 @@ export const PositronicScheduleHistoryCommand = effectCmd({
   command: "history <id>",
   describe: "show the run history for a schedule ID",
   instance: false,
-  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }),
+  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).option("format", { type: "string", choices: ["text", "json"], default: "text" }),
   handler: Effect.fn("Cli.positronic.schedule.history")(function* (args) {
     const history = yield* withCliError(
       Effect.gen(function* () {
@@ -237,7 +308,10 @@ export const PositronicScheduleHistoryCommand = effectCmd({
       UI.println("no recorded runs")
       return
     }
-    console.log(JSON.stringify(history, null, 2))
+    if (args.format === "json") console.log(JSON.stringify(history, null, 2))
+    else history.forEach((run) => {
+      console.log(`${run.id} · ${run.status} · attempt ${run.attempts}${run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}${run.detail ? ` · ${run.detail}` : ""}`)
+    })
   }),
 })
 

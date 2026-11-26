@@ -55,6 +55,7 @@ export interface Interface {
     expected: Schedule,
     confirmAuthorizationInvalidation?: boolean,
   ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  readonly updateTarget: (name: string, target: Schedule["target"], expected: Schedule) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
   /**
    * Approves exact tool permission/pattern grants for this schedule revision; an empty list revokes them.
    * @capability experimental.positronic.schedule.authorization
@@ -196,6 +197,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     get: store.get.bind(store),
     audit: store.audit.bind(store),
     updatePrompt: store.updatePrompt.bind(store),
+    updateTarget: store.updateTarget.bind(store),
     setGrants: store.setGrants.bind(store),
     list: store.list.bind(store),
     pause: store.pause.bind(store),

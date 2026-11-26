@@ -404,6 +404,46 @@ Reusar resultados que permaneçam válidos para o mesmo artefato e ambiente.
 A revisão de 25/11/2026 conferiu fontes locais e upstream. A evidência de
 execução será preenchida conforme cada fase for implementada.
 
+### Execução da Fase 5 — 2026-11-25
+
+Implementação parcial no checkout, registrada neste commit. O HTTP aceita
+destino discriminado V2 na criação e em `PUT .../:name/target`; as duas
+operações usam o mesmo resolvedor de sessão/projeto/placement. A edição usa
+snapshot esperado e a mudança de destino invalida a aprovação anterior.
+Listagem HTTP inclui destinos e sessões V2 elegíveis, sem solicitar wake, e o
+histórico expõe o recibo existente.
+
+O Schedule Workshop ganhou seleção baseada na lista de sessões elegíveis,
+edição do destino, exibição da geração e do vínculo run → sessão/mensagem. A
+CLI mantém as invocações legadas e possui criação/alteração V2 pelo servidor,
+além de exibir geração, sessão, autorização e recibos em texto ou JSON. O
+cliente gerado foi atualizado para o contrato HTTP.
+
+A Fase 5 permanece aberta. A implementação pública ainda não foi qualificada
+completa e independentemente nas três superfícies: não há uma matriz ponta a
+ponta que acompanhe o mesmo run por HTTP, CLI e TUI, e a seleção na TUI ainda
+confirma o ID digitado contra a lista em vez de oferecer uma seleção nativa.
+O piloto HTTP foi exercitado em sessão ociosa e ocupada, mas a ocorrência
+ociosa atravessou `intent-recorded → admitted → promoted → running` e terminou
+em `failed` com `V2 session execution failed`; portanto, não há prova de
+sucesso nem de espera/reconciliação da sessão ocupada. Cron, intervalo e
+leitura v1 continuam cobertos apenas pelas regressões existentes. A
+desativação foi coberta somente por fixture de store que pausa uma agenda e
+restaura seu recibo a partir de uma cópia coerente; não foi ensaiada a leitura
+por uma versão anterior nem a restauração dos dois domínios de estado. Nenhuma
+release foi instalada e nenhum estado operacional foi alterado.
+
+Checks executados neste checkout com Bun 1.4.2: `packages/positronic-schedule`
+— `store.test.ts` e `dispatcher.test.ts`, 33/33; `packages/tui` —
+`schedule-workshop.test.tsx`, 13/13; `packages/opencode` —
+`httpapi-positronic-schedule.test.ts`, 9/10, com a falha do piloto V2 descrita
+acima. A suíte confirma rejeição de alvo V2 indisponível antes da persistência,
+listagem de sessões elegíveis, invalidação da autorização ao trocar o destino,
+conflito de snapshot obsoleto e preservação de recibo em cópia. `git diff
+--check` passou. Os typechecks e a geração do cliente registrados antes deste
+commit continuam válidos para as mesmas fontes; a falha do piloto impede
+qualificar a entrega ponta a ponta.
+
 | Entrega | Ambiente e revisão | Evidência a registrar |
 | --- | --- | --- |
 | Sessão existente (fases 1–5) | Pendente | Matriz de autorização por origem, IDs e transições dos runs, falhas injetadas e resultado da recuperação. |
