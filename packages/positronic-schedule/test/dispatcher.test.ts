@@ -552,4 +552,188 @@ describe("ScheduleDispatcher", () => {
       await Effect.runPromise(supervisor.stop)
     }
   })
+
+  test("settles one shell terminal per id and does not relaunch an uncertain job", async () => {
+    const now = 1_700_000_000_000
+    const home = await mkdtemp(join(tmpdir(), "positronic-schedule-shell-settle-"))
+    const directory = await mkdtemp(join(tmpdir(), "positronic-shell-settle-dir-"))
+    const store = new ScheduleStore({ home, now: () => now })
+    const supervisor = await Effect.runPromise(ShellSupervisor.make().pipe(Effect.provide(supervisorLayer)))
+    const restarted = await Effect.runPromise(ShellSupervisor.make().pipe(Effect.provide(supervisorLayer)))
+    let launches = 0
+    const reserve = (request: Parameters<NonNullable<Parameters<typeof makeDispatcher>[0]["reserveShell"]>>[0]) =>
+      ShellJobReceipt.reserve(request.directory, {
+        id: request.jobID,
+        owner: { type: "schedule", scheduleID: request.scheduleID, runID: request.runID },
+        location: request.location,
+        toolCallID: request.toolCallID,
+        command: request.command,
+        now: request.now,
+      }).pipe(Effect.map((receipt) => ({ state: receipt.state })))
+    const observeShell: NonNullable<Parameters<typeof makeDispatcher>[0]["observeShell"]> = (request) =>
+      Effect.gen(function* () {
+        const receipt = yield* ShellJobReceipt.get(request.directory, request.jobID, Date.now())
+        if (!receipt) return { state: "missing" as const }
+        const output = new TextDecoder().decode(yield* ShellJobReceipt.readOutput(request.directory, request.jobID))
+        return {
+          state: receipt.state,
+          ...(receipt.exitCode === undefined ? {} : { exitCode: receipt.exitCode }),
+          ...(receipt.reason === undefined ? {} : { reason: receipt.reason }),
+          output,
+        }
+      })
+    const launchShell: NonNullable<Parameters<typeof makeDispatcher>[0]["launchShell"]> = (request) =>
+      Effect.gen(function* () {
+        launches += 1
+        const launched = yield* supervisor.launch({
+          directory: request.directory,
+          id: request.jobID,
+          owner: { type: "schedule", scheduleID: request.scheduleID, runID: request.runID },
+          location: request.location,
+          toolCallID: request.toolCallID,
+          commandText: request.command,
+          command: ChildProcess.make(request.command, [], {
+            cwd: request.workdir,
+            shell: request.shell,
+            stdin: "ignore",
+            detached: process.platform !== "win32",
+            forceKillAfter: Duration.seconds(3),
+          }),
+          wait: Duration.millis(request.waitMs),
+          deadline: Duration.millis(request.deadlineMs),
+        })
+        if (launched.outcome === "running") return { outcome: "running" as const }
+        const output = new TextDecoder().decode(yield* ShellJobReceipt.readOutput(request.directory, request.jobID))
+        const state = launched.receipt.state
+        const status = state === "completed" ? "succeeded" as const : state === "uncertain" ? "uncertain" as const : state === "cancelled" ? "skipped" as const : "failed" as const
+        return { outcome: "inline" as const, status, exitCode: launched.exitCode, ...(launched.receipt.reason ? { reason: launched.receipt.reason } : {}), output }
+      })
+    const dispatcher = makeDispatcher({
+      home,
+      now: () => now,
+      reserveShell: reserve,
+      authorizeShell: () => Effect.succeed({ allowed: true }),
+      launchShell,
+      observeShell,
+      recoverShell: (directory) => restarted.recover(directory),
+      cancelShell: (request) => Effect.gen(function* () {
+        const receipt = (yield* supervisor.cancel(request.directory, request.jobID)) ?? (yield* ShellJobReceipt.get(request.directory, request.jobID, Date.now()))
+        if (!receipt) return { state: "missing" as const }
+        return { state: receipt.state, ...(receipt.reason ? { reason: receipt.reason } : {}), ...(receipt.exitCode === undefined ? {} : { exitCode: receipt.exitCode }) }
+      }),
+      trigger: () => Effect.die("shell must not admit a prompt"),
+    })
+    const shell = (name: string, command: string, at: number, deadlineMs = 60_000, kind: "once" | "interval" = "once") => Effect.runPromise(Effect.gen(function* () {
+      const created = yield* store.create({
+        name,
+        kind,
+        ...(kind === "interval" ? { intervalMs: 60_000 } : { runAt: at }),
+        trigger: "fixed_shell" as const,
+        action: "shell" as const,
+        command,
+        shell: "/bin/sh",
+        projectKey: "fixture",
+        projectPath: "/projects/fixture",
+        location: directory,
+        directory,
+        deadlineMs,
+      })
+      return yield* store.approveShell(name, created.schedule)
+    }))
+    try {
+      await shell("exit-code", "printf hi; exit 3", now + 1_000)
+      const failed = await Effect.runPromise(dispatcher.tick(now + 1_000))
+      expect(failed[0]).toMatchObject({ status: "failed" })
+      expect(failed[0]?.detail).toContain("exit 3")
+      expect(failed[0]?.detail).toContain("hi")
+      expect(launches).toBe(1)
+
+      await shell("reserved-only", "printf no", now + 61_000)
+      const reservedDispatcher = makeDispatcher({
+        home,
+        now: () => now,
+        reserveShell: reserve,
+        authorizeShell: () => Effect.succeed({ allowed: true }),
+        trigger: () => Effect.die("shell must not admit a prompt"),
+      })
+      const reserved = await Effect.runPromise(reservedDispatcher.tick(now + 61_000))
+      const reservedID = reserved[0]?.runID
+      if (!reservedID) throw new Error("missing reserved run")
+      const resumed = await Effect.runPromise(dispatcher.tick(now + 61_100))
+      expect(resumed.find((outcome) => outcome.runID === reservedID)).toMatchObject({
+        status: "skipped",
+        detail: "shell reservation reconciled without effect",
+      })
+      expect((await Effect.runPromise(ShellJobReceipt.get(shellReceiptDirectory(home), reservedID, now)))?.state).toBe("reserved")
+      expect(launches).toBe(1)
+      await shell("cancel-reserved", "printf later", now + 62_000)
+      const held = await Effect.runPromise(reservedDispatcher.tick(now + 62_000))
+      const heldID = held[0]?.runID
+      if (!heldID) throw new Error("missing cancellable reservation")
+      const cancelled = await Effect.runPromise(dispatcher.cancel(heldID))
+      expect(cancelled).toMatchObject({ status: "skipped", detail: "shell cancelled reason cancel" })
+      expect(launches).toBe(1)
+
+      await shell("sleep-job", "sleep 30", now + 121_000, 60_000, "interval")
+      const sleeping = await Effect.runPromise(dispatcher.tick(now + 121_000))
+      const sleepID = sleeping[0]?.runID
+      if (!sleepID) throw new Error("missing sleep run")
+      expect(sleeping[0]?.status).toBe("pending")
+      const runningReceipt = await Effect.runPromise(ShellJobReceipt.get(shellReceiptDirectory(home), sleepID, now))
+      expect(runningReceipt?.state).toBe("running")
+      expect(runningReceipt?.pid).toBeGreaterThan(0)
+      expect(await Effect.runPromise(store.markRunningUncertain())).toBe(0)
+      await Effect.runPromise(restarted.recover(shellReceiptDirectory(home)))
+      expect((await Effect.runPromise(ShellJobReceipt.get(shellReceiptDirectory(home), sleepID, now)))?.state).toBe("uncertain")
+      let alive = true
+      try { process.kill(runningReceipt!.pid!, 0) } catch { alive = false }
+      expect(alive).toBe(true)
+      const uncertain = await Effect.runPromise(dispatcher.tick(now + 121_100))
+      expect(uncertain.find((outcome) => outcome.runID === sleepID)?.status).toBe("uncertain")
+      expect(uncertain.find((outcome) => outcome.runID === sleepID)?.detail).toContain("não será relançada")
+      const blocked = await Effect.runPromise(dispatcher.tick(now + 181_000))
+      expect(blocked.find((outcome) => outcome.detail?.startsWith("uncertain:"))?.status).toBe("skipped")
+      expect(launches).toBe(2)
+      await expect(Effect.runPromise(store.reconcileShell(sleepID, "other-job"))).rejects.toMatchObject({ reason: "invalid-input" })
+      await Effect.runPromise(store.reconcileShell(sleepID, sleepID))
+      const names = await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))
+      expect(names.find((run) => run.id === sleepID)?.status).toBe("uncertain")
+      await Effect.runPromise(store.pause("sleep-job"))
+      expect((await Effect.runPromise(store.get("sleep-job"))).schedule.enabled).toBe(false)
+
+      const childPid = join(directory, "child.pid")
+      const script = `const fs=require('fs');const {spawn}=require('child_process');const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});fs.writeFileSync(${JSON.stringify(childPid)},String(child.pid));setInterval(()=>{},1000)`
+      await shell("deadline-job", `${process.execPath} -e ${JSON.stringify(script)}`, now + 241_000, 800)
+      const started = await Effect.runPromise(makeDispatcher({
+        home,
+        now: () => now,
+        shellWaitMs: 150,
+        reserveShell: reserve,
+        authorizeShell: () => Effect.succeed({ allowed: true }),
+        launchShell,
+        observeShell,
+        trigger: () => Effect.die("shell must not admit a prompt"),
+      }).tick(now + 241_000))
+      const deadlineID = started.find((outcome) => outcome.detail?.includes("shell running"))?.runID
+      if (!deadlineID) throw new Error("deadline job did not stay running")
+      await new Promise((resolve) => setTimeout(resolve, 1_200))
+      const settled = await Effect.runPromise(dispatcher.tick(now + 241_200))
+      const deadline = settled.find((outcome) => outcome.runID === deadlineID)
+      expect(deadline?.status === "failed" || deadline?.status === "uncertain").toBe(true)
+      expect(deadline?.detail).toContain("deadline")
+      const child = Number(await readFile(childPid, "utf8"))
+      let childAlive = true
+      try { process.kill(child, 0) } catch { childAlive = false }
+      expect(childAlive).toBe(false)
+      expect((await readdir(shellReceiptDirectory(home))).filter((name) => name === `${deadlineID}.json`)).toHaveLength(1)
+
+      expect((await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))).find((run) => run.id === sleepID)?.status).toBe("uncertain")
+      const before = launches
+      await Effect.runPromise(dispatcher.tick(now + 301_000))
+      expect(launches).toBe(before)
+    } finally {
+      await Effect.runPromise(supervisor.stop)
+      await Effect.runPromise(restarted.stop)
+    }
+  })
 })

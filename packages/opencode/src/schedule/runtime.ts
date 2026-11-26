@@ -98,7 +98,37 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
           : state === "cancelled"
             ? "skipped" as const
             : "failed" as const
-      return { outcome: "inline" as const, status, detail: `shell ${state} exit ${launched.exitCode}` }
+      const output = new TextDecoder().decode(yield* ShellJobReceipt.readOutput(request.directory, request.jobID))
+      return {
+        outcome: "inline" as const,
+        status,
+        ...(launched.exitCode === undefined ? {} : { exitCode: launched.exitCode }),
+        ...(launched.receipt.reason === undefined ? {} : { reason: launched.receipt.reason }),
+        output,
+      }
+    }),
+    observeShell: (request) => Effect.gen(function* () {
+      const receipt = yield* ShellJobReceipt.get(request.directory, request.jobID, Date.now())
+      if (!receipt) return { state: "missing" as const }
+      const output = new TextDecoder().decode(yield* ShellJobReceipt.readOutput(request.directory, request.jobID))
+      return {
+        state: receipt.state,
+        ...(receipt.exitCode === undefined ? {} : { exitCode: receipt.exitCode }),
+        ...(receipt.reason === undefined ? {} : { reason: receipt.reason }),
+        output,
+      }
+    }),
+    recoverShell: (directory) => supervisor.recover(directory),
+    cancelShell: (request) => Effect.gen(function* () {
+      const receipt = (yield* supervisor.cancel(request.directory, request.jobID)) ?? (yield* ShellJobReceipt.get(request.directory, request.jobID, Date.now()))
+      if (!receipt) return { state: "missing" as const }
+      const output = new TextDecoder().decode(yield* ShellJobReceipt.readOutput(request.directory, request.jobID))
+      return {
+        state: receipt.state,
+        ...(receipt.exitCode === undefined ? {} : { exitCode: receipt.exitCode }),
+        ...(receipt.reason === undefined ? {} : { reason: receipt.reason }),
+        output,
+      }
     }),
     trigger: (schedule, run) => Effect.gen(function* () {
       if (schedule.trigger !== "wake_session") {

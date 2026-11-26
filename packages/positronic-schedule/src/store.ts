@@ -792,7 +792,10 @@ export class ScheduleStore {
         try {
           return db.transaction(() => {
             const rows = db.query<{ id: string; attempts: number }, []>(
-              "SELECT schedule_runs.id, schedule_runs.attempts FROM schedule_runs LEFT JOIN schedule_v2_receipts ON schedule_v2_receipts.run_id = schedule_runs.id WHERE schedule_runs.status = 'running' AND schedule_v2_receipts.run_id IS NULL",
+              `SELECT schedule_runs.id, schedule_runs.attempts FROM schedule_runs
+               LEFT JOIN schedule_v2_receipts ON schedule_v2_receipts.run_id = schedule_runs.id
+               LEFT JOIN schedule_shell_intents ON schedule_shell_intents.run_id = schedule_runs.id
+               WHERE schedule_runs.status = 'running' AND schedule_v2_receipts.run_id IS NULL AND schedule_shell_intents.run_id IS NULL`,
             ).all()
             const now = self.now()
             const update = db.prepare(
@@ -844,6 +847,47 @@ export class ScheduleStore {
           db.prepare(
             "INSERT INTO schedule_shell_intents (run_id, schedule_id, job_id, command, location, receipt_directory) VALUES (?, ?, ?, ?, ?, ?)",
           ).run(input.runID, input.scheduleID, input.jobID, input.command, input.location, input.receiptDirectory)
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  shellIntent(runID: string): Effect.Effect<{ readonly scheduleID: string; readonly jobID: string; readonly receiptDirectory: string; readonly reconciledAt?: number } | undefined, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const row = db.query<{ schedule_id: string; job_id: string; receipt_directory: string; reconciled_at: number | null }, [string]>(
+            "SELECT schedule_id, job_id, receipt_directory, reconciled_at FROM schedule_shell_intents WHERE run_id = ?",
+          ).get(runID)
+          return row
+            ? { scheduleID: row.schedule_id, jobID: row.job_id, receiptDirectory: row.receipt_directory, ...(row.reconciled_at === null ? {} : { reconciledAt: row.reconciled_at }) }
+            : undefined
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  /** Records that this uncertain shell run and job were reconciled. Does not launch again. */
+  reconcileShell(runID: string, jobID: string): Effect.Effect<void, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const run = db.query<{ status: string }, [string]>("SELECT status FROM schedule_runs WHERE id = ?").get(runID)
+          const intent = db.query<{ job_id: string }, [string]>("SELECT job_id FROM schedule_shell_intents WHERE run_id = ?").get(runID)
+          if (!run || !intent) throw new ScheduleError({ reason: "missing", message: `shell run ${runID} does not exist` })
+          if (intent.job_id !== jobID) throw new ScheduleError({ reason: "invalid-input", message: `shell run ${runID} does not match job ${jobID}` })
+          if (run.status !== "uncertain") throw new ScheduleError({ reason: "invalid-input", message: `shell run ${runID} is not uncertain` })
+          db.prepare("UPDATE schedule_shell_intents SET reconciled_at = ? WHERE run_id = ? AND job_id = ?").run(self.now(), runID, jobID)
         } finally {
           db.close()
         }
@@ -1013,8 +1057,13 @@ export class ScheduleStore {
             ).get(schedule.id)
             if (!current?.enabled || !current.next_run_at || current.next_run_at > now) return undefined
             const active = schedule.action === "shell"
-              ? db.query<{ id: string }, [string]>(
-                  "SELECT id FROM schedule_runs WHERE schedule_id = ? AND status = 'running' LIMIT 1",
+              ? db.query<{ id: string; status: string }, [string]>(
+                  `SELECT schedule_runs.id, schedule_runs.status FROM schedule_runs
+                   LEFT JOIN schedule_shell_intents ON schedule_shell_intents.run_id = schedule_runs.id
+                   WHERE schedule_runs.schedule_id = ? AND (
+                     schedule_runs.status = 'running'
+                     OR (schedule_runs.status = 'uncertain' AND schedule_shell_intents.run_id IS NOT NULL AND schedule_shell_intents.reconciled_at IS NULL)
+                   ) LIMIT 1`,
                 ).get(schedule.id)
               : undefined
             if (active) {
@@ -1024,7 +1073,7 @@ export class ScheduleStore {
                 startedAt: now,
                 finishedAt: now,
                 status: "skipped",
-                detail: `overlap: ${active.id}`,
+                detail: active.status === "uncertain" ? `uncertain: ${active.id}` : `overlap: ${active.id}`,
                 attempts: 1,
               }
               db.prepare(
@@ -1184,8 +1233,13 @@ export class ScheduleStore {
       job_id TEXT NOT NULL UNIQUE,
       command TEXT NOT NULL,
       location TEXT NOT NULL,
-      receipt_directory TEXT NOT NULL
+      receipt_directory TEXT NOT NULL,
+      reconciled_at INTEGER
     )`)
+    const intentColumns = db.query<{ name: string }, []>("PRAGMA table_info(schedule_shell_intents)").all()
+    if (!intentColumns.some((column) => column.name === "reconciled_at")) {
+      db.exec("ALTER TABLE schedule_shell_intents ADD COLUMN reconciled_at INTEGER")
+    }
     db.exec(`CREATE TABLE IF NOT EXISTS schedule_v2_receipts (
       run_id TEXT PRIMARY KEY REFERENCES schedule_runs(id),
       receipt_json TEXT NOT NULL,

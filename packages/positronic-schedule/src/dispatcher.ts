@@ -7,6 +7,8 @@ import type { RunReasonCode, Schedule, ScheduleRun } from "./schema"
 import type { ScheduleWithNextRun } from "./store"
 
 const SHELL_INLINE_WAIT_MS = 2_000
+const SHELL_OUTPUT_LIMIT = 8 * 1024 * 1024
+const SHELL_UNCERTAIN = "A execução pode ter tido efeito e não será relançada."
 
 export const shellReceiptDirectory = (home: string) => join(home, "shell-jobs")
 
@@ -32,11 +34,20 @@ export interface ShellLaunchRequest extends ShellReserveRequest {
   readonly waitMs: number
 }
 
+export interface ShellObservation {
+  readonly state: "missing" | "reserved" | "running" | "completed" | "error" | "cancelled" | "uncertain"
+  readonly exitCode?: number
+  readonly reason?: string
+  readonly output?: string
+}
+
 export type ShellLaunchResult =
   | {
       readonly outcome: "inline"
       readonly status: "succeeded" | "failed" | "skipped" | "uncertain"
-      readonly detail?: string
+      readonly exitCode?: number
+      readonly reason?: string
+      readonly output?: string
     }
   | { readonly outcome: "running" }
 
@@ -59,6 +70,12 @@ export interface DispatcherOptions {
   readonly authorizeShell?: (schedule: Schedule, run: ScheduleRun) => Effect.Effect<ShellAuthorization, unknown>
   /** Launches the already reserved job. Absent means the occurrence stays reserved. */
   readonly launchShell?: (request: ShellLaunchRequest) => Effect.Effect<ShellLaunchResult, unknown>
+  /** Reads the receipt. A recovered occurrence uses this instead of spawning. */
+  readonly observeShell?: (request: ShellReserveRequest) => Effect.Effect<ShellObservation, unknown>
+  /** Reopens a receipt directory without signalling a pid this process did not spawn. */
+  readonly recoverShell?: (directory: string) => Effect.Effect<void, unknown>
+  /** Forwards cancellation to the supervisor. The slot stays until the receipt is terminal. */
+  readonly cancelShell?: (request: ShellReserveRequest) => Effect.Effect<ShellObservation, unknown>
   /** Interactive wait. The approved deadline remains the process cap. */
   readonly shellWaitMs?: number
 }
@@ -81,6 +98,7 @@ export interface DispatchOutcome {
 export interface Dispatcher {
   readonly tick: (now?: number) => Effect.Effect<readonly DispatchOutcome[], never, never>
   readonly runOne: (scheduleID: string, now?: number) => Effect.Effect<DispatchOutcome, never, never>
+  readonly cancel: (runID: string) => Effect.Effect<DispatchOutcome, never, never>
 }
 
 /**
@@ -110,7 +128,7 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
       Effect.tapError((error) => Effect.logError("schedule discovery failed", { error })),
       Effect.orElseSucceed(() => [] as Schedule[]),
     )
-    const recovered = yield* Effect.forEach(pending, ({ schedule, run }) => dispatchSchedule(schedule, run, store), {
+    const recovered = yield* Effect.forEach(pending, ({ schedule, run }) => dispatchSchedule(schedule, run, store, true), {
       concurrency: "unbounded",
     })
     const claimed = yield* Effect.forEach(due, (schedule) => claimAndDispatch(schedule, timestamp), { concurrency: "unbounded" })
@@ -132,7 +150,46 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
     return yield* claimAndDispatch(target.schedule, timestamp)
   })
 
-  return { tick, runOne }
+  const cancel: Dispatcher["cancel"] = Effect.fn("ScheduleDispatcher.cancel")(function* (runID) {
+    const intent = yield* store.shellIntent(runID).pipe(Effect.orElseSucceed(() => undefined))
+    const schedules = yield* store.list().pipe(Effect.orElseSucceed(() => [] as readonly ScheduleWithNextRun[]))
+    const schedule = schedules.find((item) => item.schedule.id === intent?.scheduleID)?.schedule
+    if (!intent || !schedule) {
+      return { scheduleID: intent?.scheduleID ?? runID, scheduleName: schedule?.name ?? runID, status: "skipped" as const, runID, detail: "shell run not found" }
+    }
+    const run = (yield* store.history(schedule.id).pipe(Effect.orElseSucceed(() => [] as readonly ScheduleRun[]))).find((item) => item.id === runID)
+    if (!run || run.status !== "running") {
+      return { scheduleID: schedule.id, scheduleName: schedule.name, status: "skipped" as const, runID, detail: "shell run is not active" }
+    }
+    if (!options.cancelShell) {
+      return { scheduleID: schedule.id, scheduleName: schedule.name, status: "pending" as const, runID, detail: "shell cancel is unavailable" }
+    }
+    const request: ShellReserveRequest = {
+      directory: intent.receiptDirectory,
+      jobID: intent.jobID,
+      scheduleID: schedule.id,
+      runID,
+      location: schedule.location ?? "",
+      command: schedule.command ?? "",
+      toolCallID: runID,
+      now: run.startedAt,
+    }
+    const cancelled = yield* options.cancelShell(request).pipe(Effect.exit)
+    if (Exit.isFailure(cancelled)) {
+      return yield* close(store, schedule, run, "uncertain", `shell cancel failed; ${SHELL_UNCERTAIN}`)
+    }
+    const observed = cancelled.value
+    if (observed.state === "running") {
+      return { scheduleID: schedule.id, scheduleName: schedule.name, status: "pending" as const, runID, detail: `shell running ${runID}` }
+    }
+    if (observed.state === "reserved" || observed.state === "missing") {
+      return yield* close(store, schedule, run, "skipped", "shell cancelled reason cancel")
+    }
+    const outcome = shellOutcome(observed)
+    return yield* close(store, schedule, run, outcome.status, outcome.detail)
+  })
+
+  return { tick, runOne, cancel }
 
   function claimAndDispatch(schedule: Schedule, at: number): Effect.Effect<DispatchOutcome> {
     return Effect.gen(function* () {
@@ -160,14 +217,14 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
     })
   }
 
-  function dispatchSchedule(schedule: Schedule, run: ScheduleRun, store: ScheduleStore): Effect.Effect<DispatchOutcome> {
+  function dispatchSchedule(schedule: Schedule, run: ScheduleRun, store: ScheduleStore, resume = false): Effect.Effect<DispatchOutcome> {
     return Effect.suspend<DispatchOutcome, never, never>(() => {
       if (inFlight.has(run.id) || notReplayable.has(run.id)) {
         return Effect.succeed({ scheduleID: schedule.id, scheduleName: schedule.name, status: "not-due" as const })
       }
       inFlight.add(run.id)
       return Effect.gen(function* () {
-        if (schedule.action === "shell") return yield* dispatchShell(schedule, run, store)
+        if (schedule.action === "shell") return yield* (resume ? settleShell(schedule, run, store) : dispatchShell(schedule, run, store))
         const receipt = yield* store.v2Intent(run.id).pipe(Effect.orElseSucceed(() => undefined))
         const attempt = yield* Effect.exit(
           receipt && options.recover
@@ -309,7 +366,13 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
           detail: `shell running ${run.id}`,
         }
       }
-      return yield* close(store, schedule, run, launched.value.status, launched.value.detail)
+      const inline = launched.value
+      return yield* close(store, schedule, run, inline.status, shellDetail({
+        state: inline.status === "succeeded" ? "completed" : inline.status === "failed" ? "error" : inline.status === "skipped" ? "cancelled" : "uncertain",
+        ...(inline.exitCode === undefined ? {} : { exitCode: inline.exitCode }),
+        ...(inline.reason === undefined ? {} : { reason: inline.reason }),
+        ...(inline.output === undefined ? {} : { output: inline.output }),
+      }))
     })
 
     function reviewShell(store: ScheduleStore, schedule: Schedule, run: ScheduleRun): Effect.Effect<DispatchOutcome | undefined> {
@@ -349,6 +412,42 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
       })
     }
   }
+
+  function settleShell(schedule: Schedule, run: ScheduleRun, store: ScheduleStore): Effect.Effect<DispatchOutcome> {
+    if (!options.observeShell) return dispatchShell(schedule, run, store)
+    const request: ShellReserveRequest = {
+      directory: shellReceiptDirectory(options.home),
+      jobID: run.id,
+      scheduleID: schedule.id,
+      runID: run.id,
+      location: schedule.location ?? "",
+      command: schedule.command ?? "",
+      toolCallID: run.id,
+      now: run.startedAt,
+    }
+    return Effect.gen(function* () {
+      const read = () => options.observeShell!(request).pipe(Effect.orElseSucceed(() => ({ state: "missing" as const })))
+      let observed = yield* read()
+      if (observed.state === "running" && options.recoverShell) {
+        const recovered = yield* options.recoverShell(request.directory).pipe(Effect.exit)
+        if (Exit.isSuccess(recovered)) observed = yield* read()
+      }
+      if (observed.state === "running") {
+        return {
+          scheduleID: schedule.id,
+          scheduleName: schedule.name,
+          status: "pending" as const,
+          runID: run.id,
+          detail: `shell running ${run.id}`,
+        }
+      }
+      if (observed.state === "reserved" || observed.state === "missing") {
+        return yield* close(store, schedule, run, "skipped", "shell reservation reconciled without effect")
+      }
+      const outcome = shellOutcome(observed)
+      return yield* close(store, schedule, run, outcome.status, outcome.detail)
+    })
+  }
 }
 
 function close(
@@ -370,6 +469,28 @@ function close(
       ...(reasonCode ? { reasonCode } : {}),
     }
   })
+}
+
+function shellOutcome(observed: ShellObservation): { status: "succeeded" | "failed" | "skipped" | "uncertain"; detail: string } {
+  const status = observed.state === "completed"
+    ? "succeeded" as const
+    : observed.state === "error"
+      ? "failed" as const
+      : observed.state === "cancelled"
+        ? "skipped" as const
+        : "uncertain" as const
+  return { status, detail: shellDetail(observed) }
+}
+
+function shellDetail(observed: ShellObservation) {
+  const output = observed.output?.slice(0, SHELL_OUTPUT_LIMIT)
+  const parts = [
+    `shell ${observed.state}`,
+    observed.exitCode === undefined ? undefined : `exit ${observed.exitCode}`,
+    observed.reason === undefined ? undefined : `reason ${observed.reason}`,
+    observed.state === "uncertain" ? SHELL_UNCERTAIN : undefined,
+  ].filter((part) => part !== undefined)
+  return output ? `${parts.join(" ")}\n${output}` : parts.join(" ")
 }
 
 async function observeDirectory(directory: string) {

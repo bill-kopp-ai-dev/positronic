@@ -33,7 +33,7 @@ incerto e não é relançado.
   sobreposição pulada e reserva do job com dono `schedule`.
 - [x] **Etapa 4 — Lançamento pelo supervisor.** Política e identidade do
   diretório na hora do spawn. Sem admissão de prompt e sem chamada ao modelo.
-- [ ] **Etapa 5 — Desfecho, cancelamento e incerteza.** Prazo, saída truncada,
+- [x] **Etapa 5 — Desfecho, cancelamento e incerteza.** Prazo, saída truncada,
   código de saída e slot bloqueado enquanto o processo ou a sua presença
   forem incertos.
 - [ ] **Etapa 6 — CLI, TUI e histórico.** Autorização obsoleta, revogação,
@@ -182,18 +182,18 @@ admissões de prompt.
 
 ## Etapa 5 — Desfecho, cancelamento e incerteza
 
-- [ ] Mapear `completed` e `error` do job para o desfecho do run, com código
+- [x] Mapear `completed` e `error` do job para o desfecho do run, com código
   de saída e recorte no teto já usado pelo `ToolOutputStore`. `cancelled`
   conserva o motivo.
-- [ ] Prazo rígido usa o cancelamento do supervisor. O slot só libera depois
+- [x] Prazo rígido usa o cancelamento do supervisor. O slot só libera depois
   do estado terminal. Descendentes entram na coleta que o Plano 17 já mede.
-- [ ] Queda antes do spawn: a reserva não vira `running` e a ocorrência pode
+- [x] Queda antes do spawn: a reserva não vira `running` e a ocorrência pode
   ser reconciliada sem efeito. Queda depois do spawn: `uncertain`, recibo
   conservado, sem segundo processo e sem sinal a um PID relido.
-- [ ] Presença incerta bloqueia novo lançamento daquela agenda até o slot ser
+- [x] Presença incerta bloqueia novo lançamento daquela agenda até o slot ser
   reconciliado por ID de run e de job. Resposta perdida do dispatcher segue
   a mesma regra de incerteza que já desliga o replay.
-- [ ] Desligar a ação: ocorrências novas são recusadas; job já reservado ou
+- [x] Desligar a ação: ocorrências novas são recusadas; job já reservado ou
   `running` continua reconciliável e cancelável; definição e histórico
   permanecem.
 
@@ -259,4 +259,5 @@ para comando fixo.
 | 2026-11-26 | Etapa 1 no checkout. Bun 1.4.2, `packages/positronic-schedule`: `test/store.test.ts` 25/25 e `bun typecheck`. | A ação `shell` com trigger `fixed_shell` grava comando, shell, projeto, Location, diretório e `deadline_ms` no Markdown. O corpo fica vazio. Comando vazio, prompt junto da ação e campos de shell numa ação de prompt falham na validação. O fingerprint dessa ação leva `authorizationVersion: 3` e não leva segredo. Uma definição de prompt sem o campo, inclusive um Markdown anterior à ação, conserva o digest v1. O dispatcher não mudou. |
 | 2026-11-26 | Etapa 2 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/store.test.ts` 25/25 e `bun typecheck`. `packages/opencode` `bun typecheck`. | `approveShell` grava o fingerprint e `directory_identity` (`device:inode`) sem grants. O estado fica `current`. `updateShell` de um campo de execução exige confirmação, conserva o fingerprint anterior e fica `approval-stale`, limpando a identidade. `setGrants` vazio revoga. O digest v1 de prompt não mudou. A identidade não entra no digest; a Etapa 4 compara o inode na hora do spawn. CLI `authorize --approve-automation` e `revise-shell` mostram comando, shell, projeto, Location, diretório e prazo. A lista HTTP ainda omite `fixed_shell` até a Etapa 6. A ADR 0020 fica para a Etapa 7. O alcance está no contrato `experimental.positronic.schedule.approve-shell`: o processo corre como o usuário do serviço, inclusive o Engine quando a ADR 0055 se aplica. |
 | 2026-11-26 | Etapa 3 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 36/36 e `bun typecheck`. `packages/opencode` `bun typecheck`. | O dispatcher trata `shell` fora do trigger de prompt. A intenção fica em `schedule_shell_intents` antes da reserva. O ID do job é o ID do run. O recibo em `$HOME/shell-jobs` nasce `reserved`, dono `schedule`, e uma segunda abertura continua `reserved`. A mesma intenção reconcilia; outro comando conflita. Com um run `running`, a ocorrência seguinte é `skipped` com motivo `overlap` e não cria outro recibo. Sem aprovação corrente não há reserva. Não há spawn. |
+| 2026-11-26 | Etapa 5 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 38/38, mais `bun typecheck` em `positronic-schedule` e `opencode`. | `completed` vira `succeeded` e `error` vira `failed`, com código de saída e o recorte já limitado a 8 MiB no recibo. `cancelled` conserva o motivo. O prazo é o do supervisor; o slot só fecha com estado terminal, e o grupo do processo inclui o descendente. Reserva sem spawn reconcilia a ocorrência sem efeito e continua `reserved`. Recibo `running` reaberto por outro supervisor fica `uncertain`, sem sinal ao PID e sem segundo processo. Esse run bloqueia a agenda até `reconcileShell(runID, jobID)`. `markRunningUncertain` não reclassifica intenção de shell. Pausar recusa ocorrência nova e conserva definição e histórico. Cancelar antes do spawn libera o slot sem processo. |
 | 2026-11-26 | Etapa 4 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 37/37. `bun typecheck` em `positronic-schedule`, `opencode` e `core`. | Com a reserva ainda `reserved`, o dispatcher relê a agenda, a identidade `device:inode` e a política. Revogação fecha `blocked`/`grants-absent`. Identidade trocada ou política `deny` fecha `skipped` e não spawna. `ShellSupervisor.launch` usa o ID do run como job e `toolCallID`, o comando literal e o prazo aprovado. A espera inline é no máximo 2 s. Saída dentro da espera conclui o run; saída além dela deixa `pending` com o job `running`, e um segundo tick não cria outro efeito. Dono `schedule` não grava entrega de sessão. O trigger de prompt não roda. O desfecho tardio, o cancelamento e a incerteza ficam na Etapa 5. |
