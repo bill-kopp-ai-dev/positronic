@@ -20,6 +20,7 @@ export const PositronicGoalCommand = cmd({
       .command(PositronicGoalCompleteCommand)
       .command(PositronicGoalBlockCommand)
       .command(PositronicGoalClearCommand)
+      .command(PositronicGoalContinuationCommand)
       .demandCommand(),
   async handler() {},
 })
@@ -67,6 +68,8 @@ const formatGoal = (goal: Goal.Schema.Goal): string =>
     `Status:    ${goal.status}`,
     `Objective: ${goal.objective}`,
     `Budget:    ${goal.progress.turns}/${goal.limits.maxTurns} turns, ${formatMillionTokens(goal.progress.tokens)}/${formatMillionTokens(goal.limits.maxTokens)} tokens`,
+    `Continue:  ${goal.continuation ?? "off"}`,
+    ...(goal.review ? [`Review:    ${goal.review.state}${goal.review.reason ? ` (${goal.review.reason})` : ""}`] : []),
     ...(goal.reason ? [`Reason:    ${goal.reason}`] : []),
     ...(goal.evidence ? [`Evidence:  ${goal.evidence.summary}`] : []),
   ].join("\n")
@@ -81,9 +84,11 @@ export const PositronicGoalCreateCommand = effectCmd({
       .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
       .option("objective", { alias: "o", type: "string", demandOption: true, describe: "goal objective" })
       .option("max-tokens-m", { type: "string", demandOption: true, describe: "human-approved token budget in millions" })
-      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" }),
+      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" })
+      .option("continuation", { type: "string", choices: ["off", "on"], describe: "continuation opt-in; defaults to off" }),
   handler: Effect.fn("Cli.positronic.goal.create")(function* (args) {
     const budget = yield* parseBudget(args.maxTurns as string, args.maxTokensM as string)
+    const continuation = args.continuation as "off" | "on" | undefined
     const goal = yield* withCliError(
       Effect.gen(function* () {
         const projects = yield* Projects.Service
@@ -95,6 +100,7 @@ export const PositronicGoalCreateCommand = effectCmd({
           ...(project !== undefined && project !== "" ? { projectKeyOrName: project } : {}),
           objective: args.objective as string,
           limits: budget,
+          ...(continuation !== undefined ? { continuation } : {}),
         })
       }),
     )
@@ -112,13 +118,15 @@ export const PositronicGoalEditCommand = effectCmd({
       .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
       .option("objective", { alias: "o", type: "string", demandOption: true, describe: "new goal objective" })
       .option("max-tokens-m", { type: "string", demandOption: true, describe: "human-approved token budget in millions" })
-      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" }),
+      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" })
+      .option("continuation", { type: "string", choices: ["off", "on"], describe: "continuation opt-in; omit to leave it unchanged" }),
   handler: Effect.fn("Cli.positronic.goal.edit")(function* (args) {
     const budget = yield* parseBudget(args.maxTurns as string, args.maxTokensM as string)
+    const continuation = args.continuation as "off" | "on" | undefined
     const goal = yield* withCliError(
       Effect.gen(function* () {
         const service = yield* Goal.Service
-        return yield* service.edit(args.session as string, args.objective as string, budget)
+        return yield* service.edit(args.session as string, args.objective as string, budget, continuation)
       }),
     )
     UI.println(`edited goal for ${goal.sessionID}`)
@@ -241,6 +249,31 @@ export const PositronicGoalBlockCommand = effectCmd({
       }),
     )
     UI.println(`blocked goal for ${blocked.sessionID}: ${blocked.reason}`)
+  }),
+})
+
+export const PositronicGoalContinuationCommand = effectCmd({
+  command: "continuation",
+  describe: "show or set continuation opt-in for a session goal",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
+      .option("set", { type: "string", choices: ["off", "on"], describe: "new opt-in value" }),
+  handler: Effect.fn("Cli.positronic.goal.continuation")(function* (args) {
+    const next = args.set as "off" | "on" | undefined
+    const goal = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        if (next === undefined) {
+          const current = yield* service.read(args.session as string)
+          if (!current) return yield* new Goal.Schema.GoalError({ reason: "missing", message: "no goal for this session" })
+          return current
+        }
+        return yield* service.setContinuation(args.session as string, next)
+      }),
+    )
+    console.log(formatGoal(goal))
   }),
 })
 

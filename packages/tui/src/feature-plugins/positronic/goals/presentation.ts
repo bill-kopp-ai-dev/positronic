@@ -2,6 +2,17 @@ import { evaluate } from "./actions"
 import type { GoalRecord, GoalStatus } from "./types"
 import type { StatusKind } from "../projects/chrome"
 
+/** Visible continuation state. Opening the workshop only reads this. */
+export function continuationView(goal: GoalRecord): { readonly optIn: "off" | "on"; readonly label: string; readonly reason?: string } {
+  const optIn = goal.continuation === "on" ? "on" : "off"
+  if (goal.review?.state === "started") return { optIn, label: "reviewing", reason: goal.review.reason }
+  if (goal.review?.reason === "waiting-human") return { optIn, label: "waiting for a person", reason: goal.review.reason }
+  if (goal.status === "paused") return { optIn, label: "paused", reason: goal.reason }
+  if (goal.status === "budget_limited") return { optIn, label: "limited", reason: goal.reason }
+  if (goal.status === "complete") return { optIn, label: "complete", reason: goal.reason }
+  return { optIn, label: statusLabel(goal.status), reason: goal.reason ?? goal.review?.reason }
+}
+
 export function statusLabel(status: GoalStatus): string {
   return status === "budget_limited" ? "Budget limited" : status[0]!.toUpperCase() + status.slice(1)
 }

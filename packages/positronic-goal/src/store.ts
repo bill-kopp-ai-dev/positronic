@@ -29,6 +29,7 @@ export interface CreateInput {
   readonly displayName: string
   readonly objective: string
   readonly limits?: Partial<GoalLimits>
+  readonly continuation?: GoalContinuation
 }
 
 export interface GoalStoreOptions {
@@ -66,6 +67,10 @@ export class GoalStore {
           if (limits._tag === "None") {
             return yield* new GoalError({ reason: "invalid-input", message: "goal limits must be positive integers" })
           }
+          const continuation = input.continuation ?? "off"
+          if (Schema.decodeUnknownOption(GoalContinuation)(continuation)._tag === "None") {
+            return yield* new GoalError({ reason: "invalid-input", message: "continuation must be off or on" })
+          }
           const now = self.now()
           const goal: Goal = {
             schemaVersion: GOAL_SCHEMA_VERSION,
@@ -82,7 +87,7 @@ export class GoalStore {
             limits: limits.value,
             progress: { turns: 0, tokens: 0, noProgressTurns: 0 },
             revision: 1,
-            continuation: "off",
+            continuation,
           }
           yield* self.writeUnsafe(goal)
           return goal
@@ -114,7 +119,12 @@ export class GoalStore {
     })
   }
 
-  edit(sessionID: string, objective: string, budget?: GoalLimitsUpdate): Effect.Effect<Goal, GoalError> {
+  edit(
+    sessionID: string,
+    objective: string,
+    budget?: GoalLimitsUpdate,
+    continuation?: GoalContinuation,
+  ): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.transition(sessionID, (goal) => {
       const trimmed = objective.trim()
@@ -122,6 +132,9 @@ export class GoalStore {
       const parsed = budget === undefined ? undefined : Schema.decodeUnknownOption(GoalLimitsUpdate)(budget)
       if (parsed?._tag === "None") {
         return new GoalError({ reason: "invalid-input", message: "turn and token limits must be positive integers" })
+      }
+      if (continuation !== undefined && Schema.decodeUnknownOption(GoalContinuation)(continuation)._tag === "None") {
+        return new GoalError({ reason: "invalid-input", message: "continuation must be off or on" })
       }
       if (isTerminal(goal.status)) return invalidTransition(goal.status, "edit")
       const limits = parsed?.value ? { ...goal.limits, ...parsed.value } : goal.limits
@@ -135,6 +148,7 @@ export class GoalStore {
       return self.revise(goal, {
         objective: trimmed,
         limits,
+        ...(continuation !== undefined ? { continuation } : {}),
         ...(goal.status === "active" && reason ? { status: "budget_limited" as const, reason } : {}),
       })
     })

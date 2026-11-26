@@ -132,7 +132,7 @@ Atalho: `ctrl+shift+e`
 
 ### `/goal-workshop`
 
-Abre a oficina de Goal. Serve para criar ou editar o objetivo da sessão.
+Abre a oficina de Goal. Serve para criar ou editar o objetivo da sessão. A oficina mostra o opt-in de continuação e o estado visível, e não dispara revisão ao abrir. Os limites do piloto estão em `positronic/docs/guides/goal-continuation.md`.
 
 Atalho: `ctrl+shift+g`
 

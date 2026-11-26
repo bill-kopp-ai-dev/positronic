@@ -859,6 +859,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         minProgressTokens: number
       }
       reason?: string
+      revision: number
+      continuation: "off" | "on"
+      review?: { state: string; decision?: string; reason?: string }
     } => ({
       schemaVersion: 1 as const,
       id: current.id,
@@ -884,6 +887,17 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       },
       ...(current.reason !== undefined ? { reason: current.reason } : {}),
       ...(current.evidence !== undefined ? { evidence: current.evidence } : {}),
+      revision: current.revision ?? 1,
+      continuation: current.continuation ?? "off",
+      ...(current.review
+        ? {
+            review: {
+              state: current.review.state,
+              ...(current.review.decision !== undefined ? { decision: current.review.decision } : {}),
+              ...(current.review.reason !== undefined ? { reason: current.review.reason } : {}),
+            },
+          }
+        : {}),
     })
 
     const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: { params: { sessionID: string } }) {
@@ -946,13 +960,14 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const createGoal = Effect.fn("PositronicHttpApi.createGoal")(function* (ctx: {
       params: { sessionID: string }
-      payload: { projectKeyOrName?: string; objective: string }
+      payload: { projectKeyOrName?: string; objective: string; continuation?: "off" | "on" }
     }) {
       const created = yield* goal
         .create({
           sessionID: ctx.params.sessionID,
           ...(ctx.payload.projectKeyOrName !== undefined ? { projectKeyOrName: ctx.payload.projectKeyOrName } : {}),
           objective: ctx.payload.objective,
+          ...(ctx.payload.continuation !== undefined ? { continuation: ctx.payload.continuation } : {}),
         })
         .pipe(Effect.mapError(asGoalCreateError))
       return { goal: formatGoal(created) }
@@ -960,10 +975,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const editGoal = Effect.fn("PositronicHttpApi.editGoal")(function* (ctx: {
       params: { sessionID: string }
-      payload: { objective: string }
+      payload: { objective: string; continuation?: "off" | "on" }
     }) {
       const updated = yield* goal
-        .edit(ctx.params.sessionID, ctx.payload.objective)
+        .edit(ctx.params.sessionID, ctx.payload.objective, undefined, ctx.payload.continuation)
         .pipe(Effect.mapError(asGoalMutationError))
       return { goal: formatGoal(updated) }
     })

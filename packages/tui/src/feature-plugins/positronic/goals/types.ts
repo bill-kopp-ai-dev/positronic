@@ -47,6 +47,13 @@ export type GoalRecord = {
   }
   readonly reason?: string
   readonly evidence?: GoalEvidence
+  readonly revision?: number
+  readonly continuation?: "off" | "on"
+  readonly review?: {
+    readonly state: string
+    readonly decision?: string
+    readonly reason?: string
+  }
 }
 
 export type GoalReadResponse = { readonly goal?: GoalRecord }

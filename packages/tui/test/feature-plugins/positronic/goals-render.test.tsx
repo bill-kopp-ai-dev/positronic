@@ -7,6 +7,7 @@ import { GoalTabs } from "../../../src/feature-plugins/positronic/goals/tabs"
 import { parsePositiveInteger, parsePositiveMillionTokens } from "../../../src/feature-plugins/positronic/goals/limits"
 import { ConfirmGoal } from "../../../src/feature-plugins/positronic/goals/confirm"
 import type { GoalRecord } from "../../../src/feature-plugins/positronic/goals/types"
+import { continuationView } from "../../../src/feature-plugins/positronic/goals/presentation"
 import { api } from "./__fixtures__"
 
 const goal: GoalRecord = {
@@ -23,6 +24,18 @@ const goal: GoalRecord = {
   progress: { turns: 3, tokens: 1500, noProgressTurns: 0 },
   limits: { maxTurns: 25, maxDurationSeconds: 3600, maxTokens: 20_000, maxNoProgressTurns: 2, minProgressTokens: 100 },
 }
+
+test("continuation view names the visible review state", () => {
+  expect(continuationView({ ...goal, continuation: "on", review: { state: "started" } }).label).toBe("reviewing")
+  expect(continuationView({ ...goal, review: { state: "decided", reason: "waiting-human" } })).toMatchObject({
+    optIn: "off",
+    label: "waiting for a person",
+    reason: "waiting-human",
+  })
+  expect(continuationView({ ...goal, status: "paused", reason: "hold" }).label).toBe("paused")
+  expect(continuationView({ ...goal, status: "budget_limited", reason: "maximum turns reached" }).label).toBe("limited")
+  expect(continuationView({ ...goal, status: "complete" }).label).toBe("complete")
+})
 
 test("wide Goal Workshop shows one objective, status, limits, and only valid actions", async () => {
   const app = await testRender(
@@ -47,6 +60,8 @@ test("wide Goal Workshop shows one objective, status, limits, and only valid act
     expect(frame).toContain("OBJECTIVE")
     expect(frame).toContain(goal.objective)
     expect(frame.split(goal.objective).length - 1).toBe(1)
+    expect(frame).toContain("CONTINUATION")
+    expect(frame).toContain("Opt-in               off")
     expect(frame).toContain("LIMITS USED")
     expect(frame).not.toContain("No-progress turns")
     expect(frame).toContain("p pause · c clear")

@@ -26,6 +26,7 @@ export interface CreateGoalInput {
   readonly projectKeyOrName?: string
   readonly objective: string
   readonly limits?: Partial<GoalLimits>
+  readonly continuation?: GoalContinuation
 }
 
 export interface Interface {
@@ -61,7 +62,12 @@ export interface Interface {
    * @example const goal = yield* goals.edit("ses_123", "Ship the verified release.")
    * @adr 0009
    */
-  readonly edit: (sessionID: string, objective: string, budget?: GoalLimitsUpdate) => Effect.Effect<Goal, GoalError>
+  readonly edit: (
+    sessionID: string,
+    objective: string,
+    budget?: GoalLimitsUpdate,
+    continuation?: GoalContinuation,
+  ) => Effect.Effect<Goal, GoalError>
   /** Updates the configurable turn and token ceilings for a non-terminal goal. */
   readonly updateLimits: (sessionID: string, limits: GoalLimitsUpdate) => Effect.Effect<Goal, GoalError>
   /**
@@ -153,11 +159,12 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
         displayName: project.displayName,
         objective: input.objective,
         ...(input.limits ? { limits: input.limits } : {}),
+        ...(input.continuation !== undefined ? { continuation: input.continuation } : {}),
       }
       return yield* store.create(create)
     }),
     read: store.read.bind(store),
-    edit: store.edit.bind(store),
+    edit: (sessionID, objective, budget, continuation) => store.edit(sessionID, objective, budget, continuation),
     updateLimits: store.updateLimits.bind(store),
     pause: store.pause.bind(store),
     resume: store.resume.bind(store),

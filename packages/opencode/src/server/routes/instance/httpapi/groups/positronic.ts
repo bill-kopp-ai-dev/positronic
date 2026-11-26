@@ -366,6 +366,15 @@ const GoalSchema = Schema.Struct({
   }),
   reason: Schema.optional(Schema.String),
   evidence: Schema.optional(Goal.Schema.GoalEvidence),
+  revision: Schema.optional(Schema.Number),
+  continuation: Schema.optional(Schema.Literals(["off", "on"])),
+  review: Schema.optional(
+    Schema.Struct({
+      state: Schema.String,
+      decision: Schema.optional(Schema.String),
+      reason: Schema.optional(Schema.String),
+    }),
+  ),
 }).annotate({ identifier: "PositronicGoal" })
 
 const GoalReadResponse = Schema.Struct({
@@ -375,10 +384,12 @@ const GoalReadResponse = Schema.Struct({
 const GoalCreateRequest = Schema.Struct({
   projectKeyOrName: Schema.optional(Schema.String),
   objective: Schema.String,
+  continuation: Schema.optional(Schema.Literals(["off", "on"])),
 }).annotate({ identifier: "PositronicGoalCreateRequest" })
 
 const GoalEditRequest = Schema.Struct({
   objective: Schema.String,
+  continuation: Schema.optional(Schema.Literals(["off", "on"])),
 }).annotate({ identifier: "PositronicGoalEditRequest" })
 
 const GoalLimitsUpdateRequest = Goal.Schema.GoalLimitsUpdate.annotate({
@@ -1244,7 +1255,7 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.goal.create",
             summary: "Create a session goal",
             description:
-              "Create the sole non-terminal goal for a session. `projectKeyOrName` resolves the project through `Projects.Service.info`. Returns 409 when the session already has a non-terminal goal.",
+              "Create the sole non-terminal goal for a session. `projectKeyOrName` resolves the project through `Projects.Service.info`. `continuation` defaults to off. Returns 409 when the session already has a non-terminal goal.",
           }),
         ),
         HttpApiEndpoint.post("goalEdit", PositronicPaths.goalEdit, {
@@ -1262,7 +1273,7 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.goal.edit",
             summary: "Edit a session goal",
             description:
-              "Replace the objective of a non-terminal session goal. Returns 404 when no goal exists, 409 when the goal is terminal.",
+              "Replace the objective of a non-terminal session goal. An omitted `continuation` leaves the current opt-in. Returns 404 when no goal exists, 409 when the goal is terminal.",
           }),
         ),
         HttpApiEndpoint.post("goalLimits", PositronicPaths.goalLimits, {

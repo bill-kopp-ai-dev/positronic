@@ -611,6 +611,29 @@ describe("goal HTTP endpoints (live server)", () => {
           limits: { maxTurns: 40, maxTokens: 250_000 },
         })
 
+        yield* store.create({
+          sessionID: "ses_http_opt_in",
+          projectKey: "demo",
+          projectPath: "/projects/demo",
+          displayName: "Demo",
+          objective: "Keep going",
+          continuation: "on",
+        })
+        const opted = yield* Effect.promise(() => fetch(`${server.url}/experimental/positronic/goal/ses_http_opt_in`))
+        expect(opted.status).toBe(200)
+        const optedBody = (yield* Effect.promise(() => opted.json())) as {
+          goal: { continuation: string; progress: { turns: number; tokens: number; noProgressTurns: number }; review?: unknown }
+        }
+        expect(optedBody.goal.continuation).toBe("on")
+        expect(optedBody.goal.progress).toEqual({ turns: 0, tokens: 0, noProgressTurns: 0 })
+        expect(optedBody.goal.review).toBeUndefined()
+        const edited = yield* Effect.promise(() =>
+          post("ses_http_opt_in", "edit", { objective: "Keep going", continuation: "off" }),
+        )
+        expect(edited.status).toBe(200)
+        const editedBody = (yield* Effect.promise(() => edited.json())) as { goal: { continuation: string; objective: string } }
+        expect(editedBody.goal).toMatchObject({ continuation: "off", objective: "Keep going" })
+
         const workshopRead = yield* Effect.promise(() =>
           fetch(`${server.url}/experimental/positronic/goal/ses_http_complete`),
         )

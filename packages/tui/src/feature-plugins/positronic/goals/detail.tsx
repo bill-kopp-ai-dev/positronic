@@ -2,17 +2,25 @@
 import { For, Match, Show, Switch } from "solid-js"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Card, KeyChip, StatusBadge } from "../projects/chrome"
-import { actionHint, ageLabel, durationLabel, statusKind, statusLabel, timestamp } from "./presentation"
+import { actionHint, ageLabel, continuationView, durationLabel, statusKind, statusLabel, timestamp } from "./presentation"
 import type { DetailTab, GoalRecord } from "./types"
 import { formatMillionTokens, GoalLimitsPanel } from "./limits"
 
 function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
+  const view = continuationView(props.goal)
   return (
     <box flexDirection="column" width="100%">
       <box flexDirection="row" gap={2} paddingBottom={1}>
         <StatusBadge api={props.api} kind={statusKind(props.goal.status)} label={statusLabel(props.goal.status)} />
         <text fg={props.api.theme.current.textMuted}>{`Updated ${ageLabel(props.goal.updatedAt)}`}</text>
       </box>
+      <Card api={props.api} title="continuation">
+        <box flexDirection="column">
+          <text>{`Opt-in               ${view.optIn}`}</text>
+          <text>{`State                ${view.label}`}</text>
+          <Show when={view.reason}>{(reason) => <text>{`Reason               ${reason()}`}</text>}</Show>
+        </box>
+      </Card>
       <Card api={props.api} title="objective">
         <text>{props.goal.objective}</text>
       </Card>

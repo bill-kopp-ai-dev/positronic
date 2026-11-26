@@ -1,6 +1,6 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**Prioridade alta · Etapa 6 no checkout.** Integrar o `/goal` existente ao
+**Prioridade alta · Etapa 7 no checkout.** Integrar o `/goal` existente ao
 runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
 trabalho em segundo plano. Contexto, limites e evidência já existem no
 `Goal.Service`. A execução que os consome hoje é a do processor legado. O
@@ -278,20 +278,20 @@ mesmo recibo.
 
 ## Etapa 7 — CLI, HTTP, TUI e piloto
 
-- [ ] Estender o HTTP de goal com opt-in e campos de leitura: revisão,
+- [x] Estender o HTTP de goal com opt-in e campos de leitura: revisão,
   estado da revisão, motivo e saldos. `create` e `edit` aceitam o opt-in
   sem ligá-lo por omissão. Regenerar o client com `bun run generate` em
   `packages/client` se o HttpApi público mudar.
-- [ ] Estender a CLI `goal` para mostrar e alterar o opt-in no mesmo
+- [x] Estender a CLI `goal` para mostrar e alterar o opt-in no mesmo
   serviço. Manter `status`, `pause`, `resume` e `clear`.
-- [ ] No `/goal-workshop`, mostrar opt-in e o estado visível: revisando,
+- [x] No `/goal-workshop`, mostrar opt-in e o estado visível: revisando,
   aguardando humano, pausado, limitado ou concluído, com o motivo curto.
   Não disparar revisão ao abrir o workshop.
-- [ ] Piloto num `opencode serve` isolado, HOME temporário, provider de
+- [x] Piloto num `opencode serve` isolado, HOME temporário, provider de
   fixture. Goal ativo com opt-in, sessão que fica ociosa, uma continuação
   admitida, depois uma entrada humana que impede a revisão seguinte.
   Repetir com opt-in desligado e confirmar que o drain publica `idle`.
-- [ ] Documentar no guia da capability os limites do piloto: sem segundo
+- [x] Documentar no guia da capability os limites do piloto: sem segundo
   plano, sem herdar grants de agenda, uma revisão por fronteira, recuperação
   sem replay de efeito.
 
@@ -383,3 +383,5 @@ prompt recusa origem `goal`. Verificação com Bun 1.4.2: `packages/positronic-g
 Etapa 5 concluída no checkout em 2026-11-26. Cadeia `schedule` ou ambígua grava `wait` / `waiting-human` e não chama o modelo. A cadeia humana seguinte, com o mesmo opt-in e a mesma geração, revisa. `steer` ou `queue` humano durante a chamada descarta a decisão, contabiliza o uso e devolve o drain para promover a entrada humana. `steer` continua na frente pela seleção já existente. Geração diferente dispõe a continuação com `skipped` e motivo `goal revision changed`. A origem `goal` não carrega `scheduleID` nem grants; a primeira ferramenta usa a política da sessão, e o turno humano seguinte também. A sessão filha não lê o shard do pai. Duas retomadas concorrentes: uma conclui e a outra vê o goal já ativo. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 27/27; `packages/opencode` `goal-review` e `goal-idle-boundary` 15/15, o teste de grants do runtime V2 1/1 e `bun typecheck`. Etapas 6–8 pendentes.
 
 Etapa 6 concluída no checkout em 2026-11-26. `enforceBudget` aplica `maxTurns`, `maxTokens` e `maxDurationSeconds` antes do modelo e move para `budget_limited` sem somar uso. O carimbo de estagnação compara status, evidência e arquivos observados; texto não entra. `maxNoProgressTurns` continuations iguais pausam com `no-progress`. Cada fronteira chama o revisor uma vez; o turno de continuação só volta ao revisor quando o drain esvazia de novo. `recoverReview` lê o recibo: `started` vira `uncertain` e, se a chave `review` já existe, não soma de novo nem chama o modelo; `decided` readmite a mesma identidade; `admitted` pendente pede `wake` uma vez; `promoted` fica `uncertain` e não repete ferramenta. Interrupção grava `discarded` / `interrupted`. Desligar o opt-in conserva objetivo, saldo e recibo. A retomada manual da sessão não foi alterada. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 27/27 e `bun typecheck`; `packages/opencode` `goal-review` e `goal-idle-boundary` 23/23 e `bun typecheck`. Etapas 7–8 pendentes.
+
+Etapa 7 concluída no checkout em 2026-11-26. HTTP `create` e `edit` aceitam `continuation` e o omitido permanece desligado. A leitura devolve revisão, estado, motivo, opt-in e saldo. A CLI `goal status` mostra os mesmos campos; `goal continuation --set` altera o opt-in no `Goal.Service`. `status`, `pause`, `resume` e `clear` permanecem. O `/goal-workshop` mostra opt-in e o estado visível e só lê ao abrir. O piloto com HOME temporário admite uma continuação e a entrada humana seguinte não chama o modelo de novo; com opt-in desligado a fronteira recusa e o drain publica `idle`. O guia `positronic/docs/guides/goal-continuation.md` registra os limites. O HttpApi público do client em `packages/client` não inclui o grupo Positronic, então `bun run generate` não tem efeito nesta etapa. Verificação com Bun 1.4.2: `packages/opencode` `goal-pilot` 2/2, `goal-review` 22/22 e `bun typecheck`; `packages/tui` o teste de render do workshop; `packages/positronic-goal` `bun typecheck`. Etapa 8 pendente.
