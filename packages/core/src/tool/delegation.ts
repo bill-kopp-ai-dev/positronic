@@ -132,7 +132,7 @@ const layer = Layer.effectDiscard(
             agent: AgentV2.ID.make(input.agent),
             model: parent.model,
             mode: input.background ? "background" : "sync",
-            deadline: previous && (input.deadline === undefined || previous.deadline === now + budget) ? previous.deadline : now + budget,
+            deadline: previous?.deadline ?? now + budget,
             payload: input.prompt,
             rules: {
               parent: parentAgent?.permissions ?? [],

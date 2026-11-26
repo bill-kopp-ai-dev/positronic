@@ -50,9 +50,10 @@ run como autoridade. Goal adia revisão do pai enquanto a delegação ocupa slot
 O contrato não inclui delegação entre projetos, Location explícita, execução
 distribuída, wake automático do pai ou painel TUI. Não houve adaptação de fonte
 incorporada do OpenCode nesta entrega; portanto o catálogo não foi regenerado.
-O teste de endpoint V2 exercita a composição HTTP em fixture. Uma qualificação
-de instalação deve identificar release, launcher, serviço e HOME e executar o
-procedimento da ADR 0057/AGENTS.md antes de declarar o runtime instalado apto.
+O piloto de endpoint V2 ainda não foi comprovado: a fixture HTTP retorna 500
+antes de alcançar o provider. Uma qualificação de instalação só pode ocorrer
+depois dessa correção, identificando release, launcher, serviço e HOME e
+executando o procedimento da ADR 0057/AGENTS.md.
 
 ## Referências
 

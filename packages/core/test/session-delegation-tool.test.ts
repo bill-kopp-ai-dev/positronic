@@ -303,6 +303,36 @@ describe("DelegationTool", () => {
         yield* db.select().from(SessionInputTable).where(eq(SessionInputTable.session_id, SessionV2.ID.make(handle.childID))).all().pipe(Effect.orDie),
       ).toHaveLength(1)
       expect(wakes.filter((id) => id === handle.childID).length).toBe(1)
+      yield* Effect.sleep("20 millis")
+      expect(outputOf(yield* call(parent.id, true)).childID).toBe(handle.childID)
+      const parentRules = (yield* agents.get(AgentV2.ID.make("build")))?.permissions ?? []
+      const childRules = (yield* agents.get(AgentV2.ID.make("worker")))?.permissions ?? []
+      expect(
+        yield* delegation.authorizeTool({
+          sessionID: SessionV2.ID.make(handle.childID),
+          name: "edit",
+          action: "edit",
+          resource: "/project/file.ts",
+          declared: true,
+          rules: { parent: parentRules, child: childRules, location: [] },
+        }),
+      ).toBe(true)
+      yield* agents.transform((draft) => {
+        draft.update(AgentV2.ID.make("worker"), (agent) => {
+          agent.permissions = [{ action: "edit", resource: "*", effect: "deny" }]
+        })
+      })
+      const revokedChildRules = (yield* agents.get(AgentV2.ID.make("worker")))?.permissions ?? []
+      expect(
+        yield* delegation.authorizeTool({
+          sessionID: SessionV2.ID.make(handle.childID),
+          name: "edit",
+          action: "edit",
+          resource: "/project/file.ts",
+          declared: true,
+          rules: { parent: parentRules, child: revokedChildRules, location: [] },
+        }),
+      ).toBe(false)
     }),
   )
 

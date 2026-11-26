@@ -18,5 +18,6 @@ não desperta o pai; o pai consulta o resultado em seu turno seguinte.
 
 Para operação instalada, a superfície V2 deve ser exercitada depois de
 identificar release, launcher, serviço e HOME conforme o procedimento de
-[AGENTS.md](../../AGENTS.md). Este guia descreve o contrato do checkout, não
-qualifica uma instalação existente.
+[AGENTS.md](../../AGENTS.md). O piloto HTTP do checkout ainda retorna 500 antes
+de alcançar o provider; este guia descreve o contrato pretendido, não uma
+superfície V2 já qualificada.

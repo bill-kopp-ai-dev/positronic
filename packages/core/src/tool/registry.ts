@@ -6,6 +6,7 @@ import { AgentV2 } from "../agent"
 import { PermissionV2 } from "../permission"
 import { SessionMessage } from "../session/message"
 import { SessionSchema } from "../session/schema"
+import { SessionStore } from "../session/store"
 import { ToolOutputStore } from "../tool-output-store"
 import { Wildcard } from "../util/wildcard"
 import { ApplicationTools } from "./application-tools"
@@ -53,6 +54,8 @@ const registryLayer = Layer.effect(
   Effect.gen(function* () {
     const applications = yield* ApplicationTools.Service
     const resources = yield* ToolOutputStore.Service
+    const sessions = yield* SessionStore.Service
+    const agents = yield* AgentV2.Service
     type Registration = { readonly identity: object; readonly tool: AnyTool }
     const local = new Map<string, Array<{ readonly token: object; readonly registration: Registration }>>()
 
@@ -73,13 +76,25 @@ const registryLayer = Layer.effect(
         input.call.input && typeof input.call.input === "object" && "path" in input.call.input
           ? String(input.call.input.path)
           : "*"
+      const child = yield* agents.get(input.agent).pipe(Effect.option)
+      const session = yield* sessions.get(input.sessionID)
+      const parent = session?.parentID
+        ? yield* sessions.get(session.parentID)
+        : undefined
+      const parentAgent = parent?.agent
+        ? yield* agents.get(parent.agent).pipe(Effect.option)
+        : undefined
       const permitted = yield* DelegationGate.tool({
         sessionID: input.sessionID,
         name: input.call.name,
         action,
         resource,
         declared: declaredPermission(registration.tool) !== undefined,
-        rules: { parent: [], child: [], location: [] },
+        rules: {
+          parent: parentAgent?._tag === "Some" && parentAgent.value ? parentAgent.value.permissions : [],
+          child: child._tag === "Some" && child.value ? child.value.permissions : [],
+          location: [],
+        },
       })
       if (!permitted)
         return { result: { type: "error" as const, value: `Tool is outside delegated authority: ${input.call.name}` } }
@@ -197,11 +212,11 @@ function whollyDisabled(action: string, rules: PermissionV2.Ruleset) {
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
+  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node, SessionStore.node, AgentV2.node],
 })
 
 export const toolsNode = makeLocationNode({
   service: Tools.Service,
   layer,
-  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
+  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node, SessionStore.node, AgentV2.node],
 })
