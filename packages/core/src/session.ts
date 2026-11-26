@@ -190,6 +190,7 @@ export interface Interface {
     origin?: SessionInput.Origin
     resume?: boolean
   }) => Effect.Effect<SessionInput.Admitted, NotFoundError | PromptConflictError | SessionAdmission.Closed>
+  readonly input: (messageID: SessionMessage.ID) => Effect.Effect<SessionInput.Admitted | undefined>
   readonly shell: (input: {
     id?: EventV2.ID
     sessionID: SessionSchema.ID
@@ -535,6 +536,7 @@ const layer = Layer.effect(
           (lease) => lease.release,
         )),
       ),
+      input: Effect.fn("V2Session.input")((messageID) => SessionInput.find(db, messageID)),
       shell: Effect.fn("V2Session.shell")(function* () {
         return yield* new OperationUnavailableError({ operation: "shell" })
       }),

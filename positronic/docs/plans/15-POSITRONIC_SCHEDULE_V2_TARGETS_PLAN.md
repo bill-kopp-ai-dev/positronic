@@ -16,7 +16,7 @@ A segunda entrega acrescenta uma sessão filha por ocorrência.
   nas fases 3–5.
 - [x] **Fase 2 — Admissão durante um drain e promoção por origem.**
 - [x] **Fase 3 — Autorização durante a execução e fechamento do run.**
-- [ ] **Fase 4 — Dispatcher V2 e recuperação por identidade.**
+- [x] **Fase 4 — Dispatcher V2 e recuperação por identidade.**
 - [ ] **Fase 5 — CLI, HTTP, TUI e piloto em sessão existente.**
 - [ ] **Fase 6 — Uma sessão filha por ocorrência.** Depende do vínculo durável
   do [Plano 19](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md).
@@ -254,7 +254,25 @@ A integração com o revisor será exercitada quando o Plano 16 a consumir.
 
 ## Fase 4 — Dispatcher V2 e recuperação por identidade
 
-- [ ] Acrescentar um ramo V2 ao dispatcher existente. Fixar a intenção,
+Implementação concluída no checkout em 2026-11-25: o dispatcher consulta o
+recibo V2 por `runID` antes de redispatchar, delega a recuperação ao adapter e
+mantém um run aberto quando a admissão ainda aguarda wake. A admissão de
+recuperação reutiliza o `messageID`, payload, origem, alvo, revisão e escopo
+originais; uma entrada já existente é consultada por identidade em
+`SessionV2.input`. Wakes recuperados são executados em fibra escopada com o
+mesmo contexto de autorização, sem bloquear o tick.
+
+O lease por HOME é verificado pelo loop do servidor e novamente pelo
+dispatcher antes de claims e recuperação. Claims, transições condicionais e
+IDs estáveis impedem que um dono antigo finalize um estado novo. No startup,
+runs legados ainda abertos são marcados como `uncertain`, mas runs V2 com
+recibo permanecem abertos para reconciliação; uma cadeia V2 promovida ou com
+possível efeito nunca é repetida automaticamente e passa a `uncertain` quando
+não há evidência de execução ativa. A recuperação continua conservadora para
+payload, autorização, alvo, sessão e projeto alterados. Testes cobrem wake
+pendente, preservação do run V2 no startup, lease, identidade e não-replay.
+
+- [x] Acrescentar um ramo V2 ao dispatcher existente. Fixar a intenção,
   validar o alvo e a definição, admitir internamente via `SessionV2.prompt`
   com `delivery: "queue"` e `resume: false`, gravar o recibo e solicitar
   `SessionExecution.wake` se a entrada estiver pendente e elegível. Confirmar
@@ -263,27 +281,27 @@ A integração com o revisor será exercitada quando o Plano 16 a consumir.
   intervalo, manter a entrada de agenda pendente e liberar a seleção de
   trabalho humano elegível. Se só houver trabalho aguardando recibo,
   encerrar o drain até o próximo wake.
-- [ ] Usar o lease por HOME e verificar a posse por ocorrência antes de
+- [x] Usar o lease por HOME e verificar a posse por ocorrência antes de
   iniciar a entrega. Tornar as transições de run resistentes a troca de
   dono durante um tick. A exclusão em memória só coordena um processo.
   Combinar claims, transições condicionais e IDs estáveis para que o antigo
   dono não avance um estado mais novo nem crie uma segunda entrada. Evitar
   segurar o tick esperando o modelo; runs admitidos são observados e
   reconciliados enquanto o dispatcher continua processando ocorrências.
-- [ ] No startup e na perda de resposta, consultar `session_input` pela
+- [x] No startup e na perda de resposta, consultar `session_input` pela
   mensagem original e recuperar o recibo exato. Antes da admissão, repetir
   somente a intenção idêntica e ainda autorizada. Depois da admissão, emitir
   novo wake apenas se a entrada continuar pendente e elegível. Depois da
   promoção, reconciliar por evidência durável e marcar como incerto quando
   faltar desfecho. Manter a recuperação conservadora dos runs legados.
-- [ ] Definir retry explícito por etapa. Um bloqueio comprovadamente anterior
+- [x] Definir retry explícito por etapa. Um bloqueio comprovadamente anterior
   à entrega pode reutilizar o run sob as condições de identidade da Fase 1.
   Uma revisão ou payload alterado requer intenção nova e vinculada quando
   houver necessidade de reapresentar o trabalho. Um run V2 promovido ou com
   possível efeito permanece consultável e segue reconciliação. O retry
   legado com confirmação de possível duplicata fica restrito ao contrato
   que já o oferece.
-- [ ] Testar interrupção após claim, intenção, admissão, recibo, promoção,
+- [x] Testar interrupção após claim, intenção, admissão, recibo, promoção,
   autorização de ferramenta e antes de gravar o desfecho. Reiniciar no mesmo
   HOME de fixture, incluindo perda de lease e falha na gravação do recibo.
   Medir linhas no inbox, mensagens projetadas, pedidos ao provider e chamadas

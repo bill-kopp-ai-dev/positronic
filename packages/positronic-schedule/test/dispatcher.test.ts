@@ -175,4 +175,105 @@ describe("ScheduleDispatcher", () => {
     expect(await Effect.runPromise(store.acquireDispatcherLease("second", 1_700_000_001_000))).toBe(false)
     expect(await Effect.runPromise(store.acquireDispatcherLease("second", 1_700_000_015_000))).toBe(true)
   })
+
+  test("keeps an identified V2 run open while recovery is still pending", async () => {
+    const { home, store } = await setup()
+    const created = await Effect.runPromise(store.create({
+      name: "recover-v2",
+      kind: "once",
+      runAt: 1_700_000_001_000,
+      trigger: "wake_session",
+      prompt: "Recover the report.",
+      target: {
+        generation: "v2",
+        sessionID: "ses_123",
+        projectKey: "project",
+        projectPath: "/tmp/project",
+      },
+    }))
+    const run = await Effect.runPromise(store.claimDue(created.schedule.id, 1_700_000_001_000))
+    if (!run) throw new Error("run was not claimed")
+    await Effect.runPromise(store.recordV2Intent({
+      receipt: {
+        scheduleID: created.schedule.id,
+        runID: run.id,
+        occurrenceAt: run.startedAt,
+        action: "wake_session",
+        generation: "v2",
+        revision: "revision",
+        authorizationScope: created.schedule.id,
+        sessionID: "ses_123",
+        sessionDirectory: "/tmp/project/session",
+        projectKey: "project",
+        projectPath: "/tmp/project",
+        messageID: "msg_recover",
+        delivery: "queue",
+      },
+      payload: created.schedule.prompt,
+    }))
+    let recovered = 0
+    const dispatcher = makeDispatcher({
+      home,
+      now: () => 1_700_000_001_000,
+      trigger: () => Effect.succeed({ status: "succeeded" as const }),
+      recover: () => Effect.sync(() => {
+        recovered += 1
+        return { status: "pending" as const, detail: "wake still in flight" }
+      }),
+    })
+
+    const outcome = await Effect.runPromise(dispatcher.tick())
+    expect(outcome[0]).toMatchObject({ status: "pending", runID: run.id })
+    expect(recovered).toBe(1)
+    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.status).toBe("running")
+  })
+
+  test("startup recovery marks legacy runs uncertain but preserves V2 receipts", async () => {
+    const { store } = await setup()
+    const legacy = await Effect.runPromise(store.create({
+      name: "legacy-open",
+      kind: "once",
+      runAt: 1_700_000_001_000,
+      trigger: "notify_only",
+      prompt: "Legacy.",
+    }))
+    const v2 = await Effect.runPromise(store.create({
+      name: "v2-open",
+      kind: "once",
+      runAt: 1_700_000_001_000,
+      trigger: "wake_session",
+      prompt: "V2.",
+      target: {
+        generation: "v2",
+        sessionID: "ses_123",
+        projectKey: "project",
+        projectPath: "/tmp/project",
+      },
+    }))
+    const legacyRun = await Effect.runPromise(store.claimDue(legacy.schedule.id, 1_700_000_001_000))
+    const v2Run = await Effect.runPromise(store.claimDue(v2.schedule.id, 1_700_000_001_000))
+    if (!legacyRun || !v2Run) throw new Error("runs were not claimed")
+    await Effect.runPromise(store.recordV2Intent({
+      receipt: {
+        scheduleID: v2.schedule.id,
+        runID: v2Run.id,
+        occurrenceAt: v2Run.startedAt,
+        action: "wake_session",
+        generation: "v2",
+        revision: "revision",
+        authorizationScope: v2.schedule.id,
+        sessionID: "ses_123",
+        sessionDirectory: "/tmp/project/session",
+        projectKey: "project",
+        projectPath: "/tmp/project",
+        messageID: "msg_open",
+        delivery: "queue",
+      },
+      payload: v2.schedule.prompt,
+    }))
+
+    expect(await Effect.runPromise(store.markRunningUncertain())).toBe(1)
+    expect((await Effect.runPromise(store.history(legacy.schedule.id)))[0]?.status).toBe("uncertain")
+    expect((await Effect.runPromise(store.history(v2.schedule.id)))[0]?.status).toBe("running")
+  })
 })

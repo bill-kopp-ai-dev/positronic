@@ -33,6 +33,7 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
 
   const dispatcher = Schedule.Dispatcher.makeDispatcher({
     home,
+    owner,
     trigger: (schedule, run) => Effect.gen(function* () {
       if (schedule.trigger !== "wake_session") {
         return { status: "skipped" as const, detail: `${schedule.trigger} has no runtime adapter` }
@@ -275,6 +276,69 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
           : { status: "failed" as const, detail: "session turn ended with an assistant error" }
       }
       return { status: "succeeded" as const, detail: `session turn completed for ${schedule.sessionID}` }
+    }),
+    recover: (schedule, run, receipt) => Effect.gen(function* () {
+      if (schedule.target?.generation !== "v2" || !receipt) return { status: "uncertain" as const, detail: "missing V2 recovery identity" }
+      const resolved = yield* V2Target.resolveV2Target(
+        schedule.target,
+        sessionsV2,
+        projects,
+        upstreamProjects,
+      ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.option)
+      if (Option.isNone(resolved) ||
+        receipt.scheduleID !== schedule.id ||
+        receipt.runID !== run.id ||
+        receipt.revision !== schedule.approvalFingerprint ||
+        receipt.sessionID !== resolved.value.sessionID ||
+        receipt.sessionDirectory !== resolved.value.sessionDirectory ||
+        receipt.projectPath !== resolved.value.projectPath ||
+        Schedule.Authorization.authorizationState(schedule) !== "current") {
+        if (receipt.stage !== "intent-recorded") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
+        return { status: "uncertain" as const, detail: "V2 recovery identity or authorization changed" }
+      }
+
+      const grants = schedule.grants ?? []
+      const state: ScheduleAuthorizationContext["state"] = { hadAuthorizedTool: false }
+      const context: ScheduleAuthorizationContext = {
+        scheduleID: schedule.id,
+        runID: run.id,
+        projectPath: resolved.value.projectPath,
+        grants,
+        state,
+      }
+      const input = yield* sessionsV2.input(SessionMessage.ID.make(receipt.messageID))
+      const payloadHash = new Bun.CryptoHasher("sha256").update(schedule.prompt).digest("hex")
+      if (receipt.payloadHash !== payloadHash) {
+        if (receipt.stage !== "intent-recorded") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
+        return { status: "uncertain" as const, detail: "V2 recovery payload changed" }
+      }
+      if (!input && receipt.stage === "intent-recorded") {
+        const admitted = yield* sessionsV2.prompt({
+          id: SessionMessage.ID.make(receipt.messageID),
+          sessionID: resolved.value.sessionID,
+          prompt: { text: schedule.prompt },
+          delivery: "queue",
+          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
+          resume: false,
+        }).pipe(Effect.provideService(ScheduleAuthorization, context))
+        yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", admitted.admittedSeq)
+        yield* sessionsV2.resume(resolved.value.sessionID).pipe(
+          Effect.provideService(ScheduleAuthorization, context),
+          Effect.forkIn(scope, { startImmediately: true }),
+        )
+        return { status: "pending" as const, detail: "V2 admission recovered; execution wake requested" }
+      }
+      if (input?.promotedSeq === undefined && receipt.stage === "admitted") {
+        yield* sessionsV2.resume(resolved.value.sessionID).pipe(
+          Effect.provideService(ScheduleAuthorization, context),
+          Effect.forkIn(scope, { startImmediately: true }),
+        )
+        return { status: "pending" as const, detail: "V2 input remains pending; execution wake requested" }
+      }
+      if (yield* sessionsV2.active.pipe(Effect.map((active) => active.has(resolved.value.sessionID))))
+        return { status: "pending" as const, detail: "V2 execution is still active" }
+      if (receipt.stage !== "uncertain") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
+      return { status: "uncertain" as const, detail: "V2 execution was promoted before restart; operator review required" }
     }),
   })
 

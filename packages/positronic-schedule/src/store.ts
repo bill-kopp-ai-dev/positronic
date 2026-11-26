@@ -585,7 +585,7 @@ export class ScheduleStore {
         try {
           return db.transaction(() => {
             const rows = db.query<{ id: string; attempts: number }, []>(
-              "SELECT id, attempts FROM schedule_runs WHERE status = 'running'",
+              "SELECT schedule_runs.id, schedule_runs.attempts FROM schedule_runs LEFT JOIN schedule_v2_receipts ON schedule_v2_receipts.run_id = schedule_runs.id WHERE schedule_runs.status = 'running' AND schedule_v2_receipts.run_id IS NULL",
             ).all()
             const now = self.now()
             const update = db.prepare(
