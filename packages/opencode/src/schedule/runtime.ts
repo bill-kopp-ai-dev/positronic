@@ -115,7 +115,9 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
           ...(parent.value.model ? { model: parent.value.model } : {}),
           location: { directory: AbsolutePath.make(resolved.value.sessionDirectory) },
         }).pipe(Effect.option)
-        if (Option.isNone(child) || child.value.parentID !== resolved.value.sessionID || child.value.projectID !== parent.value.projectID) {
+        if (Option.isNone(child) || child.value.parentID !== resolved.value.sessionID ||
+          child.value.projectID !== parent.value.projectID || child.value.location.directory !== resolved.value.sessionDirectory ||
+          child.value.agent !== parent.value.agent || JSON.stringify(child.value.model) !== JSON.stringify(parent.value.model)) {
           yield* schedules.transitionV2Receipt(run.id, receipt.stage, "failed")
           return { status: "failed" as const, detail: "V2 child session identity did not match its parent" }
         }
@@ -306,24 +308,44 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
       const childSessionID = receipt.childSessionID
         ? SessionV2.SessionSchema.ID.make(receipt.childSessionID)
         : SessionV2.SessionSchema.ID.make(receipt.sessionID)
-      const child = receipt.childSessionID
+      const existingChild = receipt.childSessionID
         ? yield* sessionsV2.get(childSessionID).pipe(Effect.option)
         : Option.none()
+      const validChild = Option.isSome(resolved) && Option.isSome(existingChild) &&
+        existingChild.value.parentID === resolved.value.sessionID &&
+        existingChild.value.projectID === resolved.value.projectID &&
+        existingChild.value.location.directory === resolved.value.sessionDirectory
       if (Option.isNone(resolved) ||
         receipt.scheduleID !== schedule.id ||
         receipt.runID !== run.id ||
         receipt.revision !== schedule.approvalFingerprint ||
         (receipt.childSessionID
           ? receipt.parentSessionID !== resolved.value.sessionID ||
-            Option.isNone(child) ||
-            child.value.parentID !== resolved.value.sessionID ||
-            child.value.projectID !== resolved.value.projectID
+            (Option.isNone(existingChild) && receipt.stage !== "intent-recorded") ||
+            (Option.isSome(existingChild) && !validChild)
           : receipt.sessionID !== resolved.value.sessionID) ||
         receipt.sessionDirectory !== resolved.value.sessionDirectory ||
         receipt.projectPath !== resolved.value.projectPath ||
         Schedule.Authorization.authorizationState(schedule) !== "current") {
         if (receipt.stage !== "intent-recorded") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
         return { status: "uncertain" as const, detail: "V2 recovery identity or authorization changed" }
+      }
+
+      if (receipt.childSessionID && Option.isNone(existingChild)) {
+        const parent = yield* sessionsV2.get(resolved.value.sessionID).pipe(Effect.option)
+        if (Option.isNone(parent)) return { status: "uncertain" as const, detail: "V2 parent session unavailable during child creation recovery" }
+        const adopted = yield* sessionsV2.create({
+          id: childSessionID,
+          exact: true,
+          parentID: resolved.value.sessionID,
+          ...(parent.value.agent ? { agent: parent.value.agent } : {}),
+          ...(parent.value.model ? { model: parent.value.model } : {}),
+          location: { directory: AbsolutePath.make(resolved.value.sessionDirectory) },
+        }).pipe(Effect.option)
+        if (Option.isNone(adopted) || adopted.value.parentID !== resolved.value.sessionID ||
+          adopted.value.projectID !== resolved.value.projectID || adopted.value.location.directory !== resolved.value.sessionDirectory ||
+          adopted.value.agent !== parent.value.agent || JSON.stringify(adopted.value.model) !== JSON.stringify(parent.value.model))
+          return { status: "uncertain" as const, detail: "V2 child creation recovery found a conflicting identity" }
       }
 
       const grants = schedule.grants ?? []
@@ -344,27 +366,27 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
       if (!input && receipt.stage === "intent-recorded") {
         const admitted = yield* sessionsV2.prompt({
           id: SessionMessage.ID.make(receipt.messageID),
-          sessionID: childSessionID!,
+          sessionID: childSessionID,
           prompt: { text: schedule.prompt },
           delivery: "queue",
           origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
           resume: false,
         }).pipe(Effect.provideService(ScheduleAuthorization, context))
         yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", admitted.admittedSeq)
-        yield* sessionsV2.resume(childSessionID!).pipe(
+        yield* sessionsV2.resume(childSessionID).pipe(
           Effect.provideService(ScheduleAuthorization, context),
           Effect.forkIn(scope, { startImmediately: true }),
         )
         return { status: "pending" as const, detail: "V2 admission recovered; execution wake requested" }
       }
       if (input?.promotedSeq === undefined && receipt.stage === "admitted") {
-        yield* sessionsV2.resume(childSessionID!).pipe(
+        yield* sessionsV2.resume(childSessionID).pipe(
           Effect.provideService(ScheduleAuthorization, context),
           Effect.forkIn(scope, { startImmediately: true }),
         )
         return { status: "pending" as const, detail: "V2 input remains pending; execution wake requested" }
       }
-      if (yield* sessionsV2.active.pipe(Effect.map((active) => active.has(childSessionID!))))
+      if (yield* sessionsV2.active.pipe(Effect.map((active) => active.has(childSessionID))))
         return { status: "pending" as const, detail: "V2 execution is still active" }
       if (receipt.stage !== "uncertain") yield* schedules.transitionV2Receipt(run.id, receipt.stage, "uncertain")
       return { status: "uncertain" as const, detail: "V2 execution was promoted before restart; operator review required" }

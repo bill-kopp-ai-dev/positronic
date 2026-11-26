@@ -420,6 +420,21 @@ mesmo pai, e execução na filha ocupada/ociosa. A recuperação por identidade 
 protegida por typecheck e pelos testes de recibo idempotente; uma queda real
 entre criação e recibo requer fixture de restart do Plano 19.
 
+### Revisão de código — 2026-11-26
+
+Revisão dos deltas de runtime, persistência, superfícies e testes registrados
+pelas fases 1–6. Foi corrigida uma lacuna no recovery da Fase 6: a queda após
+gravar a intenção e antes da criação da filha agora permite criar/adotar a
+filha pelo ID previsto, somente enquanto o recibo ainda está em
+`intent-recorded`. Se a filha já existir, sua relação pai, projeto, diretório,
+agente e modelo são conferidos antes da admissão. Filha ausente depois de uma
+etapa posterior à intenção continua incerta e não reinicia execução.
+
+Verificação após a correção: `packages/opencode` — `bun typecheck` e piloto
+HTTP V2 ocioso/ocupado, 1/1; `git diff --check`. A matriz de queda após criação,
+após recibo e após admissão ainda precisa de fixture de restart real; não foi
+considerada provada por esta revisão.
+
 ## Verificações e registro de execução
 
 Executar suítes afetadas com **Bun 1.4.2**, a partir dos respectivos pacotes.
