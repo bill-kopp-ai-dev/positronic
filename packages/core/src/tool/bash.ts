@@ -13,6 +13,8 @@ import { AppProcess } from "../process"
 import { PermissionV2 } from "../permission"
 import { BackgroundJob } from "../background-job"
 import { PositiveInt } from "../schema"
+import { ShellJobDelivery } from "../shell-job-delivery"
+import { ShellJobQuery } from "../shell-job-query"
 import { ShellJobReceipt } from "../shell-job-receipt"
 import { ShellSupervisor } from "../shell-supervisor"
 import { ToolOutputStore } from "../tool-output-store"
@@ -21,6 +23,8 @@ import { Tool } from "./tool"
 import { Tools } from "./tools"
 
 export const name = "bash"
+export const queryName = "shell_job"
+export const cancelName = "shell_job_cancel"
 export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
 export const MAX_TIMEOUT_MS = 10 * 60 * 1_000
 export const MAX_DEADLINE_MS = 30 * 60 * 1_000
@@ -69,6 +73,27 @@ const Output = Schema.Struct({
 
 type Output = typeof Output.Type
 
+const JobInput = Schema.Struct({
+  id: Schema.String.annotate({ description: "Shell job id returned by a background bash call from this session." }),
+})
+
+const JobOutput = Schema.Struct({
+  id: Schema.String,
+  state: Schema.Literals(["reserved", "running", "completed", "error", "cancelled", "uncertain"]),
+  output: Schema.String,
+  reason: Schema.String.pipe(Schema.optional),
+  phrase: Schema.String.pipe(Schema.optional),
+  cancelRequested: Schema.Boolean,
+})
+
+type JobOutput = typeof JobOutput.Type
+
+const jobModel = (output: JobOutput) => {
+  const phrase = output.phrase ? `\n${output.phrase}` : ""
+  const reason = output.reason ? ` (${output.reason})` : ""
+  return `Shell job ${output.id} is ${output.state}${reason}.${phrase}\n${output.output}`
+}
+
 const defaultShell = () => (process.platform === "win32" ? (process.env.COMSPEC ?? "cmd.exe") : "/bin/sh")
 
 const modelOutput = (output: Output) => {
@@ -96,7 +121,7 @@ const modelOutput = (output: Output) => {
 // TODO: Add plugin shell.env environment augmentation once V2 plugin hooks exist.
 // TODO: Add durable/live progress metadata streaming for long-running commands once V2 tool invocation progress context is wired.
 // TODO: Persist background job status and define restart recovery before exposing remote observation.
-// TODO: Re-add model-facing background launch only with owner-bound get/wait/cancel tools and completion delivery.
+// TODO: Add a model-facing wait tool only after the owner-bound get and cancel tools have a product consumer.
 // TODO: Add HTTP background-job observation only after durable status, restart recovery, and authorization are defined.
 // TODO: Revisit process-group cleanup and platform coverage with shell-specific tests if current AppProcess semantics do not fully cover it.
 // TODO: Revisit binary output handling if stdout/stderr decoding is text-only.
@@ -130,8 +155,32 @@ const layer = Layer.effectDiscard(
     const store = yield* ToolOutputStore.Service
     const supervisor = yield* ShellSupervisor.make()
 
+    const jobTool = (cancel: boolean) =>
+      Tool.make({
+        description: cancel
+          ? "Cancel one background shell job owned by this session and Location. A refused id returns no output and no command."
+          : "Read one background shell job owned by this session and Location. A refused id returns no output and no command.",
+        input: JobInput,
+        output: JobOutput,
+        toModelOutput: ({ output }) => [{ type: "text", text: jobModel(output) }],
+        execute: (input, context) =>
+          Effect.gen(function* () {
+            const target = yield* mutation.resolve({ path: ".", kind: "directory" })
+            const directory = receiptDirectory()
+            if (cancel)
+              return yield* ShellJobQuery.cancel(directory, input.id, context.sessionID, target.canonical, supervisor.cancel)
+            return yield* ShellJobQuery.read(directory, input.id, context.sessionID, target.canonical)
+          }).pipe(
+            Effect.mapError((error) =>
+              error instanceof ToolFailure ? error : new ToolFailure({ message: ShellJobDelivery.REFUSAL }),
+            ),
+          ),
+      })
+
     yield* tools
       .register({
+        [queryName]: Tool.withPermission(jobTool(false), name),
+        [cancelName]: Tool.withPermission(jobTool(true), name),
         [name]: Tool.make({
           description: `Execute one shell command string with the host user's filesystem, process, and network authority. The active Location is the default working directory. Relative workdir values resolve from that Location. External workdir values require external_directory approval; best-effort command-argument path warnings are advisory only. Timeout values are milliseconds (default: ${DEFAULT_TIMEOUT_MS}; maximum: ${MAX_TIMEOUT_MS}) and end the process unless background is true. background true requires deadline, an absolute cap up to ${MAX_DEADLINE_MS} ms, and then timeout is only the wait. Uses the configured shell when set; otherwise uses /bin/sh on POSIX and COMSPEC or cmd.exe on Windows.`,
           input: Input,

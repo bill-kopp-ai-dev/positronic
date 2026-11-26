@@ -15,6 +15,7 @@ import { AppProcess } from "@opencode-ai/core/process"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { BashTool } from "@opencode-ai/core/tool/bash"
+import { ShellJobDelivery } from "@opencode-ai/core/shell-job-delivery"
 import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
 import { ToolRegistry } from "@opencode-ai/core/tool/registry"
 import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
@@ -152,13 +153,14 @@ describe("BashTool", () => {
         return withTool(tmp.path, (registry) =>
           Effect.gen(function* () {
             const definitions = yield* toolDefinitions(registry)
-            expect(definitions.map((tool) => tool.name)).toEqual(["bash"])
-            expect(definitions[0]?.inputSchema).toHaveProperty("properties.background")
-            expect(definitions[0]?.inputSchema).toHaveProperty("properties.deadline")
-            expect(definitions[0]?.inputSchema).not.toHaveProperty("properties.description")
-            expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.output")
-            expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.command")
-            expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.cwd")
+            expect(definitions.map((tool) => tool.name).sort()).toEqual(["bash", "shell_job", "shell_job_cancel"])
+            const bash = definitions.find((tool) => tool.name === "bash")
+            expect(bash?.inputSchema).toHaveProperty("properties.background")
+            expect(bash?.inputSchema).toHaveProperty("properties.deadline")
+            expect(bash?.inputSchema).not.toHaveProperty("properties.description")
+            expect(bash?.outputSchema).not.toHaveProperty("properties.output")
+            expect(bash?.outputSchema).not.toHaveProperty("properties.command")
+            expect(bash?.outputSchema).not.toHaveProperty("properties.cwd")
             expect(yield* toolDefinitions(registry, [{ action: "bash", resource: "*", effect: "deny" }])).toEqual([])
             expect(yield* settleTool(registry, call({ command: "pwd" }))).toEqual({
               result: {
@@ -548,6 +550,98 @@ describe("BashTool", () => {
           },
           (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
         ),
+      15_000,
+    )
+
+    it.live("lets the owner read a delivered result and refuses another owner", () =>
+      Effect.acquireUseRelease(
+        Effect.promise(() => tmpdir()),
+        (tmp) => {
+          reset()
+          const id = `call-bg-read-${Date.now()}`
+          const secret = `owner-secret-${id}`
+          const read = (directory: string, reader: typeof sessionID) =>
+            withTool(
+              directory,
+              (registry) =>
+                settleTool(registry, {
+                  sessionID: reader,
+                  ...toolIdentity,
+                  call: { type: "tool-call" as const, id: `read-${reader}`, name: "shell_job", input: { id } },
+                }),
+              LayerNode.compile(AppProcess.node),
+            )
+          return withTool(
+            tmp.path,
+            (registry) =>
+              settleTool(
+                registry,
+                call({ command: `printf ${secret}`, background: true, deadline: 5_000, timeout: 2_000 }, id),
+              ),
+            LayerNode.compile(AppProcess.node),
+          ).pipe(
+            Effect.andThen(() => read(tmp.path, sessionID)),
+            Effect.andThen((settled) =>
+              Effect.gen(function* () {
+                expect(settled.output?.structured).toMatchObject({ id, state: "completed" })
+                expect(settled.result).toMatchObject({ type: "text", value: expect.stringContaining(secret) })
+                const delivered = path.join(BashTool.receiptDirectory(), `${id}.delivered`)
+                const first = yield* Effect.promise(() => fs.readFile(delivered, "utf8"))
+                expect(first).toContain(secret)
+                expect(first).not.toContain("printf")
+                const again = yield* read(tmp.path, sessionID)
+                expect(yield* Effect.promise(() => fs.readFile(delivered, "utf8"))).toBe(first)
+                expect(again.output?.structured).toMatchObject({ state: "completed" })
+                const other = yield* read(tmp.path, SessionV2.ID.make("ses_bash_other_owner"))
+                expect(other.result).toEqual({ type: "error", value: ShellJobDelivery.REFUSAL })
+                const elsewhere = yield* Effect.promise(() => tmpdir())
+                const moved = yield* read(elsewhere.path, sessionID)
+                expect(moved.result).toEqual({ type: "error", value: ShellJobDelivery.REFUSAL })
+                expect(JSON.stringify(other.result)).not.toContain(secret)
+                expect(JSON.stringify(moved.result)).not.toContain(secret)
+                yield* Effect.promise(() => elsewhere[Symbol.asyncDispose]())
+              }),
+            ),
+          )
+        },
+        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+      ),
+    )
+
+    it.live("cancels a running job for the owning session", () =>
+      Effect.acquireUseRelease(
+        Effect.promise(() => tmpdir()),
+        (tmp) => {
+          reset()
+          const id = `call-bg-cancel-${Date.now()}`
+          const marker = path.join(tmp.path, "marker")
+          const command = `while true; do printf c >> ${JSON.stringify(marker)}; sleep 0.05; done`
+          return withTool(
+            tmp.path,
+            (registry) =>
+              settleTool(registry, call({ command, background: true, timeout: 200, deadline: 20_000 }, id)).pipe(
+                Effect.andThen(() =>
+                  settleTool(registry, {
+                    sessionID,
+                    ...toolIdentity,
+                    call: { type: "tool-call" as const, id: `cancel-${id}`, name: "shell_job_cancel", input: { id } },
+                  }),
+                ),
+              ),
+            LayerNode.compile(AppProcess.node),
+          ).pipe(
+            Effect.andThen((settled) =>
+              Effect.gen(function* () {
+                expect(settled.output?.structured).toMatchObject({ id, state: "cancelled", cancelRequested: true })
+                const size = (yield* Effect.promise(() => fs.stat(marker))).size
+                yield* Effect.sleep("300 millis")
+                expect((yield* Effect.promise(() => fs.stat(marker))).size).toBe(size)
+              }),
+            ),
+          )
+        },
+        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+      ),
       15_000,
     )
 

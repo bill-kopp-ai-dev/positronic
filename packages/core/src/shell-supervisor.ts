@@ -6,6 +6,7 @@ import type { Closeable } from "effect/Scope"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 import { BackgroundJob } from "./background-job"
 import { AppProcess } from "./process"
+import { ShellJobDelivery } from "./shell-job-delivery"
 import { ShellJobReceipt } from "./shell-job-receipt"
 
 export type LaunchInput = {
@@ -62,7 +63,10 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
         const receipt = Exit.isSuccess(attempted)
           ? attempted.value
           : yield* ShellJobReceipt.get(live.directory, live.id, Date.now())
-        if (receipt) yield* Deferred.succeed(live.done, receipt).pipe(Effect.ignore)
+        if (receipt) {
+          yield* ShellJobDelivery.attach(live.directory, receipt)
+          yield* Deferred.succeed(live.done, receipt).pipe(Effect.ignore)
+        }
         yield* SynchronizedRef.update(lives, (map) => {
           const next = new Map(map)
           next.delete(live.id)
