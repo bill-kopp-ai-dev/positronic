@@ -10,6 +10,11 @@ import { SessionPrompt } from "@/session/prompt"
 import { MessageID, PartID, SessionID } from "@/session/schema"
 import { ScheduleAuthorization } from "./authorization-context"
 import type { ScheduleAuthorizationContext } from "./authorization-context"
+import { SessionV2 } from "@opencode-ai/core/session"
+import { SessionMessage } from "@opencode-ai/core/session/message"
+import { Projects } from "@positronic/projects"
+import { V2Target } from "./v2-target"
+import { FSUtil } from "@positronic/opencode-core/fs-util"
 
 const home = Paths.resolvePositronicPaths().home
 
@@ -19,6 +24,10 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
   const instances = yield* InstanceStore.Service
   const sessions = yield* Session.Service
   const prompts = yield* SessionPrompt.Service
+  const sessionsV2 = yield* SessionV2.Service
+  const projects = yield* Projects.Service
+  const upstreamProjects = yield* ProjectV2.Service
+  const fs = yield* FSUtil.Service
   const scope = yield* Scope.Scope
   const owner = crypto.randomUUID()
 
@@ -27,6 +36,136 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
     trigger: (schedule, run) => Effect.gen(function* () {
       if (schedule.trigger !== "wake_session") {
         return { status: "skipped" as const, detail: `${schedule.trigger} has no runtime adapter` }
+      }
+      if (schedule.target?.generation === "v2") {
+        const resolved = yield* V2Target.resolveV2Target(
+          schedule.target,
+          sessionsV2,
+          projects,
+          upstreamProjects,
+        ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.option)
+        if (Option.isNone(resolved)) return { status: "skipped" as const, detail: "V2 target unavailable" }
+
+        const authorization = Schedule.Authorization.authorizationState(schedule)
+        const approved = authorization === "current"
+        const grants = approved ? schedule.grants ?? [] : []
+        if (!approved) {
+          return {
+            status: authorization === "grants-absent" ? "blocked" as const : "skipped" as const,
+            detail: `schedule authorization is ${authorization}`,
+            reasonCode: authorization === "grants-absent" ? "grants-absent" as const : "approval-stale" as const,
+          }
+        }
+        const decision = yield* Schedule.Policy.gateTrigger(
+          policy,
+          schedule.name,
+          schedule.trigger,
+          resolved.value.sessionID,
+          resolved.value.projectPath,
+          run.id,
+          [
+            ...grants.map((grant) => ({ ...grant, action: "allow" as const })),
+            ...(approved ? [{ permission: `schedule.trigger.${schedule.trigger}`, pattern: schedule.name, action: "allow" as const }] : []),
+          ],
+          schedule.id,
+        )
+        if (!decision.allowed) {
+          const reasonCode = decision.status === "skipped"
+            ? "policy-deny" as const
+            : authorization === "current" ? "policy-ask" as const : authorization
+          return {
+            status: decision.status ?? "skipped",
+            detail: decision.reason ?? "policy did not allow trigger",
+            reasonCode,
+          }
+        }
+
+        const messageID = SessionMessage.ID.make(`msg_${run.id.replaceAll("-", "")}`)
+        const receipt = yield* schedules.recordV2Intent({
+          receipt: {
+            scheduleID: schedule.id,
+            runID: run.id,
+            occurrenceAt: run.startedAt,
+            action: "wake_session",
+            generation: "v2",
+            revision: schedule.approvalFingerprint!,
+            authorizationScope: schedule.id,
+            sessionID: resolved.value.sessionID,
+            sessionDirectory: resolved.value.sessionDirectory,
+            projectKey: resolved.value.projectKey,
+            projectPath: resolved.value.projectPath,
+            ...(resolved.value.placementRevision === undefined ? {} : { placementRevision: resolved.value.placementRevision }),
+            messageID,
+            delivery: "queue",
+          },
+          payload: schedule.prompt,
+        })
+        const authorizationState: ScheduleAuthorizationContext["state"] = { hadAuthorizedTool: false }
+        const context: ScheduleAuthorizationContext = {
+          scheduleID: schedule.id,
+          runID: run.id,
+          projectPath: resolved.value.projectPath,
+          grants,
+          state: authorizationState,
+          validate: () => Effect.gen(function* () {
+            const current = yield* schedules.get(schedule.name)
+            if (
+              !current.schedule.enabled ||
+              !Schedule.Authorization.hasCurrentAuthorization(current.schedule) ||
+              JSON.stringify(current.schedule.target) !== JSON.stringify(schedule.target) ||
+              current.schedule.approvalFingerprint !== schedule.approvalFingerprint ||
+              current.schedule.target?.generation !== "v2"
+            ) return false
+            const fresh = yield* V2Target.resolveV2Target(current.schedule.target, sessionsV2, projects, upstreamProjects).pipe(
+              Effect.provideService(FSUtil.Service, fs),
+              Effect.option,
+            )
+            return Option.isSome(fresh) &&
+              fresh.value.sessionID === resolved.value.sessionID &&
+              fresh.value.sessionDirectory === resolved.value.sessionDirectory &&
+              fresh.value.projectPath === resolved.value.projectPath
+          }).pipe(Effect.catch(() => Effect.succeed(false))),
+        }
+        const admittedExit = yield* sessionsV2.prompt({
+          id: messageID,
+          sessionID: resolved.value.sessionID,
+          prompt: { text: schedule.prompt },
+          delivery: "queue",
+          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
+          resume: false,
+        }).pipe(Effect.provideService(ScheduleAuthorization, context), Effect.exit)
+        if (admittedExit._tag === "Failure") {
+          yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "failed")
+          return { status: "failed" as const, detail: "V2 session input admission failed" }
+        }
+        const admitted = admittedExit.value
+        yield* schedules.transitionV2Receipt(run.id, receipt.stage, "admitted", admitted.admittedSeq)
+        yield* schedules.transitionV2Receipt(run.id, "admitted", "promoted")
+        yield* schedules.transitionV2Receipt(run.id, "promoted", "running")
+        const resumed = yield* sessionsV2.resume(resolved.value.sessionID).pipe(
+          Effect.provideService(ScheduleAuthorization, context),
+          Effect.exit,
+        )
+        if (authorizationState.blocked) {
+          const detail = `tool permission ${authorizationState.blocked.permission} was ${authorizationState.blocked.action === "ask" ? "not preapproved" : "denied"}`
+          if (authorizationState.hadAuthorizedTool) {
+            yield* schedules.transitionV2Receipt(run.id, "running", "uncertain")
+            return { status: "uncertain" as const, detail: `${detail}; an earlier tool may already have had an effect` }
+          }
+          const status = authorizationState.blocked.action === "ask" ? "blocked" as const : "skipped" as const
+          yield* schedules.transitionV2Receipt(run.id, "running", status)
+          return { status, detail }
+        }
+        if (resumed._tag === "Failure") {
+          const detail = "V2 session execution failed"
+          const status = authorizationState.hadAuthorizedTool ? "uncertain" as const : "failed" as const
+          yield* schedules.transitionV2Receipt(run.id, "running", status)
+          return status === "uncertain"
+            ? { status, detail: `${detail}; operator review required` }
+            : { status, detail }
+        }
+        yield* schedules.transitionV2Receipt(run.id, "running", "succeeded")
+        return { status: "succeeded" as const, detail: `V2 session turn completed for ${resolved.value.sessionID}` }
       }
       if (!schedule.sessionID) return { status: "skipped" as const, detail: "missing target session" }
       const sessionID = yield* Effect.try({

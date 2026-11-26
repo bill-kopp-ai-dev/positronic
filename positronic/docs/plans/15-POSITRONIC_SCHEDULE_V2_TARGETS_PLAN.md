@@ -15,7 +15,7 @@ A segunda entrega acrescenta uma sessão filha por ocorrência.
   durável implementados; os consumidores do runner e das superfícies seguem
   nas fases 3–5.
 - [x] **Fase 2 — Admissão durante um drain e promoção por origem.**
-- [ ] **Fase 3 — Autorização durante a execução e fechamento do run.**
+- [x] **Fase 3 — Autorização durante a execução e fechamento do run.**
 - [ ] **Fase 4 — Dispatcher V2 e recuperação por identidade.**
 - [ ] **Fase 5 — CLI, HTTP, TUI e piloto em sessão existente.**
 - [ ] **Fase 6 — Uma sessão filha por ocorrência.** Depende do vínculo durável
@@ -196,7 +196,7 @@ uma única origem de agenda.
 
 ## Fase 3 — Autorização durante a execução e fechamento do run
 
-Implementação da fronteira Core iniciada no checkout em 2026-11-25: o runner
+Implementação concluída no checkout em 2026-11-25: o runner
 deriva a origem a partir das entradas promovidas, mantém a identidade durante
 as continuações e entrega `scheduleID/runID` ao registro de ferramentas. Os
 eventos duráveis `Tool.Called`, `Tool.Success` e `Tool.Failed` carregam essa
@@ -204,11 +204,10 @@ proveniência, e o adapter Positronic rejeita uma origem de agenda sem o mesmo
 contexto de autorização ou com identidade divergente. Origens mistas não
 ganham autoridade implícita e bloqueiam a chamada de ferramenta.
 
-Esta entrega não fecha a Fase 3 inteira: a revalidação da definição, revisão,
-condição ativa e placement na promoção, além da transição do recibo V2 para o
-resultado final, será conectada ao dispatcher e à recuperação por identidade
-da Fase 4. O plano conserva essas pendências sem confundir a fronteira Core
-com a entrega operacional do schedule.
+O dispatcher V2 agora admite a ocorrência, mantém o recibo aberto durante a
+execução e fecha a transição com resultado ou `uncertain`. A recuperação por
+identidade e a observação não bloqueante do dispatcher continuam detalhadas
+na Fase 4.
 
 - [x] Dar ao runner um contrato interno para selecionar e transportar a origem
   até a fronteira de ferramenta. O Core possui a fronteira genérica de
@@ -217,7 +216,7 @@ com a entrega operacional do schedule.
   vigentes. A composição de Location reutiliza a identidade Effect e a
   árvore de serviços existentes. `@positronic/schedule` continua responsável
   pelo contrato de definição e histórico.
-- [ ] Revalidar identidade, revisão, condição ativa, revogação, projeto e
+- [x] Revalidar identidade, revisão, condição ativa, revogação, projeto e
   placement na promoção e antes de cada autorização de ferramenta. Combinar
   o escopo do run com a política efetiva da Location, do agente e da
   capability. `deny` explícito prevalece e `ask` fica bloqueado em execução
@@ -233,7 +232,7 @@ com a entrega operacional do schedule.
   diagnosticável. A fronteira registra a identidade nos eventos de chamada e
   resultado; revogação e fechamento do recibo dependem do adapter das fases
   3–4.
-- [ ] Manter grants apenas na cadeia de turnos atribuível ao run. Tratar
+- [x] Manter grants apenas na cadeia de turnos atribuível ao run. Tratar
   continuação de ferramentas, compactação, overflow e interrupção sem
   inferir origem pelo último texto, pela contagem de turnos ou pelo estado
   global da sessão. Ao entrar um `steer` humano elegível, encerrar a
@@ -242,7 +241,7 @@ com a entrega operacional do schedule.
   reconciliação. Um turno humano subsequente usa sua própria política.
   Expor o marcador de origem para o Plano 16 adiar a revisão de goal até
   haver entrada humana, quando o revisor estiver disponível.
-- [ ] Projetar o desfecho com base no término ou na interrupção da cadeia
+- [x] Projetar o desfecho com base no término ou na interrupção da cadeia
   de origem, nas falhas e nos recibos de possíveis efeitos. Testar
   resposta final do provider, erro antes da primeira ferramenta,
   `ask`/negação, revogação durante a cadeia e queda com efeito em curso.

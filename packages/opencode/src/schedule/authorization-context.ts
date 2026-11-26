@@ -1,4 +1,5 @@
 import { Context } from "effect"
+import type { Effect } from "effect"
 import type { Schedule } from "@positronic/schedule"
 
 export interface ScheduleAuthorizationContext {
@@ -6,6 +7,7 @@ export interface ScheduleAuthorizationContext {
   readonly runID: string
   readonly projectPath?: string
   readonly grants: readonly Schedule.Schema.AuthorizationGrant[]
+  readonly validate?: () => Effect.Effect<boolean>
   readonly state: {
     hadAuthorizedTool: boolean
     blocked?: { action: "ask" | "deny"; permission: string }

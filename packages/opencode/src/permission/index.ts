@@ -81,12 +81,23 @@ const layer = Layer.effect(
       const scheduleAuthorization = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
       const executionOrigin = yield* SessionExecutionOrigin.Current
       const scheduledOrigin = executionOrigin?.origin?.type === "schedule" ? executionOrigin.origin : undefined
+      const activeScheduleAuthorization = executionOrigin
+        ? scheduledOrigin && scheduleAuthorization &&
+          scheduleAuthorization.scheduleID === scheduledOrigin.scheduleID &&
+          scheduleAuthorization.runID === scheduledOrigin.runID
+          ? scheduleAuthorization
+          : undefined
+        : scheduleAuthorization
       if (
         scheduledOrigin &&
-        (!scheduleAuthorization ||
-          scheduleAuthorization.scheduleID !== scheduledOrigin.scheduleID ||
-          scheduleAuthorization.runID !== scheduledOrigin.runID)
+        !activeScheduleAuthorization
       ) {
+        return yield* new PermissionV1.DeniedError({
+          ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
+        })
+      }
+      if (activeScheduleAuthorization && !(yield* activeScheduleAuthorization.validate?.() ?? Effect.succeed(true))) {
+        activeScheduleAuthorization.state.blocked = { action: "deny", permission: "schedule.authorization" }
         return yield* new PermissionV1.DeniedError({
           ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
         })
@@ -99,15 +110,15 @@ const layer = Layer.effect(
             permission: request.permission,
             pattern,
             projectPath:
-              authorizationScope === "global" ? undefined : (scheduleAuthorization?.projectPath ?? context.directory),
+              authorizationScope === "global" ? undefined : (activeScheduleAuthorization?.projectPath ?? context.directory),
             sessionID: request.sessionID,
             ...(request.tool?.callID ? { callID: request.tool.callID } : {}),
             inheritedRules: [...ruleset, ...approved],
-            ...(scheduleAuthorization
+            ...(activeScheduleAuthorization
               ? {
-                  scheduleID: scheduleAuthorization.scheduleID,
-                  scheduleRunID: scheduleAuthorization.runID,
-                  scheduleRules: scheduleAuthorization.grants.map((grant) => ({
+                  scheduleID: activeScheduleAuthorization.scheduleID,
+                  scheduleRunID: activeScheduleAuthorization.runID,
+                  scheduleRules: activeScheduleAuthorization.grants.map((grant) => ({
                     permission: grant.permission,
                     pattern: grant.pattern,
                     action: "allow" as const,
@@ -122,19 +133,19 @@ const layer = Layer.effect(
           )
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: decision.action })
         if (decision.action === "deny") {
-          if (scheduleAuthorization) {
-            scheduleAuthorization.state.blocked = { action: "deny", permission: request.permission }
+          if (activeScheduleAuthorization) {
+            activeScheduleAuthorization.state.blocked = { action: "deny", permission: request.permission }
           }
           return yield* new PermissionV1.DeniedError({
             ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
           })
         }
         if (decision.action === "allow") {
-          if (scheduleAuthorization) scheduleAuthorization.state.hadAuthorizedTool = true
+          if (activeScheduleAuthorization) activeScheduleAuthorization.state.hadAuthorizedTool = true
           continue
         }
-        if (scheduleAuthorization) {
-          scheduleAuthorization.state.blocked = { action: "ask", permission: request.permission }
+        if (activeScheduleAuthorization) {
+          activeScheduleAuthorization.state.blocked = { action: "ask", permission: request.permission }
           return yield* new PermissionV1.DeniedError({
             ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
           })

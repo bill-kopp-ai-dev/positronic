@@ -14,6 +14,7 @@ import { ProjectRegistry } from "@positronic/mcp-docker/project-registry"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { RuntimeContracts } from "./contracts"
 import { ScheduleAuthorization } from "@/schedule/authorization-context"
+import type { ScheduleAuthorizationContext } from "@/schedule/authorization-context"
 import { SessionExecutionOrigin } from "@positronic/opencode-core/session/execution-origin"
 
 export * as RuntimeAccess from "./access"
@@ -80,17 +81,28 @@ export function make(
       // are execution inputs and may differ because of the deployment mapping.
       return yield* projectDirectory(project)
     })
+  const scheduleFor = (
+    schedule: ScheduleAuthorizationContext | undefined,
+    origin: SessionExecutionOrigin.ContextValue | undefined,
+  ) => {
+    if (!origin) return schedule
+    if (origin.origin?.type !== "schedule") return undefined
+    if (!schedule || schedule.scheduleID !== origin.origin.scheduleID || schedule.runID !== origin.origin.runID) return undefined
+    return schedule
+  }
   const decision = (actor: Actor, name: RuntimeContracts.Name, permission: string, pattern: string, target: string) =>
     Effect.gen(function* () {
       const directory = yield* directoryFor(actor, target)
       if (!directory) return "deny" as const
       const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
       const origin = yield* SessionExecutionOrigin.Current
+      const activeSchedule = scheduleFor(schedule, origin)
       const scheduledOrigin = origin?.origin?.type === "schedule" ? origin.origin : undefined
       if (
         scheduledOrigin &&
-        (!schedule || schedule.scheduleID !== scheduledOrigin.scheduleID || schedule.runID !== scheduledOrigin.runID)
+        !activeSchedule
       ) return "deny" as const
+      if (activeSchedule && !(yield* activeSchedule.validate?.() ?? Effect.succeed(true))) return "deny" as const
       return yield* authorize({
         permission,
         pattern,
@@ -98,11 +110,11 @@ export function make(
         sessionID: actor.sessionID,
         ...(actor.callID ? { callID: actor.callID } : {}),
         inheritedRules: actor.rules,
-        ...(schedule
+        ...(activeSchedule
           ? {
-              scheduleID: schedule.scheduleID,
-              scheduleRunID: schedule.runID,
-              scheduleRules: schedule.grants.map((grant) => ({
+              scheduleID: activeSchedule.scheduleID,
+              scheduleRunID: activeSchedule.runID,
+              scheduleRules: activeSchedule.grants.map((grant) => ({
                 permission: grant.permission,
                 pattern: grant.pattern,
                 action: "allow" as const,
@@ -156,8 +168,9 @@ export function make(
         decision(actor, name, check.permission, check.pattern, target),
       )
       const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
+      const activeSchedule = scheduleFor(schedule, yield* SessionExecutionOrigin.Current)
       return states.includes("deny") ||
-        (schedule && states.some((state, index) => state === "ask" && entries[index]?.permission !== "bash"))
+        (activeSchedule && states.some((state, index) => state === "ask" && entries[index]?.permission !== "bash"))
         ? ("deny" as const)
         : states.includes("ask")
           ? ("ask" as const)
@@ -174,16 +187,17 @@ export function make(
       for (const check of checks(name, target, action, shell)) {
         const state = yield* decision(actor, name, check.permission, check.pattern, target)
         const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
-        if (state === "deny" || (schedule && state === "ask" && check.permission !== "bash")) {
-          if (schedule) schedule.state.blocked = { action: "deny", permission: check.permission }
+        const activeSchedule = scheduleFor(schedule, yield* SessionExecutionOrigin.Current)
+        if (state === "deny" || (activeSchedule && state === "ask" && check.permission !== "bash")) {
+          if (activeSchedule) activeSchedule.state.blocked = { action: "deny", permission: check.permission }
           return yield* fail("permission-denied")
         }
-        if (schedule && state === "ask" && check.permission === "bash") continue
+        if (activeSchedule && state === "ask" && check.permission === "bash") continue
         if (!actor.ask) return yield* fail("permission-context-unavailable")
         const directory = yield* directoryFor(actor, target)
         if (!directory) return yield* fail("project-not-resolved")
         yield* actor.ask(check.permission, [check.pattern], directory, state)
-        if (schedule) schedule.state.hadAuthorizedTool = true
+        if (activeSchedule) activeSchedule.state.hadAuthorizedTool = true
       }
     })
   const requests = (actor: Actor) =>
