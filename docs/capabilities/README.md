@@ -48,6 +48,8 @@ A [ADR 0057](../../positronic/docs/decisions/0057-native-agent-runtime.md) defin
 | `experimental.positronic.schedule.audit` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.update-prompt` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.authorization` | operator | [schedule.md](./schedule.md) |
+| `experimental.positronic.schedule.approve-shell` | operator | [schedule.md](./schedule.md) |
+| `experimental.positronic.schedule.update-shell` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.list` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.pause` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.resume` | operator | [schedule.md](./schedule.md) |

@@ -3,7 +3,7 @@ import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { Paths } from "@positronic/projects"
 import { ScheduleStore } from "./store"
 import type { CreateInput, RunReasonCode, RunStatus, Schedule, ScheduleError, ScheduleReceipt, ScheduleReceiptStage, ScheduleRun } from "./schema"
-import type { ScheduleAudit, ScheduleWithNextRun } from "./store"
+import type { ScheduleAudit, ScheduleWithNextRun, ShellRevision } from "./store"
 
 export interface Interface {
   /**
@@ -69,6 +69,37 @@ export interface Interface {
     name: string,
     grants: readonly { permission: string; pattern: string }[],
     expected: Schedule,
+  ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Approves the exact fixed-shell revision without session tool grants.
+   * The process still runs as the service user and can reach whatever that
+   * user can reach, including the Docker Engine when ADR 0055 applies.
+   * Approval stores the canonical directory and the device:inode observed now.
+   * A later identity change does not rewrite this approval; launch refuses it.
+   * @capability experimental.positronic.schedule.approve-shell
+   * @invoker operator
+   * @input { name: string, expected: Schedule }
+   * @output ScheduleWithNextRun
+   * @example yield* schedules.approveShell("fixture-report", current.schedule)
+   * @adr 0020
+   */
+  readonly approveShell: (name: string, expected: Schedule) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Replaces the fixed-shell execution fields. A change that alters the
+   * approval digest keeps the previous fingerprint for review and reports
+   * approval-stale. The observed directory identity is cleared.
+   * @capability experimental.positronic.schedule.update-shell
+   * @invoker operator
+   * @input { name: string, revision: ShellRevision, expected: Schedule, confirmAuthorizationInvalidation?: boolean }
+   * @output ScheduleWithNextRun
+   * @example yield* schedules.updateShell("fixture-report", revision, current.schedule, true)
+   * @adr 0020
+   */
+  readonly updateShell: (
+    name: string,
+    revision: ShellRevision,
+    expected: Schedule,
+    confirmAuthorizationInvalidation?: boolean,
   ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
   /**
    * Lists durable schedule definitions with their next eligible runs.
@@ -210,6 +241,8 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     updatePrompt: store.updatePrompt.bind(store),
     updateTarget: store.updateTarget.bind(store),
     setGrants: store.setGrants.bind(store),
+    approveShell: store.approveShell.bind(store),
+    updateShell: store.updateShell.bind(store),
     list: store.list.bind(store),
     pause: store.pause.bind(store),
     resume: store.resume.bind(store),

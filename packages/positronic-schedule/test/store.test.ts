@@ -285,6 +285,7 @@ Run the check.
 
   test("stores a fixed shell action and rejects an empty command or a prompt mixed with shell fields", async () => {
     const { schedules } = await store()
+    const directory = await mkdtemp(join(tmpdir(), "positronic-shell-approval-"))
     const created = await Effect.runPromise(schedules.create({
       name: "fixture-report",
       kind: "interval",
@@ -296,7 +297,7 @@ Run the check.
       projectKey: "fixture",
       projectPath: "/projects/fixture",
       location: "local",
-      directory: "/projects/fixture",
+      directory,
       deadlineMs: 60_000,
     }))
     expect(created.schedule).toMatchObject({
@@ -304,7 +305,7 @@ Run the check.
       command: "printf ready",
       shell: "/bin/sh",
       location: "local",
-      directory: "/projects/fixture",
+      directory,
       deadlineMs: 60_000,
       prompt: "",
     })
@@ -327,7 +328,7 @@ Run the check.
       command: "printf ready",
       shell: "/bin/sh",
       location: "local",
-      directory: "/projects/fixture",
+      directory,
       deadlineMs: 60_000,
       authorizationVersion: 3,
       skill: undefined,
@@ -361,6 +362,40 @@ Run the check.
       prompt: "Run the check.",
       command: "printf ready",
     }))).rejects.toMatchObject({ reason: "invalid-input" })
+
+    const approved = await Effect.runPromise(schedules.approveShell("fixture-report", created.schedule))
+    expect(approved.schedule.grants).toBeUndefined()
+    expect(approved.schedule.directoryIdentity).toMatch(/^[0-9]+:[0-9]+$/)
+    expect(Authorization.authorizationState(approved.schedule)).toBe("current")
+    expect(approved.schedule.approvalFingerprint).toBe(Authorization.authorizationFingerprint(approved.schedule))
+    const audit = await Effect.runPromise(schedules.audit("fixture-report"))
+    expect(audit.shell).toMatchObject({ command: "printf ready", directory, deadlineMs: 60_000 })
+    expect(audit.authorization).toBe("current")
+
+    await expect(Effect.runPromise(schedules.updateShell("fixture-report", {
+      command: "printf changed",
+      shell: "/bin/sh",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      location: "local",
+      directory,
+      deadlineMs: 60_000,
+    }, approved.schedule))).rejects.toMatchObject({ reason: "authorization-confirmation-required" })
+    const revised = await Effect.runPromise(schedules.updateShell("fixture-report", {
+      command: "printf changed",
+      shell: "/bin/sh",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+      location: "local",
+      directory,
+      deadlineMs: 60_000,
+    }, approved.schedule, true))
+    expect(revised.authorizationInvalidated).toBe(true)
+    expect(revised.schedule.approvalFingerprint).toBe(approved.schedule.approvalFingerprint)
+    expect(revised.schedule.directoryIdentity).toBeUndefined()
+    expect(Authorization.authorizationState(revised.schedule)).toBe("approval-stale")
+    const revoked = await Effect.runPromise(schedules.setGrants("fixture-report", [], revised.schedule))
+    expect(Authorization.authorizationState(revoked.schedule)).toBe("grants-absent")
 
     await expect(Effect.runPromise(schedules.create({
       name: "shell-with-prompt",

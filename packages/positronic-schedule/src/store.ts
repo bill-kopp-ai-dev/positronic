@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs"
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { appendFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
@@ -25,6 +25,16 @@ export interface ScheduleAudit {
   readonly updatedAt: number
   readonly authorization: AuthorizationState
   readonly grants: readonly { permission: string; pattern: string }[]
+  readonly shell?: {
+    readonly command: string
+    readonly shell: string
+    readonly projectKey: string
+    readonly projectPath: string
+    readonly location: string
+    readonly directory: string
+    readonly deadlineMs: number
+    readonly directoryIdentity?: string
+  }
   readonly fingerprintPresent: boolean
   readonly fingerprintMatch: boolean
   readonly definitionHashIndexed?: string
@@ -128,6 +138,20 @@ export class ScheduleStore {
         updatedAt: schedule.updatedAt,
         authorization,
         grants: schedule.grants ?? [],
+        ...(schedule.action === "shell"
+          ? {
+              shell: {
+                command: schedule.command!,
+                shell: schedule.shell!,
+                projectKey: schedule.projectKey!,
+                projectPath: schedule.projectPath!,
+                location: schedule.location!,
+                directory: schedule.directory!,
+                deadlineMs: schedule.deadlineMs!,
+                ...(schedule.directoryIdentity === undefined ? {} : { directoryIdentity: schedule.directoryIdentity }),
+              },
+            }
+          : {}),
         fingerprintPresent: Boolean(schedule.approvalFingerprint),
         fingerprintMatch: Boolean(schedule.approvalFingerprint && schedule.approvalFingerprint === authorizationFingerprint(schedule)),
         ...(indexedHash ? { definitionHashIndexed: indexedHash } : {}),
@@ -238,9 +262,102 @@ export class ScheduleStore {
       } else {
         delete updated.grants
         delete updated.approvalFingerprint
+        delete updated.directoryIdentity
       }
       yield* self.write(path, updated)
       return yield* self.upsert(updated, true)
+    }))
+  }
+
+  approveShell(name: string, expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return self.withDefinition(name, Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      if (expected.name !== name) return yield* new ScheduleError({ reason: "invalid-input", path, message: "name must match" })
+      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
+      const current = yield* self.read(path)
+      if (current.action !== "shell") {
+        return yield* new ScheduleError({ reason: "invalid-input", path, message: "only a fixed shell can be approved without session grants" })
+      }
+      if (fingerprint(current) !== fingerprint(expected)) {
+        return yield* new ScheduleError({ reason: "stale-definition", path, message: "definition changed; reload before approving the shell" })
+      }
+      const directoryIdentity = yield* Effect.tryPromise({
+        try: () => observeDirectory(current.directory!),
+        catch: (cause) => new ScheduleError({
+          reason: "invalid-input",
+          path,
+          message: cause instanceof ScheduleError ? cause.message : `directory identity could not be observed: ${message(cause)}`,
+        }),
+      })
+      const updated = {
+        ...current,
+        directoryIdentity,
+        updatedAt: Math.max(self.now(), current.updatedAt + 1),
+      }
+      updated.approvalFingerprint = authorizationFingerprint(updated)
+      yield* self.write(path, updated)
+      return yield* self.upsert(updated, true)
+    }))
+  }
+
+  updateShell(
+    name: string,
+    revision: ShellRevision,
+    expected: Schedule,
+    confirmAuthorizationInvalidation = false,
+  ): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return self.withDefinition(name, Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      if (expected.name !== name) return yield* new ScheduleError({ reason: "invalid-input", path, message: "name must match" })
+      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
+      const current = yield* self.read(path)
+      if (current.action !== "shell") return yield* new ScheduleError({ reason: "invalid-input", path, message: "shell revision requires a fixed shell schedule" })
+      if (fingerprint(current) !== fingerprint(expected)) {
+        return yield* new ScheduleError({ reason: "stale-definition", path, message: "definition changed; reload before revising the shell" })
+      }
+      const revised: Schedule = {
+        schemaVersion: current.schemaVersion,
+        id: current.id,
+        name: current.name,
+        enabled: current.enabled,
+        kind: current.kind,
+        trigger: current.trigger,
+        prompt: current.prompt,
+        action: current.action,
+        command: revision.command,
+        shell: revision.shell,
+        projectKey: revision.projectKey,
+        projectPath: revision.projectPath,
+        location: revision.location,
+        directory: revision.directory,
+        deadlineMs: revision.deadlineMs,
+        ...(current.cron === undefined ? {} : { cron: current.cron }),
+        ...(current.intervalMs === undefined ? {} : { intervalMs: current.intervalMs }),
+        ...(current.runAt === undefined ? {} : { runAt: current.runAt }),
+        ...(current.grants === undefined ? {} : { grants: current.grants }),
+        ...(current.approvalFingerprint === undefined ? {} : { approvalFingerprint: current.approvalFingerprint }),
+        createdAt: current.createdAt,
+        updatedAt: Math.max(self.now(), current.updatedAt + 1),
+      }
+      validateSchedule(revised)
+      const changed = authorizationFingerprint(current) !== authorizationFingerprint(revised)
+      if (changed && authorizationState(current) === "current" && !confirmAuthorizationInvalidation) {
+        return yield* new ScheduleError({
+          reason: "authorization-confirmation-required",
+          path,
+          message: "editing this shell invalidates its current approval; confirm the invalidation, then approve the shell again",
+        })
+      }
+      yield* self.write(path, revised)
+      const indexed = yield* self.upsert(revised, true)
+      return {
+        ...indexed,
+        ...(authorizationState(current) === "current" && authorizationState(revised) !== "current"
+          ? { authorizationInvalidated: true }
+          : {}),
+      }
     }))
   }
 
@@ -1068,7 +1185,7 @@ function parseSchedule(markdown: string, path: string): Schedule {
   const supportedFields = new Set([
     "schema_version", "id", "name", "enabled", "kind", "trigger", "cron", "interval_ms", "run_at",
     "project_key", "project_path", "session_id", "target", "skill", "grants", "approval_fingerprint",
-    "action", "command", "shell", "location", "directory", "deadline_ms",
+    "action", "command", "shell", "location", "directory", "deadline_ms", "directory_identity",
     "authorization_invalidated_at", "created_at", "updated_at",
   ])
   const values = Object.fromEntries(
@@ -1105,6 +1222,7 @@ function parseSchedule(markdown: string, path: string): Schedule {
     ...(values["location"] === undefined ? {} : { location: values["location"] as string }),
     ...(values["directory"] === undefined ? {} : { directory: values["directory"] as string }),
     ...(values["deadline_ms"] === undefined ? {} : { deadlineMs: values["deadline_ms"] as number }),
+    ...(values["directory_identity"] === undefined ? {} : { directoryIdentity: values["directory_identity"] as string }),
     ...(values["cron"] === undefined ? {} : { cron: values["cron"] as string }),
     ...(values["interval_ms"] === undefined ? {} : { intervalMs: values["interval_ms"] as number }),
     ...(values["run_at"] === undefined ? {} : { runAt: values["run_at"] as number }),
@@ -1140,6 +1258,7 @@ function formatSchedule(schedule: Schedule): string {
     ...(schedule.location === undefined ? [] : [["location", schedule.location]]),
     ...(schedule.directory === undefined ? [] : [["directory", schedule.directory]]),
     ...(schedule.deadlineMs === undefined ? [] : [["deadline_ms", schedule.deadlineMs]]),
+    ...(schedule.directoryIdentity === undefined ? [] : [["directory_identity", schedule.directoryIdentity]]),
     ...(schedule.cron === undefined ? [] : [["cron", schedule.cron]]),
     ...(schedule.intervalMs === undefined ? [] : [["interval_ms", schedule.intervalMs]]),
     ...(schedule.runAt === undefined ? [] : [["run_at", schedule.runAt]]),
@@ -1192,8 +1311,8 @@ function validateSchedule(schedule: Schedule, path?: string): void {
   if (!schedule.id) invalid(path, "id must not be empty")
   if (schedule.action === "shell") validateShell(schedule, path)
   if (schedule.action !== "shell" && !schedule.prompt.trim()) invalid(path, "id and prompt must not be empty")
-  if (schedule.action !== "shell" && shellFields(schedule).length) {
-    invalid(path, `prompt schedules cannot include ${shellFields(schedule).join(", ")}`)
+  if (schedule.action !== "shell" && (shellFields(schedule).length || schedule.directoryIdentity !== undefined)) {
+    invalid(path, `prompt schedules cannot include ${[...shellFields(schedule), ...(schedule.directoryIdentity === undefined ? [] : ["directory_identity"])].join(", ")}`)
   }
   if (!["cron", "interval", "once"].includes(schedule.kind)) invalid(path, "unknown schedule kind")
   if (!["wake_session", "run_skill", "notify_only", "fixed_shell"].includes(schedule.trigger)) invalid(path, "unknown trigger kind")
@@ -1254,6 +1373,9 @@ function validateShell(schedule: Schedule, path?: string): void {
   ) {
     invalid(path, "deadline_ms must be from 1 to 1800000")
   }
+  if (schedule.directoryIdentity !== undefined && !/^[0-9]+:[0-9]+$/.test(schedule.directoryIdentity)) {
+    invalid(path, "directory_identity must be device:inode")
+  }
 }
 
 function shellFields(schedule: Schedule): string[] {
@@ -1270,6 +1392,22 @@ function canonicalAbsolute(value: string): boolean {
   if (!value.startsWith("/") || value.includes("\0")) return false
   if (value.length > 1 && value.endsWith("/")) return false
   return value.split("/").every((part, index) => index === 0 || (part !== "" && part !== "." && part !== ".."))
+}
+
+export interface ShellRevision {
+  readonly command: string
+  readonly shell: string
+  readonly projectKey: string
+  readonly projectPath: string
+  readonly location: string
+  readonly directory: string
+  readonly deadlineMs: number
+}
+
+async function observeDirectory(directory: string): Promise<string> {
+  const info = await stat(directory)
+  if (!info.isDirectory()) throw new ScheduleError({ reason: "invalid-input", message: "directory must be an existing directory" })
+  return `${info.dev}:${info.ino}`
 }
 
 function validateGrants(grants: readonly { permission: string; pattern: string }[], path?: string) {

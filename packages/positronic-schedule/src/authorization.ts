@@ -44,10 +44,17 @@ export function hasCurrentAuthorization(schedule: Schedule): boolean {
 export type AuthorizationState = "current" | "approval-stale" | "grants-absent"
 
 export function authorizationState(schedule: Schedule): AuthorizationState {
+  if (schedule.action === "shell") return shellAuthorization(schedule)
   if (!schedule.grants?.length) return "grants-absent"
   if (schedule.target?.generation === "v2" && schedule.authorizationInvalidatedAt !== undefined) return "approval-stale"
   if (!schedule.approvalFingerprint || schedule.approvalFingerprint !== authorizationFingerprint(schedule))
     return "approval-stale"
+  return "current"
+}
+
+function shellAuthorization(schedule: Schedule): AuthorizationState {
+  if (!schedule.approvalFingerprint) return "grants-absent"
+  if (schedule.approvalFingerprint !== authorizationFingerprint(schedule)) return "approval-stale"
   return "current"
 }
 

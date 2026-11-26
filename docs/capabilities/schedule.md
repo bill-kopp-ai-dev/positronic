@@ -72,6 +72,32 @@ Approves exact tool permission/pattern grants for this schedule revision; an emp
 yield* schedules.setGrants("daily-report", [{ permission: "agentmail_send_email", pattern: "*" }], current)
 ```
 
+## `experimental.positronic.schedule.approve-shell`
+
+Approves the exact fixed-shell revision without session tool grants. The process still runs as the service user and can reach whatever that user can reach, including the Docker Engine when ADR 0055 applies. Approval stores the canonical directory and the device:inode observed now. A later identity change does not rewrite this approval; launch refuses it.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ name: string, expected: Schedule }`
+- **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0020](../../positronic/docs/decisions/0020-schedule-run-authorization.md)
+
+```ts
+yield* schedules.approveShell("fixture-report", current.schedule)
+```
+
+## `experimental.positronic.schedule.update-shell`
+
+Replaces the fixed-shell execution fields. A change that alters the approval digest keeps the previous fingerprint for review and reports approval-stale. The observed directory identity is cleared.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ name: string, revision: ShellRevision, expected: Schedule, confirmAuthorizationInvalidation?: boolean }`
+- **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0020](../../positronic/docs/decisions/0020-schedule-run-authorization.md)
+
+```ts
+yield* schedules.updateShell("fixture-report", revision, current.schedule, true)
+```
+
 ## `experimental.positronic.schedule.list`
 
 Lists durable schedule definitions with their next eligible runs.

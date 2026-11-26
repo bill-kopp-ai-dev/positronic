@@ -99,6 +99,8 @@ export const Schedule = Schema.Struct({
   location: Schema.optional(Schema.String),
   directory: Schema.optional(Schema.String),
   deadlineMs: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(SHELL_DEADLINE_MAX_MS))),
+  /** Device and inode observed when the fixed shell was approved. Not part of the execution digest. */
+  directoryIdentity: Schema.optional(Schema.String),
   cron: Schema.optional(Schema.String),
   intervalMs: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(60_000))),
   runAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),

@@ -26,7 +26,7 @@ incerto e não é relançado.
   estado real de agenda, dispatcher e supervisor.
 - [x] **Etapa 1 — Ação discriminada, formato e fingerprint.** Sem spawn.
   Definições atuais de prompt continuam válidas e com o mesmo fingerprint.
-- [ ] **Etapa 2 — Aprovação sem grants de sessão.** Comando, shell, projeto,
+- [x] **Etapa 2 — Aprovação sem grants de sessão.** Comando, shell, projeto,
   Location, diretório canônico e prazo entram na revisão. Segredos ficam fora
   do histórico.
 - [ ] **Etapa 3 — Um slot e a intenção antes do spawn.** Claim da ocorrência,
@@ -125,17 +125,17 @@ e uma definição fixa inválida falhar antes de qualquer run.
 
 ## Etapa 2 — Aprovação sem grants de sessão
 
-- [ ] Registrar o fingerprint da ação fixa no fluxo de aprovação existente.
+- [x] Registrar o fingerprint da ação fixa no fluxo de aprovação existente.
   Estado corrente sem lista de grants de sessão. `approval-stale` quando o
   digest deixa de bater.
-- [ ] Exibir comando, shell, projeto, Location, diretório e prazo na edição e
+- [x] Exibir comando, shell, projeto, Location, diretório e prazo na edição e
   na autorização que já existem. A edição que mude qualquer um desses campos
   invalida a aprovação aplicável.
-- [ ] Documentar o alcance: o processo corre como o usuário do serviço. A
+- [x] Documentar o alcance: o processo corre como o usuário do serviço. A
   decisão registrada autoriza o comando com essa autoridade nos termos da
   política, incluindo ADR 0055 quando o Engine estiver acessível a esse
   usuário.
-- [ ] Fixar a regra do diretório: a aprovação guarda o caminho canônico e a
+- [x] Fixar a regra do diretório: a aprovação guarda o caminho canônico e a
   identidade observada. A Etapa 4 recusa a ocorrência se essa identidade
   mudar.
 
@@ -257,3 +257,4 @@ para comando fixo.
 | --- | --- | --- |
 | 2026-11-26 | Revisão contra os Planos 15, 16 e 17 e contra `schema.ts`, `authorization.ts`, `dispatcher.ts`, `shell-job-receipt.ts`, `shell-supervisor.ts` e a ADR 0058. | A agenda só modela prompt e trata ausência de grants como autorização faltante. O dono `schedule` está no recibo e não tem produtor. O supervisor já reserva o ID, nomeia os seis estados e não relança incerteza. A entrega terminal ainda é de sessão. Implementação da ação fixa ainda não começou. |
 | 2026-11-26 | Etapa 1 no checkout. Bun 1.4.2, `packages/positronic-schedule`: `test/store.test.ts` 25/25 e `bun typecheck`. | A ação `shell` com trigger `fixed_shell` grava comando, shell, projeto, Location, diretório e `deadline_ms` no Markdown. O corpo fica vazio. Comando vazio, prompt junto da ação e campos de shell numa ação de prompt falham na validação. O fingerprint dessa ação leva `authorizationVersion: 3` e não leva segredo. Uma definição de prompt sem o campo, inclusive um Markdown anterior à ação, conserva o digest v1. O dispatcher não mudou. |
+| 2026-11-26 | Etapa 2 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/store.test.ts` 25/25 e `bun typecheck`. `packages/opencode` `bun typecheck`. | `approveShell` grava o fingerprint e `directory_identity` (`device:inode`) sem grants. O estado fica `current`. `updateShell` de um campo de execução exige confirmação, conserva o fingerprint anterior e fica `approval-stale`, limpando a identidade. `setGrants` vazio revoga. O digest v1 de prompt não mudou. A identidade não entra no digest; a Etapa 4 compara o inode na hora do spawn. CLI `authorize --approve-automation` e `revise-shell` mostram comando, shell, projeto, Location, diretório e prazo. A lista HTTP ainda omite `fixed_shell` até a Etapa 6. A ADR 0020 fica para a Etapa 7. O alcance está no contrato `experimental.positronic.schedule.approve-shell`: o processo corre como o usuário do serviço, inclusive o Engine quando a ADR 0055 se aplica. |

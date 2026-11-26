@@ -996,7 +996,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const listSchedules = Effect.fn("PositronicHttpApi.listSchedules")(function* () {
       const all = yield* schedule.list().pipe(Effect.mapError(asScheduleError))
       return {
-        schedules: all.map((item) => ({
+        // Fixed-shell definitions stay on the store and CLI until the schedule HTTP schema grows.
+        schedules: all.flatMap((item) => {
+          if (item.schedule.trigger === "fixed_shell") return []
+          return [{
           schedule: {
             id: item.schedule.id,
             name: item.schedule.name,
@@ -1015,7 +1018,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             ...(item.schedule.grants !== undefined ? { grants: item.schedule.grants } : {}),
           },
           ...(item.nextRunAt !== undefined ? { nextRunAt: item.nextRunAt } : {}),
-        })),
+        }]
+        }),
       }
     })
 

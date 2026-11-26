@@ -20,6 +20,7 @@ export const PositronicScheduleCommand = cmd({
       .command(PositronicScheduleDeleteCommand)
       .command(PositronicScheduleHistoryCommand)
       .command(PositronicScheduleAuthorizeCommand)
+      .command(PositronicScheduleReviseShellCommand)
       .command(PositronicScheduleRetryCommand)
       .demandCommand(),
   async handler() {},
@@ -43,6 +44,17 @@ const formatSchedule = (item: Schedule.Store.ScheduleWithNextRun): string =>
     `Generation: ${item.schedule.target?.generation ?? "v1"}`,
     ...(item.schedule.target?.generation === "v2" ? [`Target session: ${item.schedule.target.sessionID}`, `Target project: ${item.schedule.target.projectKey} (${item.schedule.target.projectPath})`] : []),
     `Authorization: ${Schedule.Authorization.authorizationState(item.schedule)} at last read (rechecked at run)`,
+    ...(item.schedule.action === "shell"
+      ? [
+          `Command:  ${item.schedule.command}`,
+          `Shell:    ${item.schedule.shell}`,
+          `Project:  ${item.schedule.projectKey} (${item.schedule.projectPath})`,
+          `Location: ${item.schedule.location}`,
+          `Directory: ${item.schedule.directory}`,
+          `Deadline: ${item.schedule.deadlineMs}ms`,
+          `Directory identity: ${item.schedule.directoryIdentity ?? "not observed"}`,
+        ]
+      : []),
     `Grants:   ${item.schedule.grants?.length ? item.schedule.grants.map((grant) => `${grant.permission}=${grant.pattern}`).join(", ") : "none"}`,
     `Next run: ${formatNextRun(item.nextRunAt)}`,
   ].join("\n")
@@ -226,6 +238,15 @@ export const PositronicScheduleAuditCommand = effectCmd({
     console.log(`ID:            ${audit.scheduleID}`)
     console.log(`Authorization: ${audit.authorization} (from Markdown)`)
     console.log(`Modified:      ${new Date(audit.updatedAt).toISOString()}`)
+    if (audit.shell) {
+      console.log(`Command:       ${audit.shell.command}`)
+      console.log(`Shell:         ${audit.shell.shell}`)
+      console.log(`Project:       ${audit.shell.projectKey} (${audit.shell.projectPath})`)
+      console.log(`Location:      ${audit.shell.location}`)
+      console.log(`Directory:     ${audit.shell.directory}`)
+      console.log(`Deadline:      ${audit.shell.deadlineMs}ms`)
+      console.log(`Directory identity: ${audit.shell.directoryIdentity ?? "not observed"}`)
+    }
     console.log(`Grants:        ${audit.grants.length}`)
     audit.grants.forEach((grant) => console.log(`  ${grant.permission}=${grant.pattern}`))
     console.log(`Fingerprint:   ${audit.fingerprintPresent ? audit.fingerprintMatch ? "matches" : "stale" : "absent"}`)
@@ -238,7 +259,9 @@ export const PositronicScheduleAuditCommand = effectCmd({
       console.log(`Approval no longer matches the definition modified at ${new Date(audit.updatedAt).toISOString()}.`)
     }
     if (audit.authorization !== "current") {
-      console.log("Recovery: positronic schedule authorize <name> --grant permission=pattern --approve-automation")
+      console.log(audit.shell
+        ? "Recovery: positronic schedule authorize <name> --approve-automation"
+        : "Recovery: positronic schedule authorize <name> --grant permission=pattern --approve-automation")
       console.log("Then retry a blocked run with: positronic schedule retry <run-id>")
     }
   }),
@@ -341,17 +364,56 @@ export const PositronicScheduleAuthorizeCommand = effectCmd({
     const grants = parseGrants(args.grant)
     if (grants === undefined) return yield* new CliError({ message: "each --grant must be permission=pattern" })
     if (args.revoke && (grants.length || args.approveAutomation)) return yield* new CliError({ message: "--revoke cannot be combined with grants" })
-    if (!args.revoke && !grants.length) return yield* new CliError({ message: "pass --grant permission=pattern or explicitly request --revoke" })
-    if (!args.revoke && grants.length && !args.approveAutomation) {
-      return yield* new CliError({ message: "granting automation requires --approve-automation" })
-    }
     const updated = yield* withCliError(Effect.gen(function* () {
       const schedules = yield* Schedule.Service
       const current = yield* schedules.get(args.name as string)
+      if (current.schedule.action === "shell" && !args.revoke && !grants.length) {
+        if (!args.approveAutomation) return yield* new CliError({ message: "approving a fixed shell requires --approve-automation" })
+        yield* schedules.approveShell(args.name as string, current.schedule)
+        return yield* schedules.get(args.name as string)
+      }
+      if (!args.revoke && !grants.length) return yield* new CliError({ message: "pass --grant permission=pattern or explicitly request --revoke" })
+      if (!args.revoke && grants.length && !args.approveAutomation) {
+        return yield* new CliError({ message: "granting automation requires --approve-automation" })
+      }
       yield* schedules.setGrants(args.name as string, args.revoke ? [] : grants, current.schedule)
       return yield* schedules.get(args.name as string)
     }))
-    UI.println(args.revoke || !grants.length ? `revoked schedule grants for ${args.name}` : `stored ${grants.length} grants for ${args.name}`)
+    const approvedShell = updated.schedule.action === "shell" && !args.revoke && !grants.length
+    UI.println(args.revoke ? `revoked schedule grants for ${args.name}` : approvedShell ? `approved fixed shell ${args.name}` : `stored ${grants.length} grants for ${args.name}`)
+    console.log(formatSchedule(updated))
+  }),
+})
+
+export const PositronicScheduleReviseShellCommand = effectCmd({
+  command: "revise-shell <name>",
+  describe: "replace the approved fixed-shell command, shell, project, location, directory, and deadline",
+  instance: false,
+  builder: (yargs) => yargs
+    .positional("name", { type: "string", demandOption: true })
+    .option("command", { type: "string", demandOption: true, describe: "literal command" })
+    .option("shell", { type: "string", demandOption: true, describe: "absolute shell path" })
+    .option("project-key", { type: "string", demandOption: true })
+    .option("project-path", { type: "string", demandOption: true })
+    .option("location", { type: "string", demandOption: true })
+    .option("directory", { type: "string", demandOption: true, describe: "canonical absolute directory" })
+    .option("deadline-ms", { type: "number", demandOption: true })
+    .option("confirm-invalidation", { type: "boolean", default: false, describe: "accept that the current approval becomes stale" }),
+  handler: Effect.fn("Cli.positronic.schedule.reviseShell")(function* (args) {
+    const updated = yield* withCliError(Effect.gen(function* () {
+      const schedules = yield* Schedule.Service
+      const current = yield* schedules.get(args.name as string)
+      return yield* schedules.updateShell(args.name as string, {
+        command: args.command as string,
+        shell: args.shell as string,
+        projectKey: args.projectKey as string,
+        projectPath: args.projectPath as string,
+        location: args.location as string,
+        directory: args.directory as string,
+        deadlineMs: args.deadlineMs as number,
+      }, current.schedule, Boolean(args.confirmInvalidation))
+    }))
+    UI.println(updated.authorizationInvalidated ? `revised ${args.name}; approval is stale` : `revised ${args.name}`)
     console.log(formatSchedule(updated))
   }),
 })
