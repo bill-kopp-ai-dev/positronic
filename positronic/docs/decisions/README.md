@@ -67,8 +67,10 @@
 | [0056](./0056-v2-model-eligibility.md) | Elegibilidade de modelos no runner V2 | Accepted | 2026-11-15 | F3 |
 
 | [0057](./0057-native-agent-runtime.md) | Execução nativa do agente Positronic | Accepted; refatoração e transição pendentes | 2026-11-17 | Runtime |
+| [0058](./0058-v2-background-shell.md) | Supervisor do shell V2 em segundo plano | Accepted no checkout; release instalada não qualificada | 2026-11-26 | Runtime |
 
-A ADR 0057 estabelece a direção nativa do agente. A ADR 0055 preserva a
+A ADR 0057 estabelece a direção nativa do agente. A ADR 0058 registra o
+supervisor do shell que continua depois da espera interativa. A ADR 0055 preserva a
 autorização de administração do Engine e a ADR 0054 os contratos tipados
 ainda utilizados. MCPs e Percival continuam no escopo Docker próprio. O
 deployment existente permanece sujeito aos seus procedimentos até o corte.
@@ -88,4 +90,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0058`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0059`. Confirmar novamente os arquivos antes de alocar.

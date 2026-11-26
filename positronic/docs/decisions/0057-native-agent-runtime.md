@@ -4,7 +4,7 @@
 - **Data:** 2026-11-17.
 - **Decisor:** Bill Kopp, único owner e decisor.
 - **Escopo:** runtime e instalação do agente Positronic em máquina local ou VPS.
-- **Relacionadas:** [0003](./0003-server-mode.md), [0004-ter](./0004-ter-mcp-local-broker.md), [0046](./0046-mcp-execution-ownership.md), [0053](./0053-trusted-vps-mcp-policy.md), [0054](./0054-oci-mcp-executor.md), [0055](./0055-trusted-host-docker-access.md).
+- **Relacionadas:** [0003](./0003-server-mode.md), [0004-ter](./0004-ter-mcp-local-broker.md), [0046](./0046-mcp-execution-ownership.md), [0053](./0053-trusted-vps-mcp-policy.md), [0054](./0054-oci-mcp-executor.md), [0055](./0055-trusted-host-docker-access.md), [0058](./0058-v2-background-shell.md).
 - **Análise:** [avaliação do runtime nativo](../reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md).
 
 ## Contexto

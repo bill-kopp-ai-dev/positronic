@@ -19,6 +19,21 @@ O piloto usa a aprovação da revisão no fluxo existente de agenda. Para opera�
 - Reservar um único slot ativo por agenda e criar o job com identidade estável derivada da execução. Registrar sobreposição como ocorrência pulada, com motivo. Estabelecer prazo rígido, cancelar pelo dispatcher e preservar código de saída, recorte de saída e estado terminal. Um pedido de cancelamento mantém o slot até confirmar que o processo parou.
 - Persistir intenção antes do spawn. Reconciliar por ID de run e job após resposta perdida. Um run interrompido com possíveis efeitos e sem desfecho comprovável fica incerto para revisão e conserva seu recibo. Se a própria presença do processo continuar incerta, bloquear novo lançamento daquela agenda até reconciliar o slot.
 
+## O que o Plano 17 já permite referenciar
+
+Sem dispatcher neste plano. O checkout já qualificou, na
+[ADR 0058](../decisions/0058-v2-background-shell.md):
+
+- o ID do job é reservado antes do spawn e não muda;
+- os estados são `reserved`, `running`, `completed`, `error`, `cancelled` e
+  `uncertain`;
+- reserva sem spawn não vira `running` na reabertura;
+- spawn sem prova de término abre como `uncertain` e não é relançado nem
+  sinalizado por um PID relido;
+- o tipo de dono `schedule` existe no recibo e ainda não tem produtor.
+
+O Plano 18 liga agenda e run a esse ID. Não redefine o ciclo do processo.
+
 ## Implementação
 
 1. Adicionar ação discriminada ao Markdown, à validação e ao fingerprint da agenda. Reusar a estratégia de versionamento do Plano 15. Registrar o fingerprint da ação fixa no fluxo de aprovação existente, inclusive quando não houver grants de ferramentas de sessão. A política aplicável continua decidindo o lançamento. Adotar gatilhos por tempo no primeiro recorte.

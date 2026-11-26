@@ -1,6 +1,6 @@
 # Plano 17 — Shell V2 após a espera interativa
 
-**PRIORITÁRIO · revisão de 2026-11-26 · Fases 1 a 6 no checkout.** Pilotar um
+**PRIORITÁRIO · revisão de 2026-11-26 · Fases 1 a 7 no checkout.** Pilotar um
 build ou teste longo que continua depois do limite de espera interativa e
 pode ser consultado ou cancelado pelo dono. O `bash` V2 já resolve a
 Location, verifica permissão e limita execução e saída. O Core tem um
@@ -35,7 +35,7 @@ depois; este plano não desenha o painel.
 - [x] **Fase 5 — Consulta, cancelamento e entrega à sessão.** Sem turno novo
   automático.
 - [x] **Fase 6 — Queda, stop, shutdown e desligamento.** Não relançar comando.
-- [ ] **Fase 7 — Contrato documentado e registro de execução.**
+- [x] **Fase 7 — Contrato documentado e registro de execução.**
 
 A qualificação da release instalada do Plano 15 não bloqueia este plano. A
 Fase 5 daquele plano ainda deixa em aberto a leitura por uma versão anterior
@@ -235,14 +235,14 @@ recuperação sem prova de término permanecer `uncertain`.
 
 ## Fase 7 — Contrato documentado e registro de execução
 
-- [ ] Registrar o supervisor no documento de decisão que já descreve a
+- [x] Registrar o supervisor no documento de decisão que já descreve a
   execução nativa, ou numa ADR curta da mesma família se o contrato não
   couber num acréscimo. Apontar para este plano como evidência.
-- [ ] Escrever o guia do operador com espera, prazo, cancelamento, incerteza
+- [x] Escrever o guia do operador com espera, prazo, cancelamento, incerteza
   e o fato de a continuação de goal não esperar o job.
-- [ ] Preencher o registro abaixo com desenho de dono, limites, corridas,
+- [x] Preencher o registro abaixo com desenho de dono, limites, corridas,
   comportamento medido na Fase 1 e desfechos depois do restart de fixture.
-- [ ] Deixar explícito o que o Plano 18 já pode referenciar: ID reservado,
+- [x] Deixar explícito o que o Plano 18 já pode referenciar: ID reservado,
   estados e a regra de não relançar. Sem implementar o dispatcher aqui.
 
 **Concluída quando** o guia e o registro baterem com os testes da Fase 6.
@@ -262,6 +262,45 @@ enquanto o artefato e o ambiente forem os mesmos.
 Não gerar cliente: o piloto não muda HttpApi pública. Não editar
 `src/generated`.
 
+## Síntese para o registro
+
+O contrato está na [ADR 0058](../decisions/0058-v2-background-shell.md). O guia
+do operador está em [background-shell.md](../guides/background-shell.md).
+Nenhum pacote de código mudou nesta fase. `check:arch` não se aplica.
+
+**Dono.** No piloto o dono é a sessão que executou o `bash`, na Location
+canônica. O ID é o tool-call, reservado antes do spawn. O tipo `schedule`
+está no recibo e não tem produtor. `shell_job` e `shell_job_cancel` recusam
+outro dono sem devolver saída nem comando. A permissão `bash` ocorre antes
+da reserva.
+
+**Limites.** `timeout` padrão 120000 ms, máximo 600000 ms, encerra o processo
+quando o caminho optante não está pedido. `deadline` máximo 30 minutos é o
+prazo absoluto só com `background: true`. Saída cortada em 8 MiB. Listagem
+esconde terminal depois de 24 h. Leitura por ID até 7 dias.
+
+**Corridas.** Saída natural contra o fim da espera produz uma classificação.
+Prazo absoluto contra saída natural produz um terminal. O supervisor grava
+esse terminal depois de a saída fechar. A segunda entrega não cria outro
+registro. O término não acorda o runner.
+
+**Fase 1.** No POSIX, `runToSink` devolve um resultado. Saída 7 antes do
+prazo traz código e `timedOut` falso. Prazo vencido não traz código e marca
+`timedOut`. O grupo do `bash` para no `SIGTERM`; o `forceKillAfter` de 3 s
+não foi o desfecho da fixture. `BackgroundJob.cancel` só existe no mapa do
+processo. O template da unit diz `Type=simple`, `KillMode=mixed`,
+`TimeoutStopSec=60`, `MemoryMax=5G`. A unit do host não foi lida.
+
+**Restart de fixture.** `reserved` continua `reserved`, sem marcador.
+`running` que o supervisor novo não lançou abre uma vez como `uncertain`,
+motivo `restart`, com o PID ainda vivo e sem segundo processo. A segunda
+`recover` conserva `completedAt`. `stopSession` cancela só a sessão pedida.
+O caminho optante desligado devolve chamadas novas ao `timeout` que encerra
+e deixa o job já `running` legível e cancelável.
+
+**Plano 18.** Pode referenciar o ID reservado, os seis estados e a regra de
+não relançar. O dispatcher não foi implementado aqui.
+
 ## Registro de execução
 
 | Data | Escopo | Resultado |
@@ -273,3 +312,4 @@ Não gerar cliente: o piloto não muda HttpApi pública. Não editar
 | 2026-11-26 | Fase 4 no checkout, Bun 1.4.2, `packages/core` `test/tool-bash.test.ts` e `test/shell-supervisor.test.ts`. `bun typecheck` em `packages/core`. | `background: true` e `deadline` (teto 30 min) pedem a espera. Sem os dois juntos a chamada segue o `timeout` que encerra o processo; o texto antigo de timeout permanece. A permissão `bash` continua antes da reserva: recusa não grava job. `printf` dentro da espera devolve `exit` 0 e a saída. Um loop que passa da espera devolve o ID, `running` e `deadlineAt`, sem `exit`. O marcador segue a crescer depois do retorno. O default com filho continua a matar o grupo no timeout. O supervisor só grava o terminal depois de o stream de saída fechar. Consulta e cancelamento como ferramenta do dono ficam na Fase 5. |
 | 2026-11-26 | Fase 5 no checkout, Bun 1.4.2, `packages/core`: `test/tool-bash.test.ts`, `test/shell-job-delivery.test.ts`, `test/shell-job-session.test.ts`, `test/shell-supervisor.test.ts`, `test/background-job.test.ts`. `bun typecheck` em `packages/core`. Guia `positronic/docs/guides/background-shell.md`. | `shell_job` e `shell_job_cancel` leem e cancelam pelo ID no mesmo servidor. Os dois exigem a sessão dona e a mesma Location. Outro dono recebe recusa sem saída e sem comando. O estado terminal grava um `.delivered` ligado ao tool-call; a segunda escrita conserva o arquivo. O término não chama `SessionExecution.wake` e não admite inbox. Uma entrada nova da sessão é admitida com o job ainda `running`, e o wake dessa entrada continua único depois do cancelamento. A frase de `uncertain` está no guia. |
 | 2026-11-26 | Fase 6 no checkout, Bun 1.4.2, `packages/core`: `test/shell-supervisor.test.ts`, `test/shell-job-receipt.test.ts`, `test/tool-bash.test.ts`, `test/background-job.test.ts`, `test/process/process.test.ts`. `bun typecheck` em `packages/core`. | `recover` deixa `reserved` como está e não cria o marcador. Um `running` que este supervisor não lançou abre uma vez como `uncertain`, motivo `restart`, com o mesmo PID ainda vivo: não há sinal e não há segundo processo. A segunda abertura conserva o `completedAt`. `stopSession` encerra só a sessão pedida (`cancelled`, motivo `shutdown`) e o job da outra sessão segue `running`. O `bash` chama `recover` ao subir. `ShellBackground.set(false)` manda a chamada nova pelo `timeout` que encerra, sem reserva; o job que já estava `running` ainda é lido e cancelado. Suíte verde não qualifica a release instalada. |
+| 2026-11-26 | Fase 7, só documentação. ADR 0058, guia `positronic/docs/guides/background-shell.md`, síntese neste plano e a referência no Plano 18. Sem mudança de pacote, sem `bun typecheck` e sem `check:arch`. | O contrato do supervisor não entrou no corpo da ADR 0057. A ADR 0058, da mesma família, aponta para este plano. O guia cobre espera, prazo, cancelamento, a frase de `uncertain` e o fato de a continuação de goal não esperar o job, nos limites medidos nas Fases 1 e 6. O Plano 18 pode citar ID reservado, estados e a regra de não relançar. O dispatcher não foi implementado. |
