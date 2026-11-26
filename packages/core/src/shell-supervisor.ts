@@ -51,6 +51,7 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
     const processes = yield* AppProcess.Service
     const jobs = yield* BackgroundJob.Service
     const lives = yield* SynchronizedRef.make(new Map<string, Live>())
+    const inflight = yield* SynchronizedRef.make(new Set<string>())
     const killGrace = input?.killGrace ?? Duration.seconds(2)
     const shutdownWait = input?.shutdownWait ?? Duration.millis(500)
 
@@ -59,7 +60,10 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
         const won = yield* SynchronizedRef.modify(live.claimed, (taken) => [!taken, true] as const)
         if (!won) return yield* Deferred.await(live.done)
         const attempted = yield* Effect.exit(
-          ShellJobReceipt.transition(live.directory, live.id, state, Date.now(), { reason }),
+          ShellJobReceipt.transition(live.directory, live.id, state, Date.now(), {
+            reason,
+            ...(live.exitCode === undefined ? {} : { exitCode: live.exitCode }),
+          }),
         )
         const receipt = Exit.isSuccess(attempted)
           ? attempted.value
@@ -116,9 +120,142 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
         { startImmediately: true },
       )
 
+    const release = (id: string) =>
+      SynchronizedRef.update(inflight, (set) => {
+        const next = new Set(set)
+        next.delete(id)
+        return next
+      })
+
+    const claim = (id: string) =>
+      SynchronizedRef.modify(inflight, (set) => {
+        if (set.has(id)) return [false, set] as const
+        const next = new Set(set)
+        next.add(id)
+        return [true, next] as const
+      })
+
+    const adopt = (receipt: ShellJobReceipt.Receipt): LaunchResult => {
+      if (receipt.state === "reserved" || receipt.state === "running") return { outcome: "running", receipt }
+      const exitCode = receipt.exitCode ?? (receipt.state === "completed" ? 0 : -1)
+      return { outcome: "inline", receipt, exitCode }
+    }
+
+    const currentReceipt = (request: LaunchInput) =>
+      ShellJobReceipt.get(request.directory, request.id, Date.now())
+
+    const waitForOwner = (request: LaunchInput) =>
+      Effect.gen(function* () {
+        for (let attempt = 0; attempt < 250; attempt++) {
+          const receipt = yield* currentReceipt(request)
+          if (receipt && receipt.state !== "reserved") return adopt(receipt)
+          if (!(yield* SynchronizedRef.get(inflight)).has(request.id)) break
+          yield* Effect.sleep("20 millis")
+        }
+        const receipt = yield* currentReceipt(request)
+        if (receipt && receipt.state !== "reserved") return adopt(receipt)
+        return undefined
+      })
+
+    const spawn = (request: LaunchInput) =>
+      Effect.gen(function* () {
+        const scope = yield* Scope.make()
+        let published = false
+        const result = yield* Effect.gen(function* () {
+          const started = yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              const handle = yield* processes.spawn(request.command).pipe(Scope.provide(scope))
+              const pid = Number(handle.pid)
+              const identity = yield* Effect.promise(() => processIdentity(pid))
+              yield* ShellJobReceipt.note(request.directory, request.id, { pid, identity })
+              const running = yield* ShellJobReceipt.transition(request.directory, request.id, "running", Date.now())
+              const done = yield* Deferred.make<ShellJobReceipt.Receipt>()
+              const claimed = yield* SynchronizedRef.make(false)
+              const live: Live = {
+                directory: request.directory,
+                id: request.id,
+                handle,
+                scope,
+                pid,
+                identity,
+                sessionID: request.owner.type === "session" ? request.owner.sessionID : undefined,
+                done,
+                claimed,
+                intent: "exit",
+              }
+              yield* SynchronizedRef.update(lives, (map) => new Map(map).set(request.id, live))
+              yield* jobs.start({
+                id: request.id,
+                type: "shell",
+                metadata: { receipt: true },
+                run: Deferred.await(done).pipe(Effect.as("settled")),
+              })
+              const outputDone = yield* Deferred.make<void>()
+              yield* Effect.forkDetach(
+                Stream.runForEach(handle.all, (chunk) =>
+                  ShellJobReceipt.appendOutput(request.directory, request.id, chunk).pipe(Effect.ignore),
+                ).pipe(Effect.ensuring(Deferred.succeed(outputDone, undefined).pipe(Effect.ignore))),
+                { startImmediately: true },
+              )
+              yield* watchExit(live, outputDone)
+              published = true
+              yield* release(request.id)
+              yield* Effect.forkDetach(
+                Effect.gen(function* () {
+                  yield* Effect.sleep(request.deadline)
+                  if (yield* Deferred.isDone(done)) return
+                  live.intent = "deadline"
+                  const signalled = yield* signal(live)
+                  if (!signalled) return
+                  const ended = yield* Effect.exit(handle.exitCode).pipe(Effect.timeoutOption(shutdownWait))
+                  if (ended._tag === "None") yield* finish(live, "uncertain", "deadline")
+                }),
+                { startImmediately: true },
+              )
+              return { live, running }
+            }),
+          )
+          const early = yield* Deferred.await(started.live.done).pipe(Effect.timeoutOption(request.wait))
+          if (early._tag === "Some")
+            return {
+              outcome: "inline" as const,
+              receipt: early.value,
+              exitCode: started.live.exitCode ?? early.value.exitCode ?? -1,
+            }
+          const receipt = (yield* currentReceipt(request)) ?? started.running
+          return { outcome: "running" as const, receipt }
+        }).pipe(
+          Effect.ensuring(
+            Effect.gen(function* () {
+              yield* release(request.id)
+              if (published) return
+              yield* Scope.close(scope, Exit.void).pipe(Effect.ignore)
+            }),
+          ),
+        )
+        return result
+      })
+
+    const begin = (request: LaunchInput) =>
+      Effect.gen(function* () {
+        for (;;) {
+          if (!(yield* claim(request.id))) {
+            const waited = yield* waitForOwner(request)
+            if (waited) return waited
+            continue
+          }
+          const again = yield* currentReceipt(request)
+          if (again && again.state !== "reserved") {
+            yield* release(request.id)
+            return adopt(again)
+          }
+          return yield* spawn(request)
+        }
+      })
+
     const launch = (request: LaunchInput) =>
       Effect.gen(function* () {
-        yield* ShellJobReceipt.reserve(request.directory, {
+        const reserved = yield* ShellJobReceipt.reserve(request.directory, {
           id: request.id,
           owner: request.owner,
           location: request.location,
@@ -126,59 +263,8 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
           command: request.commandText,
           now: Date.now(),
         })
-        const scope = yield* Scope.make()
-        const handle = yield* processes.spawn(request.command).pipe(Scope.provide(scope))
-        const pid = Number(handle.pid)
-        const identity = yield* Effect.promise(() => processIdentity(pid))
-        yield* ShellJobReceipt.note(request.directory, request.id, { pid, identity })
-        const running = yield* ShellJobReceipt.transition(request.directory, request.id, "running", Date.now())
-        const done = yield* Deferred.make<ShellJobReceipt.Receipt>()
-        const claimed = yield* SynchronizedRef.make(false)
-        const live: Live = {
-          directory: request.directory,
-          id: request.id,
-          handle,
-          scope,
-          pid,
-          identity,
-          sessionID: request.owner.type === "session" ? request.owner.sessionID : undefined,
-          done,
-          claimed,
-          intent: "exit",
-        }
-        yield* SynchronizedRef.update(lives, (map) => new Map(map).set(request.id, live))
-        yield* jobs.start({
-          id: request.id,
-          type: "shell",
-          metadata: { receipt: true },
-          run: Deferred.await(done).pipe(Effect.as("settled")),
-        })
-        const outputDone = yield* Deferred.make<void>()
-        yield* Effect.forkDetach(
-          Stream.runForEach(handle.all, (chunk) =>
-            ShellJobReceipt.appendOutput(request.directory, request.id, chunk).pipe(Effect.ignore),
-          ).pipe(Effect.ensuring(Deferred.succeed(outputDone, undefined).pipe(Effect.ignore))),
-          { startImmediately: true },
-        )
-        yield* watchExit(live, outputDone)
-        yield* Effect.forkDetach(
-          Effect.gen(function* () {
-            yield* Effect.sleep(request.deadline)
-            if (yield* Deferred.isDone(done)) return
-            live.intent = "deadline"
-            const signalled = yield* signal(live)
-            if (!signalled) return
-            const ended = yield* Effect.exit(handle.exitCode).pipe(Effect.timeoutOption(shutdownWait))
-            if (ended._tag === "None") yield* finish(live, "uncertain", "deadline")
-          }),
-          { startImmediately: true },
-        )
-
-        const early = yield* Deferred.await(done).pipe(Effect.timeoutOption(request.wait))
-        if (early._tag === "Some")
-          return { outcome: "inline" as const, receipt: early.value, exitCode: live.exitCode ?? -1 }
-        const receipt = (yield* ShellJobReceipt.get(request.directory, request.id, Date.now())) ?? running
-        return { outcome: "running" as const, receipt }
+        if (reserved.state !== "reserved") return adopt(reserved)
+        return yield* begin(request)
       })
 
     const cancel = (directory: string, id: string) =>

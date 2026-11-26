@@ -321,4 +321,58 @@ describe("ShellSupervisor", () => {
     }),
     15_000,
   )
+
+  it.live("a second launch of the same id does not start another process", () =>
+    Effect.gen(function* () {
+      const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+      const supervisor = yield* ShellSupervisor.make({ killGrace: "200 millis", shutdownWait: "500 millis" })
+      const counter = path.join(dir, "starts")
+      const command = ChildProcess.make(node, [
+        "-e",
+        `require('fs').appendFileSync(${JSON.stringify(counter)}, 'x'); setInterval(() => {}, 1000)`,
+      ])
+      const first = yield* supervisor.launch({
+        directory: dir,
+        id: "job-once",
+        owner,
+        location: dir,
+        toolCallID: "call-once",
+        commandText: "once",
+        command,
+        wait: "100 millis",
+        deadline: "10 seconds",
+      })
+      const second = yield* supervisor.launch({
+        directory: dir,
+        id: "job-once",
+        owner,
+        location: dir,
+        toolCallID: "call-once",
+        commandText: "once",
+        command,
+        wait: "100 millis",
+        deadline: "10 seconds",
+      })
+      expect(first.outcome).toBe("running")
+      expect(second.outcome).toBe("running")
+      expect(second.receipt.pid).toBe(first.receipt.pid)
+      yield* Effect.sleep("150 millis")
+      expect(yield* Effect.promise(() => fs.readFile(counter, "utf8"))).toBe("x")
+      yield* supervisor.cancel(dir, "job-once")
+      const finished = yield* supervisor.launch({
+        directory: dir,
+        id: "job-once",
+        owner,
+        location: dir,
+        toolCallID: "call-once",
+        commandText: "once",
+        command,
+        wait: "100 millis",
+        deadline: "10 seconds",
+      })
+      expect(finished.outcome).toBe("inline")
+      expect(yield* Effect.promise(() => fs.readFile(counter, "utf8"))).toBe("x")
+      yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+    }),
+  )
 })

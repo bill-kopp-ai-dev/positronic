@@ -32,6 +32,7 @@ export type Receipt = {
   readonly identity?: string
   readonly cancelRequestedAt?: number
   readonly reason?: string
+  readonly exitCode?: number
   readonly authorization: { readonly action: "bash"; readonly granted: true }
 }
 
@@ -93,7 +94,7 @@ export const transition = (
   id: string,
   state: State,
   now: number,
-  extra?: { readonly reason?: string },
+  extra?: { readonly reason?: string; readonly exitCode?: number },
 ) =>
   Effect.promise(() =>
     locked(directory, async () => {
@@ -106,6 +107,7 @@ export const transition = (
         ...existing.receipt,
         state,
         ...(extra?.reason ? { reason: extra.reason } : {}),
+        ...(extra?.exitCode === undefined ? {} : { exitCode: extra.exitCode }),
         ...(state === "running" ? { startedAt: existing.receipt.startedAt ?? now } : {}),
         ...(terminal.has(state) ? { completedAt: existing.receipt.completedAt ?? now } : {}),
       }
@@ -221,8 +223,17 @@ async function readRecord(directory: string, id: string) {
     throw error
   })
   if (text === undefined) return undefined
-  const receipt = JSON.parse(text) as Receipt
-  const command = await readFile(commandPath(directory, id), "utf8")
+  let receipt: Receipt
+  try {
+    receipt = JSON.parse(text) as Receipt
+  } catch {
+    return undefined
+  }
+  const command = await readFile(commandPath(directory, id), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined
+    throw error
+  })
+  if (command === undefined) return undefined
   return { receipt, command }
 }
 

@@ -120,4 +120,15 @@ describe("ShellJobReceipt", () => {
       yield* Effect.promise(() => fs.rm(directory, { recursive: true, force: true }))
     }),
   )
+
+  it.live("skips a receipt whose command file or json is incomplete", () =>
+    Effect.gen(function* () {
+      const directory = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-job-receipt-"))
+      yield* Effect.promise(() => fs.writeFile(path.join(directory, "torn.json"), "{"))
+      yield* Effect.promise(() => fs.writeFile(path.join(directory, "missing.json"), "{}"))
+      expect(yield* ShellJobReceipt.get(directory, "torn", Date.now())).toBeUndefined()
+      expect(yield* ShellJobReceipt.list(directory, Date.now())).toEqual([])
+      yield* Effect.promise(() => fs.rm(directory, { recursive: true, force: true }))
+    }),
+  )
 })
