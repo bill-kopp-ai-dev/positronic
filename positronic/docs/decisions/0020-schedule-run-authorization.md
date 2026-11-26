@@ -1,10 +1,10 @@
 # ADR 0020 — Schedule run authorization
 
-- **Status:** Accepted
+- **Status:** Accepted. Fixed-shell action added 2026-11-26 in the checkout. The installed release was not rebuilt for this contract.
 - **Date:** 2026-10-04
 - **Phase:** F1 follow-up
-- **Deciders:** operador + agente
-- **Companions:** ADR 0006 (permissive default), ADR 0010 (schedules), ADR 0011 (policy hierarchy)
+- **Deciders:** Bill Kopp, sole owner. The 2026-10-04 text was decided with the agent; the 2026-11-26 amendment is Bill's recorded decision for Plan 18.
+- **Companions:** ADR 0006 (permissive default), ADR 0010 (schedules), ADR 0011 (policy hierarchy), ADR 0055 (native user reach), ADR 0058 (shell process cycle)
 
 ## Context
 
@@ -78,6 +78,51 @@ could authorize unrelated manual work in the same session.
   `grants-absent`, `approval-stale`, `policy-ask`, or `policy-deny`. Explicit
   policy denial is terminal `skipped`; an `ask` is `blocked`. Older history
   entries may have no reason code.
+- A definition without `action` remains a prompt. `action: "shell"` with
+  trigger `fixed_shell` stores a literal command, an absolute shell, the
+  project, the canonical Location, the canonical directory and `deadlineMs`.
+  The Markdown body stays empty. The command is not built from events, prompts
+  or model output. Secrets stay out of the fingerprint and out of interface
+  JSON; the command stays in the protected schedule record.
+- Approval of a fixed shell is the fingerprint of that revision and does not
+  require session tool grants. Missing fingerprint is `grants-absent`. A
+  mismatched fingerprint is `approval-stale`. A matching fingerprint is
+  `current` with an empty grant list. The digest adds `action`, `command`,
+  `shell`, `location`, `directory`, `deadlineMs` and `authorizationVersion: 3`.
+  It omits `prompt` and the observed `device:inode` directory identity.
+  Prompt definitions omit the shell keys, so their v1 digest is unchanged.
+  Changing a prompt definition into a shell definition changes the digest and
+  refuses the previous approval; that occurrence does not admit a prompt.
+- Editing command, shell, project, Location, directory or deadline requires
+  explicit invalidation confirmation. The previous fingerprint is kept, the
+  state becomes `approval-stale`, and the stored directory identity is
+  cleared. `setGrants([])` revokes the shell approval. `approval-stale` is
+  visible before any spawn. Reapproval calls `approveShell`, which stats the
+  directory and stores the identity beside the new fingerprint.
+- Immediately before spawn the dispatcher rereads the schedule, the directory
+  identity and the policy. A changed or unreadable directory skips the
+  occurrence and does not spawn. The process runs as the service user. That
+  approval does not widen the user. Reach, including the Docker Engine when
+  ADR 0055 applies, stays the authority of that user under policy. The
+  effective gate is `schedule.trigger.fixed_shell` for the schedule name.
+  `deny` is `skipped` / `policy-deny`. `ask` is `blocked` / `policy-ask`.
+  Revocation after reserve and before that reread is `blocked` /
+  `grants-absent` and does not spawn.
+- The shell job id is the schedule run id. The receipt owner is
+  `{ type: "schedule", scheduleID, runID }`. The process cycle, the six
+  receipt states and the refusal to relaunch an uncertain job are ADR 0058.
+  The schedule run observes that receipt. An uncertain run keeps the receipt
+  and blocks a new claim until `reconcileShell(runID, jobID)`. There is no
+  automatic replay. When the observed state is `uncertain`, the operator
+  sentence is the one fixed in ADR 0058: "A execução pode ter tido efeito e
+  não será relançada."
+- Pausing a fixed shell sets `enabled` false and clears the next due time.
+  New claims are refused. The Markdown definition and the run history remain.
+  An already reserved, running or uncertain job stays recoverable and
+  cancellable through the supervisor that owns it. Pause does not attach the
+  V2 prompt invalidation marker, because a fixed shell has no V2 session
+  target. Deleting the definition removes the Markdown and the schedule index
+  and leaves the history rows.
 
 ## Consequences
 
@@ -106,6 +151,18 @@ could authorize unrelated manual work in the same session.
   current definition and grants.
 - The first implementation targets the existing `wake_session` runtime;
   future trigger adapters must preserve the same run authorization boundary.
+- A fixed shell does not inherit prompt grants and does not count as a prompt
+  admission or a model call. `succeeded` for that action means the shell
+  receipt completed. It does not prove every effect the command may have had
+  outside the recorded exit code and clipped output. `uncertain` means the
+  effect may already have happened and the same id will not be launched again.
+- Operator review of a fixed shell uses the existing schedule surfaces:
+  `positronic schedule authorize <name> --approve-automation`,
+  `positronic schedule revise-shell`, history, and
+  `positronic schedule cancel <name> <runID> --server`. Cancel forwards the
+  job id to the server process that reserved it and closes the slot only
+  after that call. The short operator guide is
+  [fixed-shell.md](../guides/fixed-shell.md).
 
 ## Alternatives considered
 
@@ -125,3 +182,7 @@ could authorize unrelated manual work in the same session.
 - [Schedule preapproval plan](../plans/closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md)
 - [ADR 0010 — Schedules](./0010-schedules.md)
 - [ADR 0011 — Policy Hierarchy](./0011-policy-hierarchy.md)
+- [ADR 0055 — Trusted host Docker access](./0055-trusted-host-docker-access.md)
+- [ADR 0058 — V2 background shell](./0058-v2-background-shell.md)
+- [Plan 18](../plans/18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md)
+- [Fixed shell operator guide](../guides/fixed-shell.md)

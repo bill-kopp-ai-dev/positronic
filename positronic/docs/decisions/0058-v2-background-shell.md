@@ -22,12 +22,16 @@ entram juntos. `deadline` é o prazo absoluto, no máximo 30 minutos. Nesse
 caminho, `timeout` é só a espera. Sem os dois, `timeout` continua a encerrar
 o processo. Os dois limites não ficam ativos na mesma chamada.
 
-O ID do job é o tool-call e é reservado antes do spawn. O dono do piloto é
-a sessão que lançou o comando, na Location canônica em que ele correu.
-O tipo `schedule` existe no recibo e não tem produtor. Consulta e
-cancelamento conferem sessão e Location. Outro dono recebe recusa sem saída
-e sem comando. A permissão `bash` é exigida antes da reserva e não é pedida
-de novo na leitura.
+O ID do job é o tool-call e é reservado antes do spawn. O dono do piloto de
+sessão é a sessão que lançou o comando, na Location canônica em que ele
+correu. O tipo `schedule` no recibo tem produtor no Plano 18: o ID do job é
+o ID do run, e o dono é `{ type: "schedule", scheduleID, runID }`. Este ciclo
+de estados não muda por esse produtor. Consulta e cancelamento de sessão
+conferem sessão e Location. Outro dono de sessão recebe recusa sem saída e
+sem comando. A permissão `bash` é exigida antes da reserva de sessão e não é
+pedida de novo na leitura. O comando fixo da agenda usa a aprovação da
+ADR 0020 e o gate `schedule.trigger.fixed_shell`, não o grant de `bash` da
+sessão.
 
 O recibo durável é o contrato. O `BackgroundJob` só espelha o que este
 processo lançou. Os estados são `reserved`, `running`, `completed`, `error`,
@@ -50,11 +54,12 @@ tido efeito e não será relançada."
 
 ## Consequências
 
-O [Plano 18](../plans/18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) pode
-referenciar o ID reservado, os estados e a regra de não relançar. Não ganha
-dispatcher por esta decisão. Observação HTTP, painel da TUI e sessão filha
-continuam fora. A unit efetiva do host não foi medida. Queda do servidor,
-reparent de órfão e reutilização de PID seguem sem medição no host.
+O [Plano 18](../plans/18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) usa o ID
+reservado, os estados e a regra de não relançar. O dispatcher da agenda não
+faz parte desta decisão; a autorização da ação fixa está na ADR 0020.
+Observação HTTP pública do job, painel novo da TUI e sessão filha continuam
+fora. A unit efetiva do host não foi medida. Queda do servidor, reparent de
+órfão e reutilização de PID seguem sem medição no host.
 
 ## Alternativas consideradas
 
@@ -67,4 +72,6 @@ reparent de órfão e reutilização de PID seguem sem medição no host.
 
 [Plano 17](../plans/17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) ·
 [Guia do operador](../guides/background-shell.md) ·
+[Guia do comando fixo](../guides/fixed-shell.md) ·
+[ADR 0020](./0020-schedule-run-authorization.md) ·
 [ADR 0057](./0057-native-agent-runtime.md)

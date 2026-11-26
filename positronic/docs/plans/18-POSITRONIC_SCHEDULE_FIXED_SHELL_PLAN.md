@@ -8,7 +8,9 @@ e os recibos do Plano 17. A agenda reusa a autorização e o histórico de
 [Plano 15](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) ·
 [Plano 16](16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) ·
 [Plano 17](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) ·
+[ADR 0020](../decisions/0020-schedule-run-authorization.md) ·
 [ADR 0058](../decisions/0058-v2-background-shell.md) ·
+[Guia](../guides/fixed-shell.md) ·
 [OpenCode PR #65186](https://github.com/anomalyco/opencode/pull/65186) ·
 [Ajustes upstream #65217](https://github.com/anomalyco/opencode/pull/65217) ·
 [SHA b7f0b90dc03c](https://github.com/anomalyco/opencode/commit/b7f0b90dc03cd2c1ecc594c8160b91027d916a33)
@@ -38,7 +40,7 @@ incerto e não é relançado.
   forem incertos.
 - [x] **Etapa 6 — CLI, TUI e histórico.** Autorização obsoleta, revogação,
   sobreposição, timeout e incerteza no fluxo que já existe.
-- [ ] **Etapa 7 — Contrato, desativação e registro.** ADR de autorização, guia
+- [x] **Etapa 7 — Contrato, desativação e registro.** ADR de autorização, guia
   curto e a prova de que desligar a ação não apaga definição nem histórico.
 
 Fora de escopo: substituição do comando a partir de eventos, prompts ou
@@ -217,13 +219,13 @@ obsoleta, skip por sobreposição e run incerto sem criar um painel novo.
 
 ## Etapa 7 — Contrato, desativação e registro
 
-- [ ] Atualizar a ADR 0020 com a ação fixa, a aprovação sem grants de sessão
+- [x] Atualizar a ADR 0020 com a ação fixa, a aprovação sem grants de sessão
   e a regra de não relançar. Apontar a ADR 0058 para o ciclo do processo e
   a ADR 0055 para o alcance do usuário.
-- [ ] Escrever o guia curto do operador: comando literal, prazo, cancelamento,
+- [x] Escrever o guia curto do operador: comando literal, prazo, cancelamento,
   incerteza e a frase já fixada na ADR 0058 quando o estado for `uncertain`.
-- [ ] Rodar as suítes focadas abaixo com Bun 1.4.2, a partir de cada pacote.
-- [ ] Preencher o registro com comando de fixture, fingerprint, política
+- [x] Rodar as suítes focadas abaixo com Bun 1.4.2, a partir de cada pacote.
+- [x] Preencher o registro com comando de fixture, fingerprint, política
   efetiva e os resultados de concorrência e recuperação.
 
 **Concluída quando** o guia, a ADR e o registro baterem com os testes da
@@ -255,6 +257,7 @@ para comando fixo.
 
 | Data | Escopo | Resultado |
 | --- | --- | --- |
+| 2026-11-26 | Etapa 7 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 39/39. Sem mudança de pacote, então sem `bun typecheck` e sem `check:arch`. | ADR 0020 descreve a ação fixa, a aprovação sem grants, a releitura de inode e de `schedule.trigger.fixed_shell`, e a pausa que recusa ocorrência nova sem apagar definição nem histórico. A ADR 0058 continua o ciclo do processo e passa a nomear o produtor `schedule`. A ADR 0055 continua o alcance do usuário. O guia é `positronic/docs/guides/fixed-shell.md`. A frase de `uncertain` é a da ADR 0058. Comandos da fixture: `printf hi; exit 3` (`failed`, um spawn), `printf no` (reserva sem spawn, reabertura `reserved`), `sleep 30` (`uncertain` por outro supervisor, PID vivo, sem segundo spawn) e o Node de prazo 800 ms (`deadline`, filho encerrado, um recibo). Política de recusa: `skipped` / `policy-deny`, zero prompts. Digest de exemplo da forma com id `sched_fixture`, diretório `/tmp/positronic-shell-fixture` e comando `printf hi; exit 3`: `a5c5a519ac9ff229a2931c7ed72007347352bcd223a2f2d466fc1dfa45e6425c`. O inode fica fora. A release instalada não foi qualificada. |
 | 2026-11-26 | Revisão contra os Planos 15, 16 e 17 e contra `schema.ts`, `authorization.ts`, `dispatcher.ts`, `shell-job-receipt.ts`, `shell-supervisor.ts` e a ADR 0058. | A agenda só modela prompt e trata ausência de grants como autorização faltante. O dono `schedule` está no recibo e não tem produtor. O supervisor já reserva o ID, nomeia os seis estados e não relança incerteza. A entrega terminal ainda é de sessão. Implementação da ação fixa ainda não começou. |
 | 2026-11-26 | Etapa 1 no checkout. Bun 1.4.2, `packages/positronic-schedule`: `test/store.test.ts` 25/25 e `bun typecheck`. | A ação `shell` com trigger `fixed_shell` grava comando, shell, projeto, Location, diretório e `deadline_ms` no Markdown. O corpo fica vazio. Comando vazio, prompt junto da ação e campos de shell numa ação de prompt falham na validação. O fingerprint dessa ação leva `authorizationVersion: 3` e não leva segredo. Uma definição de prompt sem o campo, inclusive um Markdown anterior à ação, conserva o digest v1. O dispatcher não mudou. |
 | 2026-11-26 | Etapa 2 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/store.test.ts` 25/25 e `bun typecheck`. `packages/opencode` `bun typecheck`. | `approveShell` grava o fingerprint e `directory_identity` (`device:inode`) sem grants. O estado fica `current`. `updateShell` de um campo de execução exige confirmação, conserva o fingerprint anterior e fica `approval-stale`, limpando a identidade. `setGrants` vazio revoga. O digest v1 de prompt não mudou. A identidade não entra no digest; a Etapa 4 compara o inode na hora do spawn. CLI `authorize --approve-automation` e `revise-shell` mostram comando, shell, projeto, Location, diretório e prazo. A lista HTTP ainda omite `fixed_shell` até a Etapa 6. A ADR 0020 fica para a Etapa 7. O alcance está no contrato `experimental.positronic.schedule.approve-shell`: o processo corre como o usuário do serviço, inclusive o Engine quando a ADR 0055 se aplica. |

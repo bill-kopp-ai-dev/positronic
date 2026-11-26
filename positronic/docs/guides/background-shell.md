@@ -34,7 +34,9 @@ e sem o comando. O pedido de cancelamento aparece enquanto o estado ainda é
 `running`. O estado `cancelled`, motivo `cancel`, só entra depois do término
 confirmado.
 
-O tipo `schedule` está no recibo e não tem produtor.
+O tipo `schedule` tem produtor na agenda de comando fixo. O ciclo do
+processo continua o desta página. O operador dessa ação está em
+[fixed-shell.md](fixed-shell.md).
 
 ## Estados e incerteza
 
