@@ -52,6 +52,8 @@ export interface Interface {
    * @adr 0009
    */
   readonly read: (sessionID: string) => Effect.Effect<Goal | undefined, GoalError>
+  /** Session ids with a goal shard. Does not decode the shards. */
+  readonly sessions: () => Effect.Effect<readonly string[], GoalError>
   /**
    * Replaces the objective and optionally the budget of a non-terminal session goal.
    *
@@ -164,6 +166,7 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
       return yield* store.create(create)
     }),
     read: store.read.bind(store),
+    sessions: () => store.listSessionIDs(),
     edit: (sessionID, objective, budget, continuation) => store.edit(sessionID, objective, budget, continuation),
     updateLimits: store.updateLimits.bind(store),
     pause: store.pause.bind(store),

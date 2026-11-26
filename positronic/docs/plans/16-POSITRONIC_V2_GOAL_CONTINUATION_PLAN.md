@@ -24,9 +24,9 @@ estagnação.
 - [x] **Etapa 4 — Revisor estruturado e admissão da continuação.**
 - [x] **Etapa 5 — Humano, agenda e origem ambígua.** Consome o marcador das
   fases 2–3 do Plano 15.
-- [ ] **Etapa 6 — Estagnação, orçamento e recuperação após queda.**
-- [ ] **Etapa 7 — CLI, HTTP, TUI e piloto.**
-- [ ] **Etapa 8 — ADR 0009, guia e registro de execução.**
+- [x] **Etapa 6 — Estagnação, orçamento e recuperação após queda.**
+- [x] **Etapa 7 — CLI, HTTP, TUI e piloto.**
+- [x] **Etapa 8 — ADR 0009, guia e registro de execução.**
 
 A qualificação da release instalada do Plano 15 não bloqueia este plano. O
 que este plano consome já está no checkout: origem durável no inbox, um
@@ -397,3 +397,5 @@ Competição com entrada humana: `steer` ou `queue` já pendente não chama o ga
 Fora desta execução: trabalho em segundo plano, sessão filha herdando o goal do pai, nova autoridade de ferramenta, migração do processor legado, mudança da baseline OpenCode e qualificação da release instalada. O client em `packages/client` não inclui o grupo Positronic.
 
 Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/` 31/31; `packages/opencode` goal-review, goal-idle-boundary, goal-pilot, goal-v2-usage e system context Positronic 28/28; `packages/core` os quatro testes de fronteira de ociosidade do runner 4/4; `packages/tui` render do workshop 9/9.
+
+Revisão posterior no checkout. Um carimbo novo na linha de base zera a contagem de estagnação, para a mudança de arquivos não herdar os turnos anteriores. Uma entrada `skipped` não conta como continuação pendente. No arranque do servidor, `recoverStoredReviews` reconcilia os recibos e acorda uma vez a sessão cuja continuação ainda está na fila. O workshop mostra pausa, limite e conclusão antes do rótulo da revisão.

@@ -58,6 +58,7 @@ import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
 import { layer as heartbeatRuntimeLayer } from "@/heartbeat/runtime"
 import { layer as scheduleRuntimeLayer } from "@/schedule/runtime"
+import { layer as goalV2RecoveryLayer } from "@/positronic/goal-v2-recovery"
 import { layer as goalV2UsageLayer } from "@/positronic/goal-v2-usage"
 import { node as goalIdleBoundaryNode } from "@/positronic/goal-idle-boundary"
 import { SessionIdleBoundary } from "@opencode-ai/core/session/idle-boundary"
@@ -372,6 +373,7 @@ export function createRoutes(
     heartbeatRuntimeLayer,
     scheduleRuntimeLayer,
     goalV2UsageLayer,
+    goalV2RecoveryLayer,
   ).pipe(
     Layer.provide([
       errorLayer,

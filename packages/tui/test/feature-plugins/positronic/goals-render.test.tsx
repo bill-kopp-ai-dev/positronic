@@ -32,7 +32,7 @@ test("continuation view names the visible review state", () => {
     label: "waiting for a person",
     reason: "waiting-human",
   })
-  expect(continuationView({ ...goal, status: "paused", reason: "hold" }).label).toBe("paused")
+  expect(continuationView({ ...goal, status: "paused", reason: "hold", review: { state: "decided", reason: "waiting-human" } }).label).toBe("paused")
   expect(continuationView({ ...goal, status: "budget_limited", reason: "maximum turns reached" }).label).toBe("limited")
   expect(continuationView({ ...goal, status: "complete" }).label).toBe("complete")
 })

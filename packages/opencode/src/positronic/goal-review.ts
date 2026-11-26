@@ -233,6 +233,23 @@ function callReviewer(sessionID: string, goal: Goal.Schema.Goal, revision: numbe
   })
 }
 
+/**
+ * Reconciles receipts left by a crash, then wakes a session once when a
+ * continuation is waiting in the inbox. Does not call the model.
+ */
+export function recoverStoredReviews(
+  sessionIDs: readonly string[],
+  ports: ReviewPorts,
+  wake: (sessionID: string) => Effect.Effect<void>,
+) {
+  return Effect.gen(function* () {
+    for (const sessionID of sessionIDs) {
+      const pending = yield* recoverReview(sessionID, ports).pipe(Effect.catch(() => Effect.succeed(false)))
+      if (pending) yield* wake(sessionID).pipe(Effect.catch(() => Effect.void))
+    }
+  })
+}
+
 /** Reads a receipt left by a crash. Does not run the model and does not replay a promoted turn. */
 export function recoverReview(sessionID: string, ports: ReviewPorts) {
   return Effect.gen(function* () {

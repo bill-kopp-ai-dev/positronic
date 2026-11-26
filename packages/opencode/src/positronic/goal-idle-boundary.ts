@@ -172,6 +172,9 @@ function admitGoal(
   const messageID = continuationMessageID(row.origin.decisionID)
   return Effect.gen(function* () {
     const existing = yield* SessionInput.find(db, messageID)
+    // A skipped row is not selectable. Treating it as pending makes the drain
+    // loop: the hook says it admitted work, and the runner never finds a queue.
+    if (existing?.disposition !== undefined) return "missing" as const
     if (existing?.promotedSeq !== undefined) return "promoted" as const
     if (existing) return "pending" as const
     yield* SessionInput.admit(db, events, {

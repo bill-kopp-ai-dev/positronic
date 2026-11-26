@@ -501,6 +501,17 @@ describe("GoalStore", () => {
     expect((await Effect.runPromise(goalStore.read("session-1")))?.status).toBe("active")
   })
 
+  test("a new stall baseline resets the unchanged count", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    await Effect.runPromise(goalStore.noteStall("session-1", "a", false))
+    await Effect.runPromise(goalStore.noteStall("session-1", "a", true))
+    const reset = await Effect.runPromise(goalStore.noteStall("session-1", "b", false))
+    expect(reset.stall).toEqual({ stamp: "b", turns: 0 })
+    expect(reset.revision).toBe(1)
+    expect(await Effect.runPromise(goalStore.listSessionIDs())).toEqual(["session-1"])
+  })
+
   test("clears a goal shard", async () => {
     const goalStore = await store()
     await create(goalStore)

@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { Effect, Schema, Semaphore } from "effect"
 import {
@@ -94,6 +94,24 @@ export class GoalStore {
         }),
       ),
     )
+  }
+
+  /** Session ids that have a goal shard. A missing goals directory is an empty list. */
+  listSessionIDs(): Effect.Effect<readonly string[], GoalError> {
+    const root = Paths.goalsRoot(this.home)
+    return Effect.tryPromise({
+      try: async () => {
+        const entries = await readdir(root).catch((cause: NodeJS.ErrnoException) => {
+          if (cause.code === "ENOENT") return []
+          throw cause
+        })
+        return entries.flatMap((name) => {
+          if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) return []
+          return [name.slice(0, -".json".length)]
+        })
+      },
+      catch: (cause) => new GoalError({ reason: "io", path: root, message: message(cause) }),
+    })
   }
 
   read(sessionID: string): Effect.Effect<Goal | undefined, GoalError> {
@@ -299,7 +317,9 @@ export class GoalStore {
       const current = goal.stall
       if (!advance) {
         if (current?.stamp === stamp) return goal
-        return { ...goal, stall: { stamp, turns: current?.turns ?? 0 }, updatedAt: self.now() }
+        // A new baseline is a different activity. Keeping the old count would
+        // pause on the next unchanged look even though the stamp moved.
+        return { ...goal, stall: { stamp, turns: 0 }, updatedAt: self.now() }
       }
       const turns = current?.stamp === stamp ? current.turns + 1 : 0
       if (current?.stamp === stamp && current.turns === turns) return goal

@@ -6,7 +6,7 @@ import { GoalStore } from "@positronic/goal/store"
 import { Deferred, Effect, Fiber } from "effect"
 import { Model } from "@opencode-ai/llm"
 import * as OpenAIChat from "@opencode-ai/llm/protocols/openai-chat"
-import { recoverReview, reviewIdle, type AdmissionState, type ReviewAdmission, type ReviewPorts } from "../../src/positronic/goal-review"
+import { recoverReview, recoverStoredReviews, reviewIdle, type AdmissionState, type ReviewAdmission, type ReviewPorts } from "../../src/positronic/goal-review"
 import { reviewRequest } from "../../src/positronic/goal-idle-boundary"
 
 const evidence = {
@@ -383,6 +383,31 @@ describe("goal review", () => {
     expect(await Effect.runPromise(reviewIdle("ses_review", box.ports, settledGoal))).toBe(true)
     expect((await Effect.runPromise(store.read("ses_review")))?.status).toBe("active")
     expect(box.calls).toHaveLength(2)
+  })
+
+  test("startup recovery wakes one pending continuation and does not call the model", async () => {
+    const { store } = await openedStore()
+    const goal = await Effect.runPromise(store.read("ses_review"))
+    await Effect.runPromise(
+      store.saveReview("ses_review", {
+        decisionID: "goaldecpending",
+        goalID: goal!.id,
+        revision: goal!.revision,
+        state: "admitted",
+        decision: "continue",
+      }),
+    )
+    const { ports, calls } = harness(store, JSON.stringify({ kind: "continue" }))
+    const woken: string[] = []
+    await Effect.runPromise(
+      recoverStoredReviews(["ses_review"], ports, (sessionID) =>
+        Effect.sync(() => {
+          woken.push(sessionID)
+        }),
+      ),
+    )
+    expect(calls).toHaveLength(0)
+    expect(woken).toEqual(["ses_review"])
   })
 
   test("recovers a started review once and does not call the model again", async () => {
