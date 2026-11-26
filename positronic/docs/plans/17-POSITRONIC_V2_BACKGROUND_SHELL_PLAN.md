@@ -1,41 +1,269 @@
 # Plano 17 — Shell V2 após a espera interativa
 
-**PRIORITÁRIO.** Pilotar um build ou teste longo que continua após o limite de espera interativa e pode ser consultado ou cancelado pelo dono. O `bash` V2 já resolve a Location, verifica permissões e limita execução e saída. O Core tem um `BackgroundJob` process-local. A observação persistente, ownership por comando e recuperação precisam de um contrato próprio. [OpenCode PR #63699](https://github.com/anomalyco/opencode/pull/63699) · [SHA b80a3891a471](https://github.com/anomalyco/opencode/commit/b80a3891a471f3e67ed35b4530a0a0ca1cadf194)
+**PRIORITÁRIO · revisão de 2026-11-26 · implementação pendente.** Pilotar um
+build ou teste longo que continua depois do limite de espera interativa e
+pode ser consultado ou cancelado pelo dono. O `bash` V2 já resolve a
+Location, verifica permissão e limita execução e saída. O Core tem um
+`BackgroundJob` só na memória do processo. Observação persistente, dono do
+comando e recuperação ainda não existem.
+[OpenCode PR #63699](https://github.com/anomalyco/opencode/pull/63699) ·
+[SHA b80a3891a471](https://github.com/anomalyco/opencode/commit/b80a3891a471f3e67ed35b4530a0a0ca1cadf194)
 
-Este plano qualifica o supervisor de processos e o primeiro consumidor, o `bash` V2. O contrato deve comportar a identificação de processos iniciados por uma sessão ou por uma ocorrência de agenda. Cada consumidor verifica sua própria autorização. A delegação V2 pode reusar as distinções de estado e entrega adequadas a sessões. [Plano 18 — Comandos fixos](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) · [Plano 19 — Subagentes](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md)
+O plano qualifica o supervisor de processos e o primeiro consumidor, o
+`bash` V2. O contrato identifica o dono. No piloto o dono é uma sessão. Uma
+ocorrência de agenda entra só como tipo reservado, para o
+[Plano 18](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) ligar agenda e run
+depois. Cada consumidor verifica a própria autorização. O
+[Plano 19](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) pode reusar as
+distinções de estado e de entrega que sirvam a sessões; o ciclo de vida da
+filha continua com o coordenador V2. O
+[Plano 20](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) consome as operações
+depois; este plano não desenha o painel.
 
-## Análise de relevância e prioridade
+## Entregas e dependências
 
-O benefício concreto é permitir que builds, testes e outras tarefas longas continuem após o limite de espera interativa, com consulta e cancelamento controlados pelo dono. Hoje o `bash` V2 limita a duração; ao expirar, encerra o processo e devolve a saída capturada até então, sem um handle para acompanhar aquela execução.
+- [x] **Revisão do plano.** Conferir o checkout, o que os Planos 15 e 16
+  entregaram e o estado real de `bash`, `AppProcess` e `BackgroundJob`.
+- [ ] **Fase 1 — Medir o processo e a unit.** Sem produto novo. Fixture com
+  processo real, filhos e o texto da unit versionada.
+- [ ] **Fase 2 — Recibo durável de intenção e dono.** Sem spawn ainda ligado
+  ao `bash`.
+- [ ] **Fase 3 — Supervisor que sobrevive à espera.** Processo, prazo absoluto,
+  cancelamento e coleta de descendentes ficam no servidor.
+- [ ] **Fase 4 — `bash` V2 com espera limitada optante.** Chamadas atuais
+  mantêm o `timeout` como limite de execução.
+- [ ] **Fase 5 — Consulta, cancelamento e entrega à sessão.** Sem turno novo
+  automático.
+- [ ] **Fase 6 — Queda, stop, shutdown e desligamento.** Não relançar comando.
+- [ ] **Fase 7 — Contrato documentado e registro de execução.**
 
-O Core já possui `BackgroundJob` e outros fluxos o utilizam, mas a observação persistente, a recuperação após restart e as ferramentas de consulta vinculadas ao dono estão explicitamente pendentes no shell V2. A feature exige, portanto, mais do que conectar o shell ao job existente: precisa definir ownership, autorização, entrega recuperável do resultado e ciclo de vida do processo.
+A qualificação da release instalada do Plano 15 não bloqueia este plano. A
+Fase 5 daquele plano ainda deixa em aberto a leitura por uma versão anterior
+instalada. O que este plano precisa do checkout já está lá: recibo V2 por
+ocorrência, origem da cadeia e a regra de não repetir trabalho com possível
+efeito. O Plano 16 está fechado no checkout e não observa shell em segundo
+plano. O Plano 18 espera este supervisor antes de disparar comando fixo. O
+Plano 19 pode avançar em paralelo; não compartilha o processo do shell.
 
-O custo é significativo por atravessar execução de processos, estado durável, sessão e operação do serviço. Os riscos centrais são processos órfãos ou descendentes após cancelamento/shutdown e incerteza sobre efeitos quando o serviço cai. A recuperação não deve relançar comandos nem sinalizar PIDs cuja identidade possa ter sido reutilizada; quando o desfecho não puder ser provado, deve registrar incerteza. O piloto deve entregar o resultado à sessão sem iniciar automaticamente outro turno.
+Fora de escopo: dispatcher de comando agendado, sessão filha, painel da TUI,
+observação HTTP pública, parser de aprovação, PowerShell, mudança de
+baseline do OpenCode e rebuild da release nativa. A unit efetiva do host só
+entra na Fase 1 como leitura, quando o operador for operar aquele
+deployment. O template versionado não prova a unit em execução.
 
-**Prioridade recomendada:** prioritário como habilitador de builds e testes longos, sobretudo se esses comandos excedem com frequência os limites atuais. O valor é concreto, mas mais específico que a integração central de goals V2 do Plano 16; implementar com o piloto estreito e os limites explícitos de duração, autorização, cancelamento e recuperação já previstos neste plano.
+## O que os Planos 15 e 16 entregam
+
+Revisão de 2026-11-26. Fases 1–4 e 6 do Plano 15 estão no checkout. A Fase 5
+tem CLI, HTTP, workshop e piloto de fixture; o rollback em versão anterior
+instalada continua ação do operador. O Plano 16 fechou as etapas 1–8 no
+checkout, com a ADR 0009 emenda 5 e o guia de continuação. A release
+instalada não foi reconstruída por esses planos.
+
+| Contrato já no checkout | Uso neste plano |
+| --- | --- |
+| Recibo V2 da agenda: intenção, admissão, promoção, fechamento e `uncertain`. Repetição idêntica reconcilia; payload diferente conflita. Trabalho com possível efeito não é reexecutado. | O job de shell usa a mesma disciplina. Reservar o ID antes do spawn. Queda depois do spawn vira incerteza, não um segundo lançamento. O Plano 18 guardará esse ID no recibo da ocorrência; este plano não grava agenda. |
+| Origem da cadeia: `human`, `schedule` ou ambígua. Grants da agenda valem só na cadeia daquele run. A primeira ferramenta do turno seguinte usa a política da sessão. | O `bash` continua a passar por `PermissionV2` no lançamento. O supervisor guarda que a permissão foi concedida para aquele comando, sessão, agente e tool-call. Consulta posterior não pede de novo e não amplia o que foi concedido. Um turno de agenda não cria um grant permanente de shell. |
+| Sessão filha da agenda é outra `sessionID` e não herda o goal do pai. | O dono do shell é a sessão que executou a ferramenta. A filha não observa os jobs do pai por herança. |
+| Fronteira de ociosidade do Plano 16: sem `steer` nem `queue`, o adapter pode revisar o goal e admitir uma continuação. Não há detector de trabalho em segundo plano. | Quando o `bash` devolver o handle e o turno terminar, o runner pode publicar `idle` com o processo ainda vivo. A continuação de goal, se o opt-in estiver ligado, pode correr. Este plano não bloqueia essa revisão. O resultado da ferramenta é o sinal que o modelo recebe. Um consumidor futuro pode ler jobs não terminados; isso não entra no piloto. |
+| Recuperação de goal: revisão `started` fica incerta; continuação já promovida não é repetida. | O mesmo corte para o processo: intenção sem spawn pode expirar como não lançada; intenção com spawn e sem prova de término fica `uncertain`. |
+
+## Como o código se comporta hoje
+
+Revisão de 2026-11-26 sobre as fontes do checkout.
+
+| Área | Estado no Positronic | Trabalho para este plano |
+| --- | --- | --- |
+| `bash` V2 | `packages/core/src/tool/bash.ts` resolve o diretório, exige permissão `bash` e, se for o caso, diretório externo, e grava a saída no `ToolOutputStore` da sessão e do tool-call. `timeout` default é 120000 ms e o máximo é 600000 ms. Não há campo de segundo plano. Os TODOs do arquivo pedem status durável, recuperação, ferramentas de consulta do dono e observação HTTP só depois disso. | Separar espera interativa de prazo absoluto num caminho optante. Manter o `timeout` atual como limite que encerra a execução. |
+| Fim do timeout | `AppProcess.runToSink` trata o timeout como sucesso com `timedOut`. O spawn é escopado. No POSIX o processo nasce `detached` e, ao soltar o escopo, `CrossSpawnSpawner` sinaliza o grupo (`kill(-pid)`), com `SIGTERM` e `SIGKILL` depois de `forceKillAfter` de 3 s gravado pelo `bash`. A saída parcial volta ao modelo e o processo não permanece. | A espera optante devolve o handle sem soltar o escopo do processo. O prazo absoluto e o cancelamento é que soltam esse escopo. |
+| `BackgroundJob` | `packages/core/src/background-job.ts` é um mapa no processo: `running`, `completed`, `error`, `cancelled`. `wait` com timeout não cancela. `cancel` fecha o escopo. Não há dono, Location, PID nem recibo em disco. O comentário do módulo diz que restart perde status e interrompe o trabalho vivo. `packages/opencode/src/background/job.ts` só torna esse mapa local à instância legada. O `task` legado o usa. O `bash` V2 não o usa. | Não promover esse mapa a fonte de verdade. O recibo durável é o contrato. O mapa pode espelhar o que está vivo neste processo, com o mesmo ID reservado. |
+| Reinício do mesmo ID | `BackgroundJob.start` com ID já `running` devolve o job existente e não compara o comando. | Recibo durável: a mesma intenção reconcilia; comando, dono ou Location diferentes conflitam. ID em execução não é reaproveitado para outro payload. |
+| Interrupção da sessão | O runner falha ferramentas ainda abertas com “Tool execution interrupted” quando o turno é interrompido. Um `bash` que ainda está na espera morre com o fiber da ferramenta. | Depois do handle, o processo deixa de ser filho do fiber da ferramenta. Stop da sessão tem política própria na Fase 6: encerrar os jobs daquela sessão, sem fingir que a ferramenta ainda está aberta. |
+| Unit nativa | O template `positronic/systemd/positronic-broker-native.service` é `Type=simple`, `KillMode=mixed`, `TimeoutStopSec=60`, `MemoryMax=5G`. `KillMode=mixed` manda `SIGTERM` ao processo principal e aos que estão no seu cgroup. Isso descreve o arquivo versionado, não a unit efetiva de um host. | Na Fase 1, ler a unit efetiva só se o trabalho for qualificar aquele host. No checkout, testar a coleta de filhos na fixture, sem afirmar o comportamento do serviço instalado. |
+| Agenda e goal | Recibos e origem estão nos pacotes citados pelos Planos 15 e 16. Nenhum dos dois grava PID ou job de shell. | O supervisor é um registro novo. Não estender o shard do goal nem a tabela de runs para guardar o processo no piloto. |
 
 ## Contrato
 
-- Separar espera interativa de prazo máximo absoluto, ambos explícitos no piloto. Preservar o contrato de `timeout` como limite de execução para chamadas V2 existentes. Habilitar continuação apenas para o novo caminho optante. A corrida entre saída natural e expiração da espera produz apenas uma classificação coerente e um resultado terminal.
-- Vincular o job de `bash` a Session ID, Location, tool-call ID e autorização original, com ID estável e reservado antes de fazer spawn. O contrato de supervisão recebe a identidade do dono e da execução. Para agenda, o Plano 18 fornecerá a identidade de agenda e run. Consulta, espera e cancelamento verificam o vínculo e a política do consumidor. Guardar status e saída limitada, excluindo dados de ambiente e material secreto de logs e recibos.
-- Reter processo, streams e finalização no escopo do servidor, com política explícita para stop da sessão, cancelamento de job, duração total e shutdown. A conclusão chega à sessão dona por registro durável idempotente. O piloto mostra resultado sem disparar turno automaticamente.
-- Distinguir pedido de cancelamento de término confirmado. Em parada controlada, encerrar e coletar descendentes dentro do prazo de shutdown. Em queda, reconciliar pelo estado durável e marcar incerteza quando o desfecho não puder ser provado. Uma nova execução exige nova intenção. Antes de sinalizar um processo, verificar a identidade sob supervisão.
+- A espera interativa e o prazo máximo absoluto são os dois limites do
+  piloto, ambos explícitos. O `timeout` das chamadas V2 existentes continua
+  a ser o limite de execução: ao vencer, o processo é encerrado e a saída
+  capturada volta inline. Continuação só existe no caminho que pede espera
+  limitada. A corrida entre saída natural e fim da espera produz uma
+  classificação e um resultado terminal.
+- O ID do job é reservado antes do spawn e não muda. O recibo liga esse ID
+  a Session ID, Location, tool-call ID, comando e à autorização já
+  concedida. Consulta, espera e cancelamento recusam outro dono. O tipo de
+  dono aceita sessão no piloto. Agenda e run ficam nomeados no schema e sem
+  produtor até o Plano 18. Status e saída limitada podem ser lidos pelo
+  dono. Ambiente, segredo e o texto integral do comando não entram em log
+  nem no recibo de interface; o comando fica no registro protegido pelo
+  mesmo critério dos corpos de agenda.
+- Processo, streams e finalização pertencem ao supervisor no servidor. A
+  conclusão é um registro durável e idempotente na sessão dona. O piloto
+  mostra o resultado. Não chama `SessionExecution.wake` e não admite inbox
+  por causa do término.
+- Pedido de cancelamento não é término confirmado. Os estados mínimos são
+  `reserved`, `running`, `completed`, `error`, `cancelled` e `uncertain`.
+  Parada controlada encerra e coleta descendentes dentro do prazo de
+  shutdown da fixture. Queda do processo do servidor reconcilia pelo recibo:
+  sem prova de spawn, o job não está em execução; com spawn e sem prova de
+  término, `uncertain`. Uma execução nova exige intenção nova. Antes de
+  sinalizar, o supervisor confere a identidade que ele mesmo lançou. PID
+  reutilizado não é alvo.
 
-## Implementação
+## Fase 1 — Medir o processo e a unit
 
-1. Medir o comportamento de `BashTool`, `AppProcess` e `BackgroundJob` com processos reais de fixture, inclusive filhos. A unit versionada usa `KillMode=mixed` e `TimeoutStopSec=60`. Ler a unit efetiva do alvo nativo e documentar o comportamento de encerramento, limites e autoridade do usuário do serviço. [Unit nativa](../../systemd/positronic-broker-native.service) · [ADR 0057](../decisions/0057-native-agent-runtime.md) · [systemd.kill](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html)
-2. Definir registro durável de intenção, ownership, início e término, com transições condicionais, retenção e identificadores observáveis. Reusar `BackgroundJob` onde sua semântica se encaixar e manter o ownership dos recursos processuais no supervisor. Reusar capture e truncamento do shell.
-3. Integrar opção de espera limitada ao `bash` V2. A execução rápida devolve o resultado inline. A execução longa devolve um handle e conserva a autorização de lançamento. Timeout rígido ou cancelamento interrompe a execução supervisionada e coleta a saída final que estiver disponível.
-4. Entregar visualização e cancelamento pelo consumidor de produto V2 do piloto. Ligar o resultado terminal à sessão e persistir a entrega de forma recuperável. Documentar os estados, a autoridade nativa e o comportamento do operador após resultado incerto. Qualificar a consulta por ID e a reconciliação do lançamento e do término antes de integrar o Plano 18. O painel geral da TUI consumirá essas operações depois. [Plano 20 — TUI](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md)
+Sem mudança de produto. Os testes de fixture provam o que o código faz com
+um processo real.
 
-[Bash V2](../../../packages/core/src/tool/bash.ts) · [AppProcess](../../../packages/core/src/process.ts) · [BackgroundJob](../../../packages/core/src/background-job.ts)
+- [ ] Estender a cobertura de `AppProcess` e do `bash` com um comando de
+  fixture que gera um filho e escreve um marcador. Provar que o timeout de
+  `runToSink` encerra o grupo no POSIX e que o marcador deixa de crescer.
+- [ ] Provar o intervalo entre saída natural e o fim do timeout: um único
+  resultado, com código de saída quando o processo termina antes, e
+  `timedOut` quando o prazo vence.
+- [ ] Medir o que `BackgroundJob.cancel` faz com um `Effect` filho e o que
+  não faz: não persiste, não conhece PID e some no restart do processo de
+  teste.
+- [ ] Registrar no próprio plano, ao fechar a fase, o comportamento observado
+  da coleta de filhos. Citar `KillMode=mixed` e `TimeoutStopSec=60` como
+  texto do template. Não tratar isso como medição da unit efetiva.
 
-## Verificação e recuperação
+**Concluída quando** a suíte mostrar encerramento do grupo na fixture POSIX
+e o plano descrever o limite do que ainda não foi medido no host.
 
-- Testar saída rápida, transição durante espera, exit não zero, truncamento, timeout rígido, cancelamento concorrente, consulta por outro owner e concorrência com uma nova entrada da sessão.
-- Testar stop de sessão, queda antes e depois de spawn, reconexão da interface, shutdown real da fixture nativa e restart. Provar identidade dos jobs, ausência de processos descendentes restantes nos casos de parada cobertos e terminalização única. Verificar que recuperação registra incerteza quando a prova de término falta.
-- Rodar regressões `tool-bash.test.ts`, `background-job.test.ts` e testes de processo relevantes. Desativar novas continuações, permitir inspeção e cancelamento de jobs existentes e provar o retorno ao comportamento anterior de novas chamadas.
+## Fase 2 — Recibo durável de intenção e dono
+
+Ainda sem ligar o `bash`. O registro sobrevive ao processo de teste.
+
+- [ ] Definir o recibo com ID estável, dono, Location, tool-call, hash do
+  comando, estado e instantes de reserva, início e término. Transições
+  condicionais e monotônicas. Repetir a mesma reserva é idempotente.
+  Outro comando ou outro dono no mesmo ID falha.
+- [ ] Guardar a saída limitada à parte do recibo de interface, reusando o
+  teto do `ToolOutputStore`. Não copiar ambiente nem segredo para o recibo
+  exposto.
+- [ ] Fixar retenção: job terminal sai das consultas normais depois do prazo
+  definido nesta fase e permanece recuperável pelo ID até o prazo longo.
+  Apagar o registro não apaga a mensagem já entregue à sessão.
+- [ ] Cobrir reserva, conflito, transição ilegal e leitura depois de reabrir
+  o armazenamento.
+
+**Concluída quando** dois processos de teste enxergarem o mesmo ID e a
+segunda reserva diferente for conflito.
+
+## Fase 3 — Supervisor que sobrevive à espera
+
+O supervisor é o dono do escopo do processo. O `BackgroundJob` em memória
+pode indexar os vivos deste processo com o ID do recibo. Não é consulta
+após restart.
+
+- [ ] Reservar, gravar `running` só depois do spawn aceito e publicar o
+  handle. Se o processo terminar antes do fim da espera, devolver o
+  resultado inline e gravar o estado terminal uma vez.
+- [ ] Aplicar o prazo absoluto no supervisor. Ao vencer, sinalizar a
+  identidade supervisionada, coletar a saída ainda disponível e gravar
+  `error` ou `cancelled` com o motivo de prazo. Não devolver um segundo
+  resultado se a saída natural ganhou a corrida.
+- [ ] Cancelar pelo ID: gravar o pedido, sinalizar, esperar o término
+  confirmado e só então gravar `cancelled`. Consulta no meio mostra o
+  pedido em aberto.
+- [ ] Na parada do supervisor de fixture, percorrer os jobs `running`,
+  sinalizar e esperar até o prazo curto da fixture. O que não confirmar
+  fica `uncertain` com a identidade registrada.
+
+**Concluída quando** um comando de fixture continuar depois que a espera
+retornou, responder a cancelamento e não deixar o filho do caso coberto.
+
+## Fase 4 — `bash` V2 com espera limitada optante
+
+- [ ] Acrescentar ao input um pedido explícito de espera limitada e o prazo
+  absoluto, com teto próprio do piloto. Omitir o pedido preserva o contrato
+  atual de `timeout`, inclusive o texto devolvido ao modelo.
+- [ ] Exigir as mesmas permissões de hoje antes da reserva. A recusa não
+  grava job `running`.
+- [ ] Execução que termina dentro da espera devolve `exit`, saída e
+  truncamento como hoje. Execução que passa da espera devolve o ID, o estado
+  `running` e o prazo absoluto, sem `exit`.
+- [ ] Timeout rígido do caminho antigo e prazo absoluto do caminho novo
+  interrompem a execução supervisionada. Os dois não ficam ativos juntos
+  para a mesma chamada.
+- [ ] Testar o caminho antigo no `tool-bash.test.ts` para provar que o
+  default não deixa processo vivo.
+
+**Concluída quando** a mesma suíte cobrir o inline rápido, o handle e a
+ausência de continuação quando o pedido optante falta.
+
+## Fase 5 — Consulta, cancelamento e entrega à sessão
+
+Consumidor do piloto: ferramentas V2 do dono, no mesmo servidor. Sem rota
+HTTP nova.
+
+- [ ] Oferecer leitura por ID e cancelamento por ID. Os dois conferem sessão
+  dona e Location. Outro owner recebe recusa sem vazar saída nem comando.
+- [ ] No estado terminal, anexar uma vez o resultado à sessão dona, no
+  tool-call que lançou o job ou num registro durável ligado a esse call.
+  Repetir a entrega não cria outra parte.
+- [ ] Não acordar o runner e não admitir prompt por causa do término. A
+  sessão só volta a agir quando o dono, ou uma entrada já admitida, der o
+  próximo passo.
+- [ ] Documentar no guia curto do piloto os estados e a frase que o operador
+  vê quando o estado é `uncertain`: a execução pode ter tido efeito e não
+  será relançada.
+- [ ] Provar concorrência com uma nova entrada da sessão enquanto o job
+  segue `running`.
+
+**Concluída quando** o dono ler o resultado depois de reabrir a sessão no
+mesmo processo e um segundo dono não ler a saída.
+
+## Fase 6 — Queda, stop, shutdown e desligamento
+
+- [ ] Queda simulada antes do spawn: a reserva não vira `running` na
+  reabertura. Queda depois do spawn: `uncertain`, sem novo processo.
+- [ ] Stop da sessão encerra os jobs `running` daquela sessão pela política
+  da Fase 3. Job de outra sessão no mesmo servidor permanece.
+- [ ] Reinício do servidor de fixture não relê PID para sinalizar. Jobs que
+  estavam `running` abrem como `uncertain`.
+- [ ] Desligar o caminho optante: chamadas novas voltam ao `timeout` que
+  encerra. Jobs já `running` ainda podem ser lidos e cancelados até o
+  término ou a incerteza.
+- [ ] Rodar de novo `tool-bash.test.ts`, `background-job.test.ts` e os
+  testes de processo tocados. Não tratar suíte verde como qualificação da
+  release instalada.
+
+**Concluída quando** a fixture mostrar um único terminal por ID e a
+recuperação sem prova de término permanecer `uncertain`.
+
+## Fase 7 — Contrato documentado e registro de execução
+
+- [ ] Registrar o supervisor no documento de decisão que já descreve a
+  execução nativa, ou numa ADR curta da mesma família se o contrato não
+  couber num acréscimo. Apontar para este plano como evidência.
+- [ ] Escrever o guia do operador com espera, prazo, cancelamento, incerteza
+  e o fato de a continuação de goal não esperar o job.
+- [ ] Preencher o registro abaixo com desenho de dono, limites, corridas,
+  comportamento medido na Fase 1 e desfechos depois do restart de fixture.
+- [ ] Deixar explícito o que o Plano 18 já pode referenciar: ID reservado,
+  estados e a regra de não relançar. Sem implementar o dispatcher aqui.
+
+**Concluída quando** o guia e o registro baterem com os testes da Fase 6.
+
+## Verificação
+
+Rodar com Bun 1.4.2 a partir do diretório do pacote. Reusar resultado só
+enquanto o artefato e o ambiente forem os mesmos.
+
+| Fases | Verificação de partida |
+| --- | --- |
+| 1 e 3 | `packages/core` — `bun test test/process/process.test.ts test/tool-bash.test.ts` e o teste novo de filhos. |
+| 2 e 6 | O teste do recibo no pacote que ficar com o armazenamento, mais a reabertura do diretório de fixture. |
+| 4 e 5 | `packages/core` — `bun test test/tool-bash.test.ts test/background-job.test.ts`. Acrescentar o teste de dono cruzado no pacote da ferramenta de consulta. |
+| 7 | `bun typecheck` nos pacotes alterados. `check:arch` se o delta mexer em fonte incorporada ou fronteira de pacote. |
+
+Não gerar cliente: o piloto não muda HttpApi pública. Não editar
+`src/generated`.
 
 ## Registro de execução
 
-Pendente. Registrar desenho de ownership, limites, casos de corrida, comportamento da unidade nativa e desfechos observados depois de reiniciar.
+| Data | Escopo | Resultado |
+| --- | --- | --- |
+| 2026-11-26 | Revisão do plano contra os Planos 15 e 16 e contra `bash.ts`, `process.ts`, `background-job.ts` e o template da unit nativa. | O `bash` encerra o processo no timeout. O `BackgroundJob` não é durável e não é usado pelo `bash` V2. O Plano 16 não detecta esse trabalho. Implementação ainda não começou. |
