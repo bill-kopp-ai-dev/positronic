@@ -23,6 +23,15 @@ import { testEffect } from "./lib/effect"
 import { toolIdentity, executeTool, settleTool, toolDefinitions } from "./lib/tool"
 
 const sessionID = SessionV2.ID.make("ses_bash_tool_test")
+
+const pidAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
 const assertions: PermissionV2.AssertInput[] = []
 const runs: Array<{
   readonly command: string
@@ -421,6 +430,40 @@ describe("BashTool", () => {
   )
 
   if (process.platform !== "win32") {
+    it.live(
+      "timeout of a shell that spawned a child stops the marker",
+      () =>
+        Effect.acquireUseRelease(
+          Effect.promise(() => tmpdir()),
+          (tmp) => {
+            reset()
+            const marker = path.join(tmp.path, "marker")
+            const childPid = path.join(tmp.path, "child.pid")
+            const command = "(while true; do printf c >> marker; sleep 0.05; done) & printf '%s' \"$!\" > child.pid; while true; do printf p >> marker; sleep 0.05; done"
+            return withTool(
+              tmp.path,
+              (registry) => settleTool(registry, call({ command, timeout: 800 }, "call-group")),
+              LayerNode.compile(AppProcess.node),
+            ).pipe(
+              Effect.andThen((settled) =>
+                Effect.gen(function* () {
+                  expect(settled.output?.structured).toMatchObject({ timeout: true })
+                  const pid = Number(yield* Effect.promise(() => fs.readFile(childPid, "utf8")))
+                  const grown = yield* Effect.promise(() => fs.stat(marker).then((stat) => stat.size))
+                  expect(grown).toBeGreaterThan(0)
+                  expect((yield* Effect.promise(() => fs.readFile(marker, "utf8"))).includes("c")).toBe(true)
+                  yield* Effect.sleep("400 millis")
+                  expect(yield* Effect.promise(() => fs.stat(marker).then((stat) => stat.size))).toBe(grown)
+                  expect(pidAlive(pid)).toBe(false)
+                }),
+              ),
+            )
+          },
+          (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+        ),
+      15_000,
+    )
+
     it.live("streams a large shell output into managed storage and keeps only a bounded preview", () =>
       Effect.acquireUseRelease(
         Effect.promise(() => tmpdir()),

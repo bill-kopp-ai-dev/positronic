@@ -86,6 +86,30 @@ describe("BackgroundJob", () => {
     }).pipe(Effect.provide(jobsLayer)),
   )
 
+  it.live("cancel interrupts the child effect and a new registry does not keep the job", () =>
+    Effect.gen(function* () {
+      const jobs = yield* BackgroundJob.Service
+      const interrupted = yield* Deferred.make<void>()
+      const job = yield* jobs.start({
+        id: "job_cancel_child",
+        type: "test",
+        metadata: { durable: false },
+        run: Effect.never.pipe(Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined).pipe(Effect.asVoid))),
+      })
+
+      const cancelled = yield* jobs.cancel(job.id)
+      expect(cancelled).toMatchObject({ id: job.id, status: "cancelled" })
+      expect(cancelled && "pid" in cancelled).toBe(false)
+      yield* Deferred.await(interrupted).pipe(Effect.timeout("1 second"))
+      expect((yield* jobs.get(job.id))?.status).toBe("cancelled")
+
+      const scope = yield* Scope.make()
+      const restarted = yield* BackgroundJob.make.pipe(Scope.provide(scope))
+      expect(yield* restarted.get(job.id)).toBeUndefined()
+      expect(yield* restarted.list()).toEqual([])
+    }).pipe(Effect.provide(jobsLayer)),
+  )
+
   it.live("interrupts live work without promising settlement after the owning process-local scope closes", () =>
     Effect.gen(function* () {
       const scope = yield* Scope.make()

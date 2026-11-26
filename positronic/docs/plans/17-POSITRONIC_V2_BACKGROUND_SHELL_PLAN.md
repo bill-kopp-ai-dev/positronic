@@ -1,6 +1,6 @@
 # Plano 17 — Shell V2 após a espera interativa
 
-**PRIORITÁRIO · revisão de 2026-11-26 · implementação pendente.** Pilotar um
+**PRIORITÁRIO · revisão de 2026-11-26 · Fase 1 medida no checkout.** Pilotar um
 build ou teste longo que continua depois do limite de espera interativa e
 pode ser consultado ou cancelado pelo dono. O `bash` V2 já resolve a
 Location, verifica permissão e limita execução e saída. O Core tem um
@@ -24,7 +24,7 @@ depois; este plano não desenha o painel.
 
 - [x] **Revisão do plano.** Conferir o checkout, o que os Planos 15 e 16
   entregaram e o estado real de `bash`, `AppProcess` e `BackgroundJob`.
-- [ ] **Fase 1 — Medir o processo e a unit.** Sem produto novo. Fixture com
+- [x] **Fase 1 — Medir o processo e a unit.** Sem produto novo. Fixture com
   processo real, filhos e o texto da unit versionada.
 - [ ] **Fase 2 — Recibo durável de intenção e dono.** Sem spawn ainda ligado
   ao `bash`.
@@ -115,16 +115,16 @@ Revisão de 2026-11-26 sobre as fontes do checkout.
 Sem mudança de produto. Os testes de fixture provam o que o código faz com
 um processo real.
 
-- [ ] Estender a cobertura de `AppProcess` e do `bash` com um comando de
+- [x] Estender a cobertura de `AppProcess` e do `bash` com um comando de
   fixture que gera um filho e escreve um marcador. Provar que o timeout de
   `runToSink` encerra o grupo no POSIX e que o marcador deixa de crescer.
-- [ ] Provar o intervalo entre saída natural e o fim do timeout: um único
+- [x] Provar o intervalo entre saída natural e o fim do timeout: um único
   resultado, com código de saída quando o processo termina antes, e
   `timedOut` quando o prazo vence.
-- [ ] Medir o que `BackgroundJob.cancel` faz com um `Effect` filho e o que
+- [x] Medir o que `BackgroundJob.cancel` faz com um `Effect` filho e o que
   não faz: não persiste, não conhece PID e some no restart do processo de
   teste.
-- [ ] Registrar no próprio plano, ao fechar a fase, o comportamento observado
+- [x] Registrar no próprio plano, ao fechar a fase, o comportamento observado
   da coleta de filhos. Citar `KillMode=mixed` e `TimeoutStopSec=60` como
   texto do template. Não tratar isso como medição da unit efetiva.
 
@@ -267,3 +267,4 @@ Não gerar cliente: o piloto não muda HttpApi pública. Não editar
 | Data | Escopo | Resultado |
 | --- | --- | --- |
 | 2026-11-26 | Revisão do plano contra os Planos 15 e 16 e contra `bash.ts`, `process.ts`, `background-job.ts` e o template da unit nativa. | O `bash` encerra o processo no timeout. O `BackgroundJob` não é durável e não é usado pelo `bash` V2. O Plano 16 não detecta esse trabalho. Implementação ainda não começou. |
+| 2026-11-26 | Fase 1 no checkout, Bun 1.4.2, `packages/core`: `test/process/process.test.ts`, `test/tool-bash.test.ts`, `test/background-job.test.ts`. | No POSIX, `runToSink` com timeout devolve um único resultado. Saída 7 antes do prazo: `exitCode` 7 e `timedOut` falso. Prazo vencido: `exitCode` ausente e `timedOut` verdadeiro. Um processo detached que gera filho e os dois escrevem um marcador: ao vencer o timeout o marcador para e o PID do filho não responde. O `bash` V2, com o mesmo `AppProcess`, faz isso pelo `/bin/sh`: o loop em segundo plano e o loop do shell param juntos no timeout de 800 ms, e o `SIGTERM` no grupo basta; o `forceKillAfter` de 3 s não chegou a ser o desfecho dessa fixture. `BackgroundJob.cancel` interrompe o `Effect` filho, grava `cancelled` só naquele mapa, não tem PID e um `make()` novo não vê o ID. O template versionado diz `Type=simple`, `KillMode=mixed`, `TimeoutStopSec=60`, `MemoryMax=5G`. A unit efetiva do host não foi lida. Queda do servidor, reparent de órfão e reutilização de PID continuam por medir. |

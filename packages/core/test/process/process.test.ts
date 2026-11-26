@@ -26,6 +26,18 @@ const waitForFile = (file: string) =>
     }
   })
 
+const markerSize = (file: string) =>
+  Effect.promise(() => fs.stat(file).then((stat) => stat.size).catch(() => 0))
+
+const processAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 describe("AppProcess", () => {
   describe("run", () => {
     it.effect(
@@ -174,6 +186,39 @@ describe("AppProcess", () => {
       )
 
       it.live(
+        "runToSink timeout ends the posix process group and the marker stops growing",
+        Effect.acquireUseRelease(
+          Effect.promise(() => fs.mkdtemp(path.join(tmpdir(), "opencode-process-group-"))),
+          (directory) => {
+            const marker = path.join(directory, "marker")
+            const childPid = path.join(directory, "child.pid")
+            const child = `const fs=require('fs');const marker=process.argv[1];const write=()=>fs.appendFileSync(marker,'c');write();setInterval(write,30)`
+            const parent = `const fs=require('fs');const {spawn}=require('child_process');const marker=process.argv[1];const child=spawn(process.execPath,['-e',${JSON.stringify(child)},marker],{stdio:'ignore'});fs.writeFileSync(${JSON.stringify(childPid)},String(child.pid));const write=()=>fs.appendFileSync(marker,'p');write();setInterval(write,30)`
+            return Effect.gen(function* () {
+              const svc = yield* AppProcess.Service
+              const result = yield* svc.runToSink(
+                cmd("-e", parent, marker),
+                () => Effect.void,
+                { timeout: "700 millis" },
+              )
+              expect(result.timedOut).toBe(true)
+              expect(result.exitCode).toBeUndefined()
+              const pid = Number(yield* waitForFile(childPid))
+              expect(Number.isInteger(pid)).toBe(true)
+              const grown = yield* markerSize(marker)
+              expect(grown).toBeGreaterThan(1)
+              expect((yield* Effect.promise(() => fs.readFile(marker, "utf8"))).includes("c")).toBe(true)
+              yield* Effect.sleep("400 millis")
+              expect(yield* markerSize(marker)).toBe(grown)
+              expect(processAlive(pid)).toBe(false)
+            })
+          },
+          (directory) => Effect.promise(() => fs.rm(directory, { recursive: true, force: true })),
+        ),
+        10_000,
+      )
+
+      it.live(
         "fiber interruption cleans up the scoped child process after readiness",
         Effect.acquireUseRelease(
           Effect.promise(() => fs.mkdtemp(path.join(tmpdir(), "opencode-process-interrupt-"))),
@@ -194,6 +239,30 @@ describe("AppProcess", () => {
         5_000,
       )
     }
+  })
+
+  describe("runToSink", () => {
+    it.live("returns one exit code when the process finishes inside the timeout", () =>
+      Effect.gen(function* () {
+        const svc = yield* AppProcess.Service
+        const result = yield* svc.runToSink(cmd("-e", "process.stdout.write('ok'); process.exit(7)"), () => Effect.void, {
+          timeout: "2 seconds",
+        })
+        expect(result).toEqual({ exitCode: 7, bytes: 2, truncated: false, timedOut: false })
+      }),
+    )
+
+    it.live("returns one timedOut result when the deadline wins", () =>
+      Effect.gen(function* () {
+        const svc = yield* AppProcess.Service
+        const result = yield* svc.runToSink(cmd("-e", "setInterval(() => {}, 1000)"), () => Effect.void, {
+          timeout: "200 millis",
+        })
+        expect(result.timedOut).toBe(true)
+        expect(result.exitCode).toBeUndefined()
+        expect(result.truncated).toBe(false)
+      }),
+    )
   })
 
   describe("inherited platform methods", () => {
