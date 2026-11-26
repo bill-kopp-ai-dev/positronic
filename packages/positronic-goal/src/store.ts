@@ -263,6 +263,36 @@ export class GoalStore {
     })
   }
 
+  /** Moves an active goal to `budget_limited` when turns, tokens, or duration are already spent. */
+  enforceBudget(sessionID: string): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      if (goal.status !== "active") return goal
+      const reason = budgetReason(goal, self.now())
+      if (!reason) return goal
+      return { ...goal, status: "budget_limited" as const, reason, updatedAt: self.now() }
+    })
+  }
+
+  /**
+   * Records the activity stamp used for stagnation.
+   * `advance` increments the count when the stamp is unchanged.
+   * A new stamp resets the count. This does not change the revision.
+   */
+  noteStall(sessionID: string, stamp: string, advance: boolean): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      const current = goal.stall
+      if (!advance) {
+        if (current?.stamp === stamp) return goal
+        return { ...goal, stall: { stamp, turns: current?.turns ?? 0 }, updatedAt: self.now() }
+      }
+      const turns = current?.stamp === stamp ? current.turns + 1 : 0
+      if (current?.stamp === stamp && current.turns === turns) return goal
+      return { ...goal, stall: { stamp, turns }, updatedAt: self.now() }
+    })
+  }
+
   recordUsage(sessionID: string, usage: GoalUsage): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.transition(sessionID, (goal) => {
@@ -535,8 +565,16 @@ function reviewAdvances(existing: GoalReviewReceipt, next: GoalReviewReceipt): b
   if (existing.state === next.state) return true
   if (existing.state === "started") return next.state === "decided" || next.state === "discarded" || next.state === "uncertain"
   if (existing.state === "decided") return next.state === "admitted" || next.state === "discarded" || next.state === "uncertain"
-  if (existing.state === "admitted") return next.state === "promoted" || next.state === "discarded"
+  if (existing.state === "admitted") return next.state === "promoted" || next.state === "discarded" || next.state === "uncertain"
+  if (existing.state === "promoted") return next.state === "uncertain"
   return false
+}
+
+function budgetReason(goal: Goal, now: number) {
+  if (goal.progress.turns >= goal.limits.maxTurns) return "maximum turns reached"
+  if (goal.progress.tokens >= goal.limits.maxTokens) return "maximum tokens reached"
+  if (now - (goal.runStartedAt ?? goal.createdAt) >= goal.limits.maxDurationSeconds * 1000) return "maximum duration reached"
+  return undefined
 }
 
 function isTerminal(status: GoalStatus): boolean {

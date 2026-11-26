@@ -100,6 +100,13 @@ export const layer = Layer.effect(
               }
             }),
           admission: (row) => admitGoal(database.db, events, row),
+          enforceBudget: (sessionID) => goal.enforceBudget(sessionID),
+          files: (sessionID) =>
+            sessions.context(SessionV2.ID.make(sessionID)).pipe(
+              Effect.map(observedFiles),
+              Effect.catch(() => Effect.succeed([])),
+            ),
+          noteStall: (sessionID, stamp, advance) => goal.noteStall(sessionID, stamp, advance),
           humanPending: () => pendingHuman(database.db, input.sessionID),
           dispose: (row) =>
             SessionInput.dispose(database.db, events, {
@@ -115,6 +122,24 @@ export const layer = Layer.effect(
     })
   }),
 )
+
+function observedFiles(messages: readonly unknown[]) {
+  const found = new Set<string>()
+  for (const message of messages) collectFiles(message, found)
+  return [...found].sort()
+}
+
+function collectFiles(value: unknown, found: Set<string>) {
+  if (!value || typeof value !== "object") return
+  if (Array.isArray(value)) {
+    for (const item of value) collectFiles(item, found)
+    return
+  }
+  for (const [key, item] of Object.entries(value)) {
+    if ((key === "filePath" || key === "path" || key === "file") && typeof item === "string" && item.includes("/")) found.add(item)
+    else collectFiles(item, found)
+  }
+}
 
 function pendingHuman(db: Database.Interface["db"], sessionID: string) {
   return Effect.gen(function* () {

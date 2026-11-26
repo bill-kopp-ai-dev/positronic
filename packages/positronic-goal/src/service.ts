@@ -120,6 +120,10 @@ export interface Interface {
    */
   readonly block: (sessionID: string, reason: string) => Effect.Effect<Goal, GoalError>
   readonly recordUsage: (sessionID: string, usage: GoalUsage) => Effect.Effect<Goal, GoalError>
+  /** Applies the stored turn, token, and duration ceilings without adding usage. */
+  readonly enforceBudget: (sessionID: string) => Effect.Effect<Goal, GoalError>
+  /** Updates the stagnation stamp. The same stamp does not change the revision. */
+  readonly noteStall: (sessionID: string, stamp: string, advance: boolean) => Effect.Effect<Goal, GoalError>
   /** Sets continuation opt-in. The same value does not change the revision. Resume never calls this. */
   readonly setContinuation: (sessionID: string, continuation: GoalContinuation) => Effect.Effect<Goal, GoalError>
   /** Records a structured decision for the current revision. Invalid input is not a continuation. */
@@ -161,6 +165,8 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
     complete: store.complete.bind(store),
     block: store.block.bind(store),
     recordUsage: store.recordUsage.bind(store),
+    enforceBudget: store.enforceBudget.bind(store),
+    noteStall: store.noteStall.bind(store),
     setContinuation: store.setContinuation.bind(store),
     recordDecision: store.recordDecision.bind(store),
     saveReview: store.saveReview.bind(store),

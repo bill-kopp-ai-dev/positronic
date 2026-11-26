@@ -134,6 +134,13 @@ export const Goal = Schema.Struct({
   review: Schema.optional(GoalReviewReceipt),
   // Keys already added to progress. `kind:operationID`, so review and execution stay apart.
   usageKeys: Schema.optional(Schema.Array(Schema.String)),
+  // Consecutive continue turns whose evidence, observed files, and status stayed the same.
+  stall: Schema.optional(
+    Schema.Struct({
+      stamp: Schema.String,
+      turns: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+    }),
+  ),
 })
 export interface Goal extends Schema.Schema.Type<typeof Goal> {}
 

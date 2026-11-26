@@ -46,6 +46,14 @@ export interface ReviewPorts {
   readonly humanPending?: () => Effect.Effect<boolean>
   /** Removes a goal continuation from selection. Plan 15 disposition. */
   readonly dispose?: (input: ReviewAdmission) => Effect.Effect<void>
+  /** Applies stored ceilings before a new review. */
+  readonly enforceBudget?: (sessionID: string) => Effect.Effect<Goal.Schema.Goal, GoalError>
+  /** Files observed since the last continuation. Text length is not a stamp. */
+  readonly files?: (sessionID: string) => Effect.Effect<readonly string[]>
+  /** Records the stagnation stamp. `advance` counts an unchanged continue turn. */
+  readonly noteStall?: (sessionID: string, stamp: string, advance: boolean) => Effect.Effect<Goal.Schema.Goal, GoalError>
+  /** Starts a drain for an admitted row that is still pending after a crash. */
+  readonly wake?: (sessionID: string) => Effect.Effect<void>
 }
 
 export interface Chain {
@@ -56,16 +64,31 @@ export interface Chain {
 /** One idle-boundary review. True only when this drain should promote a goal continuation. */
 export function reviewIdle(sessionID: string, ports: ReviewPorts, chain?: Chain) {
   return Effect.gen(function* () {
+    if (ports.enforceBudget) yield* ports.enforceBudget(sessionID).pipe(Effect.catch(() => Effect.void))
     const goal = yield* ports.read(sessionID).pipe(Effect.catch(() => Effect.succeed(undefined)))
     if (!goal || goal.status !== "active" || goal.continuation !== "on") return false
     const revision = goal.revision ?? 1
     const open = goal.review
+    if (open && open.goalID === goal.id && open.revision === revision && open.state === "started") {
+      yield* settleUncertain(sessionID, goal, open, ports)
+      return false
+    }
     if (open && open.goalID === goal.id && open.decision === "continue") {
       if (open.state === "decided" || open.state === "admitted") {
-        const settled = yield* reconcileContinue(sessionID, goal, open, ports)
+        const settled = yield* reconcileContinue(sessionID, goal, open, ports, open.state === "admitted")
         if (settled === "pending") return true
         if (settled === "failed") return false
+        if (settled === "promoted" && !chain) {
+          yield* settleUncertain(sessionID, goal, open, ports)
+          return false
+        }
+        if (settled === "promoted" && chain && (yield* stalled(sessionID, goal, ports))) return false
       }
+      if (open.state === "promoted" && !chain) {
+        yield* settleUncertain(sessionID, goal, open, ports)
+        return false
+      }
+      if (open.state === "promoted" && chain && (yield* stalled(sessionID, goal, ports))) return false
     }
     if (waitsForHuman(chain)) {
       if (open?.reason === "waiting-human" && open.revision === revision && open.goalID === goal.id) return false
@@ -119,7 +142,15 @@ function callReviewer(sessionID: string, goal: Goal.Schema.Goal, revision: numbe
     }
     yield* ports.saveReview(sessionID, started)
     const history = yield* ports.history(sessionID).pipe(Effect.catch(() => Effect.succeed("")))
-    const model = yield* ports.call({ objective: goal.objective, history })
+    const model = yield* ports.call({ objective: goal.objective, history }).pipe(
+      Effect.onInterrupt(() =>
+        Effect.uninterruptible(
+          ports.saveReview(sessionID, { ...started, state: "discarded", reason: "interrupted" }).pipe(
+            Effect.catch(() => Effect.void),
+          ),
+        ),
+      ),
+    )
     if (yield* humanWaiting(ports)) {
       const tokens = model.outcome.type === "text" || model.outcome.type === "timeout" ? model.outcome.tokens : 0
       yield* account(sessionID, decisionID, tokens, ports)
@@ -196,8 +227,38 @@ function callReviewer(sessionID: string, goal: Goal.Schema.Goal, revision: numbe
       if (!completed) yield* ports.saveReview(sessionID, { ...decided, reason: "invalid-evidence" })
       return false
     }
-    const settled = yield* reconcileContinue(sessionID, current, decided, ports)
+    const settled = yield* reconcileContinue(sessionID, current, decided, ports, false)
+    if (settled === "pending") yield* rememberStall(sessionID, current, ports)
     return settled === "pending"
+  })
+}
+
+/** Reads a receipt left by a crash. Does not run the model and does not replay a promoted turn. */
+export function recoverReview(sessionID: string, ports: ReviewPorts) {
+  return Effect.gen(function* () {
+    const goal = yield* ports.read(sessionID).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    if (!goal || goal.status !== "active" || goal.continuation !== "on") return false
+    const open = goal.review
+    if (!open || open.goalID !== goal.id || open.revision !== (goal.revision ?? 1)) return false
+    if (open.state === "started") {
+      yield* settleUncertain(sessionID, goal, open, ports)
+      return false
+    }
+    if (open.decision !== "continue") return false
+    if (open.state === "decided") {
+      const settled = yield* reconcileContinue(sessionID, goal, open, ports, false)
+      return settled === "pending"
+    }
+    if (open.state === "admitted") {
+      const settled = yield* reconcileContinue(sessionID, goal, open, ports, true)
+      if (settled === "promoted") yield* settleUncertain(sessionID, goal, open, ports)
+      return settled === "pending"
+    }
+    if (open.state === "promoted") {
+      yield* settleUncertain(sessionID, goal, open, ports)
+      return false
+    }
+    return false
   })
 }
 
@@ -206,6 +267,7 @@ function reconcileContinue(
   goal: Goal.Schema.Goal,
   receipt: Goal.Schema.GoalReviewReceipt,
   ports: ReviewPorts,
+  wakePending: boolean,
 ) {
   const messageID = continuationMessageID(receipt.decisionID)
   const admission: ReviewAdmission = {
@@ -239,7 +301,51 @@ function reconcileContinue(
       return "promoted" as const
     }
     yield* ports.saveReview(sessionID, { ...receipt, state: "admitted", decision: "continue", messageIDs: [messageID] })
+    if (wakePending && ports.wake) yield* ports.wake(sessionID).pipe(Effect.catch(() => Effect.void))
     return "pending" as const
+  })
+}
+
+function settleUncertain(
+  sessionID: string,
+  goal: Goal.Schema.Goal,
+  receipt: Goal.Schema.GoalReviewReceipt,
+  ports: ReviewPorts,
+) {
+  const key = `review:${receipt.decisionID}`
+  const recorded = goal.usageKeys?.includes(key) ?? false
+  return Effect.gen(function* () {
+    if (recorded) yield* account(sessionID, receipt.decisionID, receipt.usage?.tokens ?? 0, ports)
+    yield* ports.saveReview(sessionID, { ...receipt, state: "uncertain", reason: "unsettled" }).pipe(
+      Effect.catch(() => Effect.void),
+    )
+  })
+}
+
+function stalled(sessionID: string, goal: Goal.Schema.Goal, ports: ReviewPorts) {
+  if (!ports.noteStall) return Effect.succeed(false)
+  return Effect.gen(function* () {
+    const stamp = yield* activityStamp(sessionID, goal, ports)
+    const noted = yield* ports.noteStall!(sessionID, stamp, true).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    if (!noted || noted.stall === undefined || noted.stall.turns < goal.limits.maxNoProgressTurns) return false
+    yield* ports.pause(sessionID, "no-progress").pipe(Effect.catch(() => Effect.void))
+    return true
+  })
+}
+
+function rememberStall(sessionID: string, goal: Goal.Schema.Goal, ports: ReviewPorts) {
+  if (!ports.noteStall) return Effect.void
+  return Effect.gen(function* () {
+    const stamp = yield* activityStamp(sessionID, goal, ports)
+    yield* ports.noteStall!(sessionID, stamp, false).pipe(Effect.catch(() => Effect.void))
+  })
+}
+
+function activityStamp(sessionID: string, goal: Goal.Schema.Goal, ports: ReviewPorts) {
+  return Effect.gen(function* () {
+    const files = ports.files ? yield* ports.files(sessionID).pipe(Effect.catch(() => Effect.succeed([] as readonly string[]))) : []
+    const evidence = goal.evidence ? JSON.stringify(goal.evidence) : ""
+    return JSON.stringify({ status: goal.status, evidence, files: [...files].sort() })
   })
 }
 

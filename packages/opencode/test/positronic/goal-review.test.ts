@@ -6,7 +6,7 @@ import { GoalStore } from "@positronic/goal/store"
 import { Deferred, Effect, Fiber } from "effect"
 import { Model } from "@opencode-ai/llm"
 import * as OpenAIChat from "@opencode-ai/llm/protocols/openai-chat"
-import { reviewIdle, type AdmissionState, type ReviewAdmission, type ReviewPorts } from "../../src/positronic/goal-review"
+import { recoverReview, reviewIdle, type AdmissionState, type ReviewAdmission, type ReviewPorts } from "../../src/positronic/goal-review"
 import { reviewRequest } from "../../src/positronic/goal-idle-boundary"
 
 const evidence = {
@@ -41,6 +41,8 @@ function harness(
   const calls: string[] = []
   let promoted = options?.promoted ?? false
   let human = false
+  let files: readonly string[] = []
+  const wakes: string[] = []
   const disposed: ReviewAdmission[] = []
   let respond = () => {
     calls.push(reply ?? "")
@@ -56,6 +58,13 @@ function harness(
     prepare: () => Effect.succeed(options?.prepare ?? true),
     call: () => respond(),
     humanPending: () => Effect.succeed(human),
+    enforceBudget: (sessionID) => store.enforceBudget(sessionID),
+    noteStall: (sessionID, stamp, advance) => store.noteStall(sessionID, stamp, advance),
+    files: () => Effect.succeed(files),
+    wake: (sessionID) =>
+      Effect.sync(() => {
+        wakes.push(sessionID)
+      }),
     dispose: (input) =>
       Effect.sync(() => {
         disposed.push(input)
@@ -80,8 +89,14 @@ function harness(
       human = true
     },
     disposed,
+    wakes,
+    setFiles: (next: readonly string[]) => {
+      files = next
+    },
   }
 }
+
+const settledGoal = { ambiguous: false, origin: { type: "goal" } }
 
 describe("goal review", () => {
   test("continue admits one queue input and finds it again", async () => {
@@ -118,7 +133,7 @@ describe("goal review", () => {
       calls.push("wait")
       return Effect.succeed({ outcome: { type: "text" as const, text: JSON.stringify({ kind: "wait" }), tokens: 2 } })
     })
-    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(false)
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports, settledGoal))).toBe(false)
     expect(admitted).toHaveLength(1)
     expect(calls).toHaveLength(2)
     const goal = await Effect.runPromise(store.read("ses_review"))
@@ -190,7 +205,7 @@ describe("goal review", () => {
     expect(goal?.usageKeys?.some((key) => key.startsWith("review:"))).toBe(true)
   })
 
-  test("leaves a started receipt when the review is interrupted", async () => {
+  test("discards the review when it is interrupted", async () => {
     const { store } = await openedStore()
     const { ports, replaceCall } = harness(store, JSON.stringify({ kind: "continue" }))
     await Effect.runPromise(
@@ -210,7 +225,11 @@ describe("goal review", () => {
         yield* Fiber.interrupt(fiber)
       }),
     )
-    expect((await Effect.runPromise(store.read("ses_review")))?.review?.state).toBe("started")
+    expect((await Effect.runPromise(store.read("ses_review")))?.review).toMatchObject({
+      state: "discarded",
+      reason: "interrupted",
+    })
+    expect((await Effect.runPromise(store.read("ses_review")))?.status).toBe("active")
   })
 
   test("waits for a human after schedule or ambiguous work and reviews the next human chain", async () => {
@@ -290,6 +309,176 @@ describe("goal review", () => {
     expect(await Effect.runPromise(reviewIdle("ses_child", ports, { ambiguous: false, origin: { type: "schedule" } }))).toBe(false)
     expect(calls).toHaveLength(0)
     expect(await Effect.runPromise(store.read("ses_review"))).toEqual(parent)
+  })
+
+  test("limits the budget before calling the reviewer", async () => {
+    let now = 1_700_000_000_000
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-budget-"))
+    const store = new GoalStore({ home, now: () => now })
+    await Effect.runPromise(
+      store.create({
+        sessionID: "ses_review",
+        projectKey: "demo",
+        projectPath: "/tmp/demo",
+        displayName: "Demo",
+        objective: "Finish the capsule.",
+      }),
+    )
+    await Effect.runPromise(store.setContinuation("ses_review", "on"))
+    now += 1_800_000 + 1
+    const { ports, calls, admitted } = harness(store, JSON.stringify({ kind: "continue" }))
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(false)
+    expect(calls).toHaveLength(0)
+    expect(admitted).toHaveLength(0)
+    const goal = await Effect.runPromise(store.read("ses_review"))
+    expect(goal?.status).toBe("budget_limited")
+    expect(goal?.reason).toBe("maximum duration reached")
+    expect(goal?.objective).toBe("Finish the capsule.")
+  })
+
+  test("pauses after continue turns that do not change evidence, files, or status", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-stall-"))
+    const store = new GoalStore({ home, now: () => 1_700_000_000_000 })
+    await Effect.runPromise(
+      store.create({
+        sessionID: "ses_review",
+        projectKey: "demo",
+        projectPath: "/tmp/demo",
+        displayName: "Demo",
+        objective: "Finish the capsule.",
+        limits: { maxTurns: 75, maxDurationSeconds: 1800, maxTokens: 1_000_000, maxNoProgressTurns: 2, minProgressTokens: 50 },
+      }),
+    )
+    await Effect.runPromise(store.setContinuation("ses_review", "on"))
+    const { ports, calls, admitted, markPromoted } = harness(store, JSON.stringify({ kind: "continue" }))
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports, settledGoal))).toBe(true)
+    markPromoted()
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports, settledGoal))).toBe(true)
+    markPromoted()
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports, settledGoal))).toBe(false)
+    expect(calls).toHaveLength(2)
+    expect(admitted).toHaveLength(2)
+    expect((await Effect.runPromise(store.read("ses_review")))?.status).toBe("paused")
+    expect((await Effect.runPromise(store.read("ses_review")))?.reason).toBe("no-progress")
+  })
+
+  test("a changed observed file resets stagnation", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-files-"))
+    const store = new GoalStore({ home, now: () => 1_700_000_000_000 })
+    await Effect.runPromise(
+      store.create({
+        sessionID: "ses_review",
+        projectKey: "demo",
+        projectPath: "/tmp/demo",
+        displayName: "Demo",
+        objective: "Finish the capsule.",
+        limits: { maxTurns: 75, maxDurationSeconds: 1800, maxTokens: 1_000_000, maxNoProgressTurns: 2, minProgressTokens: 50 },
+      }),
+    )
+    await Effect.runPromise(store.setContinuation("ses_review", "on"))
+    const box = harness(store, JSON.stringify({ kind: "continue" }))
+    expect(await Effect.runPromise(reviewIdle("ses_review", box.ports, settledGoal))).toBe(true)
+    box.markPromoted()
+    box.setFiles(["/tmp/demo/src/example.ts"])
+    expect(await Effect.runPromise(reviewIdle("ses_review", box.ports, settledGoal))).toBe(true)
+    expect((await Effect.runPromise(store.read("ses_review")))?.status).toBe("active")
+    expect(box.calls).toHaveLength(2)
+  })
+
+  test("recovers a started review once and does not call the model again", async () => {
+    const { store } = await openedStore()
+    const { ports, calls } = harness(store, JSON.stringify({ kind: "continue" }))
+    await Effect.runPromise(
+      store.saveReview("ses_review", {
+        decisionID: "goaldecstarted",
+        goalID: (await Effect.runPromise(store.read("ses_review")))!.id,
+        revision: (await Effect.runPromise(store.read("ses_review")))!.revision,
+        state: "started",
+      }),
+    )
+    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
+    expect(calls).toHaveLength(0)
+    expect((await Effect.runPromise(store.read("ses_review")))?.review?.state).toBe("uncertain")
+  })
+
+  test("accounts review usage once when the crash left a started receipt", async () => {
+    const { store } = await openedStore()
+    const goal = await Effect.runPromise(store.read("ses_review"))
+    await Effect.runPromise(store.recordUsage("ses_review", { turns: 1, tokens: 9, operationID: "goaldecused", kind: "review" }))
+    await Effect.runPromise(
+      store.saveReview("ses_review", {
+        decisionID: "goaldecused",
+        goalID: goal!.id,
+        revision: goal!.revision,
+        state: "started",
+        usage: { turns: 1, tokens: 9, operationID: "goaldecused", kind: "review" },
+      }),
+    )
+    const { ports, calls } = harness(store, JSON.stringify({ kind: "continue" }))
+    const before = await Effect.runPromise(store.read("ses_review"))
+    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
+    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
+    const after = await Effect.runPromise(store.read("ses_review"))
+    expect(calls).toHaveLength(0)
+    expect(after?.progress.tokens).toBe(before?.progress.tokens)
+    expect(after?.usageKeys?.filter((key) => key === "review:goaldecused")).toHaveLength(1)
+    expect(after?.review?.state).toBe("uncertain")
+  })
+
+  test("readmits one decided continue and wakes one pending admission", async () => {
+    const { store } = await openedStore()
+    const goal = await Effect.runPromise(store.read("ses_review"))
+    const decided = harness(store, JSON.stringify({ kind: "continue" }))
+    await Effect.runPromise(
+      store.saveReview("ses_review", {
+        decisionID: "goaldecagain",
+        goalID: goal!.id,
+        revision: goal!.revision,
+        state: "decided",
+        decision: "continue",
+      }),
+    )
+    expect(await Effect.runPromise(recoverReview("ses_review", decided.ports))).toBe(true)
+    expect(decided.calls).toHaveLength(0)
+    expect(decided.admitted).toHaveLength(1)
+    expect(decided.wakes).toHaveLength(0)
+    const pending = harness(store, JSON.stringify({ kind: "continue" }))
+    pending.admitted.push(decided.admitted[0]!)
+    expect(await Effect.runPromise(recoverReview("ses_review", pending.ports))).toBe(true)
+    expect(pending.admitted).toHaveLength(1)
+    expect(pending.wakes).toEqual(["ses_review"])
+    expect(pending.calls).toHaveLength(0)
+  })
+
+  test("does not replay a promoted continuation that may have called a tool", async () => {
+    const { store } = await openedStore()
+    const { ports, admitted, calls, markPromoted } = harness(store, JSON.stringify({ kind: "continue" }))
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(true)
+    markPromoted()
+    const tools = { calls: 1 }
+    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
+    expect(tools.calls).toBe(1)
+    expect(calls).toHaveLength(1)
+    expect(admitted).toHaveLength(1)
+    expect((await Effect.runPromise(store.read("ses_review")))?.review?.state).toBe("uncertain")
+  })
+
+  test("turning continuation off keeps the objective, balance, and receipt", async () => {
+    const { store } = await openedStore()
+    const { ports, admitted, replaceCall } = harness(store, JSON.stringify({ kind: "continue" }))
+    replaceCall(() =>
+      Effect.gen(function* () {
+        yield* store.setContinuation("ses_review", "off")
+        return { outcome: { type: "text" as const, text: JSON.stringify({ kind: "continue" }), tokens: 6 } }
+      }).pipe(Effect.orDie),
+    )
+    expect(await Effect.runPromise(reviewIdle("ses_review", ports))).toBe(false)
+    expect(admitted).toHaveLength(0)
+    const goal = await Effect.runPromise(store.read("ses_review"))
+    expect(goal?.continuation).toBe("off")
+    expect(goal?.objective).toBe("Finish the capsule.")
+    expect(goal?.progress.tokens).toBe(6)
+    expect(goal?.review?.state).toBe("discarded")
   })
 
   test("asks the model with no tools", () => {

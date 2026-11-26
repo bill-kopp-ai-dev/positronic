@@ -1,6 +1,6 @@
 # Plano 16 — Revisão e continuação automática de goals no V2
 
-**Prioridade alta · Etapa 5 no checkout.** Integrar o `/goal` existente ao
+**Prioridade alta · Etapa 6 no checkout.** Integrar o `/goal` existente ao
 runner V2 e pilotar continuação optante na fronteira de ociosidade, sem
 trabalho em segundo plano. Contexto, limites e evidência já existem no
 `Goal.Service`. A execução que os consome hoje é a do processor legado. O
@@ -247,28 +247,28 @@ primeira ferramenta após a retomada atribuída à origem nova.
 
 ## Etapa 6 — Estagnação, orçamento e recuperação
 
-- [ ] Aplicar `maxTurns`, `maxTokens` e `maxDurationSeconds` antes de chamar
+- [x] Aplicar `maxTurns`, `maxTokens` e `maxDurationSeconds` antes de chamar
   o revisor. Saldo esgotado move para `budget_limited` pela transição já
   existente e não admite continuação.
-- [ ] Contar estagnação com `maxNoProgressTurns` sobre decisões `continue`
+- [x] Contar estagnação com `maxNoProgressTurns` sobre decisões `continue`
   cujo turno seguinte não alterar o critério registrado nesta etapa
   (mudança de evidência, de arquivos observados ou de estado do goal).
   Não usar tamanho de texto como progresso. Ao estourar, pausar com motivo
   `no-progress` em vez de admitir outra continuação.
-- [ ] Uma revisão por fronteira de ociosidade. O turno nascido da
+- [x] Uma revisão por fronteira de ociosidade. O turno nascido da
   continuação pode continuar por ferramentas, como qualquer turno, e só
   volta ao revisor quando esse drain for esvaziar de novo.
-- [ ] Após queda, ler o recibo. `started` sem decisão vira `uncertain` se
+- [x] Após queda, ler o recibo. `started` sem decisão vira `uncertain` se
   não houver uso observável; se houver uso, contabilizar uma vez e não
   repetir a chamada sozinho. `decided` ainda não admitida pode repetir a
   admissão da mesma identidade se a geração e a autorização seguirem
   válidas. `admitted` pendente pede `wake` só se a entrada continuar
   pendente. `promoted` ou com possível efeito de ferramenta não repete o
   turno; fica `uncertain` até evidência de desfecho.
-- [ ] Interrupção e revogação do opt-in no meio da revisão cancelam a
+- [x] Interrupção e revogação do opt-in no meio da revisão cancelam a
   decisão e não admitem. Desligar o opt-in preserva objetivo, saldo e
   recibos. A retomada manual da sessão continua disponível.
-- [ ] Simular queda entre decisão e admissão e durante um turno com
+- [x] Simular queda entre decisão e admissão e durante um turno com
   ferramenta. Contar entradas no inbox, pedidos ao provider, uso no shard
   e chamadas de ferramenta.
 
@@ -381,3 +381,5 @@ inválida permanece `decided` com `invalid-evidence`. A API pública de
 prompt recusa origem `goal`. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 26/26 e `bun typecheck`; `packages/opencode` `goal-review` e `goal-idle-boundary` 10/10 e `bun typecheck`; `packages/core` `bun typecheck`.
 
 Etapa 5 concluída no checkout em 2026-11-26. Cadeia `schedule` ou ambígua grava `wait` / `waiting-human` e não chama o modelo. A cadeia humana seguinte, com o mesmo opt-in e a mesma geração, revisa. `steer` ou `queue` humano durante a chamada descarta a decisão, contabiliza o uso e devolve o drain para promover a entrada humana. `steer` continua na frente pela seleção já existente. Geração diferente dispõe a continuação com `skipped` e motivo `goal revision changed`. A origem `goal` não carrega `scheduleID` nem grants; a primeira ferramenta usa a política da sessão, e o turno humano seguinte também. A sessão filha não lê o shard do pai. Duas retomadas concorrentes: uma conclui e a outra vê o goal já ativo. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 27/27; `packages/opencode` `goal-review` e `goal-idle-boundary` 15/15, o teste de grants do runtime V2 1/1 e `bun typecheck`. Etapas 6–8 pendentes.
+
+Etapa 6 concluída no checkout em 2026-11-26. `enforceBudget` aplica `maxTurns`, `maxTokens` e `maxDurationSeconds` antes do modelo e move para `budget_limited` sem somar uso. O carimbo de estagnação compara status, evidência e arquivos observados; texto não entra. `maxNoProgressTurns` continuations iguais pausam com `no-progress`. Cada fronteira chama o revisor uma vez; o turno de continuação só volta ao revisor quando o drain esvazia de novo. `recoverReview` lê o recibo: `started` vira `uncertain` e, se a chave `review` já existe, não soma de novo nem chama o modelo; `decided` readmite a mesma identidade; `admitted` pendente pede `wake` uma vez; `promoted` fica `uncertain` e não repete ferramenta. Interrupção grava `discarded` / `interrupted`. Desligar o opt-in conserva objetivo, saldo e recibo. A retomada manual da sessão não foi alterada. Verificação com Bun 1.4.2: `packages/positronic-goal` `bun test test/store.test.ts` 27/27 e `bun typecheck`; `packages/opencode` `goal-review` e `goal-idle-boundary` 23/23 e `bun typecheck`. Etapas 7–8 pendentes.
