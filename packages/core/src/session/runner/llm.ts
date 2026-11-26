@@ -547,6 +547,7 @@ const layer = Layer.effect(
       const hasSteer = yield* SessionInput.hasPending(db, input.sessionID, "steer")
       const hasQueue = hasSteer ? false : yield* SessionInput.hasPending(db, input.sessionID, "queue")
       if (!input.force && !hasSteer && !hasQueue) return
+      yield* DelegationGate.noteStarted(input.sessionID)
       yield* events.publish(SessionStatusEvent.Status, {
         sessionID: input.sessionID,
         status: { type: "busy" },

@@ -371,6 +371,17 @@ const layer = Layer.effect(
           const live = DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
           return DelegationAuthority.allowed(live, input.action, input.resource) && DelegationAuthority.allowed(row.authority ?? [], input.action, input.resource)
         }),
+      noteStarted: (sessionID) =>
+        Effect.gen(function* () {
+          const row = yield* byChild(sessionID)
+          if (!row || row.state !== "admitted") return
+          yield* db
+            .update(SessionDelegationTable)
+            .set({ state: "started", time_updated: Date.now() })
+            .where(and(eq(SessionDelegationTable.id, row.id), eq(SessionDelegationTable.state, "admitted")))
+            .run()
+            .pipe(Effect.orDie)
+        }),
     })
 
     return Service.of({
