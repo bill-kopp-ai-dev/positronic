@@ -16,7 +16,7 @@ Location implicitamente local do pai.
 - [x] **Etapa 2 — Agentes elegíveis, limites e autoridade efetiva.**
 - [x] **Etapa 3 — Ferramenta V2, execução e espera.**
 - [x] **Etapa 4 — Estado, resultado e consulta pelo pai.**
-- [ ] **Etapa 5 — Cancelamento, reinício e desativação.**
+- [x] **Etapa 5 — Cancelamento, reinício e desativação.**
 - [ ] **Etapa 6 — Integração com a agenda e o goal.**
 - [ ] **Etapa 7 — Piloto pelo servidor, ADR e registro.**
 
@@ -178,13 +178,13 @@ identidade de resultado, com evidência do desfecho após reabrir o servidor.
 
 ## Etapa 5 — Cancelamento, reinício e desativação
 
-- [ ] Conectar cancelamento por delegação à filha verificada, usando
+- [x] Conectar cancelamento por delegação à filha verificada, usando
   `SessionExecution.interrupt(childID)` quando houver execução ativa.
   Bloquear nova promoção ou wake sob o mesmo vínculo, dispor entradas ainda
   pendentes e verificar a limpeza antes de liberar o slot. Serializar
   cancelamento com admissão e conclusão. Um cancelamento tardio que concorra
   com um término conhecido conserva o desfecho vencedor.
-- [ ] Recuperar pela identidade original em cada fronteira. Intenção sem
+- [x] Recuperar pela identidade original em cada fronteira. Intenção sem
   filha pode criar ou adotar a prevista depois de revalidar. Filha conhecida
   sem entrada pode admitir a mensagem prevista. Entrada comprovadamente
   pendente, elegível e sem sinal de passagem pela fronteira de efeito pode
@@ -195,7 +195,7 @@ identidade de resultado, com evidência do desfecho após reabrir o servidor.
   Reconciliar essa reserva pelo ID do vínculo, com prova de quiescência
   da filha e disposição da entrada, preservando o desfecho incerto e seu
   histórico quando o encerramento do efeito continuar indeterminado.
-- [ ] Definir retenção de recibos e saída limitada com referência estável para
+- [x] Definir retenção de recibos e saída limitada com referência estável para
   consultas e retries no período documentado. Arquivamento do pai preserva
   inspeção e cancelamento autorizados e recusa novas delegações. Exclusão
   deve reconciliar trabalho vivo antes de remover a sessão, conservando
@@ -203,7 +203,7 @@ identidade de resultado, com evidência do desfecho após reabrir o servidor.
   caminhos já expostos de prompt, resume, troca de agente/modelo, placement,
   interrupção e exclusão para filhas vinculadas. Aplicar as mesmas condições
   de autoridade quando puderem atuar sobre a filha.
-- [ ] Verificar parada controlada, limpeza e desativação da criação em
+- [x] Verificar parada controlada, limpeza e desativação da criação em
   segundo plano, preservando inspeção e cancelamento de vínculos existentes.
   Em dois processos sucessivos com a mesma HOME de fixture, interromper
   após a intenção, após a criação, após admissão, após promoção ou início
@@ -298,5 +298,6 @@ ligá-la explicitamente à superfície V2 do servidor. [Protocol V2](../../../pa
 | 2026-11-26 | Revisão documental sobre o checkout `39063d81b6827137028e05d30afdb5b645069d70`, Planos 15–18 e referências upstream. | Confirmados o vínculo de sessão já utilizado por agenda, a ausência de `task` no catálogo V2, o stub de espera e os limites da evidência de restart. Definidos o piloto por `serve`, consulta do resultado pelo pai, limites iniciais de profundidade e concorrência por pai e integração com o goal. As etapas de implementação e qualificação estão abertas. |
 | 2026-11-26 | Etapa 1 no checkout. Tabela `session_delegation`, serviço `SessionDelegation` e migração aditiva. | A reserva grava o hash do payload e os IDs previstos antes de `SessionV2.create`. Retries concorrentes devolvem a mesma filha. Conflito de pai, payload ou sessão divergente fica em `registered` e não admite entrada. Arquivamento ou mudança de placement entre reserva e vínculo recusa a criação. Replay de sessão não reconstrói o vínculo. `parent_id` antigo continua legível sem linha de delegação. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 6/6, `test/database-migration.test.ts` 20/20, `bun typecheck` limpo. A Etapa 1 não qualifica a release instalada. |
 | 2026-11-26 | Etapa 2 no checkout. Teto de autoridade, slots e origem `delegation`. | Profundidade 1, um slot por pai, dois slots no servidor e prazo absoluto de 30 minutos. Trabalho `uncertain` mantém o slot. A delegação geral exige cadeia humana e permissão `delegation` do agente. O teto intersecta pai, filha e política da Location; `deny` vence e `ask` fica bloqueado. Grants salvos e aprovações de operador não entram. A filha não recebe `bash`, `task`, `goal`, `delegation` nem `external_directory`. Origem interna `delegation` liga a entrada à intenção; agenda conserva `schedule`. Promoção e dispatch revalidam. Outro pai não inspeciona, espera nem cancela. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 8/8, `test/session-prompt.test.ts` 27/27, `test/session-runner.test.ts` 110/110, `test/session-runner-tool-registry.test.ts` 18/18, `bun typecheck` limpo. A release instalada não foi qualificada. |
+| 2026-11-26 | Etapa 5 no checkout. Cancelamento, restart e desativação da criação. | O cancelamento visível interrompe a filha, dispõe a entrada pendente e não grava `terminal` enquanto uma ferramenta segue aberta. Um término `stop` já conhecido permanece `success`. Prompt com `resume`, troca de agente ou modelo, placement e interrupção direta não atravessam uma filha vinculada sem o cancelamento da delegação. `recover` adota a intenção original, acorda só entrada pendente sem efeito e reutiliza `res_<id>`. Falha de leitura ou efeito já promovido não recebe wake. `reconcile` exige filha parada; sem efeito fecha `cancelled`, com efeito indeterminado fecha `uncertain` e conserva a linha. O recibo permanece pela vida do banco. Arquivar o pai recusa delegação nova e mantém inspeção e cancelamento. `retire` limpa o trabalho vivo antes da remoção da sessão e não apaga a linha. `deactivate` recusa criação nova. Dois processos na mesma HOME de fixture repetem a identidade e não criam segunda entrada nem mensagem. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 11/11, `test/session-delegation-tool.test.ts` 3/3, `test/session-runner.test.ts` passou no mesmo lote, `bun typecheck` limpo em core e opencode. A release instalada não foi qualificada. |
 | 2026-11-26 | Etapa 4 no checkout. Estado observado e resultado terminal. | A ociosidade não fecha a delegação. Fila pendente ou ferramenta aberta mantém a filha fora de `terminal`. O desfecho monotônico grava um único `res_<id>`, motivo, mensagem de origem e saída limitada a 2000 caracteres, atribuída à filha. `status` e `list` leem sem wake, sem prompt e sem runner. O pai vê o mesmo resultado no retorno síncrono e em `task_wait`. Reabrir o arquivo conserva o resultado. Conclusão não acorda o pai. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 9/9, `test/session-delegation-tool.test.ts` 3/3, `test/database-migration.test.ts` 20/20, `test/session-runner.test.ts` 109/109, `bun typecheck` limpo. A release instalada não foi qualificada. |
 | 2026-11-26 | Etapa 3 no checkout. Ferramentas `task` e `task_wait`. | O modo síncrono espera até 60 s, no máximo 10 min. O vencimento ou a interrupção pede cancelamento e devolve o estado observado. `background: true` devolve o handle depois da admissão. `admitted` é a entrada gravada antes de o runner entrar; `started` é a entrada do runner, inclusive com wake ainda não processado até esse marco. `task_wait` só observa. A admissão usa o message ID reservado, `resume: false` e `SessionV2.prompt`, que toma `SessionAdmission` e o placement da filha. Um `wake` segue a admissão nova. O executor global continua resolvendo a Location da filha. O prazo absoluto de 30 min vale nos dois modos. Provider suspenso: o pai recebe o handle e segue enquanto a filha está no provider; a espera síncrona vê a filha avançar; os dois modos observam `started`/`done`; o retry não cria segunda entrada. Bun 1.4.2 em `packages/core`: `test/session-delegation-tool.test.ts` 3/3, `test/session-delegation.test.ts` 8/8, `test/session-runner-tool-registry.test.ts` 18/18, `test/session-runner.test.ts` 109/109, `bun typecheck` limpo. A release instalada não foi qualificada. |

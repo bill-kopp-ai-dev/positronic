@@ -1,7 +1,7 @@
 export * as SessionDelegation from "./delegation"
 
 import { Context, Effect, Layer, Schema, Semaphore } from "effect"
-import { and, desc, eq, isNotNull, isNull, ne } from "drizzle-orm"
+import { and, desc, eq, isNotNull, isNull, ne, or } from "drizzle-orm"
 import { AgentV2 } from "../agent"
 import { Database } from "../database/database"
 import { makeGlobalNode } from "../effect/app-node"
@@ -26,6 +26,8 @@ import { DelegationGate } from "./delegation-gate"
 /**
  * The delegation row is the authority for one child task. Session replay and
  * `parent_id` do not rebuild it, and deleting a session does not remove it.
+ * Receipts and the limited result stay for the life of this database. `result_id`
+ * is the stable reference for a later read or retry. There is no shorter TTL.
  * Schedule children that predate this table stay on their original run receipts.
  */
 
@@ -108,7 +110,7 @@ export class NotFoundError extends Schema.TaggedErrorClass<NotFoundError>()("Ses
 
 export class LimitError extends Schema.TaggedErrorClass<LimitError>()("SessionDelegation.LimitError", {
   id: Schema.String,
-  limit: Schema.Literals(["depth", "parent", "aggregate", "agent", "chain", "deadline"]),
+  limit: Schema.Literals(["depth", "parent", "aggregate", "agent", "chain", "deadline", "closed"]),
 }) {}
 
 export class ConflictError extends Schema.TaggedErrorClass<ConflictError>()("SessionDelegation.ConflictError", {
@@ -168,6 +170,18 @@ export interface Interface {
   readonly requestCancel: (id: string) => Effect.Effect<Receipt, NotFoundError>
   readonly confirmCancel: (id: string) => Effect.Effect<Receipt, NotFoundError | TransitionError>
   readonly deliver: (input: { id: string; resultID: string }) => Effect.Effect<Receipt, NotFoundError | ConflictError>
+  /** Adopts the original identity. Wakes only a pending input that has not crossed an effect boundary. */
+  readonly recover: (id: string) => Effect.Effect<{ readonly receipt: Receipt; readonly wake: boolean }, NotFoundError | ConflictError>
+  /** Closes a quiescent reservation. A known completion wins. An indeterminate effect stays uncertain. */
+  readonly reconcile: (input: {
+    id: string
+    parentID: SessionSchema.ID
+    location: Location.Ref
+  }) => Effect.Effect<Receipt, NotFoundError>
+  /** Stops live children of a session that is about to be removed. The delegation rows stay. */
+  readonly retire: (sessionID: SessionSchema.ID) => Effect.Effect<void>
+  /** Refuses new delegations. Inspection and cancellation of existing rows stay available. */
+  readonly deactivate: () => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/v2/SessionDelegation") {}
@@ -182,6 +196,7 @@ const layer = Layer.effect(
     const placementGuard = yield* SessionPlacementGuard.Service
     const events = yield* EventV2.Service
     const slots = yield* Semaphore.make(1)
+    let accepting = true
 
     const byChild = (sessionID: SessionSchema.ID) =>
       db
@@ -202,7 +217,11 @@ const layer = Layer.effect(
       return grants.length > 0 && grants.every((rule) => DelegationAuthority.allowed(live, rule.action, rule.resource))
     }
 
-    const blockPending = (sessionID: SessionSchema.ID) =>
+    const disposePending = (
+      sessionID: SessionSchema.ID,
+      disposition: "blocked" | "skipped",
+      reason: string,
+    ) =>
       Effect.gen(function* () {
         const pending = yield* db
           .select()
@@ -216,12 +235,14 @@ const layer = Layer.effect(
             SessionInput.dispose(db, events, {
               sessionID,
               id: SessionMessage.ID.make(row.id),
-              disposition: "blocked",
-              reason: "delegation-authority",
+              disposition,
+              reason,
             }),
           { discard: true },
         )
       })
+
+    const blockPending = (sessionID: SessionSchema.ID) => disposePending(sessionID, "blocked", "delegation-authority")
 
     const read = (id: string) =>
       db.select().from(SessionDelegationTable).where(eq(SessionDelegationTable.id, id)).get().pipe(Effect.orDie)
@@ -264,6 +285,7 @@ const layer = Layer.effect(
           if (!sameIntent(existing, input)) return yield* new ConflictError({ id: input.id })
           return toReceipt(existing)
         }
+        if (!accepting) return yield* new LimitError({ id: input.id, limit: "closed" })
         const parent = yield* parentRow(input.parentID)
         if (!parent) return yield* new NotFoundError({ id: input.id })
         if (!parentMatches(parent, input)) return yield* new ConflictError({ id: input.id })
@@ -381,7 +403,8 @@ const layer = Layer.effect(
     const settleChild = (sessionID: SessionSchema.ID, interrupted: boolean) =>
       Effect.gen(function* () {
         const row = yield* byChild(sessionID)
-        if (!row || row.state === "terminal" || row.state === "registered" || row.state === "linked") return
+        if (!row || row.state === "terminal") return
+        if ((row.state === "registered" || row.state === "linked") && row.cancel_requested_at === null) return
         const queued = yield* SessionInput.hasPending(db, sessionID, "steer")
         const waiting = queued ? true : yield* SessionInput.hasPending(db, sessionID, "queue")
         const assistant = (yield* latestAssistant(sessionID)) as AssistantRow | undefined
@@ -421,11 +444,67 @@ const layer = Layer.effect(
         .get()
         .pipe(Effect.orDie)
 
+    const evidenceFor = (sessionID: SessionSchema.ID) =>
+      Effect.gen(function* () {
+        const queued = yield* SessionInput.hasPending(db, sessionID, "steer")
+        const pending = queued ? true : yield* SessionInput.hasPending(db, sessionID, "queue")
+        const promoted = yield* db
+          .select({ id: SessionInputTable.id })
+          .from(SessionInputTable)
+          .where(and(eq(SessionInputTable.session_id, sessionID), isNotNull(SessionInputTable.promoted_seq)))
+          .limit(1)
+          .get()
+          .pipe(Effect.orDie)
+        const assistant = (yield* latestAssistant(sessionID)) as AssistantRow | undefined
+        const finish = assistant?.data.finish
+        return {
+          pending,
+          open: assistant ? openTools(assistant) : false,
+          completed: finish === "stop" || finish === "completed",
+          effect: promoted !== undefined || assistant !== undefined,
+          text: assistantText(assistant),
+          messageID: assistant?.id,
+        }
+      })
+
+    const closeReservation = (
+      id: string,
+      outcome: Outcome,
+      reason: string,
+      text: string,
+      messageID: string | undefined,
+    ) =>
+      Effect.gen(function* () {
+        const row = yield* read(id)
+        if (!row || row.state === "terminal") return
+        const now = Date.now()
+        yield* db
+          .update(SessionDelegationTable)
+          .set({
+            state: "terminal",
+            outcome,
+            result_id: `res_${row.id}`,
+            result_reason: reason,
+            result_output: limitOutput(row.child_session_id, text),
+            result_message_id: messageID ?? null,
+            finished_at: now,
+            time_updated: now,
+          })
+          .where(and(eq(SessionDelegationTable.id, id), ne(SessionDelegationTable.state, "terminal")))
+          .run()
+          .pipe(Effect.orDie)
+      })
+
     yield* DelegationGate.install({
       promote: (sessionID, rules) =>
         Effect.gen(function* () {
           const row = yield* byChild(sessionID)
-          if (!row || authorize(row, rules)) return true
+          if (!row) return true
+          if (row.cancel_requested_at !== null || row.state === "terminal") {
+            yield* disposePending(sessionID, "skipped", "delegation-cancel")
+            return false
+          }
+          if (authorize(row, rules)) return true
           yield* blockPending(sessionID)
           return false
         }),
@@ -456,6 +535,13 @@ const layer = Layer.effect(
             .pipe(Effect.orDie)
         }),
       noteSettled: (sessionID, input) => settleChild(sessionID, input.interrupted),
+      continueDrain: (sessionID) =>
+        Effect.gen(function* () {
+          const row = yield* byChild(sessionID)
+          if (!row || (row.cancel_requested_at === null && row.state !== "terminal")) return true
+          yield* disposePending(sessionID, "skipped", "delegation-cancel")
+          return false
+        }),
     })
 
     return Service.of({
@@ -553,8 +639,8 @@ const layer = Layer.effect(
           const existing = yield* read(input.id)
           if (!existing) return yield* new NotFoundError({ id: input.id })
           if (existing.payload_hash !== Hash.sha256(input.payload)) return yield* new ConflictError({ id: input.id })
-          if (existing.state === "admitted" || existing.state === "started" || existing.state === "terminal")
-            return toReceipt(existing)
+          if (existing.cancel_requested_at !== null || existing.state === "terminal") return toReceipt(existing)
+          if (existing.state === "admitted" || existing.state === "started") return toReceipt(existing)
           if (existing.state !== "linked") return yield* new LimitError({ id: input.id, limit: "chain" })
           if (!authorize(existing, input.rules)) {
             if (!withinDeadline(existing)) return yield* new LimitError({ id: input.id, limit: "deadline" })
@@ -633,17 +719,88 @@ const layer = Layer.effect(
         Effect.gen(function* () {
           const receipt = yield* visible(input)
           if (receipt.state === "terminal") return receipt
-          const now = Date.now()
-          const updated = yield* db
-            .update(SessionDelegationTable)
-            .set({ cancel_requested_at: now, time_updated: now })
-            .where(and(eq(SessionDelegationTable.id, receipt.id), isNull(SessionDelegationTable.cancel_requested_at)))
-            .returning()
-            .get()
-            .pipe(Effect.orDie)
-          if (updated) return toReceipt(updated)
+          yield* withParent(input.parentID, Effect.gen(function* () {
+            const now = Date.now()
+            yield* db
+              .update(SessionDelegationTable)
+              .set({ cancel_requested_at: now, time_updated: now })
+              .where(and(eq(SessionDelegationTable.id, receipt.id), isNull(SessionDelegationTable.cancel_requested_at)))
+              .run()
+              .pipe(Effect.orDie)
+          }))
+          yield* execution.interrupt(receipt.childID)
+          yield* disposePending(receipt.childID, "skipped", "delegation-cancel")
+          const active = yield* execution.active
+          if (!active.has(receipt.childID)) yield* settleChild(receipt.childID, true)
           return yield* visible(input)
         }),
+      recover: (id) =>
+        Effect.gen(function* () {
+          const row = yield* read(id)
+          if (!row) return yield* new NotFoundError({ id })
+          if (row.state === "terminal") return { receipt: toReceipt(row), wake: false }
+          if (row.state === "registered") return { receipt: yield* linkLocked(id), wake: false }
+          const evidence = yield* evidenceFor(row.child_session_id).pipe(Effect.result)
+          if (evidence._tag === "Failure") return { receipt: toReceipt(row), wake: false }
+          const current = yield* read(id)
+          if (!current) return yield* new NotFoundError({ id })
+          if (current.cancel_requested_at !== null || current.state === "terminal" || current.state === "linked")
+            return { receipt: toReceipt(current), wake: false }
+          const active = yield* execution.active
+          const wake =
+            !active.has(current.child_session_id) &&
+            evidence.success.pending &&
+            !evidence.success.effect &&
+            withinDeadline(current)
+          return { receipt: toReceipt(current), wake }
+        }),
+      reconcile: (input) =>
+        Effect.gen(function* () {
+          const receipt = yield* visible(input)
+          if (receipt.state === "terminal") return receipt
+          const active = yield* execution.active
+          if (active.has(receipt.childID)) return receipt
+          const evidence = yield* evidenceFor(receipt.childID).pipe(Effect.result)
+          if (evidence._tag === "Failure" || evidence.success.open) return receipt
+          yield* disposePending(receipt.childID, "skipped", "delegation-reconcile")
+          if (evidence.success.completed) {
+            yield* settleChild(receipt.childID, false)
+            return yield* visible(input)
+          }
+          if (!evidence.success.effect) {
+            yield* closeReservation(receipt.id, "cancelled", "cancelled", evidence.success.text, evidence.success.messageID)
+            return yield* visible(input)
+          }
+          yield* closeReservation(receipt.id, "uncertain", "interrupted", evidence.success.text, evidence.success.messageID)
+          return yield* visible(input)
+        }),
+      retire: (sessionID) =>
+        Effect.gen(function* () {
+          const rows = yield* db
+            .select()
+            .from(SessionDelegationTable)
+            .where(or(eq(SessionDelegationTable.parent_session_id, sessionID), eq(SessionDelegationTable.child_session_id, sessionID)))
+            .all()
+            .pipe(Effect.orDie)
+          yield* Effect.forEach(rows, (row) =>
+            Effect.gen(function* () {
+              if (row.state === "terminal") return
+              const now = Date.now()
+              yield* db
+                .update(SessionDelegationTable)
+                .set({ cancel_requested_at: now, time_updated: now })
+                .where(and(eq(SessionDelegationTable.id, row.id), isNull(SessionDelegationTable.cancel_requested_at)))
+                .run()
+                .pipe(Effect.orDie)
+              yield* execution.interrupt(row.child_session_id)
+              yield* disposePending(row.child_session_id, "skipped", "delegation-retire")
+              const active = yield* execution.active
+              if (!active.has(row.child_session_id)) yield* settleChild(row.child_session_id, true)
+            }), { discard: true })
+        }),
+      deactivate: () => Effect.sync(() => {
+        accepting = false
+      }),
       deliver: (input) =>
         Effect.gen(function* () {
           const now = Date.now()

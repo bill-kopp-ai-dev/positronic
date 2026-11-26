@@ -8,15 +8,18 @@ type Promote = (sessionID: SessionSchema.ID, rules: Rules) => Effect.Effect<bool
 type Scope = (sessionID: SessionSchema.ID) => Effect.Effect<Permission.Ruleset | undefined>
 type NoteStarted = (sessionID: SessionSchema.ID) => Effect.Effect<void>
 type NoteSettled = (sessionID: SessionSchema.ID, input: { readonly interrupted: boolean }) => Effect.Effect<void>
+type ContinueDrain = (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
 
 let scopeImpl: Scope = () => Effect.succeed(undefined)
 let noteStartedImpl: NoteStarted = () => Effect.void
 let noteSettledImpl: NoteSettled = () => Effect.void
+let continueDrainImpl: ContinueDrain = () => Effect.succeed(true)
 
 export const scope = (sessionID: SessionSchema.ID) => Effect.suspend(() => scopeImpl(sessionID))
 export const noteStarted = (sessionID: SessionSchema.ID) => Effect.suspend(() => noteStartedImpl(sessionID))
 export const noteSettled = (sessionID: SessionSchema.ID, input: { readonly interrupted: boolean }) =>
   Effect.suspend(() => noteSettledImpl(sessionID, input))
+export const continueDrain = (sessionID: SessionSchema.ID) => Effect.suspend(() => continueDrainImpl(sessionID))
 
 type Tool = (input: {
   readonly sessionID: SessionSchema.ID
@@ -40,6 +43,7 @@ export const install = (gate: {
   readonly scope: Scope
   readonly noteStarted: NoteStarted
   readonly noteSettled: NoteSettled
+  readonly continueDrain: ContinueDrain
 }) =>
   Effect.acquireRelease(
     Effect.sync(() => {
@@ -48,6 +52,7 @@ export const install = (gate: {
       scopeImpl = gate.scope
       noteStartedImpl = gate.noteStarted
       noteSettledImpl = gate.noteSettled
+      continueDrainImpl = gate.continueDrain
     }),
     () =>
       Effect.sync(() => {
@@ -56,6 +61,7 @@ export const install = (gate: {
         scopeImpl = () => Effect.succeed(undefined)
         noteStartedImpl = () => Effect.void
         noteSettledImpl = () => Effect.void
+        continueDrainImpl = () => Effect.succeed(true)
       }),
   )
 

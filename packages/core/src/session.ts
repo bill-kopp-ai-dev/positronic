@@ -247,6 +247,14 @@ const layer = Layer.effect(
         ),
       )
 
+    const boundChild = (sessionID: SessionSchema.ID) =>
+      db
+        .select()
+        .from(SessionDelegationTable)
+        .where(eq(SessionDelegationTable.child_session_id, sessionID))
+        .get()
+        .pipe(Effect.orDie)
+
     const result = Service.of({
       create: Effect.fn("V2Session.create")(function* (input) {
         const sessionID = input.id ?? SessionSchema.ID.create()
@@ -455,6 +463,8 @@ const layer = Layer.effect(
           if (input.expectedRevision !== (current?.revision ?? 0))
             return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
           if ((yield* execution.active).has(input.sessionID)) return yield* new PlacementBusyError({ sessionID: input.sessionID })
+          const bound = yield* boundChild(input.sessionID)
+          if (bound && bound.state !== "terminal") return yield* new PlacementBusyError({ sessionID: input.sessionID })
           const pending = yield* db
             .select({ id: SessionInputTable.id })
             .from(SessionInputTable)
@@ -533,6 +543,8 @@ const layer = Layer.effect(
               return yield* new PromptConflictError({ sessionID: input.sessionID, messageID })
             if (input.origin?.type === "delegation" && !delegated)
               return yield* new PromptConflictError({ sessionID: input.sessionID, messageID })
+            if (bound && (bound.cancel_requested_at !== null || bound.state === "terminal" || input.resume !== false))
+              return yield* new PromptConflictError({ sessionID: input.sessionID, messageID })
             const delivery = input.delivery ?? "steer"
             const expected = { sessionID: input.sessionID, messageID, prompt, delivery, origin: input.origin }
             const admitted = yield* SessionInput.admit(db, events, {
@@ -566,6 +578,8 @@ const layer = Layer.effect(
       }),
       switchAgent: Effect.fn("V2Session.switchAgent")(function* (input) {
         yield* result.get(input.sessionID)
+        const bound = yield* boundChild(input.sessionID)
+        if (bound && bound.state !== "terminal") return
         yield* events.publish(SessionEvent.AgentSwitched, {
           sessionID: input.sessionID,
           messageID: SessionMessage.ID.create(),
@@ -575,6 +589,8 @@ const layer = Layer.effect(
       }),
       switchModel: Effect.fn("V2Session.switchModel")(function* (input) {
         const session = yield* result.get(input.sessionID)
+        const bound = yield* boundChild(input.sessionID)
+        if (bound && bound.state !== "terminal") return
         if (
           session.model?.providerID === input.model.providerID &&
           session.model.id === input.model.id &&
@@ -599,10 +615,16 @@ const layer = Layer.effect(
       active: execution.active,
       resume: Effect.fn("V2Session.resume")(function* (sessionID) {
         yield* result.get(sessionID)
+        const bound = yield* boundChild(sessionID)
+        if (bound && bound.state !== "terminal") return
         yield* execution.resume(sessionID)
       }),
       interrupt: Effect.fn("V2Session.interrupt")((sessionID) =>
-        Effect.uninterruptible(execution.interrupt(sessionID)),
+        Effect.uninterruptible(Effect.gen(function* () {
+          const bound = yield* boundChild(sessionID)
+          if (bound && bound.cancel_requested_at === null && bound.state !== "terminal") return
+          yield* execution.interrupt(sessionID)
+        })),
       ),
       revert: {
         stage: Effect.fn("V2Session.revert.stage")(function* (input) {

@@ -148,12 +148,15 @@ const layer = Layer.effectDiscard(
             location: [],
           } })
           .pipe(Effect.mapError((error) => refused(error._tag === "SessionDelegation.LimitError" ? error.limit : "conflict")))
-        if (admitted.state === "admitted") yield* execution.wake(admitted.childID)
-        if (input.background) return view(admitted, "pending")
+        const followed = yield* delegation
+          .recover(admitted.id)
+          .pipe(Effect.mapError(() => refused("conflict")))
+        if (followed.wake) yield* execution.wake(followed.receipt.childID)
+        if (input.background) return view(followed.receipt, "pending")
         return yield* Effect.onInterrupt(
           restore(
             poll({
-              id: admitted.id,
+              id: followed.receipt.id,
               parentID: input.parentID,
               location: parent.location,
               timeout: input.timeout ?? DEFAULT_WAIT_MS,
