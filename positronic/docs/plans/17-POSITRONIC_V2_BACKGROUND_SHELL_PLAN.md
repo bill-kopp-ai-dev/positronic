@@ -1,6 +1,6 @@
 # Plano 17 — Shell V2 após a espera interativa
 
-**PRIORITÁRIO · revisão de 2026-11-26 · Fase 1 medida no checkout.** Pilotar um
+**PRIORITÁRIO · revisão de 2026-11-26 · Fases 1 e 2 no checkout.** Pilotar um
 build ou teste longo que continua depois do limite de espera interativa e
 pode ser consultado ou cancelado pelo dono. O `bash` V2 já resolve a
 Location, verifica permissão e limita execução e saída. O Core tem um
@@ -26,7 +26,7 @@ depois; este plano não desenha o painel.
   entregaram e o estado real de `bash`, `AppProcess` e `BackgroundJob`.
 - [x] **Fase 1 — Medir o processo e a unit.** Sem produto novo. Fixture com
   processo real, filhos e o texto da unit versionada.
-- [ ] **Fase 2 — Recibo durável de intenção e dono.** Sem spawn ainda ligado
+- [x] **Fase 2 — Recibo durável de intenção e dono.** Sem spawn ainda ligado
   ao `bash`.
 - [ ] **Fase 3 — Supervisor que sobrevive à espera.** Processo, prazo absoluto,
   cancelamento e coleta de descendentes ficam no servidor.
@@ -135,17 +135,17 @@ e o plano descrever o limite do que ainda não foi medido no host.
 
 Ainda sem ligar o `bash`. O registro sobrevive ao processo de teste.
 
-- [ ] Definir o recibo com ID estável, dono, Location, tool-call, hash do
+- [x] Definir o recibo com ID estável, dono, Location, tool-call, hash do
   comando, estado e instantes de reserva, início e término. Transições
   condicionais e monotônicas. Repetir a mesma reserva é idempotente.
   Outro comando ou outro dono no mesmo ID falha.
-- [ ] Guardar a saída limitada à parte do recibo de interface, reusando o
+- [x] Guardar a saída limitada à parte do recibo de interface, reusando o
   teto do `ToolOutputStore`. Não copiar ambiente nem segredo para o recibo
   exposto.
-- [ ] Fixar retenção: job terminal sai das consultas normais depois do prazo
+- [x] Fixar retenção: job terminal sai das consultas normais depois do prazo
   definido nesta fase e permanece recuperável pelo ID até o prazo longo.
   Apagar o registro não apaga a mensagem já entregue à sessão.
-- [ ] Cobrir reserva, conflito, transição ilegal e leitura depois de reabrir
+- [x] Cobrir reserva, conflito, transição ilegal e leitura depois de reabrir
   o armazenamento.
 
 **Concluída quando** dois processos de teste enxergarem o mesmo ID e a
@@ -268,3 +268,4 @@ Não gerar cliente: o piloto não muda HttpApi pública. Não editar
 | --- | --- | --- |
 | 2026-11-26 | Revisão do plano contra os Planos 15 e 16 e contra `bash.ts`, `process.ts`, `background-job.ts` e o template da unit nativa. | O `bash` encerra o processo no timeout. O `BackgroundJob` não é durável e não é usado pelo `bash` V2. O Plano 16 não detecta esse trabalho. Implementação ainda não começou. |
 | 2026-11-26 | Fase 1 no checkout, Bun 1.4.2, `packages/core`: `test/process/process.test.ts`, `test/tool-bash.test.ts`, `test/background-job.test.ts`. | No POSIX, `runToSink` com timeout devolve um único resultado. Saída 7 antes do prazo: `exitCode` 7 e `timedOut` falso. Prazo vencido: `exitCode` ausente e `timedOut` verdadeiro. Um processo detached que gera filho e os dois escrevem um marcador: ao vencer o timeout o marcador para e o PID do filho não responde. O `bash` V2, com o mesmo `AppProcess`, faz isso pelo `/bin/sh`: o loop em segundo plano e o loop do shell param juntos no timeout de 800 ms, e o `SIGTERM` no grupo basta; o `forceKillAfter` de 3 s não chegou a ser o desfecho dessa fixture. `BackgroundJob.cancel` interrompe o `Effect` filho, grava `cancelled` só naquele mapa, não tem PID e um `make()` novo não vê o ID. O template versionado diz `Type=simple`, `KillMode=mixed`, `TimeoutStopSec=60`, `MemoryMax=5G`. A unit efetiva do host não foi lida. Queda do servidor, reparent de órfão e reutilização de PID continuam por medir. |
+| 2026-11-26 | Fase 2 no checkout, Bun 1.4.2, `packages/core` `test/shell-job-receipt.test.ts`. | O recibo vive em `packages/core/src/shell-job-receipt.ts`, num diretório próprio. Não usa o shard do goal nem a tabela de runs. A reserva idêntica devolve o mesmo recibo. Outro comando ou outro dono no mesmo ID conflita, inclusive num segundo processo. Transição só segue `reserved` → `running` ou `uncertain`, e `running` → `completed`, `error`, `cancelled` ou `uncertain`. A saída fica em arquivo separado, cortada em `ToolOutputStore.MAX_STORED_BYTES`. O JSON de interface tem o hash, não o texto do comando. Consulta normal esconde job terminal depois de 24 h. Leitura por ID segue até 7 dias. Apagar o recibo remove só os arquivos daquele ID. O `bash` ainda não grava esse recibo. O dono `schedule` está no tipo e não tem produtor. |
