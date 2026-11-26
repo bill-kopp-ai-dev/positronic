@@ -314,20 +314,20 @@ retry de transporte. A retomada de um run não altera o calendário de outro.
 
 ## Fase 5 — CLI, HTTP, TUI e piloto em sessão existente
 
-- [ ] Acrescentar ao HTTP de agenda a seleção de destino verificado e os
+- [x] Acrescentar ao HTTP de agenda a seleção de destino verificado e os
   campos de histórico necessários. Usar a mesma validação para criação e
   alteração e preservar a comparação com a definição esperada no fluxo de
   edição. Distinguir alvo inválido, fora do escopo ou desatualizado; apresentar
   também barreira fechada e conflito de tentativa. Regenerar clientes via
   `bun run generate` em `packages/client` se houver mudança no Protocol
   público ou no HttpApi de `packages/server`.
-- [ ] Ligar a CLI ao servidor para seleção e mutação do destino V2.
+- [x] Ligar a CLI ao servidor para seleção e mutação do destino V2.
   Manter as invocações legadas, incluindo histórico por ID. Exibir no
   formato humano e JSON a geração, Session ID, estado de autorização e
   recibos aplicáveis. Conferir o caminho de `/schedule-add` com o
   [template existente](../../../packages/opencode/src/command/template/positronic/schedule-add.txt)
   e usar o resolvedor para a sessão criadora ou outro alvo elegível.
-- [ ] Estender o Schedule Workshop com seleção de destino da sessão atual ou
+- [x] Estender o Schedule Workshop com seleção de destino da sessão atual ou
   de outra sessão do mesmo projeto. Mostrar o estado da definição e os runs
   em espera, em execução e fechados. Permitir consultar o vínculo agenda →
   run → sessão/mensagem e explicar por que a operação de retry está ou não
@@ -413,36 +413,36 @@ snapshot esperado e a mudança de destino invalida a aprovação anterior.
 Listagem HTTP inclui destinos e sessões V2 elegíveis, sem solicitar wake, e o
 histórico expõe o recibo existente.
 
-O Schedule Workshop ganhou seleção baseada na lista de sessões elegíveis,
+O Schedule Workshop ganhou seleção nativa baseada na lista de sessões elegíveis,
 edição do destino, exibição da geração e do vínculo run → sessão/mensagem. A
 CLI mantém as invocações legadas e possui criação/alteração V2 pelo servidor,
 além de exibir geração, sessão, autorização e recibos em texto ou JSON. O
 cliente gerado foi atualizado para o contrato HTTP.
 
-A Fase 5 permanece aberta. A implementação pública ainda não foi qualificada
-completa e independentemente nas três superfícies: não há uma matriz ponta a
-ponta que acompanhe o mesmo run por HTTP, CLI e TUI, e a seleção na TUI ainda
-confirma o ID digitado contra a lista em vez de oferecer uma seleção nativa.
-O piloto HTTP foi exercitado em sessão ociosa e ocupada, mas a ocorrência
-ociosa atravessou `intent-recorded → admitted → promoted → running` e terminou
-em `failed` com `V2 session execution failed`; portanto, não há prova de
-sucesso nem de espera/reconciliação da sessão ocupada. Cron, intervalo e
-leitura v1 continuam cobertos apenas pelas regressões existentes. A
-desativação foi coberta somente por fixture de store que pausa uma agenda e
-restaura seu recibo a partir de uma cópia coerente; não foi ensaiada a leitura
-por uma versão anterior nem a restauração dos dois domínios de estado. Nenhuma
-release foi instalada e nenhum estado operacional foi alterado.
+A Fase 5 permanece aberta. A implementação das três superfícies está entregue,
+mas ainda não há uma matriz ponta a ponta que acompanhe o mesmo run por HTTP,
+CLI e TUI. O piloto HTTP agora passa em sessão ociosa e ocupada, incluindo a
+espera/reconciliação da sessão ocupada; durante a correção foi necessário
+sincronizar a carga do plugin de providers e recarregar o catálogo antes de
+resolver o modelo V2. Cron, intervalo e leitura v1 continuam cobertos pelas
+regressões existentes. A desativação foi coberta somente por fixture de store
+que pausa uma agenda e restaura seu recibo a partir de uma cópia coerente; não
+foi ensaiada a leitura por uma versão anterior nem a restauração dos dois
+domínios de estado. Nenhuma release foi instalada e nenhum estado operacional
+foi alterado.
 
 Checks executados neste checkout com Bun 1.4.2: `packages/positronic-schedule`
 — `store.test.ts` e `dispatcher.test.ts`, 33/33; `packages/tui` —
-`schedule-workshop.test.tsx`, 13/13; `packages/opencode` —
-`httpapi-positronic-schedule.test.ts`, 9/10, com a falha do piloto V2 descrita
-acima. A suíte confirma rejeição de alvo V2 indisponível antes da persistência,
-listagem de sessões elegíveis, invalidação da autorização ao trocar o destino,
-conflito de snapshot obsoleto e preservação de recibo em cópia. `git diff
---check` passou. Os typechecks e a geração do cliente registrados antes deste
-commit continuam válidos para as mesmas fontes; a falha do piloto impede
-qualificar a entrega ponta a ponta.
+`schedule-workshop.test.tsx`, 13/13; `packages/core` —
+`session-prompt.test.ts`, 28/28; `packages/opencode` —
+`httpapi-positronic-schedule.test.ts`, 10/10. A suíte confirma rejeição de
+alvo V2 indisponível antes da persistência, listagem de sessões elegíveis sem
+wake, invalidação da autorização ao trocar o destino, conflito de snapshot
+obsoleto, preservação de recibo em cópia e o piloto V2 concluindo no mesmo run
+com sessão ociosa e ocupada. `bun typecheck` passou em `packages/core`,
+`packages/opencode` e `packages/tui`; `git diff --check` passou. A matriz
+cross-surface, o ensaio de desativação/rollback e a qualificação em release
+instalada ainda estão pendentes.
 
 | Entrega | Ambiente e revisão | Evidência a registrar |
 | --- | --- | --- |

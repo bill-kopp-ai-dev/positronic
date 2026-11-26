@@ -459,6 +459,7 @@ const layer = Layer.effectDiscard(
           sessionID: event.data.sessionID,
           prompt: event.data.prompt,
           delivery: event.data.delivery,
+          ...(event.data.origin ? { origin: event.data.origin } : {}),
           timeCreated: event.data.timestamp,
           promotedSeq: event.durable.seq,
         })

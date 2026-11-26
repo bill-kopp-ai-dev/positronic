@@ -242,15 +242,30 @@ test("V2 schedule pilot delivers to an idle session and waits behind an occupied
   await mkdir(home, { recursive: true })
   await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
   const projects = await AppRuntime.runPromise(Projects.Service)
-  const project = await AppRuntime.runPromise(projects.create({ name: `schedule-v2-pilot-${crypto.randomUUID().slice(0, 8)}` }))
+  const project = await AppRuntime.runPromise(projects.create({ name: `schedule-v2-pilot-${crypto.randomUUID().slice(0, 8)}`, git: { enabled: true, commitInitial: true } }))
   try {
     await Effect.runPromise(Effect.gen(function* () {
       const llm = yield* TestLLMServer
-      yield* Effect.promise(() => writeFile(join(project.projectRoot, "opencode.json"), JSON.stringify({
-        ...testProviderConfig(llm.url),
-        agent: { build: { model: "test/test-model" } },
+      yield* Effect.promise(() => mkdir(join(project.projectRoot, ".opencode"), { recursive: true }))
+      yield* Effect.promise(() => writeFile(join(project.projectRoot, ".opencode", "opencode.json"), JSON.stringify({
+        $schema: "https://opencode.ai/config.json",
+        providers: {
+          test: {
+            api: { type: "aisdk", package: "@ai-sdk/openai-compatible", url: llm.url },
+            request: { body: { apiKey: "test-key" } },
+            models: {
+              "test-model": {
+                api: { type: "aisdk", package: "@ai-sdk/openai-compatible", id: "test-model", url: llm.url },
+                capabilities: { tools: true, input: [], output: [] },
+                limit: { context: 100_000, output: 10_000 },
+              },
+            },
+          },
+        },
       })))
       yield* Effect.promise(() => disposeAllInstances())
+      const catalogWarmup = yield* Effect.promise(() => request(`/experimental/positronic/schedule/sessions?projectKey=${encodeURIComponent(project.projectKey)}`, project.projectRoot))
+      expect(catalogWarmup.status).toBe(200)
       const sessionResponse = yield* Effect.promise(() => request("/api/session", project.projectRoot, json("POST", {
         location: { directory: project.projectRoot },
         agent: "build",
@@ -258,6 +273,7 @@ test("V2 schedule pilot delivers to an idle session and waits behind an occupied
       })))
       expect(sessionResponse.status).toBe(200)
       const session = (yield* Effect.promise(() => sessionResponse.json())) as { data: { id: string } }
+      yield* Effect.sleep("1 second")
       const target = { generation: "v2", sessionID: session.data.id, projectKey: project.projectKey, projectPath: project.projectRoot }
       const grants = [{ permission: "agentmail_send_email", pattern: "*" }]
       const create = (name: string, prompt: string) => request("/experimental/positronic/schedule", project.projectRoot, json("POST", {

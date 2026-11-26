@@ -16,7 +16,30 @@ import { ScheduleGrantsView } from "./grants-view"
 import { errorMessage } from "./presentation"
 import { reconcileSelection, type Selection } from "./reconcile"
 import { ScheduleTabs, type ScheduleTab } from "./tabs"
-import type { Mode, ScheduleRead, ScheduleSummary } from "./types"
+import type { Mode, ScheduleRead, ScheduleSession, ScheduleSummary } from "./types"
+
+function chooseSession(api: TuiPluginApi, projectKey: string, sessions: ScheduleSession[], current?: string) {
+  return new Promise<string | undefined>((done) => {
+    api.ui.dialog.replace(
+      () => (
+        <api.ui.DialogSelect
+          title={`Choose a V2 session in ${projectKey}`}
+          options={sessions.map((session) => ({
+            title: session.title || session.id,
+            value: session.id,
+            description: `${session.id} · ${session.directory}`,
+          }))}
+          current={current}
+          onSelect={(option) => {
+            done(option.value)
+            api.ui.dialog.clear()
+          }}
+        />
+      ),
+      () => done(undefined),
+    )
+  })
+}
 
 export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   const dimensions = useTerminalDimensions()
@@ -214,7 +237,12 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
         return
       }
       setMode("dialog")
-      const answer = await ask(props.api, `Choose a V2 session in ${projectKey}:\n${eligible.sessions.map((session) => `${session.id} — ${session.title} (${session.directory})`).join("\n")}\nEnter session ID`, current.schedule.target?.generation === "v2" ? current.schedule.target.sessionID : eligible.sessions[0]!.id)
+      const answer = await chooseSession(
+        props.api,
+        projectKey,
+        eligible.sessions,
+        current.schedule.target?.generation === "v2" ? current.schedule.target.sessionID : eligible.sessions[0]!.id,
+      )
       setMode("browse")
       if (answer === undefined) return
       const selectedSession = eligible.sessions.find((session) => session.id === answer.trim())
@@ -355,7 +383,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
             : mode() === "help"
               ? "esc/? close help"
           : tab() === "schedules"
-            ? "1/2 tabs · e edit · a stored grants · p pause · r resume · R retry blocked · x delete"
+            ? "1/2 tabs · e edit · t target · a stored grants · p pause · r resume · R retry blocked · x delete"
             : heartbeatEmpty()
               ? "1/2 tabs · s set · o OpenClaw · e Hermes · p pause · r resume · c clear · F5 refresh"
               : "1/2 tabs · s set · p pause · r resume · c clear · F5 refresh"
@@ -367,7 +395,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       <Show when={mode() === "help"}>
         <Card api={props.api} title="Keyboard shortcuts">
           <text>1/2 tabs · Tab list/detail · ↑/↓ select · / filter · F5 refresh · ? help · Esc close</text>
-          <text>Schedules: e edit prompt · a view stored grants · p pause · r resume · R retry blocked · x delete · d/o/h detail tabs</text>
+          <text>Schedules: e edit prompt · t choose V2 session · a view stored grants · p pause · r resume · R retry blocked · x delete · d/o/h detail tabs</text>
           <text>Create: positronic schedule add &lt;name&gt; ... · Change grants: positronic schedule authorize &lt;name&gt; ...</text>
           <text>After edit conflict: L reloads the snapshot; e reopens the saved draft.</text>
         </Card>

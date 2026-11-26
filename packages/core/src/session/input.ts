@@ -129,6 +129,7 @@ export const projectPrompted = Effect.fn("SessionInput.projectPrompted")(functio
     readonly sessionID: SessionSchema.ID
     readonly prompt: Prompt
     readonly delivery: Delivery
+    readonly origin?: Origin
     readonly timeCreated: DateTime.Utc
     readonly promotedSeq: number
   },
