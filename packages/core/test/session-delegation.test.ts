@@ -12,7 +12,10 @@ import { ProjectV2 } from "@opencode-ai/core/project"
 import { ProjectTable } from "@opencode-ai/core/project/sql"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { Hash } from "@opencode-ai/core/util/hash"
+import { AgentV2 } from "@opencode-ai/core/agent"
+import { Prompt } from "@opencode-ai/core/session/prompt"
 import { SessionV2 } from "@opencode-ai/core/session"
+import { DelegationGate } from "@opencode-ai/core/session/delegation-gate"
 import { SessionDelegation } from "@opencode-ai/core/session/delegation"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
 import { SessionMessage } from "@opencode-ai/core/session/message"
@@ -38,6 +41,14 @@ const replacements = [
 const it = testEffect(AppNodeBuilder.build(LayerNode.group(nodes), replacements))
 const location = Location.Ref.make({ directory: AbsolutePath.make("/project") })
 
+const rules = {
+  parent: [
+    { action: "delegation", resource: "*", effect: "allow" as const },
+    { action: "edit", resource: "*", effect: "allow" as const },
+  ],
+  child: [{ action: "edit", resource: "*", effect: "allow" as const }],
+  location: [],
+}
 const inputFor = (parentID: SessionV2.ID, extra?: Partial<SessionDelegation.OpenInput>): SessionDelegation.OpenInput => ({
   id: "del_one",
   parentID,
@@ -45,9 +56,11 @@ const inputFor = (parentID: SessionV2.ID, extra?: Partial<SessionDelegation.Open
   messageID: SessionMessage.ID.make("msg_child"),
   origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
   location,
+  agent: AgentV2.ID.make("worker"),
   mode: "sync",
-  deadline: 1_700_000_000_000,
+  deadline: Date.now() + 60_000,
   payload: "do the task",
+  rules,
   ...extra,
 })
 
@@ -58,6 +71,7 @@ describe("SessionDelegation", () => {
       const delegation = yield* SessionDelegation.Service
       const db = (yield* Database.Service).db
       const parent = yield* sessions.create({ location })
+      yield* sessions.prompt({ sessionID: parent.id, prompt: Prompt.make({ text: "go" }), resume: false })
       const input = inputFor(parent.id)
       const results = yield* Effect.all([delegation.open(input), delegation.open(input)], { concurrency: "unbounded" })
       expect(results[0]).toEqual(results[1])
@@ -65,7 +79,9 @@ describe("SessionDelegation", () => {
       expect(results[0].childID).toBe(input.childID)
       expect(results[0].payloadHash).toBe(Hash.sha256(input.payload))
       expect(yield* sessions.get(input.childID)).toMatchObject({ parentID: parent.id, location })
-      expect(yield* db.select().from(SessionInputTable).all().pipe(Effect.orDie)).toEqual([])
+      expect(
+        yield* db.select().from(SessionInputTable).where(eq(SessionInputTable.session_id, input.childID)).all().pipe(Effect.orDie),
+      ).toEqual([])
       const row = yield* db.select().from(SessionDelegationTable).get().pipe(Effect.orDie)
       expect(row).toMatchObject({ payload_hash: results[0].payloadHash })
       expect(JSON.stringify(row)).not.toContain(input.payload)
@@ -80,6 +96,7 @@ describe("SessionDelegation", () => {
       const delegation = yield* SessionDelegation.Service
       const db = (yield* Database.Service).db
       const parent = yield* sessions.create({ location })
+      yield* sessions.prompt({ sessionID: parent.id, prompt: Prompt.make({ text: "go" }), resume: false })
       const other = yield* sessions.create({ location: Location.Ref.make({ directory: AbsolutePath.make("/other") }) })
       const input = inputFor(parent.id)
       expect(yield* delegation.open(input).pipe(Effect.as(true)))
@@ -87,6 +104,9 @@ describe("SessionDelegation", () => {
       const otherParent = yield* delegation.open({ ...input, parentID: other.id }).pipe(Effect.flip)
       expect(changed._tag).toBe("SessionDelegation.ConflictError")
       expect(otherParent._tag).toBe("SessionDelegation.ConflictError")
+      yield* delegation.advance({ id: input.id, from: "linked", to: "admitted" })
+      yield* delegation.advance({ id: input.id, from: "admitted", to: "started" })
+      yield* delegation.advance({ id: input.id, from: "started", to: "terminal", outcome: "success" })
       const divergentID = SessionV2.ID.make("ses_divergent")
       yield* sessions.create({
         id: divergentID,
@@ -98,7 +118,9 @@ describe("SessionDelegation", () => {
         .pipe(Effect.flip)
       expect(divergent._tag).toBe("SessionDelegation.ConflictError")
       expect((yield* delegation.get("del_divergent")).state).toBe("registered")
-      expect(yield* db.select().from(SessionInputTable).all().pipe(Effect.orDie)).toEqual([])
+      expect(
+        yield* db.select().from(SessionInputTable).where(eq(SessionInputTable.session_id, divergentID)).all().pipe(Effect.orDie),
+      ).toEqual([])
       expect((yield* sessions.get(divergentID)).parentID).toBeUndefined()
     }),
   )
@@ -124,6 +146,7 @@ describe("SessionDelegation", () => {
       const delegation = yield* SessionDelegation.Service
       const db = (yield* Database.Service).db
       const archived = yield* sessions.create({ location })
+      yield* sessions.prompt({ sessionID: archived.id, prompt: Prompt.make({ text: "go" }), resume: false })
       const moved = yield* sessions.create({ location: Location.Ref.make({ directory: AbsolutePath.make("/moved") }) })
       const archivedInput = inputFor(archived.id, { id: "del_archived", childID: SessionV2.ID.make("ses_archived_child"), messageID: SessionMessage.ID.make("msg_archived") })
       const movedInput = inputFor(moved.id, {
@@ -145,7 +168,8 @@ describe("SessionDelegation", () => {
       expect((yield* delegation.link(archivedInput.id).pipe(Effect.flip))._tag).toBe("SessionDelegation.ConflictError")
       expect((yield* delegation.link(movedInput.id).pipe(Effect.flip))._tag).toBe("SessionDelegation.ConflictError")
       expect((yield* sessions.list()).map((session) => session.id).sort()).toEqual([archived.id, moved.id].sort())
-      expect(yield* db.select().from(SessionInputTable).all().pipe(Effect.orDie)).toEqual([])
+      const inputs = yield* db.select().from(SessionInputTable).all().pipe(Effect.orDie)
+      expect(inputs.every((row) => row.session_id === archived.id)).toBe(true)
     }),
   )
 
@@ -154,6 +178,7 @@ describe("SessionDelegation", () => {
       const sessions = yield* SessionV2.Service
       const delegation = yield* SessionDelegation.Service
       const parent = yield* sessions.create({ location })
+      yield* sessions.prompt({ sessionID: parent.id, prompt: Prompt.make({ text: "go" }), resume: false })
       const opened = yield* delegation.open(inputFor(parent.id))
       const admitted = yield* delegation.advance({ id: opened.id, from: "linked", to: "admitted" })
       const started = yield* delegation.advance({ id: admitted.id, from: "admitted", to: "started" })
@@ -175,6 +200,85 @@ describe("SessionDelegation", () => {
     }),
   )
 
+  it.effect("refuses an ineligible agent, a second child, and the last aggregate slot", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionV2.Service
+      const delegation = yield* SessionDelegation.Service
+      const parent = yield* sessions.create({ location })
+      yield* sessions.prompt({ sessionID: parent.id, prompt: Prompt.make({ text: "go" }), resume: false })
+      const denied = yield* delegation
+        .open(inputFor(parent.id, { rules: { parent: [], child: rules.child, location: [] } }))
+        .pipe(Effect.flip)
+      expect(denied).toMatchObject({ _tag: "SessionDelegation.LimitError", limit: "agent" })
+      const first = yield* delegation.open(inputFor(parent.id))
+      const second = yield* delegation
+        .open(inputFor(parent.id, { id: "del_two", childID: SessionV2.ID.make("ses_child_two"), messageID: SessionMessage.ID.make("msg_two"), origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_2" } }))
+        .pipe(Effect.flip)
+      expect(second).toMatchObject({ _tag: "SessionDelegation.LimitError", limit: "parent" })
+      yield* delegation.advance({ id: first.id, from: "linked", to: "admitted" })
+      yield* delegation.advance({ id: first.id, from: "admitted", to: "started" })
+      yield* delegation.advance({ id: first.id, from: "started", to: "terminal", outcome: "uncertain" })
+      const uncertain = yield* delegation
+        .open(inputFor(parent.id, { id: "del_three", childID: SessionV2.ID.make("ses_child_three"), messageID: SessionMessage.ID.make("msg_three"), origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_3" } }))
+        .pipe(Effect.flip)
+      expect(uncertain).toMatchObject({ limit: "parent" })
+      const other = yield* sessions.create({ location: Location.Ref.make({ directory: AbsolutePath.make("/two") }) })
+      const third = yield* sessions.create({ location: Location.Ref.make({ directory: AbsolutePath.make("/three") }) })
+      yield* sessions.prompt({ sessionID: other.id, prompt: Prompt.make({ text: "go" }), resume: false })
+      yield* sessions.prompt({ sessionID: third.id, prompt: Prompt.make({ text: "go" }), resume: false })
+      const raced = yield* Effect.all(
+        [
+          delegation.open(inputFor(other.id, { id: "del_other", childID: SessionV2.ID.make("ses_other"), messageID: SessionMessage.ID.make("msg_other"), location: other.location, origin: { type: "tool", assistantMessageID: "msg_other", toolCallID: "call_other" } })).pipe(Effect.result),
+          delegation.open(inputFor(third.id, { id: "del_third", childID: SessionV2.ID.make("ses_third"), messageID: SessionMessage.ID.make("msg_third"), location: third.location, origin: { type: "tool", assistantMessageID: "msg_third", toolCallID: "call_third" } })).pipe(Effect.result),
+        ],
+        { concurrency: "unbounded" },
+      )
+      expect(raced.filter((result) => result._tag === "Success")).toHaveLength(1)
+      expect(raced.filter((result) => result._tag === "Failure")).toHaveLength(1)
+    }),
+  )
+
+  it.effect("keeps a child inside the delegated authority across promotion and tool dispatch", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionV2.Service
+      const delegation = yield* SessionDelegation.Service
+      const db = (yield* Database.Service).db
+      const parent = yield* sessions.create({ location })
+      yield* sessions.prompt({ sessionID: parent.id, prompt: Prompt.make({ text: "go" }), resume: false })
+      const opened = yield* delegation.open(inputFor(parent.id, { id: "del_auth", childID: SessionV2.ID.make("ses_auth"), messageID: SessionMessage.ID.make("msg_auth") }))
+      const admitted = yield* delegation.admit({ id: opened.id, payload: opened.payloadHash ? "do the task" : "", rules })
+      expect(admitted.state).toBe("admitted")
+      const stored = yield* sessions.input(opened.messageID)
+      expect(stored?.origin).toEqual({ type: "delegation", delegationID: opened.id })
+      const forged = yield* sessions
+        .prompt({ sessionID: opened.childID, prompt: Prompt.make({ text: "forged" }), origin: { type: "human" }, resume: false })
+        .pipe(Effect.flip)
+      expect(forged._tag).toBe("Session.PromptConflictError")
+      const revoked = { parent: [], child: rules.child, location: [] }
+      expect(yield* delegation.authorizePromotion({ sessionID: opened.childID, rules: revoked })).toBe(false)
+      expect(yield* sessions.input(opened.messageID)).toMatchObject({ disposition: "blocked" })
+      expect(yield* delegation.authorizeTool({ sessionID: opened.childID, name: "bash", action: "bash", resource: "*", declared: true, rules })).toBe(false)
+      expect(yield* delegation.authorizeTool({ sessionID: opened.childID, name: "edit", action: "edit", resource: "*", declared: true, rules })).toBe(true)
+      expect(yield* delegation.authorizeTool({ sessionID: opened.childID, name: "edit", action: "edit", resource: "/elsewhere/file", declared: true, rules })).toBe(false)
+      expect(yield* delegation.authorizeTool({ sessionID: opened.childID, name: "read", action: "read", resource: "*", declared: false, rules })).toBe(false)
+      expect(yield* DelegationGate.tool({ sessionID: opened.childID, name: "bash", action: "bash", resource: "*", declared: true, rules })).toBe(false)
+      expect(yield* DelegationGate.tool({ sessionID: opened.childID, name: "edit", action: "edit", resource: "*", declared: true, rules })).toBe(true)
+      const stranger = yield* sessions.create({ location })
+      expect((yield* delegation.inspect({ id: opened.id, parentID: stranger.id, location }).pipe(Effect.flip))._tag).toBe(
+        "SessionDelegation.NotFoundError",
+      )
+      expect((yield* delegation.wait({ id: opened.id, parentID: parent.id, location: Location.Ref.make({ directory: AbsolutePath.make("/nope") }) }).pipe(Effect.flip))._tag).toBe(
+        "SessionDelegation.NotFoundError",
+      )
+      expect((yield* delegation.cancel({ id: opened.id, parentID: parent.id, location })).cancelRequestedAt).toBeNumber()
+      const nested = yield* delegation
+        .open(inputFor(opened.childID, { id: "del_nested", childID: SessionV2.ID.make("ses_nested"), messageID: SessionMessage.ID.make("msg_nested"), origin: { type: "tool", assistantMessageID: "msg_nested", toolCallID: "call_nested" } }))
+        .pipe(Effect.flip)
+      expect(nested).toMatchObject({ limit: "depth" })
+      expect(yield* db.select().from(SessionInputTable).where(eq(SessionInputTable.session_id, SessionV2.ID.make("ses_nested"))).all().pipe(Effect.orDie)).toEqual([])
+    }),
+  )
+
 })
 
 test("delegation reopens from the same file and session replay does not recreate it", async () => {
@@ -188,6 +292,7 @@ test("delegation reopens from the same file and session replay does not recreate
     const sessions = yield* SessionV2.Service
     const delegation = yield* SessionDelegation.Service
     const parent = yield* sessions.create({ id: input.parentID, location })
+    yield* sessions.prompt({ sessionID: parent.id, prompt: Prompt.make({ text: "go" }), resume: false })
     return { parent, receipt: yield* delegation.open(input) }
   })
   const opened = await Effect.runPromise(Effect.scoped(Effect.provide(open, home)))

@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "979e674d-e585-4e51-a91a-c61a0c73a890",
+  "id": "b3c71ac0-537c-4ba7-85db-6dc0ebd88e93",
   "prevIds": [
-    "033c12d2-7ec0-4a65-9c1e-88888f42432b"
+    "979e674d-e585-4e51-a91a-c61a0c73a890"
   ],
   "ddl": [
     {
@@ -1127,6 +1127,16 @@
       "default": null,
       "generated": null,
       "name": "payload_hash",
+      "entityType": "columns",
+      "table": "session_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "authority",
       "entityType": "columns",
       "table": "session_delegation"
     },

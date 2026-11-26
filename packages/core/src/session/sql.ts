@@ -210,6 +210,7 @@ export const SessionDelegationTable = sqliteTable(
     mode: text().$type<"sync" | "background">().notNull(),
     deadline: integer().notNull(),
     payload_hash: text().notNull(),
+    authority: text({ mode: "json" }).$type<{ action: string; resource: string; effect: "allow" | "deny" | "ask" }[]>(),
     state: text().$type<"registered" | "linked" | "admitted" | "started" | "terminal">().notNull(),
     outcome: text().$type<"success" | "failure" | "cancelled" | "uncertain">(),
     result_id: text(),

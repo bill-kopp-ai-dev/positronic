@@ -130,11 +130,14 @@ describe("DatabaseMigration", () => {
         yield* db.run(sql`CREATE TABLE session (id text PRIMARY KEY, parent_id text)`)
         yield* db.run(sql`INSERT INTO session (id, parent_id) VALUES ('ses_old_child', 'ses_old_parent')`)
         yield* db.run(sql`CREATE TABLE migration (id text PRIMARY KEY, time_completed integer NOT NULL)`)
-        yield* Effect.forEach(migrations.slice(0, -1), (migration) =>
-          db.run(sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`),
+        const pending = migrations.filter((migration) => migration.id.includes("session_delegation"))
+        yield* Effect.forEach(
+          migrations.filter((migration) => !pending.includes(migration)),
+          (migration) => db.run(sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`),
         )
         const before = yield* db.get(sql`SELECT id, parent_id FROM session WHERE id = 'ses_old_child'`)
         yield* DatabaseMigration.applyOnly(db, migrations)
+        expect(pending.length).toBeGreaterThan(0)
         expect(yield* db.get(sql`SELECT id, parent_id FROM session WHERE id = 'ses_old_child'`)).toEqual(before)
         expect(yield* db.get(sql`SELECT count(*) AS count FROM session_delegation`)).toEqual({ count: 0 })
       }),

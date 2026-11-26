@@ -33,6 +33,7 @@ import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
 import { SessionHistory } from "../history"
 import { SessionInput } from "../input"
 import { SessionExecutionOrigin } from "../execution-origin"
+import { DelegationGate } from "../delegation-gate"
 import { SessionIdleBoundary } from "../idle-boundary"
 import { SessionMessage } from "../message"
 import { SessionSchema } from "../schema"
@@ -243,7 +244,15 @@ const layer = Layer.effect(
       let needsContinuation = false
       let currentStep = step
       let promotedChain = false
-      if (promotion) {
+      const parent = session.parentID ? yield* store.get(session.parentID) : undefined
+      const parentAgent = parent?.agent ? yield* agents.get(parent.agent) : undefined
+      const delegationRules = {
+        parent: parentAgent?.permissions ?? [],
+        child: agent.info?.permissions ?? [],
+        location: [],
+      }
+      const delegationOpen = yield* DelegationGate.promote(session.id, delegationRules)
+      if (promotion && delegationOpen) {
         const promoted = yield* SessionInput.promoteSelected(db, events, session.id, selected)
         if (promoted.length > 0) {
           promotedChain = true
@@ -271,7 +280,10 @@ const layer = Layer.effect(
         permissions: agent.info?.permissions ?? [],
       })
       const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
-      const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
+      const delegationScope = yield* DelegationGate.scope(session.id)
+      const toolMaterialization = isLastStep
+        ? undefined
+        : yield* tools.materialize(delegationScope ?? agent.info?.permissions, { verifiableOnly: delegationScope !== undefined })
       const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
       const http = {
         headers: {

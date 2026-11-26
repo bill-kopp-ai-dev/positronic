@@ -14,7 +14,7 @@ import { PromptInput } from "@opencode-ai/schema/prompt-input"
 import { EventV2 } from "./event"
 import { Database } from "./database/database"
 import { SessionProjector } from "./session/projector"
-import { SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "./session/sql"
+import { SessionDelegationTable, SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "./session/sql"
 import { SessionSchema } from "./session/schema"
 import { AbsolutePath, PositiveInt, RelativePath } from "./schema"
 import { AgentV2 } from "./agent"
@@ -516,6 +516,23 @@ const layer = Layer.effect(
             const messageID = input.id ?? SessionMessage.ID.create()
             // Goal continuation is admitted by the idle-boundary adapter, never by a public prompt.
             if (input.origin?.type === "goal") return yield* new PromptConflictError({ sessionID: input.sessionID, messageID })
+            const bound = yield* db
+              .select()
+              .from(SessionDelegationTable)
+              .where(eq(SessionDelegationTable.child_session_id, input.sessionID))
+              .get()
+              .pipe(Effect.orDie)
+            const delegated =
+              input.origin?.type === "delegation" && bound?.origin === "tool" && input.origin.delegationID === bound.id
+            const scheduled =
+              input.origin?.type === "schedule" &&
+              bound?.origin === "schedule" &&
+              input.origin.scheduleID === bound.schedule_id &&
+              input.origin.runID === bound.run_id
+            if (bound && ((!delegated && !scheduled) || bound.message_id !== messageID))
+              return yield* new PromptConflictError({ sessionID: input.sessionID, messageID })
+            if (input.origin?.type === "delegation" && !delegated)
+              return yield* new PromptConflictError({ sessionID: input.sessionID, messageID })
             const delivery = input.delivery ?? "steer"
             const expected = { sessionID: input.sessionID, messageID, prompt, delivery, origin: input.origin }
             const admitted = yield* SessionInput.admit(db, events, {

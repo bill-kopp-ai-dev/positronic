@@ -11,6 +11,7 @@ import { SessionMessage } from "./session-message"
 export const Origin = Schema.Union([
   Schema.Struct({ type: Schema.Literal("human") }),
   Schema.Struct({ type: Schema.Literal("schedule"), scheduleID: Schema.String, runID: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("delegation"), delegationID: Schema.String }),
   Schema.Struct({
     type: Schema.Literal("goal"),
     goalID: Schema.String,

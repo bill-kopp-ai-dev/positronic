@@ -9,11 +9,12 @@ import { SessionSchema } from "../session/schema"
 import { ToolOutputStore } from "../tool-output-store"
 import { Wildcard } from "../util/wildcard"
 import { ApplicationTools } from "./application-tools"
-import { definition, permission, settle, validateName, type AnyTool, type RegistrationError } from "./tool"
+import { declaredPermission, definition, permission, settle, validateName, type AnyTool, type RegistrationError } from "./tool"
 import { ToolRegistrationExtension } from "./registration-extension"
 import { Tools } from "./tools"
 import { makeLocationNode } from "../effect/app-node"
 import { SessionExecutionOrigin } from "../session/execution-origin"
+import { DelegationGate } from "../session/delegation-gate"
 
 export type ExecuteInput = {
   readonly sessionID: SessionSchema.ID
@@ -23,7 +24,10 @@ export type ExecuteInput = {
 }
 
 export interface Interface {
-  readonly materialize: (permissions?: PermissionV2.Ruleset) => Effect.Effect<Materialization>
+  readonly materialize: (
+    permissions?: PermissionV2.Ruleset,
+    options?: { readonly verifiableOnly?: boolean },
+  ) => Effect.Effect<Materialization>
   /** Internal registration capability exposed publicly only through Tools.Service. */
   readonly register: (
     tools: Readonly<Record<string, AnyTool>>,
@@ -64,6 +68,21 @@ const registryLayer = Layer.effect(
         }
       if (advertised && registration.identity !== advertised)
         return { result: { type: "error" as const, value: `Stale tool call: ${input.call.name}` } }
+      const action = permission(registration.tool, input.call.name)
+      const resource =
+        input.call.input && typeof input.call.input === "object" && "path" in input.call.input
+          ? String(input.call.input.path)
+          : "*"
+      const permitted = yield* DelegationGate.tool({
+        sessionID: input.sessionID,
+        name: input.call.name,
+        action,
+        resource,
+        declared: declaredPermission(registration.tool) !== undefined,
+        rules: { parent: [], child: [], location: [] },
+      })
+      if (!permitted)
+        return { result: { type: "error" as const, value: `Tool is outside delegated authority: ${input.call.name}` } }
       const origin = yield* SessionExecutionOrigin.Current
       if (origin?.ambiguous) return { result: { type: "error" as const, value: "Ambiguous execution origin" } }
       if (origin)
@@ -138,15 +157,20 @@ const registryLayer = Layer.effect(
     const refresh = yield* extension.install({ register })
     return Service.of({
       register,
-      materialize: Effect.fn("ToolRegistry.materialize")(function* (permissions = []) {
+      materialize: Effect.fn("ToolRegistry.materialize")(function* (permissions = [], options) {
         yield* refresh
         const registrations = new Map(applications.entries())
         for (const [name, entries] of local) {
           const registration = entries.at(-1)?.registration
           if (registration) registrations.set(name, registration)
         }
-        for (const [name, registration] of registrations)
+        for (const [name, registration] of registrations) {
+          if (options?.verifiableOnly && declaredPermission(registration.tool) === undefined) {
+            registrations.delete(name)
+            continue
+          }
           if (whollyDisabled(permission(registration.tool, name), permissions)) registrations.delete(name)
+        }
         return {
           definitions: Array.from(registrations, ([name, registration]) => definition(name, registration.tool)),
           settle: (input) => {

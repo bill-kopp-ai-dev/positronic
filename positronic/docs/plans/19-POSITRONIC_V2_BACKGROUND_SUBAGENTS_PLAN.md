@@ -13,7 +13,7 @@ Location implicitamente local do pai.
 - [x] **Revisão do plano.** Conferir os Planos 15–18, o checkout e as mudanças
   de referência do OpenCode.
 - [x] **Etapa 1 — Vínculo durável e criação exata.**
-- [ ] **Etapa 2 — Agentes elegíveis, limites e autoridade efetiva.**
+- [x] **Etapa 2 — Agentes elegíveis, limites e autoridade efetiva.**
 - [ ] **Etapa 3 — Ferramenta V2, execução e espera.**
 - [ ] **Etapa 4 — Estado, resultado e consulta pelo pai.**
 - [ ] **Etapa 5 — Cancelamento, reinício e desativação.**
@@ -86,20 +86,20 @@ conflito falhar antes de admitir entrada ou iniciar execução.
 
 ## Etapa 2 — Agentes elegíveis, limites e autoridade efetiva
 
-- [ ] Resolver o agente elegível na Location. Exigir autorização de delegação
+- [x] Resolver o agente elegível na Location. Exigir autorização de delegação
   para o agente solicitado. Fixar um nível de profundidade, um slot por pai,
   teto agregado de filhas ativas e prazo absoluto de execução. Reservar o slot
   atomicamente com a intenção. Uma operação repetida usa sua reserva. Uma
   nova operação acima do limite recebe recusa estruturada. Sessões com
   presença de trabalho incerta conservam a reserva até reconciliação.
-- [ ] Gravar o teto de autoridade da intenção e intersectá-lo com a autoridade
+- [x] Gravar o teto de autoridade da intenção e intersectá-lo com a autoridade
   delegável atual do pai, as regras da filha e a política efetiva da Location
   em cada ação. `deny` prevalece e `ask` fica bloqueado no piloto. Grants
   específicos, autorizações de operador e permissões salvas de outra sessão
   só valem se a fronteira documentada admitir sua transferência. A primeira
   entrega aceita delegação geral iniciada por cadeia humana inequívoca.
   O adapter da agenda usa sua revisão e escopo próprios na Etapa 6.
-- [ ] Atribuir origem interna à entrada inicial da delegação geral, ligada à
+- [x] Atribuir origem interna à entrada inicial da delegação geral, ligada à
   intenção persistida. Preservar a origem `schedule` e o par
   `scheduleID/runID` para agenda. Resolver o contexto a partir da identidade
   durável no runner. Revalidar antes da promoção e da ferramenta, inclusive
@@ -108,7 +108,7 @@ conflito falhar antes de admitir entrada ou iniciar execução.
   autoridade. No piloto, impedir na filha delegação recursiva,
   `bash` destacado, revisão autônoma de goal e execução no provider de
   ferramentas cuja autorização local não possa ser verificada.
-- [ ] Exercitar agentes ineligíveis, concorrência no último slot, autoridade
+- [x] Exercitar agentes ineligíveis, concorrência no último slot, autoridade
   revogada entre admissão e promoção e entre chamadas de ferramenta,
   diretório externo, origem forjada ou ambígua e chamada a ferramenta que
   deixou de estar disponível. Verificar que inspeção, espera e cancelamento
@@ -297,3 +297,4 @@ ligá-la explicitamente à superfície V2 do servidor. [Protocol V2](../../../pa
 | --- | --- | --- |
 | 2026-11-26 | Revisão documental sobre o checkout `39063d81b6827137028e05d30afdb5b645069d70`, Planos 15–18 e referências upstream. | Confirmados o vínculo de sessão já utilizado por agenda, a ausência de `task` no catálogo V2, o stub de espera e os limites da evidência de restart. Definidos o piloto por `serve`, consulta do resultado pelo pai, limites iniciais de profundidade e concorrência por pai e integração com o goal. As etapas de implementação e qualificação estão abertas. |
 | 2026-11-26 | Etapa 1 no checkout. Tabela `session_delegation`, serviço `SessionDelegation` e migração aditiva. | A reserva grava o hash do payload e os IDs previstos antes de `SessionV2.create`. Retries concorrentes devolvem a mesma filha. Conflito de pai, payload ou sessão divergente fica em `registered` e não admite entrada. Arquivamento ou mudança de placement entre reserva e vínculo recusa a criação. Replay de sessão não reconstrói o vínculo. `parent_id` antigo continua legível sem linha de delegação. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 6/6, `test/database-migration.test.ts` 20/20, `bun typecheck` limpo. A Etapa 1 não qualifica a release instalada. |
+| 2026-11-26 | Etapa 2 no checkout. Teto de autoridade, slots e origem `delegation`. | Profundidade 1, um slot por pai, dois slots no servidor e prazo absoluto de 30 minutos. Trabalho `uncertain` mantém o slot. A delegação geral exige cadeia humana e permissão `delegation` do agente. O teto intersecta pai, filha e política da Location; `deny` vence e `ask` fica bloqueado. Grants salvos e aprovações de operador não entram. A filha não recebe `bash`, `task`, `goal`, `delegation` nem `external_directory`. Origem interna `delegation` liga a entrada à intenção; agenda conserva `schedule`. Promoção e dispatch revalidam. Outro pai não inspeciona, espera nem cancela. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 8/8, `test/session-prompt.test.ts` 27/27, `test/session-runner.test.ts` 110/110, `test/session-runner-tool-registry.test.ts` 18/18, `bun typecheck` limpo. A release instalada não foi qualificada. |

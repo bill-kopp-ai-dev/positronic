@@ -176,6 +176,7 @@ export default {
           \`mode\` text NOT NULL,
           \`deadline\` integer NOT NULL,
           \`payload_hash\` text NOT NULL,
+          \`authority\` text,
           \`state\` text NOT NULL,
           \`outcome\` text,
           \`result_id\` text,

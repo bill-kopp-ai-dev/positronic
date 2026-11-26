@@ -1,6 +1,6 @@
 export * as SessionDelegation from "./delegation"
 
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema, Semaphore } from "effect"
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm"
 import { AgentV2 } from "../agent"
 import { Database } from "../database/database"
@@ -13,8 +13,14 @@ import { AbsolutePath } from "../schema"
 import { SessionPlacementGuard } from "./placement-guard"
 import { SessionMessage } from "./message"
 import { SessionSchema } from "./schema"
-import { SessionDelegationTable, SessionTable } from "./sql"
+import { SessionDelegationTable, SessionInputTable, SessionTable } from "./sql"
 import { SessionV2 } from "../session"
+import { SessionAdmission } from "./admission"
+import { SessionInput } from "./input"
+import { Prompt } from "./prompt"
+import { EventV2 } from "../event"
+import * as DelegationAuthority from "./delegation-authority"
+import { DelegationGate } from "./delegation-gate"
 
 /**
  * The delegation row is the authority for one child task. Session replay and
@@ -52,6 +58,7 @@ export type OpenInput = {
   readonly mode: Mode
   readonly deadline: number
   readonly payload: string
+  readonly rules: DelegationGate.Rules
 }
 
 export type Receipt = {
@@ -64,6 +71,7 @@ export type Receipt = {
   readonly mode: Mode
   readonly deadline: number
   readonly payloadHash: string
+  readonly authority: DelegationAuthority.Rules
   readonly agent?: AgentV2.ID
   readonly model?: ModelV2.Ref
   readonly placementRevision: number
@@ -86,6 +94,11 @@ export class NotFoundError extends Schema.TaggedErrorClass<NotFoundError>()("Ses
   id: Schema.String,
 }) {}
 
+export class LimitError extends Schema.TaggedErrorClass<LimitError>()("SessionDelegation.LimitError", {
+  id: Schema.String,
+  limit: Schema.Literals(["depth", "parent", "aggregate", "agent", "chain", "deadline"]),
+}) {}
+
 export class ConflictError extends Schema.TaggedErrorClass<ConflictError>()("SessionDelegation.ConflictError", {
   id: Schema.String,
 }) {}
@@ -95,9 +108,38 @@ export class TransitionError extends Schema.TaggedErrorClass<TransitionError>()(
 }) {}
 
 export interface Interface {
-  readonly open: (input: OpenInput) => Effect.Effect<Receipt, NotFoundError | ConflictError>
-  readonly reserve: (input: OpenInput) => Effect.Effect<Receipt, NotFoundError | ConflictError>
+  readonly open: (input: OpenInput) => Effect.Effect<Receipt, NotFoundError | ConflictError | LimitError>
+  readonly reserve: (input: OpenInput) => Effect.Effect<Receipt, NotFoundError | ConflictError | LimitError>
   readonly link: (id: string) => Effect.Effect<Receipt, NotFoundError | ConflictError>
+  readonly admit: (input: {
+    id: string
+    payload: string
+    rules: DelegationGate.Rules
+  }) => Effect.Effect<Receipt, NotFoundError | ConflictError | LimitError | SessionV2.PromptConflictError | SessionV2.NotFoundError | SessionAdmission.Closed>
+  readonly authorizePromotion: (input: { sessionID: SessionSchema.ID; rules: DelegationGate.Rules }) => Effect.Effect<boolean>
+  readonly authorizeTool: (input: {
+    sessionID: SessionSchema.ID
+    name: string
+    action: string
+    resource: string
+    declared: boolean
+    rules: DelegationGate.Rules
+  }) => Effect.Effect<boolean>
+  readonly inspect: (input: {
+    id: string
+    parentID: SessionSchema.ID
+    location: Location.Ref
+  }) => Effect.Effect<Receipt, NotFoundError>
+  readonly wait: (input: {
+    id: string
+    parentID: SessionSchema.ID
+    location: Location.Ref
+  }) => Effect.Effect<Receipt, NotFoundError>
+  readonly cancel: (input: {
+    id: string
+    parentID: SessionSchema.ID
+    location: Location.Ref
+  }) => Effect.Effect<Receipt, NotFoundError>
   readonly get: (id: string) => Effect.Effect<Receipt, NotFoundError>
   readonly advance: (input: {
     id: string
@@ -119,12 +161,82 @@ const layer = Layer.effect(
     const db = database.db
     const sessions = yield* SessionV2.Service
     const placementGuard = yield* SessionPlacementGuard.Service
+    const events = yield* EventV2.Service
+    const slots = yield* Semaphore.make(1)
+
+    const byChild = (sessionID: SessionSchema.ID) =>
+      db
+        .select()
+        .from(SessionDelegationTable)
+        .where(eq(SessionDelegationTable.child_session_id, sessionID))
+        .get()
+        .pipe(Effect.orDie)
+
+    const withinDeadline = (row: DelegationRow) =>
+      Date.now() <= DelegationAuthority.effectiveDeadline(row.deadline, row.time_created)
+
+    const authorize = (row: DelegationRow, rules: DelegationGate.Rules) => {
+      if (!withinDeadline(row)) return false
+      if (row.origin === "schedule") return true
+      const live = DelegationAuthority.ceiling(rules.parent, rules.child, rules.location)
+      const grants = (row.authority ?? []).filter((rule) => rule.effect === "allow")
+      return grants.length > 0 && grants.every((rule) => DelegationAuthority.allowed(live, rule.action, rule.resource))
+    }
+
+    const blockPending = (sessionID: SessionSchema.ID) =>
+      Effect.gen(function* () {
+        const pending = yield* db
+          .select()
+          .from(SessionInputTable)
+          .where(and(eq(SessionInputTable.session_id, sessionID), isNull(SessionInputTable.promoted_seq), isNull(SessionInputTable.disposition)))
+          .all()
+          .pipe(Effect.orDie)
+        yield* Effect.forEach(
+          pending,
+          (row) =>
+            SessionInput.dispose(db, events, {
+              sessionID,
+              id: SessionMessage.ID.make(row.id),
+              disposition: "blocked",
+              reason: "delegation-authority",
+            }),
+          { discard: true },
+        )
+      })
 
     const read = (id: string) =>
       db.select().from(SessionDelegationTable).where(eq(SessionDelegationTable.id, id)).get().pipe(Effect.orDie)
 
     const parentRow = (parentID: SessionSchema.ID) =>
       db.select().from(SessionTable).where(eq(SessionTable.id, parentID)).get().pipe(Effect.orDie)
+
+    const refusalFor = (input: OpenInput, parent: ParentRow) =>
+      Effect.gen(function* () {
+        if (parent.parent_id) return "depth" as const
+        const parentIsChild = yield* db
+          .select({ id: SessionDelegationTable.id })
+          .from(SessionDelegationTable)
+          .where(eq(SessionDelegationTable.child_session_id, parent.id))
+          .get()
+          .pipe(Effect.orDie)
+        if (parentIsChild) return "depth" as const
+        if (input.origin.type === "tool") {
+          if (!input.agent || !DelegationAuthority.delegationAllowed(input.rules.parent, input.agent)) return "agent" as const
+          const inputs = yield* db
+            .select({ origin: SessionInputTable.origin })
+            .from(SessionInputTable)
+            .where(eq(SessionInputTable.session_id, parent.id))
+            .all()
+            .pipe(Effect.orDie)
+          if (!DelegationAuthority.humanChain(inputs.map((row) => row.origin))) return "chain" as const
+        }
+        const rows = yield* db.select().from(SessionDelegationTable).all().pipe(Effect.orDie)
+        const holding = rows.filter((row) => row.id !== input.id && DelegationAuthority.holdsSlot(row.state, row.outcome))
+        if (holding.filter((row) => row.parent_session_id === input.parentID).length >= DelegationAuthority.ACTIVE_PER_PARENT)
+          return "parent" as const
+        if (holding.length >= DelegationAuthority.ACTIVE_AGGREGATE) return "aggregate" as const
+        return undefined
+      })
 
     const reserveLocked = (input: OpenInput) =>
       Effect.gen(function* () {
@@ -163,6 +275,8 @@ const layer = Layer.effect(
           .get()
           .pipe(Effect.orDie)
         if (childTaken) return yield* new ConflictError({ id: input.id })
+        const refusal = yield* refusalFor(input, parent)
+        if (refusal) return yield* new LimitError({ id: input.id, limit: refusal })
         const now = Date.now()
         const inserted = yield* db
           .insert(SessionDelegationTable)
@@ -224,8 +338,43 @@ const layer = Layer.effect(
     const withParent = <A, E>(parentID: SessionSchema.ID, effect: Effect.Effect<A, E>) =>
       placementGuard.withLock(parentID, effect)
 
+    const visible = (input: { id: string; parentID: SessionSchema.ID; location: Location.Ref }) =>
+      Effect.gen(function* () {
+        const row = yield* read(input.id)
+        if (!row || row.parent_session_id !== input.parentID || row.directory !== input.location.directory)
+          return yield* new NotFoundError({ id: input.id })
+        if ((row.workspace_id ?? undefined) !== (input.location.workspaceID ?? undefined))
+          return yield* new NotFoundError({ id: input.id })
+        return toReceipt(row)
+      })
+
+    yield* DelegationGate.install({
+      promote: (sessionID, rules) =>
+        Effect.gen(function* () {
+          const row = yield* byChild(sessionID)
+          if (!row || authorize(row, rules)) return true
+          yield* blockPending(sessionID)
+          return false
+        }),
+      scope: (sessionID) =>
+        Effect.gen(function* () {
+          const row = yield* byChild(sessionID)
+          return row ? (row.authority ?? []) : undefined
+        }),
+      tool: (input) =>
+        Effect.gen(function* () {
+          const row = yield* byChild(input.sessionID)
+          if (!row) return true
+          if (!input.declared || DelegationAuthority.blocked(input.action) || DelegationAuthority.blocked(input.name)) return false
+          if (DelegationAuthority.outsideDirectory(row.directory, input.resource)) return false
+          if (!authorize(row, input.rules)) return false
+          const live = DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
+          return DelegationAuthority.allowed(live, input.action, input.resource) && DelegationAuthority.allowed(row.authority ?? [], input.action, input.resource)
+        }),
+    })
+
     return Service.of({
-      reserve: (input) => withParent(input.parentID, reserveLocked(input)),
+      reserve: (input) => slots.withPermits(1)(withParent(input.parentID, reserveLocked(input))),
       link: (id) =>
         Effect.gen(function* () {
           const existing = yield* read(id)
@@ -233,14 +382,14 @@ const layer = Layer.effect(
           return yield* withParent(existing.parent_session_id, linkLocked(id))
         }),
       open: (input) =>
-        withParent(
+        slots.withPermits(1)(withParent(
           input.parentID,
           Effect.gen(function* () {
             const reserved = yield* reserveLocked(input)
             if (reserved.state !== "registered") return reserved
             return yield* linkLocked(input.id)
           }),
-        ),
+        )),
       get: (id) =>
         Effect.gen(function* () {
           const row = yield* read(id)
@@ -314,6 +463,79 @@ const layer = Layer.effect(
           if (current.state === "terminal") return toReceipt(current)
           return yield* new TransitionError({ id })
         }),
+      admit: (input) =>
+        Effect.gen(function* () {
+          const existing = yield* read(input.id)
+          if (!existing) return yield* new NotFoundError({ id: input.id })
+          if (existing.payload_hash !== Hash.sha256(input.payload)) return yield* new ConflictError({ id: input.id })
+          if (existing.state === "admitted" || existing.state === "started" || existing.state === "terminal")
+            return toReceipt(existing)
+          if (existing.state !== "linked") return yield* new LimitError({ id: input.id, limit: "chain" })
+          if (!authorize(existing, input.rules)) {
+            if (!withinDeadline(existing)) return yield* new LimitError({ id: input.id, limit: "deadline" })
+            return yield* new LimitError({ id: input.id, limit: "agent" })
+          }
+          const origin =
+            existing.origin === "schedule"
+              ? { type: "schedule" as const, scheduleID: existing.schedule_id!, runID: existing.run_id! }
+              : { type: "delegation" as const, delegationID: existing.id }
+          yield* sessions.prompt({
+            id: SessionMessage.ID.make(existing.message_id),
+            sessionID: existing.child_session_id,
+            prompt: Prompt.make({ text: input.payload }),
+            delivery: "steer",
+            origin,
+            resume: false,
+          })
+          return yield* withParent(existing.parent_session_id, Effect.gen(function* () {
+            const advanced = yield* db
+              .update(SessionDelegationTable)
+              .set({ state: "admitted", time_updated: Date.now() })
+              .where(and(eq(SessionDelegationTable.id, input.id), eq(SessionDelegationTable.state, "linked")))
+              .returning()
+              .get()
+              .pipe(Effect.orDie)
+            if (advanced) return toReceipt(advanced)
+            const current = yield* read(input.id)
+            if (!current) return yield* new NotFoundError({ id: input.id })
+            return toReceipt(current)
+          }))
+        }),
+      authorizePromotion: (input) =>
+        Effect.gen(function* () {
+          const row = yield* byChild(input.sessionID)
+          if (!row) return true
+          if (authorize(row, input.rules)) return true
+          yield* blockPending(input.sessionID)
+          return false
+        }),
+      authorizeTool: (input) =>
+        Effect.gen(function* () {
+          const row = yield* byChild(input.sessionID)
+          if (!row) return true
+          if (!input.declared || DelegationAuthority.blocked(input.action) || DelegationAuthority.blocked(input.name)) return false
+          if (DelegationAuthority.outsideDirectory(row.directory, input.resource)) return false
+          if (!authorize(row, input.rules)) return false
+          const live = DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
+          return DelegationAuthority.allowed(live, input.action, input.resource) && DelegationAuthority.allowed(row.authority ?? [], input.action, input.resource)
+        }),
+      inspect: (input) => visible(input),
+      wait: (input) => visible(input),
+      cancel: (input) =>
+        Effect.gen(function* () {
+          const receipt = yield* visible(input)
+          if (receipt.state === "terminal") return receipt
+          const now = Date.now()
+          const updated = yield* db
+            .update(SessionDelegationTable)
+            .set({ cancel_requested_at: now, time_updated: now })
+            .where(and(eq(SessionDelegationTable.id, receipt.id), isNull(SessionDelegationTable.cancel_requested_at)))
+            .returning()
+            .get()
+            .pipe(Effect.orDie)
+          if (updated) return toReceipt(updated)
+          return yield* visible(input)
+        }),
       deliver: (input) =>
         Effect.gen(function* () {
           const now = Date.now()
@@ -344,7 +566,7 @@ const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: Service,
   layer: layer.pipe(Layer.orDie),
-  deps: [Database.node, SessionV2.node, SessionPlacementGuard.node],
+  deps: [Database.node, SessionV2.node, SessionPlacementGuard.node, EventV2.node],
 })
 
 type DelegationRow = typeof SessionDelegationTable.$inferSelect
@@ -374,6 +596,9 @@ function rowFrom(input: OpenInput, parent: ParentRow, now: number) {
     mode: input.mode,
     deadline: input.deadline,
     payload_hash: Hash.sha256(input.payload),
+    authority: (input.origin.type === "tool"
+      ? DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
+      : DelegationAuthority.ceiling([], [], [])) as DelegationRow["authority"],
     state: "registered" as const,
     time_created: now,
     time_updated: now,
@@ -428,6 +653,12 @@ function sameIntent(row: DelegationRow, input: OpenInput) {
     row.mode === input.mode &&
     row.deadline === input.deadline &&
     row.payload_hash === Hash.sha256(input.payload) &&
+    JSON.stringify(row.authority ?? []) ===
+      JSON.stringify(
+        input.origin.type === "tool"
+          ? DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
+          : DelegationAuthority.ceiling([], [], []),
+      ) &&
     placementMatches(row, input.placement)
   )
 }
@@ -474,6 +705,7 @@ function toReceipt(row: DelegationRow): Receipt {
     mode: row.mode,
     deadline: row.deadline,
     payloadHash: row.payload_hash,
+    authority: row.authority ?? [],
     agent: row.agent ? AgentV2.ID.make(row.agent) : undefined,
     model: row.model
       ? {
