@@ -65,6 +65,52 @@ const inputFor = (parentID: SessionV2.ID, extra?: Partial<SessionDelegation.Open
 })
 
 describe("SessionDelegation", () => {
+  it.effect("keeps schedule grants inside the delegable ceiling", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionV2.Service
+      const delegation = yield* SessionDelegation.Service
+      const parent = yield* sessions.create({ location, agent: AgentV2.ID.make("build") })
+      yield* sessions.prompt({ sessionID: parent.id, prompt: Prompt.make({ text: "go" }), resume: false })
+      const opened = yield* delegation.open(inputFor(parent.id, {
+        id: "del_schedule",
+        childID: SessionV2.ID.make("ses_schedule_child"),
+        messageID: SessionMessage.ID.make("msg_schedule_child"),
+        origin: { type: "schedule", scheduleID: "sch_live", runID: "run_live" },
+        mode: "background",
+        grants: [
+          { action: "edit", resource: "*", effect: "allow" },
+          { action: "bash", resource: "*", effect: "allow" },
+        ],
+      }))
+      expect(opened.authority.some((rule) => rule.action === "edit" && rule.effect === "allow")).toBe(true)
+      expect(opened.authority.some((rule) => rule.action === "bash" && rule.effect === "allow")).toBe(false)
+      expect(yield* delegation.authorizeTool({
+        sessionID: opened.childID,
+        name: "edit",
+        action: "edit",
+        resource: "/project/file",
+        declared: true,
+        rules,
+      })).toBe(true)
+      expect(yield* delegation.authorizeTool({
+        sessionID: opened.childID,
+        name: "edit",
+        action: "edit",
+        resource: "/project/file",
+        declared: true,
+        rules: { parent: [], child: rules.child, location: [] },
+      })).toBe(false)
+      const second = yield* delegation.open(inputFor(parent.id, {
+        id: "del_schedule_next",
+        childID: SessionV2.ID.make("ses_schedule_next"),
+        messageID: SessionMessage.ID.make("msg_schedule_next"),
+        origin: { type: "schedule", scheduleID: "sch_live", runID: "run_next" },
+        mode: "background",
+      })).pipe(Effect.flip)
+      expect(second).toMatchObject({ _tag: "SessionDelegation.LimitError", limit: "parent" })
+    }),
+  )
+
   it.effect("returns the same child for concurrent retries and keeps the payload as a hash", () =>
     Effect.gen(function* () {
       const sessions = yield* SessionV2.Service

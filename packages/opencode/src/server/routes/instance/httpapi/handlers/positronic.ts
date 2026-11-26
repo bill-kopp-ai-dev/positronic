@@ -26,6 +26,7 @@ import { Heartbeat } from "@positronic/heartbeat"
 import { Session } from "@/session/session"
 import { SessionID } from "@/session/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
+import { SessionDelegation } from "@opencode-ai/core/session/delegation"
 import { ProjectV2 } from "@opencode-ai/core/project"
 import { Location } from "@opencode-ai/core/location"
 import { AbsolutePath } from "@opencode-ai/core/schema"
@@ -1157,6 +1158,17 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       if (!runs.some((run) => run.id === ctx.params.runID)) return yield* new HttpApiError.NotFound({})
       const { cancelFixedShell } = yield* Effect.promise(() => import("@/schedule/runtime"))
       const outcome = yield* cancelFixedShell(ctx.params.runID)
+      const recorded = runs.find((run) => run.id === ctx.params.runID)
+      if (outcome.detail === "shell run not found" && recorded?.receipt?.childSessionID && recorded.receipt.parentSessionID) {
+        const delegation = yield* SessionDelegation.Service
+        yield* delegation.cancel({
+          id: `del_${ctx.params.runID.replaceAll("-", "")}`,
+          parentID: SessionV2.ID.make(recorded.receipt.parentSessionID),
+          location: Location.Ref.make({ directory: AbsolutePath.make(recorded.receipt.sessionDirectory) }),
+        }).pipe(Effect.ignore)
+        yield* schedule.cancelV2Run(ctx.params.runID).pipe(Effect.mapError(asScheduleError))
+        return { ...outcome, scheduleID: item.schedule.id, status: "skipped" as const, detail: "delegation cancelled" }
+      }
       if (outcome.scheduleID !== item.schedule.id) return yield* new HttpApiError.NotFound({})
       if (outcome.detail === "shell supervisor is not running") return yield* new HttpApiError.Conflict({})
       return outcome

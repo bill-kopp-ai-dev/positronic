@@ -435,6 +435,10 @@ HTTP V2 ocioso/ocupado, 1/1; `git diff --check`. A matriz de queda após criaç�
 após recibo e após admissão ainda precisa de fixture de restart real; não foi
 considerada provada por esta revisão.
 
+### Integração com o Plano 19 — 2026-11-26
+
+A Etapa 6 do Plano 19 faz a filha da ocorrência passar por `SessionDelegation.open` e `admit`, com o mesmo `childSessionID` e `messageID` derivados de `run.id`. O recibo em `schedule_v2_receipts` permanece a autoridade da ocorrência. O estágio `promoted` espera `promoted_seq` no inbox. Recovery de entrada já promovida não pede wake. Cancelamento do run usa `del_<run>` para a filha. Grants ficam no teto delegável. A revisão do goal do pai espera enquanto a delegação ocupa o slot. O piloto HTTP ocioso/ocupado desta fase não foi repetido nesta integração.
+
 ## Verificações e registro de execução
 
 Executar suítes afetadas com **Bun 1.4.2**, a partir dos respectivos pacotes.

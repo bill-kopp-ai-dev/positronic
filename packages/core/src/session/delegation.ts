@@ -70,6 +70,8 @@ export type OpenInput = {
   readonly deadline: number
   readonly payload: string
   readonly rules: DelegationGate.Rules
+  /** Schedule-run grants. They are stored only where the delegable ceiling allows them. */
+  readonly grants?: DelegationAuthority.Rules
 }
 
 export type Receipt = {
@@ -520,7 +522,9 @@ const layer = Layer.effect(
           if (!input.declared || DelegationAuthority.blocked(input.action) || DelegationAuthority.blocked(input.name)) return false
           if (DelegationAuthority.outsideDirectory(row.directory, input.resource)) return false
           if (!authorize(row, input.rules)) return false
+          if (!scheduleToolAllowed(row, input)) return false
           const live = DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
+          if (row.origin === "schedule" && !ceilingSupplied(input.rules)) return true
           return DelegationAuthority.allowed(live, input.action, input.resource) && DelegationAuthority.allowed(row.authority ?? [], input.action, input.resource)
         }),
       noteStarted: (sessionID) =>
@@ -687,7 +691,9 @@ const layer = Layer.effect(
           if (!input.declared || DelegationAuthority.blocked(input.action) || DelegationAuthority.blocked(input.name)) return false
           if (DelegationAuthority.outsideDirectory(row.directory, input.resource)) return false
           if (!authorize(row, input.rules)) return false
+          if (!scheduleToolAllowed(row, input)) return false
           const live = DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
+          if (row.origin === "schedule" && !ceilingSupplied(input.rules)) return true
           return DelegationAuthority.allowed(live, input.action, input.resource) && DelegationAuthority.allowed(row.authority ?? [], input.action, input.resource)
         }),
       inspect: (input) => visible(input),
@@ -837,6 +843,23 @@ export const node = makeGlobalNode({
 type DelegationRow = typeof SessionDelegationTable.$inferSelect
 type ParentRow = typeof SessionTable.$inferSelect
 
+function ceilingSupplied(rules: DelegationGate.Rules) {
+  return rules.parent.length > 0 || rules.child.length > 0 || rules.location.length > 0
+}
+
+function scheduleToolAllowed(
+  row: DelegationRow,
+  input: { readonly action: string; readonly resource: string },
+) {
+  if (row.origin !== "schedule") return true
+  return DelegationAuthority.allowed(row.authority ?? [], input.action, input.resource)
+}
+
+function storedAuthority(input: OpenInput) {
+  if (input.origin.type === "tool") return DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
+  return DelegationAuthority.granted(input.rules.parent, input.rules.child, input.rules.location, input.grants ?? [])
+}
+
 function rowFrom(input: OpenInput, parent: ParentRow, now: number) {
   return {
     id: input.id,
@@ -861,9 +884,7 @@ function rowFrom(input: OpenInput, parent: ParentRow, now: number) {
     mode: input.mode,
     deadline: input.deadline,
     payload_hash: Hash.sha256(input.payload),
-    authority: (input.origin.type === "tool"
-      ? DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
-      : DelegationAuthority.ceiling([], [], [])) as DelegationRow["authority"],
+    authority: storedAuthority(input) as DelegationRow["authority"],
     state: "registered" as const,
     time_created: now,
     time_updated: now,
@@ -920,9 +941,7 @@ function sameIntent(row: DelegationRow, input: OpenInput) {
     row.payload_hash === Hash.sha256(input.payload) &&
     JSON.stringify(row.authority ?? []) ===
       JSON.stringify(
-        input.origin.type === "tool"
-          ? DelegationAuthority.ceiling(input.rules.parent, input.rules.child, input.rules.location)
-          : DelegationAuthority.ceiling([], [], []),
+        storedAuthority(input),
       ) &&
     placementMatches(row, input.placement)
   )

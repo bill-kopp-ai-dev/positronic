@@ -38,6 +38,15 @@ export function delegationAllowed(parent: Rules, agentID: string) {
  * Parent allows, child rules, and location policy. `deny` wins. `ask` is blocked.
  * An empty location policy adds no restriction. Grants from another session are not an input.
  */
+/** Run grants that the delegable ceiling still allows. Blocked actions stay denied. */
+export function granted(parent: Rules, child: Rules, location: Rules, grants: Rules): Rules {
+  const live = ceiling(parent, child, location)
+  const kept = grants.filter(
+    (rule) => rule.effect === "allow" && !blockedAction.has(rule.action) && allowed(live, rule.action, rule.resource),
+  )
+  return [...kept, ...BLOCKED_ACTIONS.map((action) => ({ action, resource: "*", effect: "deny" as const }))]
+}
+
 export function ceiling(parent: Rules, child: Rules, location: Rules): Rules {
   const grants = parent.filter((rule) => rule.effect === "allow" && !blockedAction.has(rule.action))
   const kept = grants.filter((rule) => {

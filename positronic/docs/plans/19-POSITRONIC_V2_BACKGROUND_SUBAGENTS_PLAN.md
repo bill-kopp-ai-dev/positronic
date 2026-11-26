@@ -17,7 +17,7 @@ Location implicitamente local do pai.
 - [x] **Etapa 3 — Ferramenta V2, execução e espera.**
 - [x] **Etapa 4 — Estado, resultado e consulta pelo pai.**
 - [x] **Etapa 5 — Cancelamento, reinício e desativação.**
-- [ ] **Etapa 6 — Integração com a agenda e o goal.**
+- [x] **Etapa 6 — Integração com a agenda e o goal.**
 - [ ] **Etapa 7 — Piloto pelo servidor, ADR e registro.**
 
 O piloto usa uma única intenção por chamada, profundidade máxima de um nível
@@ -218,13 +218,13 @@ reconciliação pelo operador.
 
 ## Etapa 6 — Integração com a agenda e o goal
 
-- [ ] Adaptar o caminho de filha da agenda ao vínculo comum e manter o recibo
+- [x] Adaptar o caminho de filha da agenda ao vínculo comum e manter o recibo
   do run como autoridade da ocorrência. Preservar IDs já emitidos,
   fingerprint e seleção das definições existentes. Verificar juntos
   resolução, dispatcher e superfícies para determinar como o alvo V2 atual
   representa o pai. Se a distinção entre sessão existente e filha exigir novo
   contrato de destino, registrar e tratar no Plano 15 com retrocompatibilidade.
-- [ ] Revalidar revisão, pausa ou revogação da agenda, projeto e placement
+- [x] Revalidar revisão, pausa ou revogação da agenda, projeto e placement
   antes de admitir e promover e na autorização de ferramenta. Aplicar grants
   do run somente dentro do escopo delegável e da política atual. Preservar o
   dono e as transições do run. Correlacionar `promoted` com prova no inbox,
@@ -233,13 +233,13 @@ reconciliação pelo operador.
   admissão abertas no Plano 15, incluindo revogação e conflito de adoção
   por agente, modelo ou placement divergente.
   Registrar a evidência de integração no Plano 15 e referenciá-la aqui.
-- [ ] Adiar a revisão optante do goal do pai enquanto houver filha sob sua
+- [x] Adiar a revisão optante do goal do pai enquanto houver filha sob sua
   delegação aberta, inclusive na corrida entre revisão, nova delegação e
   promoção de uma continuação. Preservar precedência de entrada humana,
   origem da cadeia e contabilidade por sessão. A filha não herda o shard,
   o orçamento ou a autoridade do pai. O resultado fica consultável e a
   revisão pode ser reavaliada na próxima fronteira elegível do pai.
-- [ ] Verificar que um comando fixo do Plano 18 mantém seu job, slot,
+- [x] Verificar que um comando fixo do Plano 18 mantém seu job, slot,
   cancelamento, histórico e contagem zero de prompts e chamadas ao modelo.
   Verificar também que o shell de uma sessão comum conserva o contrato do
   Plano 17, inclusive ausência de wake na entrega e inspeção pelo dono.
@@ -298,6 +298,7 @@ ligá-la explicitamente à superfície V2 do servidor. [Protocol V2](../../../pa
 | 2026-11-26 | Revisão documental sobre o checkout `39063d81b6827137028e05d30afdb5b645069d70`, Planos 15–18 e referências upstream. | Confirmados o vínculo de sessão já utilizado por agenda, a ausência de `task` no catálogo V2, o stub de espera e os limites da evidência de restart. Definidos o piloto por `serve`, consulta do resultado pelo pai, limites iniciais de profundidade e concorrência por pai e integração com o goal. As etapas de implementação e qualificação estão abertas. |
 | 2026-11-26 | Etapa 1 no checkout. Tabela `session_delegation`, serviço `SessionDelegation` e migração aditiva. | A reserva grava o hash do payload e os IDs previstos antes de `SessionV2.create`. Retries concorrentes devolvem a mesma filha. Conflito de pai, payload ou sessão divergente fica em `registered` e não admite entrada. Arquivamento ou mudança de placement entre reserva e vínculo recusa a criação. Replay de sessão não reconstrói o vínculo. `parent_id` antigo continua legível sem linha de delegação. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 6/6, `test/database-migration.test.ts` 20/20, `bun typecheck` limpo. A Etapa 1 não qualifica a release instalada. |
 | 2026-11-26 | Etapa 2 no checkout. Teto de autoridade, slots e origem `delegation`. | Profundidade 1, um slot por pai, dois slots no servidor e prazo absoluto de 30 minutos. Trabalho `uncertain` mantém o slot. A delegação geral exige cadeia humana e permissão `delegation` do agente. O teto intersecta pai, filha e política da Location; `deny` vence e `ask` fica bloqueado. Grants salvos e aprovações de operador não entram. A filha não recebe `bash`, `task`, `goal`, `delegation` nem `external_directory`. Origem interna `delegation` liga a entrada à intenção; agenda conserva `schedule`. Promoção e dispatch revalidam. Outro pai não inspeciona, espera nem cancela. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 8/8, `test/session-prompt.test.ts` 27/27, `test/session-runner.test.ts` 110/110, `test/session-runner-tool-registry.test.ts` 18/18, `bun typecheck` limpo. A release instalada não foi qualificada. |
+| 2026-11-26 | Etapa 6 no checkout. Agenda e goal no vínculo comum. | A ocorrência `wake_session` abre `session_delegation` com os IDs já derivados de `run.id`. O recibo do run continua a autoridade da ocorrência. Grants do run entram só no teto delegável; `bash` e as ações bloqueadas não passam. `promoted` só é gravado com `promoted_seq` no inbox. Entrada promovida não recebe wake no recovery. Cancelar o run pela superfície da agenda cancela a filha pelo ID `del_<run>`. A revisão do goal não chama o modelo nem admite continuação enquanto `holdsSlot` for verdadeiro para o pai. A filha não lê o goal do pai. Comando fixo e shell de sessão não foram alterados. Bun 1.4.2: `packages/core` `test/session-delegation.test.ts` 12/12; `packages/opencode` `test/positronic/goal-review.test.ts` 24/24; `bun typecheck` limpo em core e opencode. O piloto HTTP da agenda e a suíte do supervisor não foram reexecutados. A release instalada não foi qualificada. Evidência referenciada no [Plano 15, Fase 6](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md#execução-da-fase-6--2026-11-26). |
 | 2026-11-26 | Etapa 5 no checkout. Cancelamento, restart e desativação da criação. | O cancelamento visível interrompe a filha, dispõe a entrada pendente e não grava `terminal` enquanto uma ferramenta segue aberta. Um término `stop` já conhecido permanece `success`. Prompt com `resume`, troca de agente ou modelo, placement e interrupção direta não atravessam uma filha vinculada sem o cancelamento da delegação. `recover` adota a intenção original, acorda só entrada pendente sem efeito e reutiliza `res_<id>`. Falha de leitura ou efeito já promovido não recebe wake. `reconcile` exige filha parada; sem efeito fecha `cancelled`, com efeito indeterminado fecha `uncertain` e conserva a linha. O recibo permanece pela vida do banco. Arquivar o pai recusa delegação nova e mantém inspeção e cancelamento. `retire` limpa o trabalho vivo antes da remoção da sessão e não apaga a linha. `deactivate` recusa criação nova. Dois processos na mesma HOME de fixture repetem a identidade e não criam segunda entrada nem mensagem. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 11/11, `test/session-delegation-tool.test.ts` 3/3, `test/session-runner.test.ts` passou no mesmo lote, `bun typecheck` limpo em core e opencode. A release instalada não foi qualificada. |
 | 2026-11-26 | Etapa 4 no checkout. Estado observado e resultado terminal. | A ociosidade não fecha a delegação. Fila pendente ou ferramenta aberta mantém a filha fora de `terminal`. O desfecho monotônico grava um único `res_<id>`, motivo, mensagem de origem e saída limitada a 2000 caracteres, atribuída à filha. `status` e `list` leem sem wake, sem prompt e sem runner. O pai vê o mesmo resultado no retorno síncrono e em `task_wait`. Reabrir o arquivo conserva o resultado. Conclusão não acorda o pai. Bun 1.4.2 em `packages/core`: `test/session-delegation.test.ts` 9/9, `test/session-delegation-tool.test.ts` 3/3, `test/database-migration.test.ts` 20/20, `test/session-runner.test.ts` 109/109, `bun typecheck` limpo. A release instalada não foi qualificada. |
 | 2026-11-26 | Etapa 3 no checkout. Ferramentas `task` e `task_wait`. | O modo síncrono espera até 60 s, no máximo 10 min. O vencimento ou a interrupção pede cancelamento e devolve o estado observado. `background: true` devolve o handle depois da admissão. `admitted` é a entrada gravada antes de o runner entrar; `started` é a entrada do runner, inclusive com wake ainda não processado até esse marco. `task_wait` só observa. A admissão usa o message ID reservado, `resume: false` e `SessionV2.prompt`, que toma `SessionAdmission` e o placement da filha. Um `wake` segue a admissão nova. O executor global continua resolvendo a Location da filha. O prazo absoluto de 30 min vale nos dois modos. Provider suspenso: o pai recebe o handle e segue enquanto a filha está no provider; a espera síncrona vê a filha avançar; os dois modos observam `started`/`done`; o retry não cria segunda entrada. Bun 1.4.2 em `packages/core`: `test/session-delegation-tool.test.ts` 3/3, `test/session-delegation.test.ts` 8/8, `test/session-runner-tool-registry.test.ts` 18/18, `test/session-runner.test.ts` 109/109, `bun typecheck` limpo. A release instalada não foi qualificada. |

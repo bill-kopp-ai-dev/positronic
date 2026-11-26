@@ -54,6 +54,8 @@ export interface ReviewPorts {
   readonly noteStall?: (sessionID: string, stamp: string, advance: boolean) => Effect.Effect<Goal.Schema.Goal, GoalError>
   /** Starts a drain for an admitted row that is still pending after a crash. */
   readonly wake?: (sessionID: string) => Effect.Effect<void>
+  /** True while this session has an open delegation. The review waits for the next idle boundary. */
+  readonly delegationOpen?: () => Effect.Effect<boolean>
 }
 
 export interface Chain {
@@ -104,6 +106,7 @@ export function reviewIdle(sessionID: string, ports: ReviewPorts, chain?: Chain)
     }
     if (open && open.goalID === goal.id && open.revision === revision && open.state === "started") return false
     if (yield* humanWaiting(ports)) return true
+    if (ports.delegationOpen && (yield* ports.delegationOpen().pipe(Effect.catch(() => Effect.succeed(true))))) return false
     return yield* callReviewer(sessionID, goal, revision, ports)
   })
 }
@@ -309,6 +312,7 @@ function reconcileContinue(
       }
       return "failed" as const
     }
+    if (ports.delegationOpen && (yield* ports.delegationOpen().pipe(Effect.catch(() => Effect.succeed(true))))) return "failed" as const
     const state = yield* ports.admission(admission)
     if (state === "missing") return "failed" as const
     if (state === "promoted") {

@@ -7,7 +7,8 @@ import { SessionIdleBoundary } from "@opencode-ai/core/session/idle-boundary"
 import { SessionInput } from "@opencode-ai/core/session/input"
 import { SessionRunnerModel } from "@opencode-ai/core/session/runner/model"
 import { SessionStore } from "@opencode-ai/core/session/store"
-import { SessionInputTable } from "@opencode-ai/core/session/sql"
+import { SessionDelegationTable, SessionInputTable } from "@opencode-ai/core/session/sql"
+import { holdsSlot } from "@opencode-ai/core/session/delegation-authority"
 import { LLM, LLMClient, LLMResponse, type Model } from "@opencode-ai/llm"
 import { Prompt } from "@opencode-ai/schema/prompt"
 import { Origin } from "@opencode-ai/schema/session-input"
@@ -108,6 +109,7 @@ export const layer = Layer.effect(
             ),
           noteStall: (sessionID, stamp, advance) => goal.noteStall(sessionID, stamp, advance),
           humanPending: () => pendingHuman(database.db, input.sessionID),
+          delegationOpen: () => delegationOpen(database.db, input.sessionID),
           dispose: (row) =>
             SessionInput.dispose(database.db, events, {
               sessionID: SessionV2.ID.make(row.sessionID),
@@ -139,6 +141,18 @@ function collectFiles(value: unknown, found: Set<string>) {
     if ((key === "filePath" || key === "path" || key === "file") && typeof item === "string" && item.includes("/")) found.add(item)
     else collectFiles(item, found)
   }
+}
+
+function delegationOpen(db: Database.Interface["db"], sessionID: string) {
+  return db
+    .select({ state: SessionDelegationTable.state, outcome: SessionDelegationTable.outcome })
+    .from(SessionDelegationTable)
+    .where(eq(SessionDelegationTable.parent_session_id, SessionV2.ID.make(sessionID)))
+    .all()
+    .pipe(
+      Effect.map((rows) => rows.some((row) => holdsSlot(row.state, row.outcome))),
+      Effect.catch(() => Effect.succeed(true)),
+    )
 }
 
 function pendingHuman(db: Database.Interface["db"], sessionID: string) {

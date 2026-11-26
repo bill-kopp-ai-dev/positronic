@@ -18,6 +18,9 @@ import { ScheduleAuthorization } from "./authorization-context"
 import type { ScheduleAuthorizationContext } from "./authorization-context"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { SessionMessage } from "@opencode-ai/core/session/message"
+import { SessionDelegation } from "@opencode-ai/core/session/delegation"
+import { SessionExecution } from "@opencode-ai/core/session/execution"
+import * as DelegationAuthority from "@opencode-ai/core/session/delegation-authority"
 import { Projects } from "@positronic/projects"
 import { V2Target } from "./v2-target"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -46,6 +49,8 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
   const sessions = yield* Session.Service
   const prompts = yield* SessionPrompt.Service
   const sessionsV2 = yield* SessionV2.Service
+  const delegation = Option.getOrUndefined(yield* Effect.serviceOption(SessionDelegation.Service))
+  const execution = Option.getOrUndefined(yield* Effect.serviceOption(SessionExecution.Service))
   const projects = yield* Projects.Service
   const upstreamProjects = yield* ProjectV2.Service
   const fs = yield* FSUtil.Service
@@ -195,6 +200,8 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         if (Option.isNone(parent)) return { status: "skipped" as const, detail: "V2 parent session unavailable" }
         const childSessionID = SessionV2.SessionSchema.ID.make(`ses_schedule_${run.id.replaceAll("-", "")}`)
         const messageID = SessionMessage.ID.make(`msg_${run.id.replaceAll("-", "")}`)
+        if (!delegation || !execution) return { status: "failed" as const, detail: "V2 delegation service is unavailable" }
+        const permissions = grants.map((grant) => ({ action: grant.permission, resource: grant.pattern, effect: "allow" as const }))
         const receipt = yield* schedules.recordV2Intent({
           receipt: {
             scheduleID: schedule.id,
@@ -216,14 +223,26 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
           },
           payload: schedule.prompt,
         })
-        const child = yield* sessionsV2.create({
-          id: childSessionID,
-          exact: true,
-          parentID: resolved.value.sessionID,
+        const opened = yield* delegation.open({
+          id: `del_${run.id.replaceAll("-", "")}`,
+          parentID: parent.value.id,
+          childID: childSessionID,
+          messageID,
+          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
+          location: parent.value.location,
           ...(parent.value.agent ? { agent: parent.value.agent } : {}),
           ...(parent.value.model ? { model: parent.value.model } : {}),
-          location: { directory: AbsolutePath.make(resolved.value.sessionDirectory) },
+          mode: "background",
+          deadline: run.startedAt + DelegationAuthority.ABSOLUTE_MS,
+          payload: schedule.prompt,
+          rules: { parent: permissions, child: permissions, location: [] },
+          grants: permissions,
         }).pipe(Effect.option)
+        if (Option.isNone(opened) || opened.value.childID !== childSessionID) {
+          yield* schedules.transitionV2Receipt(run.id, receipt.stage, "failed")
+          return { status: "failed" as const, detail: "V2 child session identity did not match its parent" }
+        }
+        const child = yield* sessionsV2.get(childSessionID).pipe(Effect.option)
         if (Option.isNone(child) || child.value.parentID !== resolved.value.sessionID ||
           child.value.projectID !== parent.value.projectID || child.value.location.directory !== resolved.value.sessionDirectory ||
           child.value.agent !== parent.value.agent || JSON.stringify(child.value.model) !== JSON.stringify(parent.value.model)) {
@@ -256,43 +275,53 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
               fresh.value.projectPath === resolved.value.projectPath
           }).pipe(Effect.catch(() => Effect.succeed(false))),
         }
-        const admittedExit = yield* sessionsV2.prompt({
-          id: messageID,
-          sessionID: childSessionID,
-          prompt: { text: schedule.prompt },
-          delivery: "queue",
-          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
-          resume: false,
+        if (context.validate && !(yield* context.validate())) {
+          yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "skipped")
+          return { status: "skipped" as const, detail: "schedule authorization changed before admission" }
+        }
+        const admittedExit = yield* delegation.admit({
+          id: opened.value.id,
+          payload: schedule.prompt,
+          rules: { parent: permissions, child: permissions, location: [] },
         }).pipe(Effect.provideService(ScheduleAuthorization, context), Effect.exit)
         if (admittedExit._tag === "Failure") {
           yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "failed")
           return { status: "failed" as const, detail: "V2 session input admission failed" }
         }
-        const admitted = admittedExit.value
-        yield* schedules.transitionV2Receipt(run.id, receipt.stage, "admitted", admitted.admittedSeq)
-        yield* schedules.transitionV2Receipt(run.id, "admitted", "promoted")
-        yield* schedules.transitionV2Receipt(run.id, "promoted", "running")
-        const resumed = yield* sessionsV2.resume(childSessionID).pipe(
+        const admittedInput = yield* sessionsV2.input(messageID)
+        yield* schedules.transitionV2Receipt(run.id, receipt.stage, "admitted", admittedInput?.admittedSeq)
+        const resumed = yield* execution.resume(childSessionID).pipe(
           Effect.provideService(ScheduleAuthorization, context),
           Effect.exit,
         )
+        const promoted = yield* sessionsV2.input(messageID)
+        const running = promoted?.promotedSeq !== undefined
+        if (running) {
+          yield* schedules.transitionV2Receipt(run.id, "admitted", "promoted")
+          yield* schedules.transitionV2Receipt(run.id, "promoted", "running")
+        }
+        const stage = running ? "running" as const : "admitted" as const
         if (authorizationState.blocked) {
           const detail = `tool permission ${authorizationState.blocked.permission} was ${authorizationState.blocked.action === "ask" ? "not preapproved" : "denied"}`
           if (authorizationState.hadAuthorizedTool) {
-            yield* schedules.transitionV2Receipt(run.id, "running", "uncertain")
+            yield* schedules.transitionV2Receipt(run.id, stage, "uncertain")
             return { status: "uncertain" as const, detail: `${detail}; an earlier tool may already have had an effect` }
           }
           const status = authorizationState.blocked.action === "ask" ? "blocked" as const : "skipped" as const
-          yield* schedules.transitionV2Receipt(run.id, "running", status)
+          yield* schedules.transitionV2Receipt(run.id, stage, status)
           return { status, detail }
         }
         if (resumed._tag === "Failure") {
           const detail = "V2 session execution failed"
           const status = authorizationState.hadAuthorizedTool ? "uncertain" as const : "failed" as const
-          yield* schedules.transitionV2Receipt(run.id, "running", status)
+          yield* schedules.transitionV2Receipt(run.id, stage, status)
           return status === "uncertain"
             ? { status, detail: `${detail}; operator review required` }
             : { status, detail }
+        }
+        if (!running) {
+          yield* schedules.transitionV2Receipt(run.id, "admitted", "failed")
+          return { status: "failed" as const, detail: "V2 schedule input was not promoted" }
         }
         yield* schedules.transitionV2Receipt(run.id, "running", "succeeded")
         return { status: "succeeded" as const, detail: `V2 child session turn completed for ${childSessionID}` }
@@ -443,17 +472,27 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
       if (receipt.childSessionID && Option.isNone(existingChild)) {
         const parent = yield* sessionsV2.get(resolved.value.sessionID).pipe(Effect.option)
         if (Option.isNone(parent)) return { status: "uncertain" as const, detail: "V2 parent session unavailable during child creation recovery" }
-        const adopted = yield* sessionsV2.create({
-          id: childSessionID,
-          exact: true,
-          parentID: resolved.value.sessionID,
+        if (!delegation) return { status: "uncertain" as const, detail: "V2 delegation service is unavailable" }
+        const permissions = (schedule.grants ?? []).map((grant) => ({ action: grant.permission, resource: grant.pattern, effect: "allow" as const }))
+        const adopted = yield* delegation.open({
+          id: `del_${run.id.replaceAll("-", "")}`,
+          parentID: parent.value.id,
+          childID: childSessionID,
+          messageID: SessionMessage.ID.make(receipt.messageID),
+          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
+          location: parent.value.location,
           ...(parent.value.agent ? { agent: parent.value.agent } : {}),
           ...(parent.value.model ? { model: parent.value.model } : {}),
-          location: { directory: AbsolutePath.make(resolved.value.sessionDirectory) },
+          mode: "background",
+          deadline: run.startedAt + DelegationAuthority.ABSOLUTE_MS,
+          payload: schedule.prompt,
+          rules: { parent: permissions, child: permissions, location: [] },
+          grants: (schedule.grants ?? []).map((grant) => ({ action: grant.permission, resource: grant.pattern, effect: "allow" as const })),
         }).pipe(Effect.option)
-        if (Option.isNone(adopted) || adopted.value.parentID !== resolved.value.sessionID ||
-          adopted.value.projectID !== resolved.value.projectID || adopted.value.location.directory !== resolved.value.sessionDirectory ||
-          adopted.value.agent !== parent.value.agent || JSON.stringify(adopted.value.model) !== JSON.stringify(parent.value.model))
+        const child = yield* sessionsV2.get(childSessionID).pipe(Effect.option)
+        if (Option.isNone(adopted) || Option.isNone(child) || child.value.parentID !== resolved.value.sessionID ||
+          child.value.projectID !== resolved.value.projectID || child.value.location.directory !== resolved.value.sessionDirectory ||
+          child.value.agent !== parent.value.agent || JSON.stringify(child.value.model) !== JSON.stringify(parent.value.model))
           return { status: "uncertain" as const, detail: "V2 child creation recovery found a conflicting identity" }
       }
 
@@ -473,26 +512,34 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         return { status: "uncertain" as const, detail: "V2 recovery payload changed" }
       }
       if (!input && receipt.stage === "intent-recorded") {
-        const admitted = yield* sessionsV2.prompt({
-          id: SessionMessage.ID.make(receipt.messageID),
-          sessionID: childSessionID,
-          prompt: { text: schedule.prompt },
-          delivery: "queue",
-          origin: { type: "schedule", scheduleID: schedule.id, runID: run.id },
-          resume: false,
+        if (!delegation || !execution) return { status: "uncertain" as const, detail: "V2 delegation service is unavailable" }
+        const permissions = (schedule.grants ?? []).map((grant) => ({ action: grant.permission, resource: grant.pattern, effect: "allow" as const }))
+        const linked = yield* delegation.get(`del_${run.id.replaceAll("-", "")}`).pipe(Effect.option)
+        if (Option.isNone(linked)) return { status: "uncertain" as const, detail: "V2 delegation link was not recorded" }
+        const admitted = yield* delegation.admit({
+          id: linked.value.id,
+          payload: schedule.prompt,
+          rules: { parent: permissions, child: permissions, location: [] },
         }).pipe(Effect.provideService(ScheduleAuthorization, context))
-        yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", admitted.admittedSeq)
-        yield* sessionsV2.resume(childSessionID).pipe(
-          Effect.provideService(ScheduleAuthorization, context),
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+        const admittedInput = yield* sessionsV2.input(SessionMessage.ID.make(receipt.messageID))
+        yield* schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", admittedInput?.admittedSeq)
+        if (admitted.state === "admitted") {
+          yield* execution.wake(childSessionID).pipe(
+            Effect.provideService(ScheduleAuthorization, context),
+            Effect.forkIn(scope, { startImmediately: true }),
+          )
+        }
         return { status: "pending" as const, detail: "V2 admission recovered; execution wake requested" }
       }
       if (input?.promotedSeq === undefined && receipt.stage === "admitted") {
-        yield* sessionsV2.resume(childSessionID).pipe(
-          Effect.provideService(ScheduleAuthorization, context),
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+        if (!delegation || !execution) return { status: "uncertain" as const, detail: "V2 delegation service is unavailable" }
+        const follow = yield* delegation.recover(`del_${run.id.replaceAll("-", "")}`).pipe(Effect.option)
+        if (Option.isSome(follow) && follow.value.wake) {
+          yield* execution.wake(childSessionID).pipe(
+            Effect.provideService(ScheduleAuthorization, context),
+            Effect.forkIn(scope, { startImmediately: true }),
+          )
+        }
         return { status: "pending" as const, detail: "V2 input remains pending; execution wake requested" }
       }
       if (yield* sessionsV2.active.pipe(Effect.map((active) => active.has(childSessionID))))

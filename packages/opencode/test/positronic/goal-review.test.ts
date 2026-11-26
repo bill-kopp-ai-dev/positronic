@@ -99,6 +99,14 @@ function harness(
 const settledGoal = { ambiguous: false, origin: { type: "goal" } }
 
 describe("goal review", () => {
+  test("waits while the parent has an open delegation", async () => {
+    const { store } = await openedStore()
+    const { ports, calls, admitted } = harness(store, JSON.stringify({ kind: "continue", reason: "still open" }))
+    expect(await Effect.runPromise(reviewIdle("ses_review", { ...ports, delegationOpen: () => Effect.succeed(true) }))).toBe(false)
+    expect(calls).toHaveLength(0)
+    expect(admitted).toHaveLength(0)
+  })
+
   test("continue admits one queue input and finds it again", async () => {
     const { store } = await openedStore()
     const { ports, admitted, calls } = harness(store, JSON.stringify({ kind: "continue", reason: "still open" }))
