@@ -15,6 +15,7 @@ import { AppProcess } from "@opencode-ai/core/process"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { BashTool } from "@opencode-ai/core/tool/bash"
+import { ShellBackground } from "@opencode-ai/core/shell-background"
 import { ShellJobDelivery } from "@opencode-ai/core/shell-job-delivery"
 import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
 import { ToolRegistry } from "@opencode-ai/core/tool/registry"
@@ -123,7 +124,13 @@ const withTool = <A, E, R>(
   }).pipe(
     Effect.provide(
       AppNodeBuilder.build(
-        LayerNode.group([ToolRegistry.node, ToolRegistry.toolsNode, LocationMutation.node, BashTool.node]),
+        LayerNode.group([
+          ToolRegistry.node,
+          ToolRegistry.toolsNode,
+          LocationMutation.node,
+          BashTool.node,
+          ShellBackground.node,
+        ]),
         [
           [Location.node, activeLocation],
           [PermissionV2.node, permission],
@@ -638,6 +645,60 @@ describe("BashTool", () => {
                 expect((yield* Effect.promise(() => fs.stat(marker))).size).toBe(size)
               }),
             ),
+          )
+        },
+        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+      ),
+      15_000,
+    )
+
+    it.live("disabling the opt-in path kills new calls and still cancels a job already running", () =>
+      Effect.acquireUseRelease(
+        Effect.promise(() => tmpdir()),
+        (tmp) => {
+          reset()
+          const runningId = `call-bg-keep-${Date.now()}`
+          const killedId = `call-bg-off-${Date.now()}`
+          const keep = path.join(tmp.path, "keep")
+          const killed = path.join(tmp.path, "killed")
+          const keepCommand = `while true; do printf c >> ${JSON.stringify(keep)}; sleep 0.05; done`
+          const killedCommand = `while true; do printf c >> ${JSON.stringify(killed)}; sleep 0.05; done`
+          return withTool(tmp.path, (registry) =>
+            Effect.gen(function* () {
+              const background = yield* ShellBackground.Service
+              yield* settleTool(
+                registry,
+                call({ command: keepCommand, background: true, timeout: 200, deadline: 20_000 }, runningId),
+              )
+              yield* background.set(false)
+              const settled = yield* settleTool(
+                registry,
+                call({ command: killedCommand, background: true, timeout: 400, deadline: 20_000 }, killedId),
+              )
+              expect(settled.output?.structured).toMatchObject({ timeout: true })
+              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), killedId, Date.now())).toBeUndefined()
+              const killedSize = (yield* Effect.promise(() => fs.stat(killed))).size
+              yield* Effect.sleep("250 millis")
+              expect((yield* Effect.promise(() => fs.stat(killed))).size).toBe(killedSize)
+              const still = yield* settleTool(registry, {
+                sessionID,
+                ...toolIdentity,
+                call: { type: "tool-call" as const, id: `read-${runningId}`, name: "shell_job", input: { id: runningId } },
+              })
+              expect(still.output?.structured).toMatchObject({ id: runningId, state: "running" })
+              const cancelled = yield* settleTool(registry, {
+                sessionID,
+                ...toolIdentity,
+                call: {
+                  type: "tool-call" as const,
+                  id: `cancel-${runningId}`,
+                  name: "shell_job_cancel",
+                  input: { id: runningId },
+                },
+              })
+              expect(cancelled.output?.structured).toMatchObject({ id: runningId, state: "cancelled" })
+            }),
+            LayerNode.compile(AppProcess.node),
           )
         },
         (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),

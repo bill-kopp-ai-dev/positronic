@@ -1,3 +1,4 @@
+import { spawn } from "child_process"
 import fs from "fs/promises"
 import path from "path"
 import { describe, expect } from "bun:test"
@@ -216,6 +217,108 @@ describe("ShellSupervisor", () => {
         reap(launched.receipt.pid)
         yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
       }),
+    15_000,
+  )
+
+  it.live("keeps a pre-spawn reservation reserved and marks a lost spawn uncertain once", () =>
+    Effect.gen(function* () {
+      const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+      const marker = path.join(dir, "marker")
+      yield* ShellJobReceipt.reserve(dir, {
+        id: "before-spawn",
+        owner,
+        location: dir,
+        toolCallID: "call-before",
+        command: `printf x >> ${marker}`,
+        now: 1,
+      })
+      const sleeper = yield* Effect.promise(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" })
+            child.unref()
+            if (!child.pid) reject(new Error("sleep did not start"))
+            else resolve(child.pid)
+          }),
+      )
+      yield* ShellJobReceipt.reserve(dir, {
+        id: "after-spawn",
+        owner,
+        location: dir,
+        toolCallID: "call-after",
+        command: "sleep 30",
+        now: 2,
+      })
+      yield* ShellJobReceipt.note(dir, "after-spawn", { pid: sleeper, identity: "recorded-at-spawn" })
+      yield* ShellJobReceipt.transition(dir, "after-spawn", "running", 3)
+      const restarted = yield* ShellSupervisor.make()
+      yield* restarted.recover(dir)
+      yield* restarted.recover(dir)
+      const reserved = yield* ShellJobReceipt.get(dir, "before-spawn", Date.now())
+      expect(reserved?.state).toBe("reserved")
+      expect(reserved?.pid).toBeUndefined()
+      expect(yield* Effect.promise(() => fs.stat(marker).then(() => true, () => false))).toBe(false)
+      const lost = yield* ShellJobReceipt.get(dir, "after-spawn", Date.now())
+      expect(lost?.state).toBe("uncertain")
+      expect(lost?.reason).toBe("restart")
+      expect(lost?.pid).toBe(sleeper)
+      expect(alive(sleeper)).toBe(true)
+      const again = yield* ShellJobReceipt.get(dir, "after-spawn", Date.now())
+      expect(again?.completedAt).toBe(lost?.completedAt)
+      reap(sleeper)
+      yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+    }),
+  )
+
+  it.live("session stop reaps that session and leaves another session running", () =>
+    Effect.gen(function* () {
+      const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+      const supervisor = yield* ShellSupervisor.make({ killGrace: "500 millis", shutdownWait: "500 millis" })
+      const ownedMarker = path.join(dir, "owned")
+      const otherMarker = path.join(dir, "other")
+      const ownedPid = path.join(dir, "owned.pid")
+      const otherPid = path.join(dir, "other.pid")
+      const owned = yield* supervisor.launch({
+        directory: dir,
+        id: "job-owned",
+        owner: { type: "session", sessionID: "ses_stop_owned" },
+        location: dir,
+        toolCallID: "call-owned",
+        commandText: "owned",
+        command: markerCommand(ownedMarker, ownedPid, false),
+        wait: "100 millis",
+        deadline: "20 seconds",
+      })
+      const other = yield* supervisor.launch({
+        directory: dir,
+        id: "job-other",
+        owner: { type: "session", sessionID: "ses_stop_other" },
+        location: dir,
+        toolCallID: "call-other",
+        commandText: "other",
+        command: markerCommand(otherMarker, otherPid, false),
+        wait: "100 millis",
+        deadline: "20 seconds",
+      })
+      expect(owned.outcome).toBe("running")
+      expect(other.outcome).toBe("running")
+      expect(yield* supervisor.stopSession("ses_stop_owned")).toEqual(["job-owned"])
+      const stopped = yield* ShellJobReceipt.get(dir, "job-owned", Date.now())
+      expect(stopped?.state).toBe("cancelled")
+      expect(stopped?.reason).toBe("shutdown")
+      const otherReceipt = yield* ShellJobReceipt.get(dir, "job-other", Date.now())
+      expect(otherReceipt?.state).toBe("running")
+      const ownedChild = Number(yield* Effect.promise(() => fs.readFile(ownedPid, "utf8")))
+      const otherChild = Number(yield* Effect.promise(() => fs.readFile(otherPid, "utf8")))
+      expect(alive(ownedChild)).toBe(false)
+      const grown = (yield* Effect.promise(() => fs.stat(otherMarker))).size
+      yield* Effect.sleep("200 millis")
+      expect((yield* Effect.promise(() => fs.stat(otherMarker))).size).toBeGreaterThan(grown)
+      expect(alive(otherChild)).toBe(true)
+      reap(other.receipt.pid)
+      reap(owned.receipt.pid)
+      yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+    }),
     15_000,
   )
 })

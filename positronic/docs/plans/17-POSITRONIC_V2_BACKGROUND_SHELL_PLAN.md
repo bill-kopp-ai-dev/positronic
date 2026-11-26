@@ -1,6 +1,6 @@
 # Plano 17 — Shell V2 após a espera interativa
 
-**PRIORITÁRIO · revisão de 2026-11-26 · Fases 1 a 5 no checkout.** Pilotar um
+**PRIORITÁRIO · revisão de 2026-11-26 · Fases 1 a 6 no checkout.** Pilotar um
 build ou teste longo que continua depois do limite de espera interativa e
 pode ser consultado ou cancelado pelo dono. O `bash` V2 já resolve a
 Location, verifica permissão e limita execução e saída. O Core tem um
@@ -34,7 +34,7 @@ depois; este plano não desenha o painel.
   mantêm o `timeout` como limite de execução.
 - [x] **Fase 5 — Consulta, cancelamento e entrega à sessão.** Sem turno novo
   automático.
-- [ ] **Fase 6 — Queda, stop, shutdown e desligamento.** Não relançar comando.
+- [x] **Fase 6 — Queda, stop, shutdown e desligamento.** Não relançar comando.
 - [ ] **Fase 7 — Contrato documentado e registro de execução.**
 
 A qualificação da release instalada do Plano 15 não bloqueia este plano. A
@@ -217,16 +217,16 @@ mesmo processo e um segundo dono não ler a saída.
 
 ## Fase 6 — Queda, stop, shutdown e desligamento
 
-- [ ] Queda simulada antes do spawn: a reserva não vira `running` na
+- [x] Queda simulada antes do spawn: a reserva não vira `running` na
   reabertura. Queda depois do spawn: `uncertain`, sem novo processo.
-- [ ] Stop da sessão encerra os jobs `running` daquela sessão pela política
+- [x] Stop da sessão encerra os jobs `running` daquela sessão pela política
   da Fase 3. Job de outra sessão no mesmo servidor permanece.
-- [ ] Reinício do servidor de fixture não relê PID para sinalizar. Jobs que
+- [x] Reinício do servidor de fixture não relê PID para sinalizar. Jobs que
   estavam `running` abrem como `uncertain`.
-- [ ] Desligar o caminho optante: chamadas novas voltam ao `timeout` que
+- [x] Desligar o caminho optante: chamadas novas voltam ao `timeout` que
   encerra. Jobs já `running` ainda podem ser lidos e cancelados até o
   término ou a incerteza.
-- [ ] Rodar de novo `tool-bash.test.ts`, `background-job.test.ts` e os
+- [x] Rodar de novo `tool-bash.test.ts`, `background-job.test.ts` e os
   testes de processo tocados. Não tratar suíte verde como qualificação da
   release instalada.
 
@@ -272,3 +272,4 @@ Não gerar cliente: o piloto não muda HttpApi pública. Não editar
 | 2026-11-26 | Fase 3 no checkout, Bun 1.4.2, `packages/core` `test/shell-supervisor.test.ts`. `bun typecheck` em `packages/core`. | `ShellSupervisor` reserva, grava PID e o starttime de `/proc`, e só então marca `running`. Saída 4 dentro da espera devolve um inline `error` com motivo `exit`, uma vez. A espera de 200 ms devolve `running` com o filho ainda a escrever. O cancelamento grava `cancelRequestedAt` enquanto o estado segue `running`, sinaliza o grupo e só depois grava `cancelled`. O marcador para e o filho não responde. O prazo absoluto grava um único `error` com motivo `deadline`. `stop` encerra o job cuja identidade confere (`cancelled`, motivo `shutdown`) e deixa `uncertain` quando o starttime do recibo não confere, sem sinalizar esse PID. `BackgroundJob` espelha o vivo deste processo; um `make()` novo não vê o ID. O `bash` ainda não chama o supervisor. |
 | 2026-11-26 | Fase 4 no checkout, Bun 1.4.2, `packages/core` `test/tool-bash.test.ts` e `test/shell-supervisor.test.ts`. `bun typecheck` em `packages/core`. | `background: true` e `deadline` (teto 30 min) pedem a espera. Sem os dois juntos a chamada segue o `timeout` que encerra o processo; o texto antigo de timeout permanece. A permissão `bash` continua antes da reserva: recusa não grava job. `printf` dentro da espera devolve `exit` 0 e a saída. Um loop que passa da espera devolve o ID, `running` e `deadlineAt`, sem `exit`. O marcador segue a crescer depois do retorno. O default com filho continua a matar o grupo no timeout. O supervisor só grava o terminal depois de o stream de saída fechar. Consulta e cancelamento como ferramenta do dono ficam na Fase 5. |
 | 2026-11-26 | Fase 5 no checkout, Bun 1.4.2, `packages/core`: `test/tool-bash.test.ts`, `test/shell-job-delivery.test.ts`, `test/shell-job-session.test.ts`, `test/shell-supervisor.test.ts`, `test/background-job.test.ts`. `bun typecheck` em `packages/core`. Guia `positronic/docs/guides/background-shell.md`. | `shell_job` e `shell_job_cancel` leem e cancelam pelo ID no mesmo servidor. Os dois exigem a sessão dona e a mesma Location. Outro dono recebe recusa sem saída e sem comando. O estado terminal grava um `.delivered` ligado ao tool-call; a segunda escrita conserva o arquivo. O término não chama `SessionExecution.wake` e não admite inbox. Uma entrada nova da sessão é admitida com o job ainda `running`, e o wake dessa entrada continua único depois do cancelamento. A frase de `uncertain` está no guia. |
+| 2026-11-26 | Fase 6 no checkout, Bun 1.4.2, `packages/core`: `test/shell-supervisor.test.ts`, `test/shell-job-receipt.test.ts`, `test/tool-bash.test.ts`, `test/background-job.test.ts`, `test/process/process.test.ts`. `bun typecheck` em `packages/core`. | `recover` deixa `reserved` como está e não cria o marcador. Um `running` que este supervisor não lançou abre uma vez como `uncertain`, motivo `restart`, com o mesmo PID ainda vivo: não há sinal e não há segundo processo. A segunda abertura conserva o `completedAt`. `stopSession` encerra só a sessão pedida (`cancelled`, motivo `shutdown`) e o job da outra sessão segue `running`. O `bash` chama `recover` ao subir. `ShellBackground.set(false)` manda a chamada nova pelo `timeout` que encerra, sem reserva; o job que já estava `running` ainda é lido e cancelado. Suíte verde não qualifica a release instalada. |

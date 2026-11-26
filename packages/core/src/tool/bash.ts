@@ -13,6 +13,7 @@ import { AppProcess } from "../process"
 import { PermissionV2 } from "../permission"
 import { BackgroundJob } from "../background-job"
 import { PositiveInt } from "../schema"
+import { ShellBackground } from "../shell-background"
 import { ShellJobDelivery } from "../shell-job-delivery"
 import { ShellJobQuery } from "../shell-job-query"
 import { ShellJobReceipt } from "../shell-job-receipt"
@@ -154,6 +155,8 @@ const layer = Layer.effectDiscard(
     const permission = yield* PermissionV2.Service
     const store = yield* ToolOutputStore.Service
     const supervisor = yield* ShellSupervisor.make()
+    const background = yield* ShellBackground.Service
+    yield* supervisor.recover(receiptDirectory())
 
     const jobTool = (cancel: boolean) =>
       Tool.make({
@@ -243,15 +246,15 @@ const layer = Layer.effectDiscard(
                 detached: process.platform !== "win32",
                 forceKillAfter: Duration.seconds(3),
               })
-              if (input.background !== true || input.deadline === undefined) {
-                if (input.background === true || input.deadline !== undefined)
-                  return yield* Effect.fail(
-                    new ToolFailure({
-                      message: "A background shell requires both background true and a deadline, and then timeout is only the wait.",
-                    }),
-                  )
-              }
-              if (input.background === true && input.deadline !== undefined) {
+              const backgroundEnabled = yield* background.enabled
+              const optedIn = backgroundEnabled && input.background === true && input.deadline !== undefined
+              if (!optedIn && backgroundEnabled && (input.background === true || input.deadline !== undefined))
+                return yield* Effect.fail(
+                  new ToolFailure({
+                    message: "A background shell requires both background true and a deadline, and then timeout is only the wait.",
+                  }),
+                )
+              if (optedIn && input.deadline !== undefined) {
                 const wait = input.timeout ?? DEFAULT_TIMEOUT_MS
                 const deadlineAt = Date.now() + input.deadline
                 const launched = yield* supervisor.launch({
@@ -363,5 +366,6 @@ export const node = makeLocationNode({
     PermissionV2.node,
     ToolOutputStore.node,
     BackgroundJob.node,
+    ShellBackground.node,
   ],
 })

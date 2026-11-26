@@ -34,6 +34,7 @@ type Live = {
   readonly scope: Closeable
   readonly pid: number
   readonly identity: string
+  readonly sessionID?: string
   readonly done: Deferred.Deferred<ShellJobReceipt.Receipt>
   readonly claimed: SynchronizedRef.SynchronizedRef<boolean>
   intent: Intent
@@ -140,6 +141,7 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
           scope,
           pid,
           identity,
+          sessionID: request.owner.type === "session" ? request.owner.sessionID : undefined,
           done,
           claimed,
           intent: "exit",
@@ -192,25 +194,50 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
         return yield* Deferred.await(live.done)
       })
 
+    const shutdown = (id: string) =>
+      Effect.gen(function* () {
+        const live = (yield* SynchronizedRef.get(lives)).get(id)
+        if (!live || (yield* Deferred.isDone(live.done))) return
+        live.intent = "shutdown"
+        const signalled = yield* signal(live)
+        if (!signalled) return
+        const ended = yield* Deferred.await(live.done).pipe(Effect.timeoutOption(shutdownWait))
+        if (ended._tag === "None") yield* finish(live, "uncertain", "shutdown")
+      })
+
     const stop = Effect.gen(function* () {
       const current = yield* SynchronizedRef.get(lives)
-      yield* Effect.forEach(
-        [...current.keys()],
-        (id) =>
-          Effect.gen(function* () {
-            const live = (yield* SynchronizedRef.get(lives)).get(id)
-            if (!live || (yield* Deferred.isDone(live.done))) return
-            live.intent = "shutdown"
-            const signalled = yield* signal(live)
-            if (!signalled) return
-            const ended = yield* Effect.exit(live.handle.exitCode).pipe(Effect.timeoutOption(shutdownWait))
-            if (ended._tag === "None") yield* finish(live, "uncertain", "shutdown")
-          }),
-        { discard: true },
-      )
+      yield* Effect.forEach([...current.keys()], shutdown, { discard: true })
     })
 
-    return { launch, cancel, stop }
+    const stopSession = (sessionID: string) =>
+      Effect.gen(function* () {
+        const current = yield* SynchronizedRef.get(lives)
+        const owned = [...current.values()].flatMap((live) => (live.sessionID === sessionID ? [live.id] : []))
+        yield* Effect.forEach(owned, shutdown, { discard: true })
+        return owned
+      })
+
+    /**
+     * Reopens a receipt directory after this process lost the spawn. Reserved
+     * stays reserved. Running work this supervisor did not launch becomes
+     * uncertain. PIDs are not read and are not signalled.
+     */
+    const recover = (directory: string) =>
+      Effect.gen(function* () {
+        const receipts = yield* ShellJobReceipt.list(directory, Date.now())
+        const live = yield* SynchronizedRef.get(lives)
+        for (const receipt of receipts) {
+          if (receipt.state !== "running" || live.has(receipt.id)) continue
+          const next = yield* Effect.exit(
+            ShellJobReceipt.transition(directory, receipt.id, "uncertain", Date.now(), { reason: "restart" }),
+          )
+          if (Exit.isFailure(next)) continue
+          yield* ShellJobDelivery.attach(directory, next.value)
+        }
+      })
+
+    return { launch, cancel, stop, stopSession, recover }
   })
 
 async function processIdentity(pid: number) {
