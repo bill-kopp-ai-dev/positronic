@@ -4,8 +4,15 @@ export type Schedule = {
   name: string
   enabled: boolean
   kind: "cron" | "interval" | "once"
-  trigger: "wake_session" | "run_skill" | "notify_only"
+  trigger: "wake_session" | "run_skill" | "notify_only" | "fixed_shell"
   prompt: string
+  action?: "shell"
+  command?: string
+  shell?: string
+  location?: string
+  directory?: string
+  deadlineMs?: number
+  directoryIdentity?: string
   cron?: string
   intervalMs?: number
   runAt?: number

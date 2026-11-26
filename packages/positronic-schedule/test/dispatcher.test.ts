@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Duration, Effect, Layer } from "effect"
@@ -735,5 +735,60 @@ describe("ScheduleDispatcher", () => {
       await Effect.runPromise(supervisor.stop)
       await Effect.runPromise(restarted.stop)
     }
+  })
+
+  test("refuses a prompt approval after the definition becomes a fixed shell", async () => {
+    const now = 1_700_000_000_000
+    const home = await mkdtemp(join(tmpdir(), "positronic-schedule-shell-switch-"))
+    const directory = await mkdtemp(join(tmpdir(), "positronic-shell-switch-dir-"))
+    const store = new ScheduleStore({ home, now: () => now })
+    let prompts = 0
+    const dispatcher = makeDispatcher({
+      home,
+      now: () => now,
+      launchShell: () => Effect.die("stale shell must not spawn"),
+      trigger: () => {
+        prompts += 1
+        return Effect.succeed({ status: "succeeded" as const })
+      },
+    })
+    const created = await Effect.runPromise(store.create({
+      name: "switch",
+      kind: "once",
+      runAt: now + 1_000,
+      trigger: "wake_session",
+      prompt: "Wake the session.",
+      sessionID: "ses_123",
+      projectKey: "fixture",
+      projectPath: "/projects/fixture",
+    }))
+    const approved = await Effect.runPromise(store.setGrants("switch", [{ permission: "bash", pattern: "*" }], created.schedule))
+    const previous = approved.schedule.approvalFingerprint
+    await writeFile(join(home, "schedules", "switch.md"), `---
+schema_version: 1
+id: ${JSON.stringify(approved.schedule.id)}
+name: "switch"
+enabled: true
+kind: "once"
+trigger: "fixed_shell"
+action: "shell"
+command: "printf switched"
+shell: "/bin/sh"
+project_key: "fixture"
+project_path: "/projects/fixture"
+location: "local"
+directory: ${JSON.stringify(directory)}
+deadline_ms: 60000
+approval_fingerprint: ${JSON.stringify(previous)}
+run_at: ${now + 1_000}
+created_at: ${now}
+updated_at: ${now}
+---
+`)
+    const loaded = await Effect.runPromise(store.get("switch"))
+    expect(loaded.authorization).toBe("approval-stale")
+    const outcome = await Effect.runPromise(dispatcher.tick(now + 1_000))
+    expect(outcome[0]).toMatchObject({ status: "skipped", reasonCode: "approval-stale" })
+    expect(prompts).toBe(0)
   })
 })

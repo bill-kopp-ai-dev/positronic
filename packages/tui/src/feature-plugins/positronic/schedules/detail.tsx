@@ -51,7 +51,9 @@ export function ScheduleDetail(props: {
                   <text>Authorization: {props.read?.authorization}</text>
                   <Show when={props.read?.authorization === "approval-stale"}>
                     <text fg={props.api.theme.current.textMuted}>
-                      Approval is stale. Review the prompt and grants, then reauthorize in the CLI before future runs can pass policy.
+                      {item().schedule.action === "shell"
+                        ? "Approval is stale. The fixed command will not spawn until positronic schedule authorize approves it again."
+                        : "Approval is stale. Review the prompt and grants, then reauthorize in the CLI before future runs can pass policy."}
                     </text>
                     <text fg={props.api.theme.current.textMuted}>
                       A blocked run is not retried automatically; after reauthorization, press Shift+R to retry it.
@@ -59,7 +61,16 @@ export function ScheduleDetail(props: {
                   </Show>
                 </Show>
                 <text>Kind: {item().schedule.kind}</text>
+                <text>Action: {item().schedule.action ?? "prompt"}</text>
                 <text>Trigger: {item().schedule.trigger}</text>
+                <Show when={item().schedule.action === "shell"}>
+                  <text>Command: {item().schedule.command}</text>
+                  <text>Shell: {item().schedule.shell}</text>
+                  <text>Location: {item().schedule.location}</text>
+                  <text>Directory: {item().schedule.directory}</text>
+                  <text>Deadline: {item().schedule.deadlineMs} ms</text>
+                  <text>Directory identity: {item().schedule.directoryIdentity ?? "not observed"}</text>
+                </Show>
                 <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>
                 <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
                 <text>Destination: {scheduleDestination(item().schedule)}</text>
@@ -100,6 +111,11 @@ export function ScheduleDetail(props: {
                 <text fg={props.api.theme.current.textMuted}>
                   Latest 50 runs. Runs remain stored after deletion, but are no longer available by name.
                 </text>
+                <Show when={item().schedule.action === "shell"}>
+                  <text fg={props.api.theme.current.textMuted}>
+                    Cancel an active run with positronic schedule cancel {item().schedule.name} {"<runID>"} --server. The slot closes only after the supervisor accepts the job id.
+                  </text>
+                </Show>
               </Show>
             </>
           )}

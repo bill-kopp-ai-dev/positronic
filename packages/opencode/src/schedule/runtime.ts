@@ -25,6 +25,20 @@ import { AbsolutePath } from "@positronic/opencode-core/schema"
 
 const home = Paths.resolvePositronicPaths().home
 
+let cancelFixedShellRun: ((runID: string) => Effect.Effect<Schedule.Dispatcher.DispatchOutcome, never, never>) | undefined
+
+/** Forwards a fixed-shell job id to the supervisor started with this process. */
+export const cancelFixedShell = (runID: string) =>
+  cancelFixedShellRun
+    ? cancelFixedShellRun(runID)
+    : Effect.succeed({
+        scheduleID: runID,
+        scheduleName: runID,
+        status: "skipped" as const,
+        runID,
+        detail: "shell supervisor is not running",
+      })
+
 export const layer = Layer.effectDiscard(Effect.gen(function* () {
   const schedules = yield* Schedule.Service
   const policy = yield* Policy.Service
@@ -487,6 +501,10 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
       return { status: "uncertain" as const, detail: "V2 execution was promoted before restart; operator review required" }
     }),
   })
+  cancelFixedShellRun = dispatcher.cancel
+  yield* Effect.addFinalizer(() => Effect.sync(() => {
+    if (cancelFixedShellRun === dispatcher.cancel) cancelFixedShellRun = undefined
+  }))
 
   let recoveryChecked = false
   yield* Effect.gen(function* () {

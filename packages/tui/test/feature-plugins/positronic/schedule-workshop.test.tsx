@@ -216,6 +216,71 @@ test("schedule detail shows stale approval and the reauthorization step", async 
   }
 })
 
+test("schedule detail shows a stale fixed shell and its run history", async () => {
+  const schedule = {
+    schemaVersion: 1 as const,
+    id: "id",
+    name: "fixture-report",
+    enabled: true,
+    kind: "once" as const,
+    trigger: "fixed_shell" as const,
+    action: "shell" as const,
+    prompt: "",
+    command: "printf ready",
+    shell: "/bin/sh",
+    projectKey: "fixture",
+    projectPath: "/projects/fixture",
+    location: "local",
+    directory: "/tmp/fixture",
+    deadlineMs: 60_000,
+    directoryIdentity: "1:2",
+    runAt: 1_800_000_000_000,
+    approvalFingerprint: "old",
+    createdAt: 1,
+    updatedAt: 2,
+  }
+  const definition = await testRender(() => <ScheduleDetail
+    api={themeApi}
+    selected={{ schedule }}
+    read={{ schedule, authorization: "approval-stale" }}
+    tab="definition"
+    onTab={() => {}}
+    runsLoading={false}
+  />, { width: 120, height: 40 })
+  try {
+    await definition.renderOnce()
+    const frame = definition.captureCharFrame()
+    expect(frame).toContain("will not spawn")
+    expect(frame).toContain("printf ready")
+    expect(frame).toContain("Authorization: approval-stale")
+  } finally {
+    definition.renderer.destroy()
+  }
+  const runs = await testRender(() => <ScheduleDetail
+    api={themeApi}
+    selected={{ schedule }}
+    read={{ schedule, authorization: "approval-stale" }}
+    tab="runs"
+    onTab={() => {}}
+    runsLoading={false}
+    runs={{ runs: [
+      { id: "run-overlap", scheduleID: "id", startedAt: 10, status: "skipped", attempts: 1, detail: "overlap: run-active" },
+      { id: "run-exit", scheduleID: "id", startedAt: 20, status: "failed", attempts: 1, detail: "shell error exit 3 reason exit\nhi" },
+      { id: "run-uncertain", scheduleID: "id", startedAt: 30, status: "uncertain", attempts: 1, detail: "shell uncertain reason restart\nA execução pode ter tido efeito e não será relançada." },
+    ] }}
+  />, { width: 120, height: 40 })
+  try {
+    await runs.renderOnce()
+    const frame = runs.captureCharFrame()
+    expect(frame).toContain("overlap: run-active")
+    expect(frame).toContain("exit 3")
+    expect(frame).toContain("não será relançada")
+    expect(frame).toContain("positronic schedule cancel fixture-report")
+  } finally {
+    runs.renderer.destroy()
+  }
+})
+
 test("grants view refetches the selected schedule, ignores selection clicks, and closes without mutations", async () => {
   const calls: { path: string; method?: string }[] = []
   let keymap: ReturnType<typeof createDefaultOpenTuiKeymap> | undefined

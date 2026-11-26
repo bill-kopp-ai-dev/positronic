@@ -53,6 +53,7 @@ export const PositronicPaths = {
   schedulePause: "/experimental/positronic/schedule/:name/pause",
   scheduleResume: "/experimental/positronic/schedule/:name/resume",
   scheduleRuns: "/experimental/positronic/schedule/:name/runs",
+  scheduleCancelRun: "/experimental/positronic/schedule/:name/runs/:runID/cancel",
   scheduleRetryRun: "/experimental/positronic/schedule/:name/runs/:runID/retry",
   scheduleAuthorization: "/experimental/positronic/schedule/:name/authorization",
   heartbeat: "/experimental/positronic/heartbeat",
@@ -422,8 +423,15 @@ const ScheduleSummarySchema = Schema.Struct({
     name: Schema.String,
     enabled: Schema.Boolean,
     kind: Schema.Literals(["cron", "interval", "once"]),
-    trigger: Schema.Literals(["wake_session", "run_skill", "notify_only"]),
+    trigger: Schema.Literals(["wake_session", "run_skill", "notify_only", "fixed_shell"]),
     prompt: Schema.String,
+    action: Schema.optional(Schema.Literals(["shell"])),
+    command: Schema.optional(Schema.String),
+    shell: Schema.optional(Schema.String),
+    location: Schema.optional(Schema.String),
+    directory: Schema.optional(Schema.String),
+    deadlineMs: Schema.optional(Schema.Number),
+    directoryIdentity: Schema.optional(Schema.String),
     cron: Schema.optional(Schema.String),
     intervalMs: Schema.optional(Schema.Number),
     runAt: Schema.optional(Schema.Number),
@@ -1468,6 +1476,23 @@ export const PositronicApi = HttpApi.make("positronic")
           OpenApi.annotations({
             identifier: "experimental.positronic.schedule.history",
             summary: "List schedule runs",
+          }),
+        ),
+        HttpApiEndpoint.post("cancelScheduleRun", PositronicPaths.scheduleCancelRun, {
+          params: ScheduleRunPath,
+          success: Schema.Struct({
+            scheduleID: Schema.String,
+            scheduleName: Schema.String,
+            status: Schema.String,
+            runID: Schema.optional(Schema.String),
+            detail: Schema.optional(Schema.String),
+            reasonCode: Schema.optional(Schema.String),
+          }),
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.schedule.cancel-run",
+            summary: "Cancel a fixed shell run after the supervisor accepts the job id",
           }),
         ),
         HttpApiEndpoint.post("retryScheduleRun", PositronicPaths.scheduleRetryRun, {

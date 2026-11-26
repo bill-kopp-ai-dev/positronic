@@ -36,7 +36,7 @@ incerto e não é relançado.
 - [x] **Etapa 5 — Desfecho, cancelamento e incerteza.** Prazo, saída truncada,
   código de saída e slot bloqueado enquanto o processo ou a sua presença
   forem incertos.
-- [ ] **Etapa 6 — CLI, TUI e histórico.** Autorização obsoleta, revogação,
+- [x] **Etapa 6 — CLI, TUI e histórico.** Autorização obsoleta, revogação,
   sobreposição, timeout e incerteza no fluxo que já existe.
 - [ ] **Etapa 7 — Contrato, desativação e registro.** ADR de autorização, guia
   curto e a prova de que desligar a ação não apaga definição nem histórico.
@@ -202,14 +202,14 @@ sem prova de término permanecer `uncertain`, com a agenda sem novo spawn.
 
 ## Etapa 6 — CLI, TUI e histórico
 
-- [ ] Mostrar a ação, os parâmetros de execução e o estado da aprovação nas
+- [x] Mostrar a ação, os parâmetros de execução e o estado da aprovação nas
   superfícies de agenda que já editam e autorizam.
-- [ ] No histórico do run, mostrar sobreposição, revogação, timeout, código,
+- [x] No histórico do run, mostrar sobreposição, revogação, timeout, código,
   recorte e incerteza. Autorização obsoleta aparece antes de qualquer
   tentativa de spawn.
-- [ ] Cancelar pelo fluxo existente, encaminhando o ID do job ao supervisor e
+- [x] Cancelar pelo fluxo existente, encaminhando o ID do job ao supervisor e
   só então fechando o slot.
-- [ ] Cobrir a troca de ação de prompt para comando fixo: o fingerprint
+- [x] Cobrir a troca de ação de prompt para comando fixo: o fingerprint
   anterior é recusado e não há admissão residual.
 
 **Concluída quando** as superfícies existentes distinguirem aprovação
@@ -259,5 +259,6 @@ para comando fixo.
 | 2026-11-26 | Etapa 1 no checkout. Bun 1.4.2, `packages/positronic-schedule`: `test/store.test.ts` 25/25 e `bun typecheck`. | A ação `shell` com trigger `fixed_shell` grava comando, shell, projeto, Location, diretório e `deadline_ms` no Markdown. O corpo fica vazio. Comando vazio, prompt junto da ação e campos de shell numa ação de prompt falham na validação. O fingerprint dessa ação leva `authorizationVersion: 3` e não leva segredo. Uma definição de prompt sem o campo, inclusive um Markdown anterior à ação, conserva o digest v1. O dispatcher não mudou. |
 | 2026-11-26 | Etapa 2 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/store.test.ts` 25/25 e `bun typecheck`. `packages/opencode` `bun typecheck`. | `approveShell` grava o fingerprint e `directory_identity` (`device:inode`) sem grants. O estado fica `current`. `updateShell` de um campo de execução exige confirmação, conserva o fingerprint anterior e fica `approval-stale`, limpando a identidade. `setGrants` vazio revoga. O digest v1 de prompt não mudou. A identidade não entra no digest; a Etapa 4 compara o inode na hora do spawn. CLI `authorize --approve-automation` e `revise-shell` mostram comando, shell, projeto, Location, diretório e prazo. A lista HTTP ainda omite `fixed_shell` até a Etapa 6. A ADR 0020 fica para a Etapa 7. O alcance está no contrato `experimental.positronic.schedule.approve-shell`: o processo corre como o usuário do serviço, inclusive o Engine quando a ADR 0055 se aplica. |
 | 2026-11-26 | Etapa 3 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 36/36 e `bun typecheck`. `packages/opencode` `bun typecheck`. | O dispatcher trata `shell` fora do trigger de prompt. A intenção fica em `schedule_shell_intents` antes da reserva. O ID do job é o ID do run. O recibo em `$HOME/shell-jobs` nasce `reserved`, dono `schedule`, e uma segunda abertura continua `reserved`. A mesma intenção reconcilia; outro comando conflita. Com um run `running`, a ocorrência seguinte é `skipped` com motivo `overlap` e não cria outro recibo. Sem aprovação corrente não há reserva. Não há spawn. |
+| 2026-11-26 | Etapa 6 no checkout. Bun 1.4.2, `packages/positronic-schedule` teste da troca prompt→shell, `packages/tui` `schedule-workshop.test.tsx` 14/14, `bun typecheck` em `opencode` e `tui`. | A lista HTTP e o detalhe da workshop mostram ação, comando, shell, Location, diretório, prazo e `approval-stale` antes de spawn. O histórico imprime sobreposição, código de saída, recorte e a frase de incerteza. `positronic schedule cancel <name> <runID> --server` chama o supervisor do processo que reservou o job; o slot só fecha depois dessa chamada. Trocar a definição de prompt para shell invalida o fingerprint anterior e não admite prompt. A HttpApi pública do cliente não mudou. |
 | 2026-11-26 | Etapa 5 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 38/38, mais `bun typecheck` em `positronic-schedule` e `opencode`. | `completed` vira `succeeded` e `error` vira `failed`, com código de saída e o recorte já limitado a 8 MiB no recibo. `cancelled` conserva o motivo. O prazo é o do supervisor; o slot só fecha com estado terminal, e o grupo do processo inclui o descendente. Reserva sem spawn reconcilia a ocorrência sem efeito e continua `reserved`. Recibo `running` reaberto por outro supervisor fica `uncertain`, sem sinal ao PID e sem segundo processo. Esse run bloqueia a agenda até `reconcileShell(runID, jobID)`. `markRunningUncertain` não reclassifica intenção de shell. Pausar recusa ocorrência nova e conserva definição e histórico. Cancelar antes do spawn libera o slot sem processo. |
 | 2026-11-26 | Etapa 4 no checkout. Bun 1.4.2, `packages/positronic-schedule` `test/dispatcher.test.ts` e `test/store.test.ts` 37/37. `bun typecheck` em `positronic-schedule`, `opencode` e `core`. | Com a reserva ainda `reserved`, o dispatcher relê a agenda, a identidade `device:inode` e a política. Revogação fecha `blocked`/`grants-absent`. Identidade trocada ou política `deny` fecha `skipped` e não spawna. `ShellSupervisor.launch` usa o ID do run como job e `toolCallID`, o comando literal e o prazo aprovado. A espera inline é no máximo 2 s. Saída dentro da espera conclui o run; saída além dela deixa `pending` com o job `running`, e um segundo tick não cria outro efeito. Dono `schedule` não grava entrega de sessão. O trigger de prompt não roda. O desfecho tardio, o cancelamento e a incerteza ficam na Etapa 5. |

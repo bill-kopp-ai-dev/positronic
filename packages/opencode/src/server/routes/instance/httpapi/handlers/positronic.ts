@@ -996,10 +996,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const listSchedules = Effect.fn("PositronicHttpApi.listSchedules")(function* () {
       const all = yield* schedule.list().pipe(Effect.mapError(asScheduleError))
       return {
-        // Fixed-shell definitions stay on the store and CLI until the schedule HTTP schema grows.
-        schedules: all.flatMap((item) => {
-          if (item.schedule.trigger === "fixed_shell") return []
-          return [{
+        schedules: all.map((item) => ({
           schedule: {
             id: item.schedule.id,
             name: item.schedule.name,
@@ -1007,6 +1004,13 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             kind: item.schedule.kind,
             trigger: item.schedule.trigger,
             prompt: item.schedule.prompt,
+            ...(item.schedule.action !== undefined ? { action: item.schedule.action } : {}),
+            ...(item.schedule.command !== undefined ? { command: item.schedule.command } : {}),
+            ...(item.schedule.shell !== undefined ? { shell: item.schedule.shell } : {}),
+            ...(item.schedule.location !== undefined ? { location: item.schedule.location } : {}),
+            ...(item.schedule.directory !== undefined ? { directory: item.schedule.directory } : {}),
+            ...(item.schedule.deadlineMs !== undefined ? { deadlineMs: item.schedule.deadlineMs } : {}),
+            ...(item.schedule.directoryIdentity !== undefined ? { directoryIdentity: item.schedule.directoryIdentity } : {}),
             ...(item.schedule.cron !== undefined ? { cron: item.schedule.cron } : {}),
             ...(item.schedule.intervalMs !== undefined ? { intervalMs: item.schedule.intervalMs } : {}),
             ...(item.schedule.runAt !== undefined ? { runAt: item.schedule.runAt } : {}),
@@ -1018,8 +1022,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             ...(item.schedule.grants !== undefined ? { grants: item.schedule.grants } : {}),
           },
           ...(item.nextRunAt !== undefined ? { nextRunAt: item.nextRunAt } : {}),
-        }]
-        }),
+        })),
       }
     })
 
@@ -1145,6 +1148,18 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return {
         runs: yield* schedule.history(item.schedule.id, ctx.query.limit ?? 50).pipe(Effect.mapError(asScheduleError)),
       }
+    })
+    const cancelScheduleRun = Effect.fn("PositronicHttpApi.cancelScheduleRun")(function* (ctx: {
+      params: { name: string; runID: string }
+    }) {
+      const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+      const runs = yield* schedule.history(item.schedule.id).pipe(Effect.mapError(asScheduleError))
+      if (!runs.some((run) => run.id === ctx.params.runID)) return yield* new HttpApiError.NotFound({})
+      const { cancelFixedShell } = yield* Effect.promise(() => import("@/schedule/runtime"))
+      const outcome = yield* cancelFixedShell(ctx.params.runID)
+      if (outcome.scheduleID !== item.schedule.id) return yield* new HttpApiError.NotFound({})
+      if (outcome.detail === "shell supervisor is not running") return yield* new HttpApiError.Conflict({})
+      return outcome
     })
     const retryScheduleRun = Effect.fn("PositronicHttpApi.retryScheduleRun")(function* (ctx: {
       params: { name: string; runID: string }
@@ -1778,6 +1793,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("resumeSchedule", resumeSchedule)
       .handle("deleteSchedule", deleteSchedule)
       .handle("scheduleHistory", scheduleHistory)
+      .handle("cancelScheduleRun", cancelScheduleRun)
       .handle("retryScheduleRun", retryScheduleRun)
       .handle("heartbeatSet", heartbeatSet)
       .handle("heartbeatGet", heartbeatGet)

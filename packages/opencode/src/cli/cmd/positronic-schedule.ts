@@ -21,6 +21,7 @@ export const PositronicScheduleCommand = cmd({
       .command(PositronicScheduleHistoryCommand)
       .command(PositronicScheduleAuthorizeCommand)
       .command(PositronicScheduleReviseShellCommand)
+      .command(PositronicScheduleCancelCommand)
       .command(PositronicScheduleRetryCommand)
       .demandCommand(),
   async handler() {},
@@ -41,6 +42,7 @@ const formatSchedule = (item: Schedule.Store.ScheduleWithNextRun): string =>
     `Enabled:  ${item.schedule.enabled}`,
     `Schedule: ${item.schedule.kind === "cron" ? item.schedule.cron : item.schedule.kind === "interval" ? `${item.schedule.intervalMs}ms` : new Date(item.schedule.runAt!).toISOString()}`,
     `Trigger:  ${item.schedule.trigger}`,
+    `Action:   ${item.schedule.action ?? "prompt"}`,
     `Generation: ${item.schedule.target?.generation ?? "v1"}`,
     ...(item.schedule.target?.generation === "v2" ? [`Target session: ${item.schedule.target.sessionID}`, `Target project: ${item.schedule.target.projectKey} (${item.schedule.target.projectPath})`] : []),
     `Authorization: ${Schedule.Authorization.authorizationState(item.schedule)} at last read (rechecked at run)`,
@@ -333,7 +335,8 @@ export const PositronicScheduleHistoryCommand = effectCmd({
     }
     if (args.format === "json") console.log(JSON.stringify(history, null, 2))
     else history.forEach((run) => {
-      console.log(`${run.id} · ${run.status} · attempt ${run.attempts}${run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}${run.detail ? ` · ${run.detail}` : ""}`)
+      const detail = run.detail?.replaceAll("\n", " | ")
+      console.log(`${run.id} · ${run.status} · attempt ${run.attempts}${run.reasonCode ? ` · reason ${run.reasonCode}` : ""}${run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}${detail ? ` · ${detail}` : ""}`)
     })
   }),
 })
@@ -415,6 +418,28 @@ export const PositronicScheduleReviseShellCommand = effectCmd({
     }))
     UI.println(updated.authorizationInvalidated ? `revised ${args.name}; approval is stale` : `revised ${args.name}`)
     console.log(formatSchedule(updated))
+  }),
+})
+
+export const PositronicScheduleCancelCommand = effectCmd({
+  command: "cancel <name> <runID>",
+  describe: "cancel a fixed shell run through the server that owns the supervisor",
+  instance: false,
+  builder: (yargs) => yargs
+    .positional("name", { type: "string", demandOption: true })
+    .positional("runID", { type: "string", demandOption: true })
+    .option("server", { type: "string", demandOption: true, describe: "opencode serve URL" }),
+  handler: Effect.fn("Cli.positronic.schedule.cancel")(function* (args) {
+    const response = yield* Effect.tryPromise({
+      try: () => fetch(`${String(args.server).replace(/\/$/, "")}/experimental/positronic/schedule/${encodeURIComponent(args.name as string)}/runs/${encodeURIComponent(args.runID as string)}/cancel`, { method: "POST" }),
+      catch: (cause) => new CliError({ message: cause instanceof Error ? cause.message : String(cause) }),
+    })
+    const body = yield* Effect.tryPromise({
+      try: () => response.text(),
+      catch: (cause) => new CliError({ message: cause instanceof Error ? cause.message : String(cause) }),
+    })
+    if (!response.ok) return yield* new CliError({ message: `${response.status} ${body}` })
+    UI.println(body)
   }),
 })
 
