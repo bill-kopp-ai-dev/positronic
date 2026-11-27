@@ -42,11 +42,28 @@ de procedência, não como consumidor de runtime do produto.
 
 ### Fase 2 — Dependências e lockfile
 
-- [ ] Rodar `bun run upgrade-opentui 0.9.9` para alinhar `@opentui/core`, `@opentui/keymap` e `@opentui/solid`. O script chama `bun install` e ajusta referências antigas do spinner no lockfile. Comparar os cenários do patch na versão candidata de Solid antes de fechar o lockfile e registrar a decisão sobre o patch e o efeito sobre os consumidores. Conferir a resolução única, compatibilidade real de `opentui-spinner`, os peers de `@opencode-ai/plugin` e a instalação congelada numa árvore limpa. [Script de atualização](../../../script/upgrade-opentui.ts) · [Manifest do plugin](../../../packages/plugin/package.json)
+- [x] Rodar `bun run upgrade-opentui 0.9.9` para alinhar `@opentui/core`, `@opentui/keymap` e `@opentui/solid`. O script chama `bun install` e ajusta referências antigas do spinner no lockfile. Comparar os cenários do patch na versão candidata de Solid antes de fechar o lockfile e registrar a decisão sobre o patch e o efeito sobre os consumidores. Conferir a resolução única, compatibilidade real de `opentui-spinner`, os peers de `@opencode-ai/plugin` e a instalação congelada numa árvore limpa. [Script de atualização](../../../script/upgrade-opentui.ts) · [Manifest do plugin](../../../packages/plugin/package.json)
 
 **Critérios de conclusão**
 
-- [ ] Conferir o diff de manifesto e lockfile e registrar os resultados da instalação congelada, da resolução dos peers e do teste do spinner.
+- [x] Conferir o diff de manifesto e lockfile e registrar os resultados da instalação congelada, da resolução dos peers e do teste do spinner.
+
+**Registro — 2026-11-26.** `bun run upgrade-opentui 0.9.9` atualizou o
+catálogo e os peers opcionais de `@opencode-ai/plugin` para `0.9.9`, e gerou
+um lockfile sem referências a OpenTUI `0.4.5`. A resolução é única para
+`@opentui/core`, `keymap` e `solid` em `0.9.9`; Solid foi elevado para
+`1.9.16`, que satisfaz `^1.9.12`. A primeira computação durante uma transição
+passa sem patch, mas os seis bundles ainda falham no descarte reentrante sem
+ele. O patch local foi, portanto, rebaseado como
+`patches/solid-js@1.9.16.patch` e cobre apenas a limpeza de owners e
+cleanups; a suíte `solid-runtime.test.ts` passou com os sete cenários.
+
+`bun install --frozen-lockfile` não alterou a árvore. `opentui-spinner@0.0.7`
+continua com peers declarados para OpenTUI `^0.3.4`, mas é o release publicado
+mais recente e seu carregamento efetivo com `@opentui/solid@0.9.9` confirmou
+`extend`, `getComponentCatalogue` e `opentui-spinner/solid`. O peer permanece
+uma incompatibilidade declarada a reavaliar na Fase 3, junto da adaptação do
+registro do spinner; não houve duplicação de OpenTUI nem de Solid.
 
 ### Fase 3 — Adaptação da TUI e dos plugins
 
