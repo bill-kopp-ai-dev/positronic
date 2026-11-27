@@ -1,7 +1,7 @@
 # Plano 19 — Delegação V2 e subagentes em segundo plano
 
-**Prioridade alta · implementação pendente.** Adicionar delegação ao catálogo
-V2 de `opencode serve`. Uma sessão pai pode aguardar o resultado de uma tarefa
+**Implementado no checkout, com piloto pelo servidor aberto.** O catálogo V2
+inclui as ferramentas de delegação. Uma sessão pai pode aguardar o resultado de uma tarefa
 ou pedir explicitamente execução em segundo plano, receber um handle antes do
 término e continuar seu próprio trabalho. O vínculo, a autorização, o
 cancelamento e o resultado devem sobreviver à perda da resposta ou ao reinício
@@ -25,7 +25,8 @@ e uma filha ativa por pai. A Etapa 2 fecha o teto agregado do servidor e o prazo
 absoluto de execução. A Etapa 3 define o prazo de espera. Retomar uma filha com outra tarefa,
 delegação entre projetos, workspace explícito, execução distribuída, wake
 automático do pai, migração de baseline e painel novo da TUI ficam para trabalho
-posterior. O Plano 20 poderá consumir o contrato verificado de observação.
+posterior. O [Plano 23](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md) poderá
+consumir o contrato verificado de observação.
 
 ### Evidência dos Planos 15–18
 
@@ -287,9 +288,11 @@ Manter Schema, Core, Protocol, Server e Client nos sentidos de dependência
 do monorepo. Se o contrato público de Protocol ou Server HttpApi mudar,
 executar `bun run generate` em `packages/client`. A regeneração do SDK
 legado segue `./packages/sdk/js/script/build.ts` quando a API legada mudar.
-A TUI existente usa rotas de sessão legadas, inclusive para interromper a
-sessão pelo composer. Para qualificar uma interação da TUI com o V2,
-ligá-la explicitamente à superfície V2 do servidor. [Protocol V2](../../../packages/protocol/src/groups/session.ts) · [Rota de sessão da TUI](../../../packages/tui/src/routes/session/index.tsx) · [Plano 20](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md)
+O prompt normal da TUI já usa `POST /api/session/:sessionID/prompt`. O
+shell interativo, os comandos slash do servidor e a interrupção atual
+usam rotas legadas. Qualificar a delegação pelo caminho do prompt normal.
+Usar a operação do dono da delegação para cancelar uma filha vinculada
+quando a interface estiver disponível para o cliente. [Protocol V2](../../../packages/protocol/src/groups/session.ts) · [Compositor da TUI](../../../packages/tui/src/component/prompt/index.tsx) · [Plano 23](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md)
 
 ## Registro de execução
 
@@ -304,3 +307,10 @@ ligá-la explicitamente à superfície V2 do servidor. [Protocol V2](../../../pa
 | 2026-11-26 | Etapa 3 no checkout. Ferramentas `task` e `task_wait`.                                                               | O modo síncrono espera até 60 s, no máximo 10 min. O vencimento ou a interrupção pede cancelamento e devolve o estado observado. `background: true` devolve o handle depois da admissão. `admitted` é a entrada gravada antes de o runner entrar; `started` é a entrada do runner, inclusive com wake ainda não processado até esse marco. `task_wait` só observa. A admissão usa o message ID reservado, `resume: false` e `SessionV2.prompt`, que toma `SessionAdmission` e o placement da filha. Um `wake` segue a admissão nova. O executor global continua resolvendo a Location da filha. O prazo absoluto de 30 min vale nos dois modos. Provider suspenso: o pai recebe o handle e segue enquanto a filha está no provider; a espera síncrona vê a filha avançar; os dois modos observam `started`/`done`; o retry não cria segunda entrada. Bun 1.4.2 em `packages/core`: `test/session-delegation-tool.test.ts` 3/3, `test/session-delegation.test.ts` 8/8, `test/session-runner-tool-registry.test.ts` 18/18, `test/session-runner.test.ts` 109/109, `bun typecheck` limpo. A release instalada não foi qualificada.                                                                                                                                                                                                  |
 | 2026-11-26 | Etapa 7 no checkout. ADR 0059, guia operacional e tentativa de piloto HTTP V2.                                      | As regressões de `session-delegation-tool` exercitam provider controlado: handle antecipado, espera pelo mesmo recibo, resultado único e cancelamento por vencimento; o resultado terminal agora é entregue também no texto de ferramenta recebido pelo pai. IDs de intenção, pai, filha, entrada e resultado são preservados no recibo `session_delegation`; as contagens verificadas são uma admissão e um wake por filha, zero wakes do pai e uma chamada ao provider por turno. ADR 0059 e o guia registram vínculo, teto de autoridade, limites, ociosidade, desativação e recuperação. Não houve alteração de fonte incorporada, portanto catálogo não se aplica. Bun 1.4.2: `packages/core` `bun test test/session-delegation-tool.test.ts` passou e typecheck passou em Core e OpenCode. A suíte ampla `packages/opencode/test/server/httpapi-session.test.ts` teve 16/22 testes aprovados; as seis falhas retornam `UnknownError`/500 em caminhos V2 antes de alcançar o provider, inclusive no ensaio isolado de `opencode serve`. Logo, o fluxo de prompt não foi comprovado pela composição real do servidor e esta etapa continua aberta; a limitação deve ser resolvida antes de declarar o endpoint V2 operacional em uma release. |
 | 2026-11-26 | Revisão integral do delta do Plano 19.                                                                                | Corrigida a repetição exata da ferramenta `task`: o recibo reaproveita o prazo absoluto originalmente reservado, em vez de recalculá-lo e produzir conflito após a passagem do tempo. Corrigido também o registry: a execução de ferramenta da filha agora fornece ao guard as permissões atuais da filha e de seu pai, preservando a revalidação contra revogação em vez de encaminhar regras vazias. Cobertura adicionada para retry após o relógio avançar e para revogação entre admissão e dispatch. Core: 15 testes de delegação e typecheck aprovados; OpenCode: typecheck e 24 testes de goal aprovados. A suíte HTTP continua 16/22, conforme limitação acima. |
+
+Na revisão da TUI em `7eee6f1df709`, `bun test test/server/httpapi-session.test.ts --timeout 15000` em
+`packages/opencode`, com Bun 1.4.2 e HOME temporário, voltou a registrar
+16 aprovações e seis falhas. Incluem HTTP 500 em leituras e mutações de
+sessão e uma divergência no formato do erro esperado. A revisão confirma
+que a Etapa 7 segue aberta. O piloto de agenda tem resultado próprio no
+[registro do Plano 15](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md#integração-com-o-plano-19--2026-11-26).

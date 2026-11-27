@@ -1,10 +1,11 @@
 # Plano 15 — Agenda e destinos de prompt no V2
 
-**Prioridade alta · implementação pendente.** Permitir que uma agenda do
-Positronic entregue um prompt a uma sessão V2 existente do mesmo projeto,
-inclusive à sessão criadora quando elegível. A ocorrência fica rastreável
-desde a intenção até o resultado, mesmo se o servidor cair entre etapas.
-A segunda entrega acrescenta uma sessão filha por ocorrência.
+**Implementado no checkout, com qualificação aberta.** O plano começou
+pela entrega a uma sessão V2 existente do mesmo projeto. Após a integração
+com o Plano 19, o dispatcher usa a sessão selecionada como pai de uma filha
+por ocorrência de `wake_session` V2. O contrato do alvo ainda guarda um único
+`sessionID`, sem opção de execução direta nessa sessão. As ocorrências e seus
+recibos continuam consultáveis. [Integração e verificação atual](#integração-com-o-plano-19--2026-11-26)
 
 ## Entregas e dependências
 
@@ -438,6 +439,16 @@ considerada provada por esta revisão.
 ### Integração com o Plano 19 — 2026-11-26
 
 A Etapa 6 do Plano 19 faz a filha da ocorrência passar por `SessionDelegation.open` e `admit`, com o mesmo `childSessionID` e `messageID` derivados de `run.id`. O recibo em `schedule_v2_receipts` permanece a autoridade da ocorrência. O estágio `promoted` espera `promoted_seq` no inbox. Recovery de entrada já promovida não pede wake. Cancelamento do run usa `del_<run>` para a filha. Grants ficam no teto delegável. A revisão do goal do pai espera enquanto a delegação ocupa o slot. O piloto HTTP ocioso/ocupado desta fase não foi repetido nesta integração.
+
+Na revisão da TUI, o piloto em processo `V2 schedule pilot` foi reexecutado
+em `7eee6f1df709` com Bun 1.4.2 e HOME temporário. A criação e a consulta do
+run responderam. O run ocioso terminou em `failed` com
+`V2 delegation service is unavailable`, antes de provar a admissão na filha
+ou chegar ao cenário ocupado. O runtime depende de `SessionDelegation` e
+`SessionExecution` no mesmo grafo. A composição e o piloto precisam ser
+verificados antes de usar uma nova ocorrência V2 como evidência de ponta a
+ponta no painel. A matriz de restart e a qualificação da release instalada
+continuam abertas. [Runtime](../../../packages/opencode/src/schedule/runtime.ts) · [Piloto da agenda](../../../packages/opencode/test/server/httpapi-positronic-schedule.test.ts) · [Plano 23](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md)
 
 ## Verificações e registro de execução
 

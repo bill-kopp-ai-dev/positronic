@@ -17,8 +17,8 @@ depois. Cada consumidor verifica a própria autorização. O
 [Plano 19](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) pode reusar as
 distinções de estado e de entrega que sirvam a sessões; o ciclo de vida da
 filha continua com o coordenador V2. O
-[Plano 20](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) consome as operações
-depois; este plano não desenha o painel.
+[Plano 23](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md) consome as operações quando
+estiverem disponíveis e qualificadas para o cliente.
 
 ## Entregas e dependências
 

@@ -11,34 +11,43 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 A numeração expressa precedência recomendada quando há dependência; trabalho independente pode avançar. O escopo e as dependências efetivas estão em cada plano. A existência de uma build ou instalador não prova qualificação geral ou estado de um deployment.
 
-## Implementações planejadas a partir da avaliação OpenCode
+## Planos da avaliação OpenCode
 
-Os seis planos selecionados a partir do [relatório de 25 de novembro](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md) seguem do 15 ao 20, após o Plano 14. A coluna de número anterior permite localizar decisões registradas antes da revisão conjunta.
+O relatório de 25 de novembro registra a avaliação que deu origem aos Planos 15–20. A coluna de número anterior permite localizar as decisões da avaliação. O quadro distingue o que os produtores entregaram no checkout e as verificações que ainda condicionam a integração com a TUI. [Avaliação de 25 de novembro](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md)
 
-| Plano atual | Número anterior | Primeira entrega e dependências |
+| Plano atual | Número anterior | Estado e dependência para a TUI |
 | --- | --- | --- |
-| [15 — Agenda e destinos V2](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) | 16 | Entrega a sessão V2 existente do mesmo projeto e recibos de agenda. A etapa de destino em sessão filha aguarda o vínculo do Plano 19. |
-| [16 — Continuação de goals](16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) | 19 | Contexto e contabilidade do goal no V2, seguidos de revisão optante com orçamento. O piloto usa sessão sem trabalho pendente em segundo plano. |
-| [17 — Shell após a espera interativa](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) | 20 | Um build ou teste longo continua sob supervisão, com consulta, cancelamento e resultado durável. |
-| [18 — Comandos fixos agendados](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) | 21 | Um comando aprovado roda no horário sem chamada ao modelo. Depende do contrato de recibos do Plano 15 e do supervisor qualificado no Plano 17. |
-| [19 — Subagentes V2 em segundo plano](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) | 22 | Uma filha reporta ao pai com vínculo durável e cancelamento. Depende da base de sessões V2 e pode avançar em paralelo com a fase inicial do Plano 15. |
-| [20 — Melhorias da TUI](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | 25 | Iniciar após a implementação dos Planos 15–19, incluindo o destino em filha. Dentro do plano, começar pelas correções de uso diário. Painel consome APIs existentes e abas dependem de medição de retenção. |
+| [15 — Agenda e destinos V2](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) | 16 | Workshop e histórico HTTP disponíveis. O dispatcher V2 atual usa o alvo como pai de uma filha por ocorrência. O piloto reexecutado após a integração do Plano 19 falhou na composição do servidor da fixture. Compatibilidade com a release anterior e qualificação instalada continuam abertas. |
+| [16 — Continuação de goals](16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) | 19 | Revisão optante e contabilidade no V2, com leitura de estado no Goal Workshop. A integração do Plano 19 adia a revisão enquanto uma delegação ocupa o slot do pai. |
+| [17 — Shell após a espera interativa](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) | 20 | Supervisor, recibo durável e ferramentas da sessão dona implementados e verificados em fixtures. A TUI ainda precisa de operações de servidor próprias para observar e cancelar. |
+| [18 — Comandos fixos agendados](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) | 21 | Execução pelo supervisor implementada, com histórico no Workshop e cancelamento pela agenda via HTTP e CLI. A ocorrência tem dono de agenda e dispensa sessão e modelo. |
+| [19 — Subagentes V2 em segundo plano](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) | 22 | Vínculo, ferramentas e recuperação implementados no Core e exercitados em fixtures. O piloto pelo servidor continua aberto, e a delegação geral ainda precisa de consulta e cancelamento para a TUI. |
+
+### Planos da TUI
+
+| Plano | Primeira entrega e dependências |
+| --- | --- |
+| [20 — Correções de uso diário da TUI](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | Rascunho, colagem e rolagem na base do Plano 21. Permissões, busca por ID, diálogos e reprodução de `/models` podem avançar durante a migração. Era o Plano 25 na avaliação. |
+| [21 — Migração para OpenTUI 0.9.9](21-POSITRONIC_OPENTUI_UPGRADE_PLAN.md) | Qualificar a TUI existente e a build nativa com Bun 1.4.2. Comparar com a base atual sem esperar pela qualificação pendente dos produtores. |
+| [22 — Histórico agrupado](22-POSITRONIC_TUI_GROUPED_HISTORY_PLAN.md) | Piloto optante sobre a projeção reconciliada após o Plano 21. Reusar o comportamento de âncora do Plano 20. |
+| [23 — Painel de atividades](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md) | Piloto visual na base do Plano 21 com leitura de agenda e goal. Inbox, shell, delegação e ações entram conforme cada operação do servidor for qualificada. |
+| [24 — Abas de sessão](24-POSITRONIC_TUI_SESSION_TABS_PLAN.md) | Medir retenção e reidratação na base do Plano 21. Reusar navegação, identidade do compositor e permissões do Plano 20. Indicadores por fonte dependem dos sinais qualificados no Plano 23. |
 
 ### Ordem de execução e integração
 
-1. Iniciar pelo Plano 15 até entrega à sessão existente. Os Planos 16, 17 e 19 podem progredir em paralelo com essa etapa. Coordenar mudanças na promoção do inbox em 15 e 16 antes de integrar seus pilotos.
-2. Implementar o Plano 18 depois dos recibos do Plano 15 e da qualificação do supervisor do Plano 17. Concluir o destino em sessão filha no Plano 15 assim que o Plano 19 entregar e verificar o vínculo durável. Essas duas entregas podem avançar em paralelo.
-3. Iniciar o Plano 20 após os cinco anteriores. Qualificar separadamente as correções de interação, o agrupamento, o painel e as abas.
+1. Iniciar a migração do Plano 21 e os recortes independentes do Plano 20. Preparar os contratos e as fixtures do painel em paralelo.
+2. Na base do Plano 21, implementar compositor e rolagem do Plano 20. Usar a mesma validação de destino para busca, painel e abas. Pilotar histórico agrupado e abas com as medições previstas em seus planos.
+3. Integrar a leitura de agenda e goal no Plano 23 e qualificar cada fonte adicional pelo servidor. Tratar as falhas dos fluxos V2 nos respectivos produtores antes de qualificar essas operações na interface. As abas podem usar metadados antes de receber indicadores do painel.
 
 ### Contratos e verificações em comum
 
-- Usar `opencode serve` como autoridade. Em cada piloto V2, demonstrar o fluxo pelo endpoint ou consumidor de produto selecionado e identificar o runner que realmente executou. Planejar a ligação ao cliente quando a superfície atual usar a sessão legada.
+- Usar `opencode serve` como autoridade e identificar o runner de cada operação testada. O compositor normal já usa o V2. Shell interativo, comandos slash do servidor e interrupção na rota atual usam APIs legadas. O sync combina a leitura e os eventos dos dois caminhos.
 - Preservar a origem das entradas na admissão, na promoção do inbox e na autorização de ferramentas. O Plano 15 define os recibos de agenda e vincula ocorrências a entradas de sessão. O Plano 16 controla a decisão e o orçamento do goal. O Plano 17 supervisiona o processo e registra seu resultado. O Plano 18 vincula a ocorrência de comando fixo à aprovação e ao processo. O Plano 19 mantém o vínculo entre sessões e a entrega ao pai. A TUI consulta cada fonte pela identidade emitida pelo servidor.
 - Distinguir intenção registrada, admissão ou lançamento, término da operação e entrega do resultado. Reconciliar pela identidade original após resposta perdida. A mesma identidade com payload diferente é conflito. Efeitos de resultado incerto ficam disponíveis para revisão e exigem uma base explícita para qualquer nova execução.
 - Seguir a [ADR 0001](../decisions/0001-fork-strategy.md) na incorporação por SHA. Registrar origem, ensaio isolado e adaptação. Para fontes incorporadas, regenerar e verificar o catálogo e associar a ADR da família. Preservar identidade Effect e domínio do lockfile.
-- Usar Bun 1.4.2. Rodar testes e `bun typecheck` dos packages afetados a partir dos diretórios respectivos. Rodar a verificação de arquitetura quando o delta afetar fontes incorporadas, catálogo ou fronteiras. Após mudança pública de Protocol ou Server HttpApi, executar `bun run generate` em `packages/client`. Para mudança na API legada, regenerar pelo `./packages/sdk/js/script/build.ts`.
+- Usar Bun 1.4.2. Rodar testes e `bun typecheck` dos packages afetados a partir dos diretórios respectivos. Rodar a verificação de arquitetura quando o delta afetar fontes incorporadas, catálogo ou fronteiras. Após mudança pública de Protocol ou Server HttpApi, executar `bun run generate` em `packages/client`. Regenerar o SDK JS pelo `./packages/sdk/js/script/build.ts` quando mudar o contrato consumido por esse SDK. A TUI também usa `api.request` para o grupo Positronic, com adaptadores que precisam acompanhar o contrato entregue.
 - Usar fixtures isoladas e efeitos observáveis inofensivos para testar falhas, retries e concorrência. Registrar o que foi comprovado no checkout, em fixture e, quando a instalação estiver no escopo, na release nativa identificada. Aplicar o procedimento do AGENTS.md para substituir uma release e reabrir a TUI nos fluxos afetados.
-- Nos planos abaixo, os estados e nomes de interfaces ainda em desenho descrevem comportamento esperado. Fechar seus schemas e ADRs no plano que possui o contrato, mantendo compatibilidade com dados existentes.
+- Nos planos, os estados e nomes de interfaces ainda em desenho descrevem comportamento esperado. Fechar seus schemas e ADRs no plano que possui o contrato, mantendo compatibilidade com dados existentes.
 
 ## Encerramentos e limites
 
