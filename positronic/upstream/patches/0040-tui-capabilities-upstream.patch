@@ -863,10 +863,10 @@ index 099fa9d83eb71edda0af9907a783233216affdab..e809eda7a2d68d5226485e99f4daae3d
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30c77afa7c 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd9e99b15d 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
-@@ -24,15 +24,18 @@ import { useSDK } from "../../context/sdk"
+@@ -24,15 +24,19 @@ import { useSDK } from "../../context/sdk"
  import { useRoute } from "../../context/route"
  import { useProject } from "../../context/project"
  import { useSync } from "../../context/sync"
@@ -881,13 +881,14 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
 +import { createHistoryNavigation, usePromptHistory, type PromptInfo } from "../../prompt/history"
  import { computePromptTraits } from "../../prompt/traits"
 -import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
++import { createPromptAdmission } from "../../prompt/admission"
 +import { expandSelectedPastedText, expandTrackedPastedText, pastedTextPart, preparePromptPayload, reconcilePromptParts, restoreEditedMentions, trackedPastedTextRanges } from "../../prompt/part"
 +import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
 +import { usePlacement } from "../../context/placement"
  import { usePromptStash } from "../../prompt/stash"
  import { DialogStash } from "../dialog-stash"
  import { type AutocompleteRef, Autocomplete } from "./autocomplete"
-@@ -51,15 +54,29 @@ import { createFadeIn } from "../../util/signal"
+@@ -51,15 +55,29 @@ import { createFadeIn } from "../../util/signal"
  import { DialogSkill } from "../dialog-skill"
  import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
  import { useArgs } from "../../context/args"
@@ -918,7 +919,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
  export type PromptProps = {
    sessionID?: string
    visible?: boolean
-@@ -145,6 +162,7 @@ export function Prompt(props: PromptProps) {
+@@ -145,6 +163,7 @@ export function Prompt(props: PromptProps) {
    let anchor: BoxRenderable
    const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
  
@@ -926,7 +927,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -153,15 +171,18 @@ export function Prompt(props: PromptProps) {
+@@ -153,15 +172,19 @@ export function Prompt(props: PromptProps) {
    const terminalEnvironment = useTuiTerminalEnvironment()
    const clipboard = useClipboard()
    const sdk = useSDK()
@@ -942,10 +943,11 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
    const status = createMemo(() => sync.data.session_status?.[props.sessionID ?? ""] ?? { type: "idle" })
    const history = usePromptHistory()
 +  const historyNavigation = createHistoryNavigation(history.entries)
++  const promptAdmission = createPromptAdmission<ReturnType<typeof preparePromptPayload>, PromptInfo>()
    const stash = usePromptStash()
    const keymap = useOpencodeKeymap()
    const agentShortcut = useCommandShortcut("agent.cycle")
-@@ -209,6 +230,12 @@ export function Prompt(props: PromptProps) {
+@@ -209,6 +232,12 @@ export function Prompt(props: PromptProps) {
    const [auto, setAuto] = createSignal<AutocompleteRef>()
    const workspace = usePromptWorkspace(props.sessionID)
    const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
@@ -958,7 +960,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -232,6 +259,7 @@ export function Prompt(props: PromptProps) {
+@@ -232,6 +261,7 @@ export function Prompt(props: PromptProps) {
    const agentStyleId = syntax().getStyleId("extmark.agent")!
    const pasteStyleId = syntax().getStyleId("extmark.paste")!
    let promptPartTypeId = 0
@@ -966,7 +968,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
    const event = useEvent()
  
    event.on("tui.prompt.append", (evt, { workspace }) => {
-@@ -241,7 +269,6 @@ export function Prompt(props: PromptProps) {
+@@ -241,7 +271,6 @@ export function Prompt(props: PromptProps) {
      setTimeout(() => {
        // setTimeout is a workaround and needs to be addressed properly
        if (!input || input.isDestroyed) return
@@ -974,7 +976,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
        input.gotoBufferEnd()
        renderer.requestRender()
      }, 0)
-@@ -300,8 +327,10 @@ export function Prompt(props: PromptProps) {
+@@ -300,8 +329,10 @@ export function Prompt(props: PromptProps) {
  
    createEffect(
      on(
@@ -986,7 +988,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
          setStore("placeholder", randomIndex(list().length))
        },
        { defer: true },
-@@ -315,7 +344,7 @@ export function Prompt(props: PromptProps) {
+@@ -315,7 +346,7 @@ export function Prompt(props: PromptProps) {
      const msg = lastUserMessage()
  
      if (sessionID !== syncedSessionID) {
@@ -995,7 +997,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
  
        syncedSessionID = sessionID
  
-@@ -324,10 +353,6 @@ export function Prompt(props: PromptProps) {
+@@ -324,10 +355,6 @@ export function Prompt(props: PromptProps) {
        if (msg.agent && isPrimaryAgent) {
          // Keep command line --agent if specified.
          if (!args.agent) local.agent.set(msg.agent)
@@ -1006,7 +1008,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
        }
      }
    })
-@@ -429,17 +454,12 @@ export function Prompt(props: PromptProps) {
+@@ -429,17 +456,12 @@ export function Prompt(props: PromptProps) {
            dialog.clear()
  
            // replace summarized text parts with the actual text
@@ -1027,7 +1029,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
              renderer,
              value,
              cwd:
-@@ -447,60 +467,14 @@ export function Prompt(props: PromptProps) {
+@@ -447,60 +469,14 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -1092,7 +1094,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
  
            setStore("prompt", {
              input: normalized,
-@@ -509,7 +483,7 @@ export function Prompt(props: PromptProps) {
+@@ -509,7 +485,7 @@ export function Prompt(props: PromptProps) {
              parts: updatedNonTextParts,
            })
            restoreExtmarksFromParts(updatedNonTextParts)
@@ -1101,7 +1103,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
          },
        },
        {
-@@ -599,6 +573,8 @@ export function Prompt(props: PromptProps) {
+@@ -599,6 +575,8 @@ export function Prompt(props: PromptProps) {
        input.gotoBufferEnd()
      },
      reset() {
@@ -1110,7 +1112,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
        input.clear()
        input.extmarks.clear()
        setStore("prompt", {
-@@ -657,6 +633,7 @@ export function Prompt(props: PromptProps) {
+@@ -657,6 +635,7 @@ export function Prompt(props: PromptProps) {
  
    function restoreExtmarksFromParts(parts: PromptInfo["parts"]) {
      input.extmarks.clear()
@@ -1118,7 +1120,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
      setStore("extmarkToPartIndex", new Map())
  
      parts.forEach((part, partIndex) => {
-@@ -701,36 +678,14 @@ export function Prompt(props: PromptProps) {
+@@ -701,36 +680,14 @@ export function Prompt(props: PromptProps) {
  
    function syncExtmarksWithPromptParts() {
      const allExtmarks = input.extmarks.getAllForTypeId(promptPartTypeId)
@@ -1162,7 +1164,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
    }
  
    const stashCommands = createMemo(() =>
-@@ -877,13 +832,16 @@ export function Prompt(props: PromptProps) {
+@@ -877,13 +834,16 @@ export function Prompt(props: PromptProps) {
                return false
              }
  
@@ -1185,7 +1187,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
            },
          },
        ],
-@@ -913,13 +871,16 @@ export function Prompt(props: PromptProps) {
+@@ -913,13 +873,16 @@ export function Prompt(props: PromptProps) {
                return false
              }
  
@@ -1208,7 +1210,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
            },
          },
        ],
-@@ -958,6 +919,90 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +921,90 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -1299,7 +1301,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -965,8 +1010,12 @@ export function Prompt(props: PromptProps) {
+@@ -965,8 +1012,12 @@ export function Prompt(props: PromptProps) {
        void exit()
        return true
      }
@@ -1313,7 +1315,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
        void promptModelWarning()
        return false
      }
-@@ -987,76 +1036,126 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1038,128 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
@@ -1449,6 +1451,8 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
 -        return [{ start: extmark.start, end: extmark.end, text: part.text }]
 -      }),
 -    )
++    let admittedDraft: PromptInfo | undefined
++    let admissionFingerprint: string | undefined
 +    const pastedTextRanges = trackedPastedTextRanges(capturedPromptParts, capturedPromptInput)
 +    const inputText = expandTrackedPastedText(capturedPromptInput, pastedTextRanges)
  
@@ -1488,7 +1492,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1068,17 +1167,15 @@ export function Prompt(props: PromptProps) {
+@@ -1068,17 +1171,15 @@ export function Prompt(props: PromptProps) {
          command: inputText,
        })
        setStore("mode", "normal")
@@ -1511,7 +1515,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,38 +1188,38 @@ export function Prompt(props: PromptProps) {
+@@ -1091,57 +1192,82 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -1535,47 +1539,79 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
 -          { throwOnError: true },
 -        )
 -        .catch((error) => {
--          toast.show({
--            title: "Failed to send prompt",
++      const payload = preparePromptPayload(capturedPromptInput, capturedPromptParts, editorParts[0]?.text)
++      const fingerprint = JSON.stringify({ input: capturedPromptInput, parts: capturedPromptParts, mode: capturedMode })
++      let admission = promptAdmission.begin({
++        sessionID,
++        messageID: homeCreation?.messageID ?? createPromptMessageID(),
++        payload,
++        fingerprint,
++        draft: { input: capturedPromptInput, parts: capturedPromptParts, mode: capturedMode },
++      })
++      while (true) {
++        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("admitting")
++        try {
++          const response = await sdk.request(`/api/session/${encodeURIComponent(admission.attempt.sessionID)}/prompt`, {
++            method: "POST",
++            headers: { "content-type": "application/json" },
++            body: JSON.stringify({ id: admission.attempt.messageID, prompt: admission.attempt.payload, resume: true }),
++          })
++          if (!response.ok) throw new Error(`prompt admission failed (${response.status})`)
++        } catch (error) {
++          if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
+           toast.show({
+             title: "Failed to send prompt",
 -            message: errorMessage(error),
--            variant: "error",
--          })
-+      const promptID = homeCreation?.messageID ?? createPromptMessageID()
-+      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("admitting")
-+      try {
-+        const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID!)}/prompt`, {
-+          method: "POST",
-+          headers: { "content-type": "application/json" },
-+          body: JSON.stringify({
-+            id: promptID,
-+            prompt: preparePromptPayload(capturedPromptInput, capturedPromptParts, editorParts[0]?.text),
-+            resume: true,
-+          }),
++            message: `${errorMessage(error)}. Retry this same prompt to reconcile it.`,
+             variant: "error",
+           })
++          move.finishSubmit()
++          return false
++        }
++        promptAdmission.accept(admission.attempt)
++        if (admission.matches) {
++          admittedDraft = admission.attempt.draft
++          admissionFingerprint = admission.attempt.fingerprint
++          break
++        }
++        history.append(admission.attempt.draft)
++        admission = promptAdmission.begin({
++          sessionID,
++          messageID: createPromptMessageID(),
++          payload,
++          fingerprint,
++          draft: { input: capturedPromptInput, parts: capturedPromptParts, mode: capturedMode },
          })
-+        if (!response.ok) throw new Error(`prompt admission failed (${response.status})`)
-+        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("delivered")
-+      } catch (error) {
-+        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
-+        toast.show({
-+          title: "Failed to send prompt",
-+          message: `${errorMessage(error)}. Retry this same prompt to reconcile it.`,
-+          variant: "error",
-+        })
-+        move.finishSubmit()
-+        return false
 +      }
++      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("delivered")
        if (editorParts.length > 0) editor.markSelectionSent()
      }
-     history.append({
-       ...store.prompt,
-       mode: currentMode,
-     })
+-    history.append({
+-      ...store.prompt,
+-      mode: currentMode,
+-    })
+-    input.extmarks.clear()
+-    setStore("prompt", {
+-      input: "",
+-      parts: [],
+-    })
+-    setStore("extmarkToPartIndex", new Map())
++    history.append(admittedDraft ?? { input: capturedPromptInput, parts: capturedPromptParts, mode: currentMode })
 +    historyNavigation.reset()
-+    removedParts.clear()
-     input.extmarks.clear()
-     setStore("prompt", {
-       input: "",
-@@ -1134,10 +1231,13 @@ export function Prompt(props: PromptProps) {
++    const draftUnchanged =
++      !admissionFingerprint ||
++      admissionFingerprint === JSON.stringify({ input: store.prompt.input, parts: unwrap(store.prompt.parts), mode: store.mode })
++    if (draftUnchanged) {
++      removedParts.clear()
++      input.extmarks.clear()
++      setStore("prompt", {
++        input: "",
++        parts: [],
++      })
++      setStore("extmarkToPartIndex", new Map())
++    }
+     props.onSubmit?.()
+ 
      // temporary hack to make sure the message is sent
      if (!props.sessionID) {
        if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
@@ -1590,7 +1626,12 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
          })
        }, 50)
      }
-@@ -1164,17 +1264,7 @@ export function Prompt(props: PromptProps) {
+-    input.clear()
++    if (draftUnchanged) input.clear()
+     if (finishMoveProgress) move.finishSubmit()
+     return true
+   }
+@@ -1164,17 +1290,7 @@ export function Prompt(props: PromptProps) {
      setStore(
        produce((draft) => {
          const partIndex = draft.prompt.parts.length
@@ -1609,7 +1650,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
          draft.extmarkToPartIndex.set(extmarkId, partIndex)
        }),
      )
-@@ -1216,7 +1306,6 @@ export function Prompt(props: PromptProps) {
+@@ -1216,7 +1332,6 @@ export function Prompt(props: PromptProps) {
  
      setTimeout(() => {
        if (!input || input.isDestroyed) return
@@ -1617,7 +1658,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
        renderer.requestRender()
      }, 0)
    }
-@@ -1270,6 +1359,8 @@ export function Prompt(props: PromptProps) {
+@@ -1270,6 +1385,8 @@ export function Prompt(props: PromptProps) {
    }
  
    function clearPrompt() {
@@ -1626,7 +1667,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
      if (store.prompt.input.trim().length >= DRAFT_RETENTION_MIN_CHARS || store.prompt.parts.length > 0) {
        history.append({
          ...store.prompt,
-@@ -1421,7 +1512,11 @@ export function Prompt(props: PromptProps) {
+@@ -1421,7 +1538,11 @@ export function Prompt(props: PromptProps) {
                ref={(r: TextareaRenderable) => {
                  input = r
                  Object.assign(r, {
@@ -1639,7 +1680,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30
                  })
                  setInputTarget(r)
                  if (promptPartTypeId === 0) {
-@@ -1714,3 +1809,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1835,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }

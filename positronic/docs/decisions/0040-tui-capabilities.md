@@ -234,3 +234,13 @@ alterados. Cópia expande apenas marcadores inteiros na seleção. Na volta do
 editor externo, índices de texto são convertidos em células do OpenTUI;
 tabulações ocupam duas células. O envio usa um snapshot das partes capturado
 antes das operações assíncronas. A evidência e os limites constam no Plano 21.
+
+## Adendo — admissão idempotente do compositor
+
+Antes da admissão normal, o compositor associa o snapshot do rascunho a uma
+tentativa pendente com sessão, message ID e payload imutáveis. Uma resposta
+perdida repete a mesma tentativa. Se o rascunho foi editado, a TUI primeiro
+reconcilia a tentativa pendente e então admite a edição com um novo message ID;
+a limpeza só ocorre quando o snapshot confirmado ainda é o rascunho atual.
+Shell e comandos legados preservam seus fluxos próprios. O Plano 21 registra a
+simulação e os limites da verificação.

@@ -18332,6 +18332,38 @@ index 0000000000000000000000000000000000000000..5bcfe193cac4d6eee2be70397bedace6
 +  if (status >= 500) return "placement-persistence-unavailable"
 +  return `${status} ${statusText}`
 +}
+diff --git c/packages/tui/src/prompt/admission.ts i/packages/tui/src/prompt/admission.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..483dc57725d291e499326ed974dfdddc72106fe4
+--- /dev/null
++++ i/packages/tui/src/prompt/admission.ts
+@@ -0,0 +1,26 @@
++export type PromptAdmission<T, Draft> = {
++  sessionID: string
++  messageID: string
++  payload: T
++  fingerprint: string
++  draft: Draft
++}
++
++export function createPromptAdmission<T, Draft>() {
++  let pending: PromptAdmission<T, Draft> | undefined
++
++  return {
++    begin(input: PromptAdmission<T, Draft>) {
++      if (!pending) {
++        pending = input
++        return { attempt: input, retry: false, matches: true }
++      }
++      if (pending.sessionID !== input.sessionID) return { attempt: pending, retry: true, matches: false }
++      return { attempt: pending, retry: true, matches: pending.fingerprint === input.fingerprint }
++    },
++    accept(input: PromptAdmission<T, Draft>) {
++      if (pending?.messageID === input.messageID) pending = undefined
++    },
++    pending: () => pending,
++  }
++}
 diff --git c/packages/tui/src/routes/projects-navigator.tsx i/packages/tui/src/routes/projects-navigator.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..c268981d13df67f4e8c047ea0c798d40245eef4b
@@ -37710,3 +37742,55 @@ index 0000000000000000000000000000000000000000..aeb224ab68e6186d991da25797df1acb
 +    },
 +  } as ReturnType<typeof useSync>
 +}
+diff --git c/packages/tui/test/prompt/admission.test.ts i/packages/tui/test/prompt/admission.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd0dfcf931fccb146d02fc546a922a563213ff2a
+--- /dev/null
++++ i/packages/tui/test/prompt/admission.test.ts
+@@ -0,0 +1,46 @@
++import { describe, expect, test } from "bun:test"
++import { createPromptAdmission } from "../../src/prompt/admission"
++
++const attempt = (messageID: string, payload = { text: "first" }) => ({
++  sessionID: "ses_1",
++  messageID,
++  payload,
++  fingerprint: JSON.stringify(payload),
++  draft: { input: payload.text },
++})
++
++describe("prompt admission", () => {
++  test("retries an uncertain admission with its original ID and payload", async () => {
++    const admission = createPromptAdmission<{ text: string }, { input: string }>()
++    const requests: { id: string; payload: { text: string } }[] = []
++    const send = async (input: ReturnType<typeof attempt>) => {
++      requests.push({ id: input.messageID, payload: input.payload })
++      if (requests.length === 1) throw new Error("response lost")
++    }
++
++    const first = admission.begin(attempt("msg_1"))
++    await expect(send(first.attempt)).rejects.toThrow("response lost")
++    const retry = admission.begin(attempt("msg_2"))
++    expect(retry).toEqual({ attempt: attempt("msg_1"), retry: true, matches: true })
++    await send(retry.attempt)
++    admission.accept(retry.attempt)
++
++    expect(requests).toEqual([
++      { id: "msg_1", payload: { text: "first" } },
++      { id: "msg_1", payload: { text: "first" } },
++    ])
++    expect(admission.pending()).toBeUndefined()
++  })
++
++  test("reconciles the prior attempt before admitting an edited draft", () => {
++    const admission = createPromptAdmission<{ text: string }, { input: string }>()
++    const first = admission.begin(attempt("msg_1"))
++    const retry = admission.begin(attempt("msg_2", { text: "edited" }))
++    expect(retry.attempt).toEqual(first.attempt)
++    expect(retry.matches).toBe(false)
++    admission.accept(retry.attempt)
++
++    const edited = admission.begin(attempt("msg_2", { text: "edited" }))
++    expect(edited).toEqual({ attempt: attempt("msg_2", { text: "edited" }), retry: false, matches: true })
++  })
++})

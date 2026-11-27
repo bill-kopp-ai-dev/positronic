@@ -55,11 +55,22 @@ requisição efetiva do compositor em fixture integrada para fechar o critério.
 
 ### Fase 3 — Admissão e recuperação do envio
 
-- [ ] No fluxo de envio normal, associar o rascunho submetido ao message ID antes da chamada. Hoje, o fluxo da home pode reaproveitar seu ID reservado, mas um novo envio na sessão aberta gera outro ID mesmo após mostrar a mensagem de retry do mesmo prompt. Em caso de resposta perdida, reconciliar a mesma tentativa com o mesmo ID e payload antes de limpar o rascunho ou mudar a rolagem. Uma edição do payload inicia outra intenção depois de reconciliar a anterior. Reusar a proteção atual contra envios simultâneos.
+- [x] No fluxo de envio normal, associar o rascunho submetido ao message ID antes da chamada. Hoje, o fluxo da home pode reaproveitar seu ID reservado, mas um novo envio na sessão aberta gera outro ID mesmo após mostrar a mensagem de retry do mesmo prompt. Em caso de resposta perdida, reconciliar a mesma tentativa com o mesmo ID e payload antes de limpar o rascunho ou mudar a rolagem. Uma edição do payload inicia outra intenção depois de reconciliar a anterior. Reusar a proteção atual contra envios simultâneos.
 
 **Critérios de conclusão**
 
-- [ ] Simular admissão com resposta perdida e conferir que o retry preserva ID e payload e resulta em uma única entrada.
+- [x] Simular admissão com resposta perdida e conferir que o retry preserva ID e payload e resulta em uma única entrada.
+
+Execução no checkout sobre `f66538161`, com Bun 1.4.2: o compositor mantém
+uma tentativa pendente normal antes da requisição, inclusive o snapshot para o
+histórico. A simulação perde a primeira resposta, confirma que o retry usa o
+mesmo message ID e payload e deixa uma única admissão; outra simulação reconcilia
+a tentativa anterior antes de gerar uma identidade para o rascunho editado.
+Uma edição durante a requisição confirmada não é limpa. `bun test test/prompt`
+(32 testes) e `bun typecheck` passaram em `packages/tui`. A prova usa o
+adaptador de admissão e a ligação inspecionada no compositor; não reproduz uma
+perda de transporte contra `opencode serve` instalado. A pendência de fixture
+integrada da Fase 2 permanece separada.
 
 ### Fase 4 — Rolagem no envio e no streaming
 

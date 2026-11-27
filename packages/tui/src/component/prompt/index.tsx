@@ -33,6 +33,7 @@ import { promptOffsetWidth } from "../../prompt/display"
 import { createStore, produce, unwrap } from "solid-js/store"
 import { createHistoryNavigation, usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
+import { createPromptAdmission } from "../../prompt/admission"
 import { expandSelectedPastedText, expandTrackedPastedText, pastedTextPart, preparePromptPayload, reconcilePromptParts, restoreEditedMentions, trackedPastedTextRanges } from "../../prompt/part"
 import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
 import { usePlacement } from "../../context/placement"
@@ -183,6 +184,7 @@ export function Prompt(props: PromptProps) {
   const status = createMemo(() => sync.data.session_status?.[props.sessionID ?? ""] ?? { type: "idle" })
   const history = usePromptHistory()
   const historyNavigation = createHistoryNavigation(history.entries)
+  const promptAdmission = createPromptAdmission<ReturnType<typeof preparePromptPayload>, PromptInfo>()
   const stash = usePromptStash()
   const keymap = useOpencodeKeymap()
   const agentShortcut = useCommandShortcut("agent.cycle")
@@ -1140,6 +1142,8 @@ export function Prompt(props: PromptProps) {
       }
     }
 
+    let admittedDraft: PromptInfo | undefined
+    let admissionFingerprint: string | undefined
     const pastedTextRanges = trackedPastedTextRanges(capturedPromptParts, capturedPromptInput)
     const inputText = expandTrackedPastedText(capturedPromptInput, pastedTextRanges)
 
@@ -1188,44 +1192,66 @@ export function Prompt(props: PromptProps) {
       })
     } else {
       move.startSubmit()
-      const promptID = homeCreation?.messageID ?? createPromptMessageID()
-      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("admitting")
-      try {
-        const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID!)}/prompt`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            id: promptID,
-            prompt: preparePromptPayload(capturedPromptInput, capturedPromptParts, editorParts[0]?.text),
-            resume: true,
-          }),
+      const payload = preparePromptPayload(capturedPromptInput, capturedPromptParts, editorParts[0]?.text)
+      const fingerprint = JSON.stringify({ input: capturedPromptInput, parts: capturedPromptParts, mode: capturedMode })
+      let admission = promptAdmission.begin({
+        sessionID,
+        messageID: homeCreation?.messageID ?? createPromptMessageID(),
+        payload,
+        fingerprint,
+        draft: { input: capturedPromptInput, parts: capturedPromptParts, mode: capturedMode },
+      })
+      while (true) {
+        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("admitting")
+        try {
+          const response = await sdk.request(`/api/session/${encodeURIComponent(admission.attempt.sessionID)}/prompt`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id: admission.attempt.messageID, prompt: admission.attempt.payload, resume: true }),
+          })
+          if (!response.ok) throw new Error(`prompt admission failed (${response.status})`)
+        } catch (error) {
+          if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
+          toast.show({
+            title: "Failed to send prompt",
+            message: `${errorMessage(error)}. Retry this same prompt to reconcile it.`,
+            variant: "error",
+          })
+          move.finishSubmit()
+          return false
+        }
+        promptAdmission.accept(admission.attempt)
+        if (admission.matches) {
+          admittedDraft = admission.attempt.draft
+          admissionFingerprint = admission.attempt.fingerprint
+          break
+        }
+        history.append(admission.attempt.draft)
+        admission = promptAdmission.begin({
+          sessionID,
+          messageID: createPromptMessageID(),
+          payload,
+          fingerprint,
+          draft: { input: capturedPromptInput, parts: capturedPromptParts, mode: capturedMode },
         })
-        if (!response.ok) throw new Error(`prompt admission failed (${response.status})`)
-        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("delivered")
-      } catch (error) {
-        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
-        toast.show({
-          title: "Failed to send prompt",
-          message: `${errorMessage(error)}. Retry this same prompt to reconcile it.`,
-          variant: "error",
-        })
-        move.finishSubmit()
-        return false
       }
+      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("delivered")
       if (editorParts.length > 0) editor.markSelectionSent()
     }
-    history.append({
-      ...store.prompt,
-      mode: currentMode,
-    })
+    history.append(admittedDraft ?? { input: capturedPromptInput, parts: capturedPromptParts, mode: currentMode })
     historyNavigation.reset()
-    removedParts.clear()
-    input.extmarks.clear()
-    setStore("prompt", {
-      input: "",
-      parts: [],
-    })
-    setStore("extmarkToPartIndex", new Map())
+    const draftUnchanged =
+      !admissionFingerprint ||
+      admissionFingerprint === JSON.stringify({ input: store.prompt.input, parts: unwrap(store.prompt.parts), mode: store.mode })
+    if (draftUnchanged) {
+      removedParts.clear()
+      input.extmarks.clear()
+      setStore("prompt", {
+        input: "",
+        parts: [],
+      })
+      setStore("extmarkToPartIndex", new Map())
+    }
     props.onSubmit?.()
 
     // temporary hack to make sure the message is sent
@@ -1241,7 +1267,7 @@ export function Prompt(props: PromptProps) {
         })
       }, 50)
     }
-    input.clear()
+    if (draftUnchanged) input.clear()
     if (finishMoveProgress) move.finishSubmit()
     return true
   }
