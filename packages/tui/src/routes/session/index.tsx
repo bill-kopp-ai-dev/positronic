@@ -84,6 +84,9 @@ import { usePathFormatter } from "../../context/path-format"
 import { LocationProvider } from "../../context/location"
 import { createSessionSubmitHandler } from "./submit-scroll"
 import { permissionSessionIDs, sessionPermissions } from "./permissions"
+import { Group } from "./group"
+import { createGroupState } from "./group-state"
+import { groupParts, type GroupedItem } from "./grouping"
 
 addDefaultParsers(parsers.parsers)
 
@@ -166,6 +169,10 @@ const context = createContext<{
   showDetails: () => boolean
   showGenericToolOutput: () => boolean
   diffWrapMode: () => "word" | "none"
+  groupedHistory: () => boolean
+  groups: ReturnType<typeof createGroupState>
+  revertPartID: () => string | undefined
+  scroll: () => ScrollBoxRenderable | undefined
   providers: () => ReadonlyMap<string, Provider>
   sync: ReturnType<typeof useSync>
   tui: ReturnType<typeof useTuiConfig>
@@ -269,6 +276,8 @@ export function Session() {
   const [diffWrapMode] = kv.signal<"word" | "none">("diff_wrap_mode", "word")
   const [_animationsEnabled, _setAnimationsEnabled] = kv.signal("animations_enabled", true)
   const [showGenericToolOutput, setShowGenericToolOutput] = kv.signal("generic_tool_output_visibility", false)
+  const [groupedHistory] = kv.signal("grouped_history", false)
+  const groups = createGroupState()
 
   const wide = createMemo(() => dimensions().width > 120)
   const sidebarVisible = createMemo(() => {
@@ -1181,6 +1190,10 @@ export function Session() {
           showDetails,
           showGenericToolOutput,
           diffWrapMode,
+          groupedHistory,
+          groups,
+          revertPartID: () => revertInfo()?.partID,
+          scroll: () => scroll,
           providers,
           sync,
           tui: tuiConfig,
@@ -1525,23 +1538,69 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
   const childShortcut = useCommandShortcut("session.child.first")
   const backgroundShortcut = useCommandShortcut("session.background")
 
+  const lastPartID = createMemo(() => props.parts[props.parts.length - 1]?.id)
+
+  // The grouped history collapses the contiguous tool and reasoning runs of the
+  // message. The detailed history renders every part on its own.
+  const items = createMemo<GroupedItem[]>(() => {
+    if (!ctx.groupedHistory()) return props.parts.map((part) => ({ kind: "part", part }) as GroupedItem)
+    return groupParts({
+      sessionID: props.message.sessionID,
+      messageID: props.message.id,
+      parts: props.parts,
+      revertPartID: ctx.revertPartID(),
+      summary: props.message.summary === true,
+      visibility: { tool: ctx.showDetails(), reasoning: ctx.thinkingMode() === "show" },
+    })
+  })
+
   return (
     <>
-      <For each={props.parts}>
-        {(part, index) => {
-          const component = createMemo(() => PART_MAPPING[part.type as keyof typeof PART_MAPPING])
-          return (
-            <Show when={component()}>
-              <Dynamic
-                last={index() === props.parts.length - 1}
-                component={component()}
-                part={part as any}
-                message={props.message}
-                onMouseUp={props.onMouseUp}
-              />
-            </Show>
-          )
-        }}
+      <For each={items()}>
+        {(item) => (
+          <Switch>
+            <Match when={item.kind === "part" ? item : undefined}>
+              {(part) => {
+                const component = createMemo(() => PART_MAPPING[part().part.type as keyof typeof PART_MAPPING])
+                return (
+                  <Show when={component()}>
+                    <Dynamic
+                      last={part().part.id === lastPartID()}
+                      component={component()}
+                      part={part().part as any}
+                      message={props.message}
+                      onMouseUp={props.onMouseUp}
+                    />
+                  </Show>
+                )
+              }}
+            </Match>
+            <Match when={item.kind === "group" ? item : undefined}>
+              {(group) => (
+                <Group
+                  group={group().group}
+                  expanded={ctx.groups.isExpanded(group().group.id)}
+                  onToggle={() => ctx.groups.toggle(group().group.id)}
+                  lastPartID={lastPartID()}
+                  scroll={ctx.scroll}
+                  render={(part, last) => {
+                    const component = PART_MAPPING[part.type as keyof typeof PART_MAPPING]
+                    if (!component) return null
+                    return (
+                      <Dynamic
+                        last={last}
+                        component={component}
+                        part={part as any}
+                        message={props.message}
+                        onMouseUp={props.onMouseUp}
+                      />
+                    )
+                  }}
+                />
+              )}
+            </Match>
+          </Switch>
+        )}
       </For>
       <Show when={props.parts.some((x) => x.type === "tool" && x.tool === "task")}>
         <box paddingTop={1} paddingLeft={3}>

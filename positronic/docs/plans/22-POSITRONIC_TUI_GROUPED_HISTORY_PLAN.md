@@ -100,12 +100,96 @@ run check:arch`, 28 patches verificados, com o catálogo da família
 
 ### Fase 2 — Agrupamento e identidade de expansão
 
-- [ ] Agrupar sequências contíguas de ferramentas e raciocínio que já são visíveis na mesma mensagem de assistente. Respeitar os limites de texto, compactação e revert e as preferências de detalhes e raciocínio. Identificar a expansão pela sessão, mensagem e parte que inicia o grupo. Preservar expansão e âncora enquanto o item estiver na janela, com um destino previsível quando a página mudar. Reusar os renderizadores de detalhes e o contrato de âncora do Plano 21.
+- [x] Agrupar sequências contíguas de ferramentas e raciocínio que já são visíveis na mesma mensagem de assistente. Respeitar os limites de texto, compactação e revert e as preferências de detalhes e raciocínio. Identificar a expansão pela sessão, mensagem e parte que inicia o grupo. Preservar expansão e âncora enquanto o item estiver na janela, com um destino previsível quando a página mudar. Reusar os renderizadores de detalhes e o contrato de âncora do Plano 21.
 
 **Critérios de conclusão**
 
-- [ ] Verificar que limites de mensagem, texto, compactação e revert encerram o grupo e que as preferências de visibilidade continuam valendo.
-- [ ] Verificar expansão e âncora após atualização da janela e destino previsível ao paginar.
+- [x] Verificar que limites de mensagem, texto, compactação e revert encerram o grupo e que as preferências de visibilidade continuam valendo.
+- [x] Verificar expansão e âncora após atualização da janela e destino previsível ao paginar.
+
+**Registro — 2026-11-27.** Revisão avaliada `3c7c8f240` (`main`), Bun `1.4.2`,
+OpenTUI `0.9.9`, Solid `1.9.16` com o patch local, Linux x86_64 (Omarchy,
+kernel `7.2.15-1-omarchy`).
+
+O agrupamento é uma capacidade da TUI, com três módulos novos e uma mudança
+na rota de sessão:
+
+- [grouping.ts](../../../packages/tui/src/routes/session/grouping.ts) — a
+  lógica pura: os limites que encerram um grupo, a identidade do grupo e o
+  resumo do grupo fechado.
+- [group-state.ts](../../../packages/tui/src/routes/session/group-state.ts) — o
+  estado de expansão, guardado pela identidade do grupo.
+- [group.tsx](../../../packages/tui/src/routes/session/group.tsx) — o grupo
+  fechado e aberto, com a âncora da leitura.
+- [index.tsx](../../../packages/tui/src/routes/session/index.tsx) — a rota
+  consome a projeção reconciliada da janela exibida e monta os grupos; as
+  partes do grupo aberto usam os mesmos renderizadores de detalhes do
+  histórico detalhado.
+
+Limites que encerram um grupo, todos dentro da mesma mensagem de assistente:
+
+| limite | efeito |
+|---|---|
+| mensagem | o agrupamento nunca atravessa mensagens |
+| texto | uma parte de texto encerra o grupo e é renderizada como parte |
+| compactação | uma mensagem com divisória de compactação, ou que resume uma compactação, não é agrupada |
+| revert | a parte apontada por `session.revert.partID` encerra o grupo; as partes seguintes dessa mensagem não são agrupadas |
+| tipo de parte | qualquer outra parte (`file`, `step-start`, `snapshot`, `patch`, `agent`, `retry`) encerra o grupo |
+| tipo de conteúdo | a mudança entre ferramentas e raciocínio encerra o grupo |
+| tamanho | uma sequência de uma parte só não é grupo |
+
+Identidade e expansão: a identidade do grupo é a sessão, a mensagem e a parte
+que o inicia (`sessionID/messageID/firstPartID`). O estado de expansão é
+guardado por essa identidade, então a expansão sobrevive à atualização da
+janela que empurra mensagens para fora e é retida quando a página muda; a
+mensagem volta expandida quando a janela a exibe de novo. As identidades da
+página nova não colidem com as da página anterior.
+
+Preferências de visibilidade: as ferramentas só são agrupadas quando os
+detalhes das ferramentas estão visíveis e o raciocínio só é agrupado quando o
+raciocínio está exibido. Com `tool_details_visibility` desligado ou
+`thinking_mode` em `hide`, as partes são renderizadas como hoje e a
+preferência mantém o significado.
+
+Âncora: a abertura e o fechamento do grupo usam a âncora do OpenTUI `0.9.9`
+(`ScrollBoxRenderable.anchor`) sobre a primeira linha que o leitor está
+vendo, liberada depois do layout da mudança. O `stickyScroll` do Plano 21
+continua sendo a autoridade no fim da transcrição e a paginação continua
+tendo como destino o topo da página nova (`scroll.scrollTo(0)`).
+
+Chave de estado: `grouped_history` no KV, com padrão `false`. O padrão
+mantém o histórico detalhado; a Fase 3 expõe essa chave como preferência do
+operador.
+
+Verificação — fixture
+[plan22-group-identity.test.tsx](../../../packages/tui/test/fixture/plan22-group-identity.test.tsx),
+11 casos: identidade e limites do agrupamento, preferências de visibilidade,
+expansão e identidade durante a atualização da janela, retenção da expansão
+quando a página muda, âncora da posição de leitura e abertura do grupo pelo
+clique no cabeçalho. O caso da âncora falha sem a âncora e passa com ela
+(conferido por execução), e o mesmo caso mede a leitura acima do fim da
+transcrição, onde o `stickyScroll` não age sozinho.
+
+`bun test` em `packages/tui`: a fixture nova, a fixture do Plano 12, a
+fixture da Fase 1 e as regressões de sync, 47 testes e 0 falhas; a suíte
+completa do pacote, 892 testes, 1 pulado e 0 falhas; `bun typecheck` em
+`packages/tui`; `python3 positronic/scripts/positronic-fork.py verify` e
+`bun run check:arch`, 28 patches verificados, com o catálogo da família
+`tui-capabilities` regenerado; `bun run docs:capabilities:check`.
+
+Limites: o agrupamento e a âncora foram medidos em renderer de teste com
+transporte simulado, não em terminal real; a âncora nativa compensa a
+mudança de altura do conteúdo acima da linha lida, e o crescimento do próprio grupo
+abaixo da linha lida move o conteúdo seguinte, como esperado; o grupo
+fechado ainda não mostra falha nem pedido de ação, o que a Fase 3 deve
+resolver antes de o piloto ser exposto ao operador; a expansão é estado de
+memória da rota e não sobrevive a reinício; o defeito de leitura V2
+registrado na Fase 1 segue bloqueando a medição viva da fonte V2.
+
+Pendência para as fases seguintes: o grupo fechado esconde, por enquanto, a
+falha de uma ferramenta e o pedido de ação associado. A Fase 3 precisa
+mostrar ambos no grupo fechado antes de a preferência ser exposta ao
+operador.
 
 ### Fase 3 — Preferência e acesso aos detalhes
 
@@ -134,10 +218,21 @@ Fase 1 concluída em 2026-11-27: baseline da janela reconciliada medido na
 revisão `46f65c160e`, com fixture versionada e sonda viva em perímetro
 isolado. O registro completo está na própria fase.
 
+Fase 2 concluída em 2026-11-27: agrupamento e identidade de expansão
+implementados sobre a revisão `3c7c8f240`, com a identidade do grupo presa à
+sessão, à mensagem e à parte que o inicia, a âncora da posição de leitura e o
+estado de expansão preservado pela identidade. O agrupamento nasce desligado
+(`grouped_history`), de modo que o histórico detalhado continua sendo o
+padrão. O registro completo está na própria fase.
+
 Pendência aberta para as fases seguintes: `GET /api/session/:sessionID/message`
 responde 500 nesta revisão, porque o nó `@opencode/v2/SessionExecution` não está
 vinculado no grafo do servidor. A hidratação da sessão falha contra o servidor
 do checkout e a página mista viva ficou medida apenas na fonte legada. A
 correção pertence ao core da sessão V2 e precisa de decisão de escopo.
+
+Pendência aberta para a Fase 3: o grupo fechado ainda não mostra a falha de uma
+ferramenta nem o pedido de ação associado. Essa exibição precisa existir antes
+de a preferência ser exposta ao operador.
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.
