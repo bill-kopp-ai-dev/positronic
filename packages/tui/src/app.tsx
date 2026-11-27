@@ -92,6 +92,9 @@ import type { PlacementClient } from "./placement"
 import { createProjectIndicator } from "./feature-plugins/positronic/project-indicator/store"
 import { projectIndicatorSlots } from "./feature-plugins/positronic/project-indicator"
 import { HomeSessionDestinationProvider, useHomeSessionDestination } from "./routes/home/session-destination"
+import { SessionTabsProvider, useSessionTabs } from "./context/session-tabs"
+import { SessionTabs } from "./component/session-tabs"
+import { PromptDraftProvider } from "./prompt/draft"
 
 registerOpencodeSpinner()
 
@@ -320,26 +323,30 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                   <DataProvider>
                                                     <ThemeProvider mode={mode}>
                                                       <HomeSessionDestinationProvider>
-                                                        <LocalProvider>
-                                                          <PromptStashProvider>
-                                                            <DialogProvider>
-                                                              <FrecencyProvider>
-                                                                <PromptHistoryProvider>
-                                                                  <PromptRefProvider>
-                                                                    <EditorContextProvider>
-                                                                      <LocationProvider>
-                                                                        <App
-                                                                          onSnapshot={input.onSnapshot}
-                                                                          pluginHost={input.pluginHost}
-                                                                        />
-                                                                      </LocationProvider>
-                                                                    </EditorContextProvider>
-                                                                  </PromptRefProvider>
-                                                                </PromptHistoryProvider>
-                                                              </FrecencyProvider>
-                                                            </DialogProvider>
-                                                          </PromptStashProvider>
-                                                        </LocalProvider>
+                                                        <SessionTabsProvider>
+                                                          <LocalProvider>
+                                                            <PromptStashProvider>
+                                                              <PromptDraftProvider>
+                                                                <DialogProvider>
+                                                                  <FrecencyProvider>
+                                                                    <PromptHistoryProvider>
+                                                                      <PromptRefProvider>
+                                                                        <EditorContextProvider>
+                                                                          <LocationProvider>
+                                                                            <App
+                                                                              onSnapshot={input.onSnapshot}
+                                                                              pluginHost={input.pluginHost}
+                                                                            />
+                                                                          </LocationProvider>
+                                                                        </EditorContextProvider>
+                                                                      </PromptRefProvider>
+                                                                    </PromptHistoryProvider>
+                                                                  </FrecencyProvider>
+                                                                </DialogProvider>
+                                                              </PromptDraftProvider>
+                                                            </PromptStashProvider>
+                                                          </LocalProvider>
+                                                        </SessionTabsProvider>
                                                       </HomeSessionDestinationProvider>
                                                     </ThemeProvider>
                                                   </DataProvider>
@@ -403,6 +410,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const attention = createTuiAttention({ renderer, config: tuiConfig, kv })
   const clipboard = useClipboard()
   const homeSessionDestination = useHomeSessionDestination()
+  const sessionTabs = useSessionTabs()
 
   createEffect(() => {
     const current = route.data
@@ -615,6 +623,12 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   })
   const appCommands = createMemo(() =>
     [
+      {
+        name: "app.toggle.session_tabs",
+        title: "Toggle session tabs",
+        category: "Session",
+        run: () => sessionTabs.setEnabled((value) => !value),
+      },
       {
         name: COMMAND_PALETTE_COMMAND,
         title: "Show command palette",
@@ -1180,6 +1194,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
       </Show>
       <Show when={ready()}>
         <box flexGrow={1} minHeight={0} flexDirection="column">
+          <SessionTabs />
           <Switch>
             <Match when={route.data.type === "home"}>
               <Home />

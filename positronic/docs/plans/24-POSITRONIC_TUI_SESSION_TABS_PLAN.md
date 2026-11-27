@@ -77,11 +77,34 @@ integrada de pedidos, latência e memória de TUI e servidor fica na fase 5.
 
 ### Fase 2 — Barra optante e rota em foco
 
-- [ ] Montar uma única rota de sessão e hidratar a transcrição ao entrar em foco pelo fluxo atual. Preservar guards de navegação, contexto de projeto, retornos de rotas próprias, fixados e seus atalhos de troca rápida. Fechar a aba ativa seleciona uma vizinha acessível ou volta à home. Fechar aba é navegação local e o servidor conserva histórico, prompts e trabalhos ativos. Preservar o rascunho ao alternar entre abas abertas com a identidade de compositor do Plano 21. Contabilizar esse estado local na medição. Ao voltar a uma sessão com pedido pendente, usar o fluxo de permissões do Plano 21. [Roteamento](../../../packages/tui/src/context/route.tsx) · [Fixados e troca rápida](../../../packages/tui/src/context/local.tsx)
+- [x] Montar uma única rota de sessão e hidratar a transcrição ao entrar em foco pelo fluxo atual. Preservar guards de navegação, contexto de projeto, retornos de rotas próprias, fixados e seus atalhos de troca rápida. Fechar a aba ativa seleciona uma vizinha acessível ou volta à home. Fechar aba é navegação local e o servidor conserva histórico, prompts e trabalhos ativos. Preservar o rascunho ao alternar entre abas abertas com a identidade de compositor do Plano 21. Contabilizar esse estado local na medição. Ao voltar a uma sessão com pedido pendente, usar o fluxo de permissões do Plano 21. [Roteamento](../../../packages/tui/src/context/route.tsx) · [Fixados e troca rápida](../../../packages/tui/src/context/local.tsx)
 
 **Critérios de conclusão**
 
-- [ ] Validar seleção da vizinha e fallback para home, retorno de rotas próprias e preservação de rascunho e permissões ao alternar.
+- [x] Validar seleção da vizinha e fallback para home, retorno de rotas próprias e preservação de rascunho e permissões ao alternar.
+
+**Execução.** A preferência `session_tabs_enabled` é desligada por padrão e
+fica no KV da TUI. O comando de paleta “Toggle session tabs” a alterna. Com
+ela ligada, entrar em uma sessão acrescenta sua referência local à barra e a
+rota continua sendo a única dona da sessão em foco. Abrir por lista, fixados,
+troca rápida ou qualquer outra chamada de `route.navigate` conserva seus
+guards e seus contextos. Rotas próprias não desfazem as referências já
+abertas. O fechamento da aba em foco navega para a vizinha à direita, depois
+para a da esquerda, ou para a home. Um guard que recusa o destino conserva a
+aba ativa. Não há operação de servidor no fechamento.
+
+O compositor salva em memória, por sessão, texto, partes, modo e cursor ao
+sair da rota e restaura a captura quando a sessão recebe foco de novo. Cada
+aba aberta retém um ID e cada rascunho não vazio retém uma captura do
+compositor. O estado pertence à instância da TUI e não é persistido. O limite
+de referências e sua medição de retenção ficam para a Fase 3. A rota de
+sessão existente continua a refrescar permissões quando recebe foco, portanto
+uma sessão com pedido pendente reapresenta o fluxo do Plano 21.
+
+`bun --cwd packages/tui test ./test/context/session-tabs.test.tsx
+./test/context/local.test.ts ./test/routes/session-permissions.test.ts
+./test/app-lifecycle.test.tsx` passou com 11 testes. `bun --cwd packages/tui
+typecheck` também passou, com Bun 1.4.2.
 
 ### Fase 3 — Limite de referências e reidratação
 

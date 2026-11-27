@@ -52,7 +52,9 @@ export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
         return store
       },
       navigate(route: Route) {
-        if (guards.allows(route)) setStore(reconcile(route))
+        if (!guards.allows(route)) return false
+        setStore(reconcile(route))
+        return true
       },
     }
   },

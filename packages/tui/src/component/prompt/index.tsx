@@ -38,6 +38,7 @@ import { expandSelectedPastedText, expandTrackedPastedText, pastedTextPart, prep
 import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
 import { usePlacement } from "../../context/placement"
 import { usePromptStash } from "../../prompt/stash"
+import { usePromptDraft } from "../../prompt/draft"
 import { DialogStash } from "../dialog-stash"
 import { type AutocompleteRef, Autocomplete } from "./autocomplete"
 import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
@@ -186,6 +187,7 @@ export function Prompt(props: PromptProps) {
   const historyNavigation = createHistoryNavigation(history.entries)
   const promptAdmission = createPromptAdmission<ReturnType<typeof preparePromptPayload>, PromptInfo>()
   const stash = usePromptStash()
+  const drafts = usePromptDraft()
   const keymap = useOpencodeKeymap()
   const agentShortcut = useCommandShortcut("agent.cycle")
   const paletteShortcut = useCommandShortcut("command.palette.show")
@@ -325,6 +327,26 @@ export function Prompt(props: PromptProps) {
     mode: "normal",
     extmarkToPartIndex: new Map(),
     interrupt: 0,
+  })
+
+  onMount(() => {
+    if (!props.sessionID) return
+    const draft = drafts.get(props.sessionID)
+    if (!draft || !input || input.isDestroyed) return
+    setStore("prompt", draft.prompt)
+    setStore("mode", draft.mode)
+    input.setText(draft.prompt.input)
+    restoreExtmarksFromParts(draft.prompt.parts)
+    input.cursorOffset = draft.cursor
+  })
+
+  onCleanup(() => {
+    if (!props.sessionID) return
+    drafts.save(props.sessionID, {
+      prompt: { ...structuredClone(unwrap(store.prompt)), input: input?.plainText ?? store.prompt.input },
+      mode: store.mode,
+      cursor: input?.cursorOffset ?? 0,
+    })
   })
 
   createEffect(
