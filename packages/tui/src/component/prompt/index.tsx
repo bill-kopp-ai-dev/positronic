@@ -39,6 +39,7 @@ import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./c
 import { usePlacement } from "../../context/placement"
 import { usePromptStash } from "../../prompt/stash"
 import { usePromptDraft } from "../../prompt/draft"
+import { useSessionTabs } from "../../context/session-tabs"
 import { DialogStash } from "../dialog-stash"
 import { type AutocompleteRef, Autocomplete } from "./autocomplete"
 import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
@@ -188,6 +189,7 @@ export function Prompt(props: PromptProps) {
   const promptAdmission = createPromptAdmission<ReturnType<typeof preparePromptPayload>, PromptInfo>()
   const stash = usePromptStash()
   const drafts = usePromptDraft()
+  const tabs = useSessionTabs()
   const keymap = useOpencodeKeymap()
   const agentShortcut = useCommandShortcut("agent.cycle")
   const paletteShortcut = useCommandShortcut("command.palette.show")
@@ -330,7 +332,7 @@ export function Prompt(props: PromptProps) {
   })
 
   onMount(() => {
-    if (!props.sessionID) return
+    if (!props.sessionID || !tabs.enabled()) return
     const draft = drafts.get(props.sessionID)
     if (!draft || !input || input.isDestroyed) return
     setStore("prompt", draft.prompt)
@@ -342,6 +344,10 @@ export function Prompt(props: PromptProps) {
 
   onCleanup(() => {
     if (!props.sessionID) return
+    if (!tabs.enabled()) {
+      drafts.clear(props.sessionID)
+      return
+    }
     drafts.save(props.sessionID, {
       prompt: { ...structuredClone(unwrap(store.prompt)), input: input?.plainText ?? store.prompt.input },
       mode: store.mode,

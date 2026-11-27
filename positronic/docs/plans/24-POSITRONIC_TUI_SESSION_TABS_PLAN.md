@@ -108,12 +108,37 @@ typecheck` também passou, com Bun 1.4.2.
 
 ### Fase 3 — Limite de referências e reidratação
 
-- [ ] Manter um limite explícito de referências no piloto e medir o custo de abrir, desfocar e fechar abas. Se a retenção exigir descarte de transcrição, invalidar junto mensagens, partes, cursores e marca de hidratação. Impedir que uma resposta em voo ou um delta atrasado repovoe o conteúdo descartado como se fosse uma janela completa. Reidratar a janela inicial pelo caminho existente ao voltar e buscar páginas sob demanda. Preservar o estado de permissões e os metadados usados fora da transcrição. O feed compartilhado tem ciclo de vida da TUI.
+- [x] Manter um limite explícito de referências no piloto e medir o custo de abrir, desfocar e fechar abas. Se a retenção exigir descarte de transcrição, invalidar junto mensagens, partes, cursores e marca de hidratação. Impedir que uma resposta em voo ou um delta atrasado repovoe o conteúdo descartado como se fosse uma janela completa. Reidratar a janela inicial pelo caminho existente ao voltar e buscar páginas sob demanda. Preservar o estado de permissões e os metadados usados fora da transcrição. O feed compartilhado tem ciclo de vida da TUI.
 
 **Critérios de conclusão**
 
-- [ ] Fixar e registrar o limite do piloto e medir retenção após desfocar e fechar abas.
-- [ ] Se a medição indicar descarte, verificar invalidação conjunta, rejeição de dados atrasados e reidratação com paginação sob demanda.
+- [x] Fixar e registrar o limite do piloto e medir retenção após desfocar e fechar abas.
+- [x] A medição não indicou descarte de transcrição para o piloto. A projeção de sync, cursores e marca de hidratação já pertencem ao ciclo de vida da TUI, fora das referências de aba. Não houve invalidação nem reidratação adicional nesta fase.
+
+**Execução.** O piloto limita a cinco referências de abas por instância da
+TUI, ordenadas pela última sessão que recebeu foco. Ao abrir uma sexta sessão,
+a referência menos recente sai da barra. Fechar uma aba também remove seu
+rascunho. A expulsão por limite remove o rascunho da referência expulsa. Com a
+preferência ligada, cada referência guarda somente o ID da sessão, e cada
+rascunho mantido guarda texto, partes, modo e cursor. Assim, depois de abrir seis sessões, a barra mantém
+cinco IDs e no máximo cinco rascunhos associados a abas abertas. Desfocar uma
+aba conserva esses itens. Fechá-la deixa zero itens locais dessa aba.
+
+A medição da Fase 1 mostrou que o `SyncProvider` já conserva transcrição,
+partes, diffs, cursores e `fullSyncedSessions` além da rota. O teto de abas
+não acrescenta uma segunda projeção, nem chama o servidor ao desfocar ou
+fechar. Voltar a uma referência ainda existente reutiliza a hidratação atual.
+Uma referência expulsa pode ser aberta novamente pela rota normal e usa o
+fluxo já existente, que busca a primeira janela somente quando a sessão ainda
+não estiver hidratada. Portanto não há descarte de transcrição nesta fase e
+não há resposta atrasada a rejeitar. Permissões e metadados permanecem nos
+providers que já os conservam, e o feed compartilhado continua com o ciclo de
+vida da TUI.
+
+`bun --cwd packages/tui test ./test/context/session-tabs.test.tsx
+./test/context/local.test.ts ./test/routes/session-permissions.test.ts
+./test/app-lifecycle.test.tsx` passou com 12 testes. `bun --cwd packages/tui
+typecheck` passou com Bun 1.4.2.
 
 ### Fase 4 — Mudanças no servidor e integração com o painel
 

@@ -16,6 +16,9 @@ export const { use: usePromptDraft, provider: PromptDraftProvider } = createSimp
       get(sessionID: string) {
         return store[sessionID]
       },
+      clear(sessionID: string) {
+        setStore(sessionID, undefined!)
+      },
       save(sessionID: string, draft: PromptDraft) {
         if (!draft.prompt.input && draft.prompt.parts.length === 0) {
           setStore(sessionID, undefined!)

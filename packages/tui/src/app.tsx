@@ -323,10 +323,10 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                   <DataProvider>
                                                     <ThemeProvider mode={mode}>
                                                       <HomeSessionDestinationProvider>
-                                                        <SessionTabsProvider>
-                                                          <LocalProvider>
-                                                            <PromptStashProvider>
-                                                              <PromptDraftProvider>
+                                                        <PromptDraftProvider>
+                                                          <SessionTabsProvider>
+                                                            <LocalProvider>
+                                                              <PromptStashProvider>
                                                                 <DialogProvider>
                                                                   <FrecencyProvider>
                                                                     <PromptHistoryProvider>
@@ -343,10 +343,10 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                                     </PromptHistoryProvider>
                                                                   </FrecencyProvider>
                                                                 </DialogProvider>
-                                                              </PromptDraftProvider>
                                                             </PromptStashProvider>
-                                                          </LocalProvider>
-                                                        </SessionTabsProvider>
+                                                            </LocalProvider>
+                                                          </SessionTabsProvider>
+                                                        </PromptDraftProvider>
                                                       </HomeSessionDestinationProvider>
                                                     </ThemeProvider>
                                                   </DataProvider>
