@@ -4,7 +4,7 @@
 
 ## Dependências e contrato
 
-- Iniciar compositor e rolagem sobre a base qualificada pelo [Plano 21 — OpenTUI 0.9.9](21-POSITRONIC_OPENTUI_UPGRADE_PLAN.md). Fazer primeiro a restauração de rascunho, depois undo/cópia e posições de menções em lote próprio. Diálogos, busca por ID e reprodução de `/models` podem avançar em paralelo à migração. Revalidar os fluxos afetados após a integração.
+- Iniciar este plano após a paridade no checkout e a qualificação da candidata na [Fase 5 do Plano 21 — OpenTUI 0.9.9](21-POSITRONIC_OPENTUI_UPGRADE_PLAN.md#fase-5--qualificação-da-candidata-e-recuperação). Partir da revisão qualificada e reusar os resultados aplicáveis à base.
 - Usar `opencode serve` como autoridade para sessão, Location e permissões. O compositor normal já envia a `POST /api/session/:sessionID/prompt` com `resume: true`. O shell interativo, os comandos slash do servidor e a interrupção atual passam pela API legada. Preservar esses caminhos e a reconciliação das mensagens durante as correções de interface. [Compositor](../../../packages/tui/src/component/prompt/index.tsx) · [Rota de sessão](../../../packages/tui/src/routes/session/index.tsx)
 - Preservar configuração, tema, atalhos, slots de plugins, indicador de projeto e navegação de volta das rotas próprias. Usar defaults compatíveis com configurações existentes.
 - Tratar texto, anexos e menções como partes do rascunho. Reter os dados necessários para rascunho e undo. A colagem cujo marcador foi removido ou alterado fica fora do próximo envio.
@@ -13,7 +13,7 @@
 
 ## Implementação por fases
 
-As fases 5 a 8 podem avançar durante a migração do Plano 21. As fases 1 a 4 usam a base qualificada e são verificadas em lotes. A fase 7 é opcional.
+Executar as fases 1 a 9 em ordem, uma por vez. Primeiro estabilizar o rascunho e o histórico. Em seguida, verificar colagem e partes, reconciliar o envio e então ajustar a rolagem sobre esse fluxo. Depois, tratar permissões e busca por ID. A fase 7 é opcional e depende do resolvedor concluído na fase 6. Prosseguir para diálogos e modelos quando a fase 7 estiver concluída ou adiada. Verificar cada fase antes de avançar e usar a fase 9 para os cenários de integração restantes.
 
 ### Fase 1 — Rascunho e histórico
 
@@ -89,7 +89,7 @@ As fases 5 a 8 podem avançar durante a migração do Plano 21. As fases 1 a 4 u
 
 ## Fase 9 — Verificação e recuperação
 
-- [ ] Qualificar cada lote em `packages/tui` com Bun `1.4.2`, testes focados e `bun typecheck`. Reusar as regressões de colagem, histórico, preparação de prompt, diálogos, escopo da sessão, streaming, catálogo por Location, tema e plugins.
+- [ ] Consolidar os resultados dos testes focados e do `bun typecheck` executados em `packages/tui` com Bun `1.4.2` a cada fase. Reusar as regressões de colagem, histórico, preparação de prompt, diálogos, escopo da sessão, streaming, catálogo por Location, tema e plugins.
 - [ ] Exercitar troca de projeto, respostas atrasadas, filho e neto quando o vínculo existir e duas TUIs tentando responder ao mesmo pedido. Verificar foco, seleção e comportamento de rolagem em terminal estreito e largo. Aplicar o [procedimento de instalação e verificação da TUI nativa](../../../AGENTS.md#native-release-build-and-installation) quando a release instalada fizer parte do escopo.
 - [ ] Aplicar os [contratos de procedência e geração de cliente](README.md#contratos-e-verificações-em-comum) aos deltas correspondentes.
 

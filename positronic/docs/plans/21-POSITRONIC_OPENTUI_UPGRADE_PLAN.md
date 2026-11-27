@@ -4,24 +4,24 @@
 
 ## Dependências e escopo
 
-A migração pode começar independentemente da qualificação pendente dos Planos 15–19. Sua base qualificada serve ao compositor e à rolagem do Plano 20 e à integração visual dos pilotos 22–24. Fixar a comparação entre `0.4.5` e `0.9.9` no mesmo checkout e no mesmo servidor de fixture. Os resultados de agenda, goal, delegação e shell nos planos produtores continuam sendo a referência para as operações do servidor. Preservar a base OpenCode, a identidade Effect, Bun 1.4.2 e os contratos de sessão e dados do operador. [Ordem e dependências](README.md#ordem-de-execução-e-integração)
+A migração pode começar independentemente da qualificação pendente dos Planos 15–19. Este é o primeiro plano na [ordem de execução da TUI](README.md#ordem-de-execução-e-integração). A base qualificada sustenta todas as fases do Plano 20 e a integração visual dos pilotos 22–24. Fixar a comparação entre `0.4.5` e `0.9.9` no mesmo checkout e no mesmo servidor de fixture. Os resultados de agenda, goal, delegação e shell nos planos produtores continuam sendo a referência para as operações do servidor. Preservar a base OpenCode, a identidade Effect, Bun 1.4.2 e os contratos de sessão e dados do operador. [Ordem e dependências](README.md#ordem-de-execução-e-integração)
 
 ## Implementação por fases
 
-Usar a mesma fixture na comparação e liberar a base para os planos consumidores após a qualificação da candidata.
+Executar as fases 1 a 5 em ordem. Registrar a baseline antes de alterar as dependências, verificar a resolução antes de adaptar a TUI e confirmar a paridade no checkout antes de compilar a candidata. Usar a mesma fixture na comparação. Iniciar o [Plano 20, Fase 1](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md#fase-1--rascunho-e-histórico) após concluir a Fase 5.
 
 ### Fase 1 — Baseline e compatibilidade do Solid
 
-- [ ] Em checkout isolado, confirmar Bun `1.4.2` e conferir os peers publicados para `0.9.9`. O catálogo fixa Solid em `1.9.10` com patch local. Se o peer da versão exigir `^1.9.12`, alinhar o pin e decidir sobre o patch antes de resolver o lockfile. Conferir os dois comportamentos do patch separadamente, a primeira computação durante transição e o descarte reentrante de owners e cleanups. Verificar os consumidores do Solid no catálogo compartilhado. [Catálogo](../../../package.json) · [Patch local do Solid](../../../patches/solid-js@1.9.10.patch) · [Requisitos documentados](https://opentui.com/docs/getting-started/runtime-support/#package-requirements)
+- [ ] Em checkout isolado, confirmar Bun `1.4.2` e conferir os peers publicados para `0.9.9`. O catálogo fixa Solid em `1.9.10` com patch local. Se o peer da versão exigir `^1.9.12`, preparar o alinhamento do pin para a Fase 2. Exercitar na baseline os dois comportamentos do patch separadamente, a primeira computação durante transição e o descarte reentrante de owners e cleanups. Verificar os consumidores do Solid no catálogo compartilhado. [Catálogo](../../../package.json) · [Patch local do Solid](../../../patches/solid-js@1.9.10.patch) · [Requisitos documentados](https://opentui.com/docs/getting-started/runtime-support/#package-requirements)
 
 **Critérios de conclusão**
 
 - [ ] Registrar a revisão, o cenário de fixture e os resultados na base 0.4.5 antes de comparar com a candidata.
-- [ ] Registrar a decisão sobre o patch a partir dos dois comportamentos exercitados e do efeito sobre os consumidores.
+- [ ] Registrar os resultados dos dois cenários do patch e os consumidores que precisam ser verificados na candidata.
 
 ### Fase 2 — Dependências e lockfile
 
-- [ ] Rodar `bun run upgrade-opentui 0.9.9` para alinhar `@opentui/core`, `@opentui/keymap` e `@opentui/solid`. O script chama `bun install` e ajusta referências antigas do spinner no lockfile. Conferir a resolução única, compatibilidade real de `opentui-spinner`, os peers de `@opencode-ai/plugin` e a instalação congelada numa árvore limpa. [Script de atualização](../../../script/upgrade-opentui.ts) · [Manifest do plugin](../../../packages/plugin/package.json)
+- [ ] Rodar `bun run upgrade-opentui 0.9.9` para alinhar `@opentui/core`, `@opentui/keymap` e `@opentui/solid`. O script chama `bun install` e ajusta referências antigas do spinner no lockfile. Comparar os cenários do patch na versão candidata de Solid antes de fechar o lockfile e registrar a decisão sobre o patch e o efeito sobre os consumidores. Conferir a resolução única, compatibilidade real de `opentui-spinner`, os peers de `@opencode-ai/plugin` e a instalação congelada numa árvore limpa. [Script de atualização](../../../script/upgrade-opentui.ts) · [Manifest do plugin](../../../packages/plugin/package.json)
 
 **Critérios de conclusão**
 

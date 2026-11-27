@@ -1,6 +1,6 @@
 # Plano 23 — Painel de atividades da TUI
 
-**Planejado.** Abrir a atividade da sessão a partir do rodapé com navegação por teclado. Entregar primeiro leitura de agenda e goal e acrescentar fontes e ações à medida que seus contratos de servidor forem verificados. Usar o Plano 21 para a integração visual e o resolvedor de destino do Plano 20 para abrir sessões. Contratos e fixtures de fonte podem avançar durante a migração. [Referência de interação upstream](https://github.com/anomalyco/opencode/pull/64972)
+**Planejado.** Abrir a atividade da sessão a partir do rodapé com navegação por teclado. Entregar primeiro leitura de agenda e goal e acrescentar fontes e ações à medida que seus contratos de servidor forem verificados. Usar o Plano 21 para a integração visual e o resolvedor de destino do Plano 20 para abrir sessões. [Referência de interação upstream](https://github.com/anomalyco/opencode/pull/64972)
 
 ## Fontes e dependências
 
@@ -15,7 +15,7 @@
 
 ## Implementação por fases
 
-Preparar as fixtures durante o Plano 21. A primeira entrega cobre agenda e goal em leitura. Qualificar as demais fontes e ações individualmente com o servidor.
+Preparar os contratos e as fixtures de fonte ao iniciar este plano, na [ordem de execução da TUI](README.md#ordem-de-execução-e-integração). A primeira entrega cobre agenda e goal em leitura. Qualificar as demais fontes e ações individualmente com o servidor.
 
 ### Fase 1 — Protótipo e leitura de agenda e goal
 
