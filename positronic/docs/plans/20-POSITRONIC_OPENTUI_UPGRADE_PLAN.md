@@ -12,12 +12,33 @@ Executar as fases 1 a 5 em ordem. Registrar a baseline antes de alterar as depen
 
 ### Fase 1 — Baseline e compatibilidade do Solid
 
-- [ ] Em checkout isolado, confirmar Bun `1.4.2` e conferir os peers publicados para `0.9.9`. O catálogo fixa Solid em `1.9.10` com patch local. Se o peer da versão exigir `^1.9.12`, preparar o alinhamento do pin para a Fase 2. Exercitar na baseline os dois comportamentos do patch separadamente, a primeira computação durante transição e o descarte reentrante de owners e cleanups. Verificar os consumidores do Solid no catálogo compartilhado. [Catálogo](../../../package.json) · [Patch local do Solid](../../../patches/solid-js@1.9.10.patch) · [Requisitos documentados](https://opentui.com/docs/getting-started/runtime-support/#package-requirements)
+- [x] Em checkout isolado, confirmar Bun `1.4.2` e conferir os peers publicados para `0.9.9`. O catálogo fixa Solid em `1.9.10` com patch local. Se o peer da versão exigir `^1.9.12`, preparar o alinhamento do pin para a Fase 2. Exercitar na baseline os dois comportamentos do patch separadamente, a primeira computação durante transição e o descarte reentrante de owners e cleanups. Verificar os consumidores do Solid no catálogo compartilhado. [Catálogo](../../../package.json) · [Patch local do Solid](../../../patches/solid-js@1.9.10.patch) · [Requisitos documentados](https://opentui.com/docs/getting-started/runtime-support/#package-requirements)
 
 **Critérios de conclusão**
 
-- [ ] Registrar a revisão, o cenário de fixture e os resultados na base 0.4.5 antes de comparar com a candidata.
-- [ ] Registrar os resultados dos dois cenários do patch e os consumidores que precisam ser verificados na candidata.
+- [x] Registrar a revisão, o cenário de fixture e os resultados na base 0.4.5 antes de comparar com a candidata.
+- [x] Registrar os resultados dos dois cenários do patch e os consumidores que precisam ser verificados na candidata.
+
+**Registro — 2026-11-26.** Baseline executada no worktree descartável
+`/tmp/positronic-opentui-baseline-20693cb`, na revisão
+`20693cb868ca16b6d0064dc1c02901e8b07dd479`, com Bun `1.4.2`. O catálogo
+resolve `@opentui/core`, `@opentui/keymap` e `@opentui/solid` em `0.4.5`, e
+`solid-js` em `1.9.10` pelo patch local. A metadata publicada de
+`@opentui/solid@0.9.9` declara o peer `solid-js ^1.9.12`; portanto a Fase 2
+deve elevar o pin de catálogo para uma versão que satisfaça esse intervalo e
+reavaliar a necessidade do patch `1.9.10`, antes de atualizar o lockfile.
+
+A fixture `packages/app/test-browser/solid-runtime.test.ts` executou separadamente a
+primeira computação de um memo dentro de `startTransition` e o descarte
+reentrante de owner e cleanup; ambas passaram na baseline. A fixture de TUI
+`test/fixture/plan12-qualification.test.tsx` também passou (abertura/limpeza
+de projeto e streaming Markdown simulado). Na candidata, repetir essas duas
+fixtures com a mesma árvore e verificar os consumidores do catálogo:
+`packages/app`, `cli`, `console/app`, `console/mail`, `console/support`,
+`desktop`, `enterprise`, `opencode`, `session-ui`, `stats/app`, `storybook`,
+`tui`, `ui` e `web`; `packages/ui` também declara `solid-js ^1.9.0` em
+devDependencies. O manifest de fornecedor permanece apenas como referência
+de procedência, não como consumidor de runtime do produto.
 
 ### Fase 2 — Dependências e lockfile
 
