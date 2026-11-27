@@ -28,7 +28,6 @@ export function StreamingAnswer(props: {
         <markdown
           syntaxStyle={props.syntaxStyle}
           streaming={false}
-          internalBlockMode="top-level"
           content={props.content}
           tableOptions={{ style: "grid" }}
           conceal={props.conceal}

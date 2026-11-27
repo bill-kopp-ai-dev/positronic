@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import type { ToolPart } from "@opencode-ai/sdk/v2"
-import { RGBA, SyntaxStyle } from "@opentui/core"
+import { ResourceContext, RGBA, SyntaxStyle } from "@opentui/core"
 import { MockTreeSitterClient, createTestRenderer, type TestRenderer } from "@opentui/core/testing"
 import { RunScrollbackStream } from "@/cli/cmd/run/scrollback.surface"
 import { RUN_THEME_FALLBACK, type RunTheme } from "@/cli/cmd/run/theme"
@@ -47,7 +47,7 @@ function render(commits: ClaimedCommit[]) {
 }
 
 function renderRows(commit: ClaimedCommit, width = 80) {
-  const raw = decoder.decode(commit.snapshot.getRealCharBytes(true))
+  const raw = decoder.decode(commit.snapshot.getRealCharBytes(false))
   return Array.from({ length: commit.snapshot.height }, (_, index) =>
     raw.slice(index * width, (index + 1) * width).trimEnd(),
   )
@@ -129,8 +129,9 @@ test("turn summary starts at the left edge", async () => {
 })
 
 test("theme swaps restyle active reasoning without resetting the stream", async () => {
-  const previousSyntax = SyntaxStyle.fromStyles({ default: { fg: "#123456" } })
-  const nextSyntax = SyntaxStyle.fromStyles({ default: { fg: "#abcdef" } })
+  const owner = new ResourceContext({ objectCapacity: 1024, renderCellsMax: 100000 })
+  const previousSyntax = SyntaxStyle.fromStyles({ default: { fg: "#123456" } }, owner)
+  const nextSyntax = SyntaxStyle.fromStyles({ default: { fg: "#abcdef" } }, owner)
   const released: RunTheme[] = []
   const previous = {
     ...RUN_THEME_FALLBACK,
@@ -164,6 +165,7 @@ test("theme swaps restyle active reasoning without resetting the stream", async 
     destroy(claim(out.renderer))
     previousSyntax.destroy()
     nextSyntax.destroy()
+    owner.destroy()
   }
 })
 

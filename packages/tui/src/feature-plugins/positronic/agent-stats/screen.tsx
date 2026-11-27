@@ -523,7 +523,7 @@ function AgentHelp(props: { api: TuiPluginApi }) {
   ]
   return (
     <box flexDirection="column" width="100%" maxWidth={96}>
-      <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
+      <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD} flexShrink={0}>
         Help · Agent Stats
       </text>
       <For each={sections}>

@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { useRenderer } from "@opentui/solid"
 import { TextAttributes, type BoxRenderable, type ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { safeStats, type ProjectListItem } from "./types"
@@ -117,18 +118,19 @@ function ProjectList(props: {
   focused: boolean
 }) {
   let scroll: ScrollBoxRenderable | undefined
+  const renderer = useRenderer()
   const rows = new Map<string, BoxRenderable>()
   createEffect(() => {
     const selected = props.selectedProjectRoot
     if (!selected) return
-    const frame = requestAnimationFrame(() => {
+    const frame = renderer.requestAnimationFrame(() => {
       const row = rows.get(selected)
       if (!row || !scroll) return
       const top = row.y - scroll.viewport.y
       if (top < 0 || top + row.height > scroll.viewport.height)
         scroll.scrollTo(Math.max(0, scroll.scrollTop + top - 1))
     })
-    onCleanup(() => cancelAnimationFrame(frame))
+    onCleanup(() => renderer.cancelAnimationFrame(frame))
   })
   const sections = createMemo(() => {
     const indexed = orderProjects(props.items, props.effectiveProjectKey).map((item, index) => ({ item, index }))

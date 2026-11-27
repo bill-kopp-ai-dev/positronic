@@ -12,8 +12,8 @@ exports[`Skills TUI wireframes (80x24) browse empty 1`] = `
 
 
 
-                                   No skills
-                      Nothing to show in this collection."
+                                    No skills
+                       Nothing to show in this collection."
 `;
 
 exports[`Skills TUI wireframes (80x24) browse global+local skills 1`] = `
@@ -97,6 +97,8 @@ exports[`Skills TUI wireframes (80x24) detail local skill — META sub-tab 1`] =
 │  LOCATION
 │  /home/bill/Projects/alternative-positronic/.positronic/skills/project-
 │  guide/SKILL.md
+│
+
 │"
 `;
 
@@ -229,7 +231,8 @@ exports[`Skills TUI wireframes (80x24) loading label 1`] = `
 
 
 
-                               loading skills..."
+
+                                loading skills..."
 `;
 
 exports[`Skills TUI wireframes (80x24) error view 1`] = `
@@ -245,7 +248,7 @@ exports[`Skills TUI wireframes (80x24) error view 1`] = `
 
 
                    unable to load skills: network unreachable
-                                   [r retry]"
+                                    [r retry]"
 `;
 
 exports[`Skills TUI wireframes (80x24) wide staging layout uses a compact navigation rail and structured proposal detail 1`] = `

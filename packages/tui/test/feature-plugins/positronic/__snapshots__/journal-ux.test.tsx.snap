@@ -13,16 +13,16 @@ exports[`reading, health and forms at 80 x 24: content 1`] = `
 │                                                                            █ │
 │ Reading first                                                              █ │
 │                                                                            █ │
-│                                                                            █ │
 │ A bold statement and plain text.                                           █ │
-│ Reference (https://example.com)                                            ▀ │
-│                                                                              │
-│ │ An authorized quotation                                                    │
-│                                                                              │
-│ ┌────────────────────────────────────────────────────┬────────────────────┐  │
-│ │Source                                              │Value               │  │
-│ ├────────────────────────────────────────────────────┼────────────────────┤  │
-│ │Table link (https://example.com/table)              │Example             │  │
+│                                                                            █ │
+│ Reference (https://example.com)                                            █ │
+│                                                                            █ │
+│ │ An authorized quotation                                                  █ │
+│                                                                            █ │
+│ ┌───────────────────────────────────────────────────┬────────────────────┐ █ │
+│ │Source                                             │Value               │   │
+│ ├───────────────────────────────────────────────────┼────────────────────┤   │
+│ │Table link (https://example.com/table)             │Example             │   │
 │──────────────────────────────────────────────────────────────────────────────│
 │                 Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
 "
@@ -42,7 +42,7 @@ exports[`reading, health and forms at 80 x 24: health 1`] = `
 │ Graph: 3 pending · 100 synced · 7 unavailable                              █ │
 │ Graph coverage: partial · Index coverage: 90%                              █ │
 │                                                                            █ │
-│                                                                              │
+│                                                                            ▀ │
 │ Storage                                                                      │
 │ Scope: 97.7 KiB / 107.4 KiB                                                  │
 │ [███████████████░] 91%                                                       │
@@ -97,16 +97,16 @@ exports[`reading, health and forms at 120 x 24: content 1`] = `
 │                                        │                                                                           █ │
 │                                        │ Reading first                                                             █ │
 │                                        │                                                                           █ │
-│                                        │                                                                           █ │
 │                                        │ A bold statement and plain text.                                          █ │
-│                                        │ Reference (https://example.com)                                           ▀ │
-│                                        │                                                                             │
-│                                        │ │ An authorized quotation                                                   │
-│                                        │                                                                             │
-│                                        │ ┌───────────────────────────────────────────────────┬────────────────────┐  │
-│                                        │ │Source                                             │Value               │  │
-│                                        │ ├───────────────────────────────────────────────────┼────────────────────┤  │
-│                                        │ │Table link (https://example.com/table)             │Example             │  │
+│                                        │                                                                           █ │
+│                                        │ Reference (https://example.com)                                           █ │
+│                                        │                                                                           █ │
+│                                        │ │ An authorized quotation                                                 █ │
+│                                        │                                                                           █ │
+│                                        │ ┌───────────────────────────────────────────────────┬───────────────────┐ █ │
+│                                        │ │Source                                             │Value              │   │
+│                                        │ ├───────────────────────────────────────────────────┼───────────────────┤   │
+│                                        │ │Table link (https://example.com/table)             │Example            │   │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │                                                         Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
 "
@@ -127,11 +127,11 @@ exports[`reading, health and forms at 120 x 24: health 1`] = `
 │ Graph coverage: partial · Index coverage: 90%              Observed Memory/shared storage: 19.5 KiB · Memory quota █ │
 │                                                            not enforced                                            █ │
 │                                                                                                                    █ │
-│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no    │
-│ guaranteed capacity gain.                                                                                            │
-│                                                                                                                      │
-│ Sample, coverage and policy                                                                                          │
-│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                      │
+│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no  █ │
+│ guaranteed capacity gain.                                                                                          █ │
+│                                                                                                                    █ │
+│ Sample, coverage and policy                                                                                        █ │
+│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                    ▀ │
 │ Disk coverage partial · reserved 1000 B                                                                              │
 │ notes: 87.9 KiB · journal                                                                                            │
 │ Retention: retain-all-until-policy. This view performs no cleanup.                                                   │
@@ -174,15 +174,15 @@ exports[`reading, health and forms at 120 x 40: content 1`] = `
 │ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
 │ 1 results · Page 1 · Index current · Memory pending                                                                  │
 │ NOTES · Tab to focus                   │ ▶ [ Content ] Activity i Technical o OKF                                    │
-│ ▶ Percival Notes MCP · ação 日本語 👩🏽‍💻… │ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough          │
-│ Generated 15 Oct 2026                  │ context to distinguish similar notes                                        │
+│ ▶ Percival Notes MCP · ação 日本語 👩🏽‍💻… │ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context  │
+│ Generated 15 Oct 2026                  │ to distinguish similar notes                                                │
 │ 1–1 visible · 1 loaded                 │ Active · Generated 15 Oct 2026                                              │
 │ 1 results · Page 1                     │ Sync: pending                                                               │
 │                                        │                                                                             │
 │                                        │ Reading first                                                               │
 │                                        │                                                                             │
-│                                        │                                                                             │
 │                                        │ A bold statement and plain text.                                            │
+│                                        │                                                                             │
 │                                        │ Reference (https://example.com)                                             │
 │                                        │                                                                             │
 │                                        │ │ An authorized quotation                                                   │
@@ -313,8 +313,8 @@ exports[`reading, health and forms at 160 x 50: content 1`] = `
 │                                                      │                                                                                                       │
 │                                                      │ Reading first                                                                                         │
 │                                                      │                                                                                                       │
-│                                                      │                                                                                                       │
 │                                                      │ A bold statement and plain text.                                                                      │
+│                                                      │                                                                                                       │
 │                                                      │ Reference (https://example.com)                                                                       │
 │                                                      │                                                                                                       │
 │                                                      │ │ An authorized quotation                                                                             │

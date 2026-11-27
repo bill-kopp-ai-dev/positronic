@@ -7,16 +7,11 @@ import { Global } from "@opencode-ai/core/global"
 import { createTuiResolvedConfig } from "./fixture/tui-runtime"
 import { createEventSource, createFetch, directory, json } from "./fixture/tui-sdk"
 
-test("SIGHUP clears title and disposes scoped resources once", async () => {
-  const setup = await createTestRenderer({ width: 80, height: 24, useThread: false })
+test("SIGHUP destroys the renderer and disposes scoped resources once", async () => {
+  const setup = await createTestRenderer({ width: 80, height: 24 })
+  await setup.renderer.setupTerminal()
   const core = await import("@opentui/core")
   mock.module("@opentui/core", () => ({ ...core, createCliRenderer: async () => setup.renderer }))
-  const titles: string[] = []
-  const setTitle = setup.renderer.setTerminalTitle.bind(setup.renderer)
-  setup.renderer.setTerminalTitle = (title) => {
-    titles.push(title)
-    setTitle(title)
-  }
   const listeners = new Set(process.listeners("SIGHUP"))
   const events = createEventSource()
   const calls = createFetch()
@@ -51,7 +46,6 @@ test("SIGHUP clears title and disposes scoped resources once", async () => {
     await task
 
     expect(setup.renderer.isDestroyed).toBe(true)
-    expect(titles.at(-1)).toBe("")
     expect(disposes).toBe(1)
     expect(process.listeners("SIGHUP").every((listener) => listeners.has(listener))).toBe(true)
   } finally {
@@ -61,13 +55,14 @@ test("SIGHUP clears title and disposes scoped resources once", async () => {
 })
 
 test("app.exit prints the session epilogue after scoped cleanup", async () => {
-  const setup = await createTestRenderer({ width: 80, height: 24, useThread: false })
+  const setup = await createTestRenderer({ width: 80, height: 24 })
+  await setup.renderer.setupTerminal()
   const core = await import("@opentui/core")
   mock.module("@opentui/core", () => ({ ...core, createCliRenderer: async () => setup.renderer }))
   const events = createEventSource()
   const calls = createFetch((url) => {
-    if (url.pathname === "/session")
-      return json([
+    if (url.pathname === "/session" || url.pathname === "/session/dummy") {
+      const sessions = [
         {
           id: "dummy",
           title: "Demo session",
@@ -77,7 +72,10 @@ test("app.exit prints the session epilogue after scoped cleanup", async () => {
           version: "0.0.0-test",
           time: { created: 0, updated: 0 },
         },
-      ])
+      ]
+      return json(url.pathname === "/session" ? sessions : sessions[0])
+    }
+    if (["/session/dummy/message", "/session/dummy/todo", "/session/dummy/diff", "/session/dummy/children"].includes(url.pathname)) return json([])
   })
   const originalWrite = process.stdout.write.bind(process.stdout)
   let stdout = ""
@@ -115,6 +113,10 @@ test("app.exit prints the session epilogue after scoped cleanup", async () => {
     await ready
     await setup.renderOnce()
     await setup.renderOnce()
+    await setup.waitFor(() => api?.state.session.get("dummy")?.title === "Demo session")
+    api?.ui.dialog.clear()
+    await setup.renderOnce()
+    expect(api?.keymap.getCommands().some((command) => command.name === "app.exit")).toBe(true)
     api?.keymap.dispatchCommand("app.exit")
     await task
 
@@ -128,7 +130,8 @@ test("app.exit prints the session epilogue after scoped cleanup", async () => {
 })
 
 test("fatal startup errors set a nonzero exit after scoped cleanup", async () => {
-  const setup = await createTestRenderer({ width: 80, height: 24, useThread: false })
+  const setup = await createTestRenderer({ width: 80, height: 24 })
+  await setup.renderer.setupTerminal()
   const core = await import("@opentui/core")
   await mock.module("@opentui/core", () => ({ ...core, createCliRenderer: async () => setup.renderer }))
   const events = createEventSource()

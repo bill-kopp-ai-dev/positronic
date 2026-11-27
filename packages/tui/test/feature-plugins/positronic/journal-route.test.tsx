@@ -143,7 +143,6 @@ test("journal route renders note endpoints and surfaces an API failure without t
     setView(() => journal.render)
     expect(await loadedFrame()).toContain("Journal body")
     expect(requests).toEqual([
-      "/experimental/positronic/projects/opened",
       "/experimental/positronic/journal/demo/notes?limit=50&lifecycle=active&archive=false",
       "/experimental/positronic/journal/demo/notes/note-0",
     ])

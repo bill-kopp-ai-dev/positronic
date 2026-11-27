@@ -2,16 +2,16 @@ import { SyntaxStyle, TextAttributes, type ColorInput } from "@opentui/core"
 import { type RunEntryTheme, type RunTheme } from "./theme"
 import type { StreamCommit } from "./types"
 
-function syntax(style?: SyntaxStyle): SyntaxStyle {
-  return style ?? SyntaxStyle.fromTheme([])
-}
+const fallbackSyntax = new WeakMap<Parameters<typeof SyntaxStyle.create>[0], SyntaxStyle>()
 
-export function entrySyntax(commit: StreamCommit, theme: RunTheme): SyntaxStyle {
-  if (commit.kind === "reasoning") {
-    return syntax(theme.block.subtleSyntax ?? theme.block.syntax)
-  }
-
-  return syntax(theme.block.syntax)
+export function entrySyntax(commit: StreamCommit, theme: RunTheme, owner: Parameters<typeof SyntaxStyle.create>[0]): SyntaxStyle {
+  const style = commit.kind === "reasoning" ? theme.block.subtleSyntax ?? theme.block.syntax : theme.block.syntax
+  if (style) return style
+  const cached = fallbackSyntax.get(owner)
+  if (cached) return cached
+  const fallback = SyntaxStyle.create(owner)
+  fallbackSyntax.set(owner, fallback)
+  return fallback
 }
 
 export function entryFailed(commit: StreamCommit): boolean {

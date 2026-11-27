@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { Paths } from "@positronic/projects"
 import stripAnsi from "strip-ansi"
 import { TextAttributes, type InputRenderable, type Renderable, type ScrollBoxRenderable } from "@opentui/core"
-import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
+import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js"
 import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
@@ -129,6 +129,7 @@ export function SetupEditor(props: {
   onDone: (value?: SetupDraft) => void
 }) {
   const dialog = useDialog()
+  const renderer = useRenderer()
   const dimensions = useTerminalDimensions()
   const home = Paths.resolvePositronicPaths().home
   const notesVault = join(home, "mcp", "data", "notes-vault")
@@ -251,7 +252,7 @@ export function SetupEditor(props: {
     const key = controls()[next]!.key
     fields.get(key)?.focus()
     if (!fields.has(key)) for (const input of fields.values()) input.blur()
-    requestAnimationFrame(() => {
+    renderer.requestAnimationFrame(() => {
       if (!setupScroll) return
       if (next < 3) {
         setupScroll.scrollTo(0)
@@ -353,6 +354,7 @@ const statusLabel = (status?: string) => {
 }
 
 export function McpManagedLayout(props: { api: TuiPluginApi }) {
+  const renderer = useRenderer()
   let serverList: ScrollBoxRenderable | undefined
   let detailScroll: ScrollBoxRenderable | undefined
   const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
@@ -941,11 +943,11 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   createEffect(() => {
     section()
     const id = selected()?.id
-    if (id) requestAnimationFrame(() => serverList?.scrollChildIntoView(`mcp-server-${id}`))
+    if (id) renderer.requestAnimationFrame(() => serverList?.scrollChildIntoView(`mcp-server-${id}`))
   })
   createEffect(() => {
     detail()
-    requestAnimationFrame(() => detailScroll?.scrollTo(0))
+    renderer.requestAnimationFrame(() => detailScroll?.scrollTo(0))
   })
 
   return (

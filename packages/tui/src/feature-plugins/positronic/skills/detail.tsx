@@ -1,13 +1,12 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SyntaxStyle, TextAttributes } from "@opentui/core"
-import { Show } from "solid-js"
+import { useRenderer } from "@opentui/solid"
+import { onCleanup, Show } from "solid-js"
 import { Card, KeyChip } from "../projects/chrome"
 import { ContentPanel, EmptyState, OperationBadge, ScopeBadge } from "./chrome"
 import { Loading, ErrorView } from "./loading"
 import type { DetailTab, ProposalInspectResponse, SkillFile } from "./types"
-
-const NEUTRAL_SYNTAX = SyntaxStyle.create()
 
 export type SkillDetailProps = {
   api: TuiPluginApi
@@ -106,10 +105,11 @@ function DetailTabChip(props: {
 }
 
 function InstalledSkillBody(props: { api: TuiPluginApi; skill: SkillFile; detailTab: DetailTab }) {
+  const syntax = useNeutralSyntax()
   if (props.detailTab === "skill-md") {
     return (
       <ContentPanel api={props.api} title="CONTENT">
-        <code syntaxStyle={NEUTRAL_SYNTAX} content={props.skill.content} filetype="markdown" />
+        <code syntaxStyle={syntax} content={props.skill.content} filetype="markdown" />
       </ContentPanel>
     )
   }
@@ -234,6 +234,7 @@ function ProposalDetail(props: {
   proposal: ProposalInspectResponse | undefined
   focused?: boolean
 }) {
+  const syntax = useNeutralSyntax()
   // `proposal` can briefly be `undefined` while the parent clears the
   // detail (e.g. selection moved to a different item). Render nothing
   // in that window so we never read `.content` on `undefined`.
@@ -298,7 +299,7 @@ function ProposalDetail(props: {
             title="PROPOSED CONTENT"
             tone={proposal().operation === "delete" ? "danger" : "info"}
           >
-            <code syntaxStyle={NEUTRAL_SYNTAX} content={proposal().content} filetype="markdown" />
+            <code syntaxStyle={syntax} content={proposal().content} filetype="markdown" />
           </ContentPanel>
           <box flexShrink={0} flexDirection="row" gap={1} paddingTop={1}>
             <KeyChip api={props.api} label="a approve" emphasis="primary" />
@@ -312,13 +313,14 @@ function ProposalDetail(props: {
 }
 
 function FrontmatterView(props: { api: TuiPluginApi; content: string }) {
+  const syntax = useNeutralSyntax()
   const fm = (): FrontmatterSplit => splitFrontmatter(props.content)
   return (
     <ContentPanel api={props.api} title="YAML FRONTMATTER" tone={fm().kind === "malformed" ? "warn" : "muted"}>
       <Show when={fm().kind === "ok" ? fm() : null}>
         {(split) => (
           <code
-            syntaxStyle={NEUTRAL_SYNTAX}
+            syntaxStyle={syntax}
             content={(split() as Extract<FrontmatterSplit, { kind: "ok" }>).yaml}
             filetype="markdown"
           />
@@ -331,7 +333,7 @@ function FrontmatterView(props: { api: TuiPluginApi; content: string }) {
               frontmatter delimiters were found but the closing marker is missing — showing raw content.
             </text>
             <code
-              syntaxStyle={NEUTRAL_SYNTAX}
+              syntaxStyle={syntax}
               content={(split() as Extract<FrontmatterSplit, { kind: "malformed" }>).raw}
               filetype="markdown"
             />
@@ -343,6 +345,12 @@ function FrontmatterView(props: { api: TuiPluginApi; content: string }) {
       </Show>
     </ContentPanel>
   )
+}
+
+function useNeutralSyntax() {
+  const syntax = SyntaxStyle.create(useRenderer().nativeScene)
+  onCleanup(() => syntax.destroy())
+  return syntax
 }
 
 function formatDate(timestamp: number): string {

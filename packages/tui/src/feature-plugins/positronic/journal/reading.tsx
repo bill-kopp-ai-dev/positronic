@@ -28,7 +28,7 @@ export function JournalContent(props: { api: TuiPluginApi; content: string; docu
       "markup.quote": { fg: props.api.theme.current.textMuted },
       "punctuation.special": { fg: props.api.theme.current.textMuted },
       conceal: { fg: props.api.theme.current.textMuted },
-    })
+    }, renderer.nativeScene)
     onCleanup(() => style.destroy())
     return style
   })
@@ -49,7 +49,8 @@ export function JournalContent(props: { api: TuiPluginApi; content: string; docu
                   content: sanitize(props.content),
                   conceal: true,
                   width: "100%",
-                  renderNode: (_, context) => {
+                  inlineHook: (spans) => spans.map((span) => ({ ...span, link: undefined })),
+                  renderBlock: (_, context) => {
                     const node = context.defaultRender()
                     if (!node) return node
                     inertMarkdown(node)

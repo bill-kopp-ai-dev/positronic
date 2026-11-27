@@ -111,11 +111,10 @@ async function renderDiffViewer(vcsDiff: unknown[], height = 20, initialRoute?: 
   function Harness() {
     const renderer = useRenderer()
     const keymap = createDefaultOpenTuiKeymap(renderer)
-    const registerLayer = keymap.registerLayer.bind(keymap)
-    keymap.registerLayer = (layer) => {
-      layer.commands?.forEach((command) => commands.set(command.name, command))
-      return registerLayer(layer)
-    }
+    keymap.on("state", () => {
+      commands.clear()
+      keymap.getCommands().forEach((command) => commands.set(command.name, command))
+    })
     const base = createTuiPluginApi({
       keymap,
       client: {

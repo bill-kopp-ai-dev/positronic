@@ -189,7 +189,7 @@ function chroma(color: RGBA) {
   return Math.max(color.r, color.g, color.b) - Math.min(color.r, color.g, color.b)
 }
 
-function opaqueSyntaxStyle(style: SyntaxStyle | undefined, bg: RGBA): SyntaxStyle | undefined {
+function opaqueSyntaxStyle(style: SyntaxStyle | undefined, bg: RGBA, owner: Parameters<typeof SyntaxStyle.create>[0]): SyntaxStyle | undefined {
   if (!style) {
     return undefined
   }
@@ -205,6 +205,7 @@ function opaqueSyntaxStyle(style: SyntaxStyle | undefined, bg: RGBA): SyntaxStyl
         },
       ]),
     ),
+    owner,
   )
 }
 
@@ -501,10 +502,11 @@ function map(
   footerTheme: TuiThemeCurrent,
   scrollbackTheme: TuiThemeCurrent,
   splash: RunSplashTheme,
+  owner: Parameters<typeof SyntaxStyle.create>[0],
   syntax?: SyntaxStyle,
   subtleSyntax?: SyntaxStyle,
 ): RunTheme {
-  const opaqueSubtleSyntax = opaqueSyntaxStyle(subtleSyntax, scrollbackTheme.background)
+  const opaqueSubtleSyntax = opaqueSyntaxStyle(subtleSyntax, scrollbackTheme.background, owner)
   subtleSyntax?.destroy()
   const footerBackground = alpha(footerTheme.background, 1)
   const footerMode = mode(footerBackground)
@@ -676,13 +678,14 @@ export async function resolveRunTheme(renderer: CliRenderer): Promise<RunTheme> 
       ...scrollbackTheme,
       _hasSelectedListItemText: true,
     }
-    const syntax = shared.generateSyntax(syntaxTheme)
+    const syntax = shared.generateSyntax(syntaxTheme, renderer.nativeScene)
     return map(
       footerTheme,
       scrollbackTheme,
       splashTheme(scrollbackTheme, indexed),
+      renderer.nativeScene,
       syntax,
-      shared.generateSubtleSyntax(syntaxTheme),
+      shared.generateSubtleSyntax(syntaxTheme, renderer.nativeScene),
     )
   } catch {
     return RUN_THEME_FALLBACK

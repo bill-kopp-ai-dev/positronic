@@ -96,8 +96,7 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
   // external editor. This is especially important for plugin call sites,
   // which do not have a separate renderer lifecycle boundary to await.
   await input.renderer.idle().catch(() => {})
-  input.renderer.suspend()
-  input.renderer.currentRenderBuffer.clear()
+  await input.renderer.suspend()
   try {
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
       const parts = editor.split(" ")
@@ -143,8 +142,7 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
     return { _tag: "ok", value, tmpfile: file } satisfies OpenEditorResult
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => {})
-    input.renderer.currentRenderBuffer.clear()
-    input.renderer.resume()
+    await input.renderer.resume()
     input.renderer.requestRender()
   }
 }

@@ -185,7 +185,8 @@
     "dir-compare@4.2.0": "patches/dir-compare@4.2.0.patch",
     "@electron/asar@3.4.1": "patches/@electron%2Fasar@3.4.1.patch",
     "rimraf@2.6.3": "patches/rimraf@2.6.3.patch",
-    "solid-js@1.9.16": "patches/solid-js@1.9.16.patch"
+    "solid-js@1.9.16": "patches/solid-js@1.9.16.patch",
+    "opentui-spinner@0.0.7": "patches/opentui-spinner@0.0.7.patch"
   },
   "version": "0.1.0"
 }

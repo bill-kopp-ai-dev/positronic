@@ -202,7 +202,7 @@ test("removes the tmp file even when the read-back fails", async () => {
   }
 })
 
-test("the renderer is always resumed (finally path) even when persistence fails", async () => {
+test("awaits terminal transitions and redraws without clearing native frame buffers", async () => {
   let suspendCount = 0
   let resumeCount = 0
   let renderCount = 0
@@ -214,10 +214,12 @@ test("the renderer is always resumed (finally path) even when persistence fails"
   process.env.EDITOR = script
   const renderer = {
     async idle() {},
-    suspend() {
+    async suspend() {
+      await Bun.sleep(1)
       suspendCount += 1
     },
-    resume() {
+    async resume() {
+      await Bun.sleep(1)
       resumeCount += 1
     },
     requestRender() {
@@ -234,7 +236,7 @@ test("the renderer is always resumed (finally path) even when persistence fails"
     expect(suspendCount).toBe(1)
     expect(resumeCount).toBe(1)
     expect(renderCount).toBe(1)
-    expect(clearCount).toBeGreaterThanOrEqual(1)
+    expect(clearCount).toBe(0)
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }

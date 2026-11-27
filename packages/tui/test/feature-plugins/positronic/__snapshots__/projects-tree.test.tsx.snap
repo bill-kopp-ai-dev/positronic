@@ -24,7 +24,7 @@ exports[`ProjectTree renders the file tree with open/close markers and sensitive
 
 
 
-e edit"
+ e edit"
 `;
 
 exports[`ProjectTree marks rows whose snapshot changed 1`] = `
@@ -51,7 +51,7 @@ exports[`ProjectTree marks rows whose snapshot changed 1`] = `
 
 
 
-e edit"
+ e edit"
 `;
 
 exports[`ProjectTree renders the truncation hint when truncated is true 1`] = `
@@ -78,5 +78,5 @@ exports[`ProjectTree renders the truncation hint when truncated is true 1`] = `
 
 
 
-e edit"
+ e edit"
 `;

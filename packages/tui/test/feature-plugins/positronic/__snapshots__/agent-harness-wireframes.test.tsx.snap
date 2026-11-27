@@ -13,8 +13,8 @@ exports[`Agent Harness 60x20: semantic tabs, Markdown, Unicode, responsive outli
 │  Olá 🐱                                                █ │
 │                                                        █ │
 │  - instructions long line long line long line long     █ │
-│    line long line long line long line long line long   ▀ │
-│    line long line long line long line long line long     │
+│    line long line long line long line long line long   █ │
+│    line long line long line long line long line long   █ │
 │    line long line long line long line long line long     │
 │    line long line                                        │
 │──────────────────────────────────────────────────────────│
@@ -36,10 +36,10 @@ exports[`Agent Harness 80x24: semantic tabs, Markdown, Unicode, responsive outli
 │                                                                              │
 │  Olá 🐱                                                                      │
 │                                                                              │
-│  - instructions long line long line long line long line long line long       │
-│    line long line long line long line long line long line long line long     │
-│    line long line long line long line long line long line long line long     │
-│    line                                                                      │
+│  - instructions long line long line long line long line long line long line  │
+│    long line long line long line long line long line long line long line     │
+│    long line long line long line long line long line long line long line     │
+│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -64,9 +64,9 @@ exports[`Agent Harness 120x40: semantic tabs, Markdown, Unicode, responsive outl
 │                                                                                                                      │
 │  SECTIONS · [ / ]              Olá 🐱                                                                                │
 │                                                                                                                      │
-│  ▸ Olá 🐱                      - instructions long line long line long line long line long line long line long       │
-│                                  line long line long line long line long line long line long line long line long     │
-│                                  line long line long line long line long line long line                              │
+│  ▸ Olá 🐱                      - instructions long line long line long line long line long line long line long line  │
+│                                  long line long line long line long line long line long line long line long line     │
+│                                  long line long line long line long line long line                                   │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -109,8 +109,8 @@ exports[`Agent Harness 180x50: semantic tabs, Markdown, Unicode, responsive outl
 │  SECTIONS · [ / ]                                      Olá 🐱                                                                                                                    │
 │                                                                                                                                                                                  │
 │  ▸ Olá 🐱                                              - instructions long line long line long line long line long line long line long line long line                            │
-│                                                          long line long line long line long line long line long line long line long line long line                               │
-│                                                          long line long line long line                                                                                           │
+│                                                          long line long line long line long line long line long line long line long line long line long                          │
+│                                                          line long line long line                                                                                                │
 │                                                                                                                                                                                  │
 │                                                                                                                                                                                  │
 │                                                                                                                                                                                  │

@@ -179,7 +179,7 @@ test("limits editor explains retained usage and exposes both ceilings", async ()
     expect(frame).toContain("TOKEN CEILING")
     expect(frame).toContain("TURN CEILING")
     expect(frame).toContain("Token limits use millions: 1 = 1M tokens")
-    expect(frame).toContain("is kept.")
+    expect(frame.replace(/[│\s]+/g, " ")).toContain("is kept.")
     expect(frame).toContain("↵ save")
     expect(frame).toContain("tab next field")
   } finally {

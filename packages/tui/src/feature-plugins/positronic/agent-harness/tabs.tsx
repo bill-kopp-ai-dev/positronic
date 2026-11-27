@@ -53,6 +53,7 @@ export function HarnessPreview(props: {
   loading?: boolean
   error?: string
 }) {
+  const renderer = useRenderer()
   const style = createMemo(() => {
     const result = SyntaxStyle.fromStyles({
       default: { fg: props.api.theme.current.text },
@@ -64,7 +65,7 @@ export function HarnessPreview(props: {
       "markup.list": { fg: props.api.theme.current.primary },
       "markup.quote": { fg: props.api.theme.current.textMuted },
       conceal: { fg: props.api.theme.current.textMuted },
-    })
+    }, renderer.nativeScene)
     onCleanup(() => result.destroy())
     return result
   })
@@ -184,8 +185,7 @@ function HarnessMarkdown(props: { content: string; syntax: SyntaxStyle }) {
             width: "100%",
             conceal: true,
             streaming: true,
-            internalBlockMode: "top-level",
-            renderNode: (_, context) => {
+            renderBlock: (_, context) => {
               const node = context.defaultRender()
               if (!node) return node
               freezeMarkdown(node)

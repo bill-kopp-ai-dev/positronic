@@ -19,8 +19,8 @@ exports[`maintenance terminal snapshots at 60 x 20: list 1`] = `
 │                                                          │
 │                                                          │
 │──────────────────────────────────────────────────────────│
-│  ↑↓ Select · Enter Read · / Search · m Move · s Health   │
-│  · ? Help                                                │
+│   ↑↓ Select · Enter Read · / Search · m Move · s Health  │
+│   · ? Help                                               │
 "
 `;
 
@@ -32,10 +32,10 @@ exports[`maintenance terminal snapshots at 60 x 20: lifecycle 1`] = `
 │  5 Archived                                              │
 │ 1 results · Page 1 · Index current · Memory pending      │
 │ [ Content ▶ ] Activity i Technical o OKF                 │
-│ Note 0 · ação 日本語                                   ▀ │
-│ Active · Generated 15 Oct 2026                           │
-│ Sync: pending                                            │
-│                                                          │
+│ Note 0 · ação 日本語                                   █ │
+│ Active · Generated 15 Oct 2026                         █ │
+│ Sync: pending                                          █ │
+│                                                        ▀ │
 │ Lifecycle and protection                                 │
 │ Operational priority: 30 / 100 (not a truth score)       │
 │ Last factual confirmation: not recorded                  │
@@ -43,8 +43,8 @@ exports[`maintenance terminal snapshots at 60 x 20: lifecycle 1`] = `
 │ Last significant use: 2026-10-14T12:00:00Z · uses 2      │
 │ Reinforcements: 1 · policy journal-maintenance-v1        │
 │──────────────────────────────────────────────────────────│
-│  Tab list · ↑↓ scroll · m Move · s Health · ? Help ·     │
-│  Esc back                                                │
+│   Tab list · ↑↓ scroll · m Move · s Health · ? Help ·    │
+│   Esc back                                               │
 "
 `;
 
@@ -55,9 +55,9 @@ exports[`maintenance terminal snapshots at 60 x 20: health 1`] = `
 │                                                          │
 │  5 Archived                                              │
 │ 1 results · Page 1 · Index current · Memory pending      │
-│ Journal health · s / Esc return · F5 refresh · n next  ▀ │
-│ candidates                                               │
-│ Notes                                                    │
+│ Journal health · s / Esc return · F5 refresh · n next  █ │
+│ candidates                                             █ │
+│ Notes                                                  █ │
 │ Active 70 · Cold 30 · Archived 10                        │
 │ Protected 8 · Pending review 4 (may overlap)             │
 │                                                          │
@@ -91,8 +91,8 @@ exports[`maintenance terminal snapshots at 60 x 20: confirmation 1`] = `
 │ ▶ Reason (required):                                     │
 │                                                          │
 │──────────────────────────────────────────────────────────│
-│  Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc  │
-│  cancel · F5                                             │
+│   Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc │
+│   cancel · F5                                            │
 "
 `;
 
@@ -115,8 +115,8 @@ exports[`maintenance terminal snapshots at 60 x 20: typed identity 1`] = `
 │ ▶ Typed confirmation:                                    │
 │                                                          │
 │──────────────────────────────────────────────────────────│
-│  Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc  │
-│  cancel · F5                                             │
+│   Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc │
+│   cancel · F5                                            │
 "
 `;
 
@@ -162,9 +162,9 @@ exports[`maintenance terminal snapshots at 80 x 24: lifecycle 1`] = `
 │ Operational priority: 30 / 100 (not a truth score)                         █ │
 │ Last factual confirmation: not recorded                                    █ │
 │ Last evidence reinforcement: 2026-10-13T12:00:00Z                          █ │
-│ Last significant use: 2026-10-14T12:00:00Z · uses 2                        ▀ │
-│ Reinforcements: 1 · policy journal-maintenance-v1                            │
-│ Aging: cold                                                                  │
+│ Last significant use: 2026-10-14T12:00:00Z · uses 2                        █ │
+│ Reinforcements: 1 · policy journal-maintenance-v1                          █ │
+│ Aging: cold                                                                █ │
 │ Allowed: cool, flag, resolve, protect, archive                               │
 │                                                                              │
 │ Reviews · confidence is the flag author's estimate                           │
@@ -190,7 +190,7 @@ exports[`maintenance terminal snapshots at 80 x 24: health 1`] = `
 │ Graph: 3 pending · 100 synced · 7 unavailable                              █ │
 │ Graph coverage: partial · Index coverage: 90%                              █ │
 │                                                                            █ │
-│                                                                              │
+│                                                                            ▀ │
 │ Storage                                                                      │
 │ Scope: 97.7 KiB / 107.4 KiB                                                  │
 │ [███████████████░] 91%                                                       │
@@ -302,9 +302,9 @@ exports[`maintenance terminal snapshots at 100 x 24: lifecycle 1`] = `
 │ Operational priority: 30 / 100 (not a truth score)                                             █ │
 │ Last factual confirmation: not recorded                                                        █ │
 │ Last evidence reinforcement: 2026-10-13T12:00:00Z                                              █ │
-│ Last significant use: 2026-10-14T12:00:00Z · uses 2                                            ▀ │
-│ Reinforcements: 1 · policy journal-maintenance-v1                                                │
-│ Aging: cold                                                                                      │
+│ Last significant use: 2026-10-14T12:00:00Z · uses 2                                            █ │
+│ Reinforcements: 1 · policy journal-maintenance-v1                                              █ │
+│ Aging: cold                                                                                    █ │
 │ Allowed: cool, flag, resolve, protect, archive                                                   │
 │                                                                                                  │
 │ Reviews · confidence is the flag author's estimate                                               │
@@ -330,8 +330,8 @@ exports[`maintenance terminal snapshots at 100 x 24: health 1`] = `
 │ Graph: 3 pending · 100 synced · 7 unavailable                                                  █ │
 │ Graph coverage: partial · Index coverage: 90%                                                  █ │
 │                                                                                                █ │
-│                                                                                                  │
-│ Storage                                                                                          │
+│                                                                                                █ │
+│ Storage                                                                                        ▀ │
 │ Scope: 97.7 KiB / 107.4 KiB                                                                      │
 │ [███████████████░] 91%                                                                           │
 │ Available 78.1 KiB · Pressure: critical                                                          │
@@ -411,8 +411,8 @@ exports[`maintenance terminal snapshots at 120 x 36: list 1`] = `
 │ 1–1 visible · 1 loaded                 │ Sync: pending                                                               │
 │ 1 results · Page 1                     │                                                                             │
 │                                        │ Journal body · conteúdo 日本語                                              │
-│                                        │ [Reference](https://example.com)                                            │
 │                                        │                                                                             │
+│                                        │ Reference (https://example.com)                                             │
 │                                        │                                                                             │
 │                                        │                                                                             │
 │                                        │                                                                             │
@@ -611,8 +611,8 @@ exports[`maintenance terminal snapshots at 140 x 60: list 1`] = `
 │ 1–1 visible · 1 loaded                        │ Sync: pending                                                                            │
 │ 1 results · Page 1                            │                                                                                          │
 │                                               │ Journal body · conteúdo 日本語                                                           │
-│                                               │ [Reference](https://example.com)                                                         │
 │                                               │                                                                                          │
+│                                               │ Reference (https://example.com)                                                          │
 │                                               │                                                                                          │
 │                                               │                                                                                          │
 │                                               │                                                                                          │

@@ -554,11 +554,15 @@ function generateMutedTextColor(bg: RGBA, isDark: boolean): RGBA {
   return RGBA.fromInts(grayValue, grayValue, grayValue)
 }
 
-export function generateSyntax(theme: Theme) {
-  return SyntaxStyle.fromTheme(getSyntaxRules(theme))
+export function generateSyntax(theme: Theme, owner: Parameters<typeof SyntaxStyle.fromTheme>[1]) {
+  return SyntaxStyle.fromTheme(getSyntaxRules(theme), owner)
 }
 
-export function generateSubtleSyntax(theme: Theme, overrides?: SyntaxStyleOverrides) {
+export function generateSubtleSyntax(
+  theme: Theme,
+  owner: Parameters<typeof SyntaxStyle.fromTheme>[1],
+  overrides?: SyntaxStyleOverrides,
+) {
   const rules = getSyntaxRules(theme)
   return SyntaxStyle.fromTheme(
     rules.map((rule) => {
@@ -581,6 +585,7 @@ export function generateSubtleSyntax(theme: Theme, overrides?: SyntaxStyleOverri
       }
       return rule
     }),
+    owner,
   )
 }
 

@@ -268,8 +268,8 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
 
     createEffect(() => renderer.setBackgroundColor(values().background))
 
-    const syntax = createSyntaxStyleMemo(() => generateSyntax(values()))
-    const subtleSyntax = createSyntaxStyleMemo(() => generateSubtleSyntax(values()))
+    const syntax = createSyntaxStyleMemo((owner) => generateSyntax(values(), owner))
+    const subtleSyntax = createSyntaxStyleMemo((owner) => generateSubtleSyntax(values(), owner))
 
     return {
       theme: new Proxy(values(), {
@@ -303,7 +303,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
   },
 })
 
-export function createSyntaxStyleMemo(factory: () => SyntaxStyle) {
+export function createSyntaxStyleMemo(factory: (owner: ReturnType<typeof useRenderer>["nativeScene"]) => SyntaxStyle) {
   const renderer = useRenderer()
   const retained = new Set<SyntaxStyle>()
   let current: SyntaxStyle | undefined
@@ -325,7 +325,7 @@ export function createSyntaxStyleMemo(factory: () => SyntaxStyle) {
 
   return createMemo(() => {
     const previous = current
-    current = factory()
+    current = factory(renderer.nativeScene)
     if (previous) release(previous)
     return current
   })

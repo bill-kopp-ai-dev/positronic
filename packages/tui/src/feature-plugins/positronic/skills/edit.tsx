@@ -1,7 +1,8 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SyntaxStyle, TextAttributes } from "@opentui/core"
-import { Match, Show, Switch } from "solid-js"
+import { useRenderer } from "@opentui/solid"
+import { Match, onCleanup, Show, Switch } from "solid-js"
 import { openEditor, type OpenEditorResult } from "../../../editor"
 import { Card, KeyChip, StatusBadge } from "../projects/chrome"
 import { ScopeBadge } from "./chrome"
@@ -167,8 +168,6 @@ function exitText(status: { _tag: "exit"; code: number | null; signal: NodeJS.Si
   return `editor exited ${status.code ?? "?"}${tail}, no changes`
 }
 
-const NEUTRAL_SYNTAX = SyntaxStyle.create()
-
 /**
  * Side-by-side conflict view (current · draft). The actual diff lives
  * in the operator's `$EDITOR`; we just show both sides verbatim with
@@ -180,6 +179,7 @@ function ConflictView(props: {
   draft?: string
   strategy: "reload" | "keep-draft" | "initial"
 }) {
+  const syntax = useNeutralSyntax()
   return (
     <box data-testid="conflict-view" flexDirection="column">
       <box paddingTop={1}>
@@ -194,7 +194,7 @@ function ConflictView(props: {
         {(current) => (
           <box flexDirection="column">
             <text fg={props.api.theme.current.textMuted}>{`current (server @ mtime ${current().mtime}):`}</text>
-            <code syntaxStyle={NEUTRAL_SYNTAX} content={current().content} filetype="markdown" />
+            <code syntaxStyle={syntax} content={current().content} filetype="markdown" />
           </box>
         )}
       </Show>
@@ -202,7 +202,7 @@ function ConflictView(props: {
         {(draft) => (
           <box flexDirection="column">
             <text fg={props.api.theme.current.textMuted}>draft (your $EDITOR exit):</text>
-            <code syntaxStyle={NEUTRAL_SYNTAX} content={draft()} filetype="markdown" />
+            <code syntaxStyle={syntax} content={draft()} filetype="markdown" />
           </box>
         )}
       </Show>
@@ -220,6 +220,12 @@ function strategyHintText(strategy: "reload" | "keep-draft" | "initial"): string
   if (strategy === "initial") return "y reload · n keep my draft · esc cancel"
   if (strategy === "reload") return "(reload) y to keep the newest from server, n to keep your draft, esc to cancel"
   return "(keep-draft) y to retry with your draft and the newest mtime, esc to cancel"
+}
+
+function useNeutralSyntax() {
+  const syntax = SyntaxStyle.create(useRenderer().nativeScene)
+  onCleanup(() => syntax.destroy())
+  return syntax
 }
 
 /**

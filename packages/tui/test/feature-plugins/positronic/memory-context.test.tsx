@@ -25,9 +25,14 @@ const navigator: NavigatorStatus = {
   eligibility: { state: "none", pending: 0, recent: 0, active: 0, limited: false },
   budget: { maxBatches: 2, maxAnalysisCalls: 2, maxDurationMs: 1000, maxInputChars: 1000, maxOutputTokens: 1000 },
 }
-async function until(predicate: () => boolean) {
+async function captureFrame(app: Awaited<ReturnType<typeof testRender>>) {
+  await app.renderOnce()
+  return app.captureCharFrame()
+}
+
+async function until(predicate: () => boolean | Promise<boolean>) {
   for (let i = 0; i < 200; i++) {
-    if (predicate()) return
+    if (await predicate()) return
     await Bun.sleep(1)
   }
   throw new Error("observable condition not reached")
@@ -101,7 +106,7 @@ async function setup(override?: (url: URL, init?: RequestInit) => Promise<Respon
     return (
       <OpencodeKeymapProvider keymap={createDefaultOpenTuiKeymap(renderer)}>
         <MemoryWorkspace api={api} />
-        <Show when={dialog()}>{(render) => render()()}</Show>
+        <Show when={dialog()}>{(render) => <box position="absolute" top={0} left={0} width="100%">{render()()}</box>}</Show>
       </OpencodeKeymapProvider>
     )
   }
@@ -124,7 +129,7 @@ async function setup(override?: (url: URL, init?: RequestInit) => Promise<Respon
     calls,
     async filter(key: string) {
       app.mockInput.pressKey("p")
-      await until(() => app.captureCharFrame().includes("Filter global memory"))
+      await until(async () => (await captureFrame(app)).includes("Filter global memory"))
       if (key === "A") {
         app.mockInput.pressKey("j")
         app.mockInput.pressKey("j")
@@ -138,7 +143,7 @@ async function setup(override?: (url: URL, init?: RequestInit) => Promise<Respon
 }
 test("Navigator opens globally with an empty registry and retains SDK headers without discovering projects", async () => {
   const view = await setup()
-  await until(() => view.app.captureCharFrame().includes("All authorized origins"))
+  await until(async () => (await captureFrame(view.app)).includes("All authorized origins"))
   expect(view.calls.some((call) => call.url.pathname.endsWith("/projects"))).toBeFalse()
   expect(view.calls.find((call) => call.url.pathname.endsWith("/explorer"))?.body?.context).toEqual({ scope: "global" })
   expect(view.calls.every((call) => new Headers(call.init?.headers).get("authorization") === "Bearer test")).toBeTrue()
@@ -152,13 +157,13 @@ test("project selection filters the global view and late responses cannot replac
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     if (url.pathname.endsWith("/explorer") && body?.filter?.projectKeys?.[0] === "A") return previous.promise
   })
-  await until(() => view.app.captureCharFrame().includes("All authorized origins"))
+  await until(async () => (await captureFrame(view.app)).includes("All authorized origins"))
   await view.filter("A")
-  await until(() =>
+  await until(async () =>
     view.calls.some((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["A"] })),
   )
   await view.filter("B")
-  await until(() =>
+  await until(async () =>
     view.calls.some((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["B"] })),
   )
   previous.resolve(
@@ -170,7 +175,7 @@ test("project selection filters the global view and late responses cannot replac
     }),
   )
   await view.app.renderOnce()
-  expect(view.app.captureCharFrame()).not.toContain("STALE A")
+  expect((await captureFrame(view.app))).not.toContain("STALE A")
   expect(
     view.calls.filter((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["A"] }))[0]?.init
       ?.signal?.aborted,
@@ -181,7 +186,7 @@ test("project selection filters the global view and late responses cannot replac
 test("closing the global Navigator aborts an outstanding status read", async () => {
   const response = deferred()
   const view = await setup((url) => (url.pathname.endsWith("/status") ? response.promise : undefined))
-  await until(() => view.calls.some((call) => call.url.pathname.endsWith("/status")))
+  await until(async () => view.calls.some((call) => call.url.pathname.endsWith("/status")))
   view.app.renderer.destroy()
   expect(view.calls.every((call) => call.init?.signal?.aborted)).toBeTrue()
   response.resolve(Response.json(navigator))

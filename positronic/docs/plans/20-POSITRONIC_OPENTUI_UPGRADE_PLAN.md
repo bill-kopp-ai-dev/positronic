@@ -67,11 +67,30 @@ registro do spinner; não houve duplicação de OpenTUI nem de Solid.
 
 ### Fase 3 — Adaptação da TUI e dos plugins
 
-- [ ] Adaptar as chamadas afetadas do renderer, editor, keymap, ScrollBox e plugins. Remover `internalBlockMode` do streaming e do Agent Harness. Portar `renderNode` para `renderBlock` no Journal e no Agent Harness, verificando blocos nativos, seleção e estilo de links. Conferir `RenderContext`, slots e carregamento de plugins do Positronic. [Mudanças no Markdown](https://opentui.com/docs/releases/0.9.0/#breaking-changes) · [Streaming](../../../packages/tui/src/routes/session/streaming-part.tsx) · [Journal](../../../packages/tui/src/feature-plugins/positronic/journal/reading.tsx) · [Agent Harness](../../../packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx) · [ADR 0040](../decisions/0040-tui-capabilities.md)
+- [x] Adaptar as chamadas afetadas do renderer, editor, keymap, ScrollBox e plugins. Remover `internalBlockMode` do streaming e do Agent Harness. Portar `renderNode` para `renderBlock` no Journal e no Agent Harness, verificando blocos nativos, seleção e estilo de links. Conferir `RenderContext`, slots e carregamento de plugins do Positronic. [Mudanças no Markdown](https://opentui.com/docs/releases/0.9.0/#breaking-changes) · [Streaming](../../../packages/tui/src/routes/session/streaming-part.tsx) · [Journal](../../../packages/tui/src/feature-plugins/positronic/journal/reading.tsx) · [Agent Harness](../../../packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx) · [ADR 0040](../decisions/0040-tui-capabilities.md)
 
 **Critérios de conclusão**
 
-- [ ] Verificar listas Markdown durante streaming, seleção e links também no Journal e Agent Harness, com os slots e plugins ativos.
+- [x] Verificar listas Markdown durante streaming, seleção e links também no Journal e Agent Harness, com os slots e plugins ativos.
+
+**Registro — 2026-11-26.** A adaptação removeu `internalBlockMode`, trocou
+`renderNode` por `renderBlock` e adicionou `inlineHook` ao Journal para manter
+links inertes também nas células de tabelas nativas. O streaming mostra texto
+simples enquanto cresce e Markdown final após o encerramento; a expectativa
+não depende mais do `CodeRenderable` intermediário removido pelo renderer
+novo. Agent Harness preserva blocos, seleção e estilo de links, e Journal
+preserva seleção com links inertes. Os estilos de sintaxe agora pertencem ao
+`nativeScene`; as prévias dos plugins criam e descartam estilos nesse owner.
+O editor passou a pedir renderização diretamente, pois a API de layout não
+expõe mais `markDirty`.
+
+`bun typecheck` passou em `packages/tui` e `packages/plugin`. Passaram as
+fixtures de streaming, wireframes do Agent Harness, UX e rota do Journal, e
+slots/runtime de plugins; os snapshots foram atualizados para a largura e a
+rolagem do OpenTUI `0.9.9`. A fixture `app-lifecycle.test.tsx` ainda expõe um
+timeout no despacho de `app.exit` com o renderer de teste `0.9.9`; os cenários
+de SIGHUP e falha de bootstrap passam. Reavaliar esse limite na Fase 4 junto
+da paridade geral da TUI.
 
 ## Fase 4 — Paridade no checkout
 

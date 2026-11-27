@@ -1,13 +1,10 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SyntaxStyle, TextAttributes } from "@opentui/core"
-import { For, Match, Show, Switch } from "solid-js"
+import { useRenderer } from "@opentui/solid"
+import { For, Match, onCleanup, Show, Switch } from "solid-js"
 import type { JournalResponse, ProjectCapabilitiesResponse, ProjectSummary } from "./types"
 import { Loading, ErrorView } from "./loading"
-
-// A neutral syntax style is enough for the right-pane previews; the
-// markdown / code blocks never overlap with the editor buffer.
-const NEUTRAL_SYNTAX = SyntaxStyle.create()
 
 export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json", "capabilities"] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]
@@ -45,6 +42,7 @@ export type ProjectTabsProps = {
  * obvious even on a busy right pane.
  */
 export function ProjectTabs(props: ProjectTabsProps) {
+  const syntax = useNeutralSyntax()
   return (
     <box data-testid="project-tabs" flexGrow={1} minHeight={0} flexDirection="column">
       <box
@@ -111,7 +109,7 @@ export function ProjectTabs(props: ProjectTabsProps) {
                 <Loading api={props.api} label="project.json" />
               </Match>
               <Match when={props.metadataContent !== undefined}>
-                <code syntaxStyle={NEUTRAL_SYNTAX} content={props.metadataContent!} filetype="json" />
+                <code syntaxStyle={syntax} content={props.metadataContent!} filetype="json" />
               </Match>
             </Switch>
           </Match>
@@ -234,10 +232,11 @@ function ProjectMarkdown(props: {
   pending?: boolean
   error?: string
 }) {
+  const syntax = useNeutralSyntax()
   if (props.error !== undefined) return <ErrorView api={props.api} error={props.error} label="PROJECT.md" />
   if (props.pending) return <Loading api={props.api} label="PROJECT.md" />
   if (props.content !== undefined) {
-    return <markdown syntaxStyle={NEUTRAL_SYNTAX} conceal={false} content={props.content} />
+    return <markdown syntaxStyle={syntax} conceal={false} content={props.content} />
   }
   // The optional fallback keeps the presentation component usable in
   // isolation; the navigator always supplies the endpoint-backed content.
@@ -248,7 +247,7 @@ function ProjectMarkdown(props: {
     >
       {(desc) => (
         <markdown
-          syntaxStyle={NEUTRAL_SYNTAX}
+          syntaxStyle={syntax}
           conceal={false}
           content={`# ${props.summary.displayName}\n\n${desc()}\n`}
         />
@@ -264,9 +263,10 @@ function PolicyJson(props: {
   pending?: boolean
   error?: string
 }) {
+  const syntax = useNeutralSyntax()
   if (props.error !== undefined) return <ErrorView api={props.api} error={props.error} label="policy.json" />
   if (props.pending) return <Loading api={props.api} label="policy.json" />
-  if (props.content !== undefined) return <code syntaxStyle={NEUTRAL_SYNTAX} content={props.content} filetype="json" />
+  if (props.content !== undefined) return <code syntaxStyle={syntax} content={props.content} filetype="json" />
   const payload = JSON.stringify(
     {
       schemaVersion: 1,
@@ -277,7 +277,13 @@ function PolicyJson(props: {
     null,
     2,
   )
-  return <code syntaxStyle={NEUTRAL_SYNTAX} content={payload} filetype="json" />
+  return <code syntaxStyle={syntax} content={payload} filetype="json" />
+}
+
+function useNeutralSyntax() {
+  const syntax = SyntaxStyle.create(useRenderer().nativeScene)
+  onCleanup(() => syntax.destroy())
+  return syntax
 }
 
 function JournalTab(props: {

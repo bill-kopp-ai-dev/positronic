@@ -1314,6 +1314,7 @@
     "@npmcli/agent@4.0.2": "patches/@npmcli%2Fagent@4.0.2.patch",
     "@ai-sdk/amazon-bedrock@4.0.166": "patches/@ai-sdk%2Famazon-bedrock@4.0.166.patch",
     "@ai-sdk/groq@3.0.31": "patches/@ai-sdk%2Fgroq@3.0.31.patch",
+    "opentui-spinner@0.0.7": "patches/opentui-spinner@0.0.7.patch",
     "dir-compare@4.2.0": "patches/dir-compare@4.2.0.patch",
     "@ai-sdk/google@3.0.73": "patches/@ai-sdk%2Fgoogle@3.0.73.patch",
     "solid-js@1.9.16": "patches/solid-js@1.9.16.patch",

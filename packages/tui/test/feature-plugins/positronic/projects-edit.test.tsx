@@ -338,6 +338,7 @@ test("Projects Navigator retries a metadata CAS conflict from the draft and pres
   }
 
   const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  await app.renderer.setupTerminal()
   try {
     for (let index = 0; index < 3; index++) {
       await Bun.sleep(10)

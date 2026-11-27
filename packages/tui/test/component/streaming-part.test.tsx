@@ -1,8 +1,8 @@
 /** @jsxImportSource @opentui/solid */
 import { afterEach, expect, test } from "bun:test"
-import { testRender } from "@opentui/solid"
-import { createSignal, onMount, Show } from "solid-js"
-import { CodeRenderable, MarkdownRenderable, TextRenderable, type Renderable } from "@opentui/core"
+import { testRender, useRenderer } from "@opentui/solid"
+import { createSignal, onCleanup, onMount, Show } from "solid-js"
+import { CodeRenderable, MarkdownRenderable, SyntaxStyle, TextRenderable, type Renderable } from "@opentui/core"
 import { KVProvider } from "../../src/context/kv"
 import { ThemeProvider, useTheme } from "../../src/context/theme"
 import { TuiConfigProvider } from "../../src/config"
@@ -115,7 +115,40 @@ test("closing the text part renders the final phrase as markdown", async () => {
   const markdown = find(view.app.renderer.root, MarkdownRenderable)
   expect(markdown?.content).toBe("Positronic answers **cleanly**")
   expect(markdown?.streaming).toBe(false)
-  expect(find(view.app.renderer.root, CodeRenderable)).toBeDefined()
+})
+
+test("nested lists and wide characters grow once and survive the final markdown render", async () => {
+  const view = await renderPart()
+  for (const content of ["- Alpha", "- Alpha\n  - 漢字", "- Alpha\n  - 漢字\n- Omega\n\n1. First\n2. Last"]) {
+    view.setContent(content)
+    await view.app.renderOnce()
+    expect(view.app.captureCharFrame()).toContain("Alpha")
+    expect(view.app.captureCharFrame().split("Alpha")).toHaveLength(2)
+  }
+  view.setStreaming(false)
+  await view.app.renderOnce()
+  const frame = view.app.captureCharFrame()
+  for (const item of ["Alpha", "漢字", "Omega", "First", "Last"]) expect(frame).toContain(item)
+  expect(frame.split("Alpha")).toHaveLength(2)
+})
+
+test("native markdown reconciles incomplete streaming lists without losing items", async () => {
+  const [content, setContent] = createSignal("- Alpha")
+  function View() {
+    const syntax = SyntaxStyle.create(useRenderer().nativeScene)
+    onCleanup(() => syntax.destroy())
+    return <markdown content={content()} syntaxStyle={syntax} streaming />
+  }
+  const app = await testRender(() => <View />, { width: 40, height: 12 })
+  renderers.push(app)
+  for (const value of ["- Alpha\n  -", "- Alpha\n  - 漢字\n-", "- Alpha\n  - 漢字\n- Omega\n\n1. First\n2. Last"]) {
+    setContent(value)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("Alpha")
+  }
+  const frame = app.captureCharFrame()
+  for (const item of ["Alpha", "漢字", "Omega", "First", "Last"]) expect(frame).toContain(item)
+  expect(frame.split("Alpha")).toHaveLength(2)
 })
 
 test("a closed text part followed by a tool renders markdown while the message is open", async () => {
