@@ -1875,10 +1875,18 @@ index bde0bfb0718ad3752d4ae199b1028eb2047a254e..112e67de621354e0a17f2d8eeb52bef0
    scroll_acceleration: Schema.optional(ScrollAcceleration),
    diff_style: Schema.optional(DiffStyle),
 diff --git c/packages/tui/src/config/keybind.ts i/packages/tui/src/config/keybind.ts
-index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee429df200 100644
+index 5dd7e4b5aafe91a13d033839025b3be836f5e448..3ff973b29f0ff422abc8d9bb5ea01b7f403a6573 100644
 --- c/packages/tui/src/config/keybind.ts
 +++ i/packages/tui/src/config/keybind.ts
-@@ -226,6 +226,16 @@ export const Definitions = {
+@@ -98,6 +98,7 @@ export const Definitions = {
+   session_background: keybind("ctrl+b", "Background synchronous subagents"),
+   session_compact: keybind("<leader>c", "Compact the session"),
+   session_toggle_timestamps: keybind("none", "Toggle message timestamps"),
++  session_toggle_grouped: keybind("none", "Toggle grouped history"),
+   session_toggle_generic_tool_output: keybind("none", "Toggle generic tool output"),
+   session_queued_prompts: keybind("<leader>q", "Manage queued prompts"),
+   session_child_first: keybind("<leader>down", "Go to first child session"),
+@@ -226,6 +227,16 @@ export const Definitions = {
    plugin_manager: keybind("none", "Open plugin manager dialog"),
    plugin_install: keybind("none", "Install plugin"),
  
@@ -1895,7 +1903,15 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee
    which_key_toggle: keybind("ctrl+alt+k", "Toggle which-key panel"),
    which_key_layout_toggle: keybind("ctrl+alt+shift+k", "Switch which-key layout"),
    which_key_pending_toggle: keybind("ctrl+alt+shift+p", "Toggle which-key pending preview"),
-@@ -406,6 +416,15 @@ export const CommandMap = {
+@@ -305,6 +316,7 @@ export const CommandMap = {
+   session_background: "session.background",
+   session_compact: "session.compact",
+   session_toggle_timestamps: "session.toggle.timestamps",
++  session_toggle_grouped: "session.toggle.grouped",
+   session_toggle_generic_tool_output: "session.toggle.generic_tool_output",
+   session_queued_prompts: "session.queued_prompts",
+   session_child_first: "session.child.first",
+@@ -406,6 +418,15 @@ export const CommandMap = {
    tips_toggle: "tips.toggle",
    plugin_manager: "plugins.list",
    plugin_install: "plugins.install",
@@ -5231,7 +5247,7 @@ index b7d01842060b31f4a6127b82d65ee22c3e45a6f4..8728ac602db6249ffefb4fa889b7cd70
            title: "Fork",
            value: "session.fork",
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba274ab0a5d0 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..937429473a627d8d268fbc6a709f72ad4fab2084 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
 @@ -73,6 +73,7 @@ import { setPreLayoutSiblingMargin } from "../../util/layout"
@@ -5250,11 +5266,19 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
 +import { permissionSessionIDs, sessionPermissions } from "./permissions"
 +import { Group } from "./group"
 +import { createGroupState } from "./group-state"
-+import { groupParts, type GroupedItem } from "./grouping"
++import { groupedItems, type GroupedItem } from "./grouping"
  
  addDefaultParsers(parsers.parsers)
  
-@@ -163,6 +169,10 @@ const context = createContext<{
+@@ -126,6 +132,7 @@ const sessionBindingCommands = [
+   "session.toggle.timestamps",
+   "session.toggle.thinking",
+   "session.toggle.actions",
++  "session.toggle.grouped",
+   "session.toggle.scrollbar",
+   "session.toggle.generic_tool_output",
+   "session.first",
+@@ -163,6 +170,10 @@ const context = createContext<{
    showDetails: () => boolean
    showGenericToolOutput: () => boolean
    diffWrapMode: () => "word" | "none"
@@ -5265,7 +5289,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
    providers: () => ReadonlyMap<string, Provider>
    sync: ReturnType<typeof useSync>
    tui: ReturnType<typeof useTuiConfig>
-@@ -229,10 +239,8 @@ export function Session() {
+@@ -229,10 +240,8 @@ export function Session() {
          )
        : [],
    )
@@ -5278,7 +5302,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
    const questions = createMemo(() => {
      if (session()?.parentID) return []
      return children().flatMap((x) => sync.data.question[x.id] ?? [])
-@@ -240,6 +248,8 @@ export function Session() {
+@@ -240,6 +249,8 @@ export function Session() {
    const visible = createMemo(() => !session()?.parentID && permissions().length === 0 && questions().length === 0)
    const disabled = createMemo(() => permissions().length > 0 || questions().length > 0)
  
@@ -5287,16 +5311,16 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
    const pending = createMemo(() => {
      const completed = messages().findLastIndex((message) => message.role === "assistant" && message.time.completed)
      const pending = messages().findLastIndex(
-@@ -266,6 +276,8 @@ export function Session() {
+@@ -266,6 +277,8 @@ export function Session() {
    const [diffWrapMode] = kv.signal<"word" | "none">("diff_wrap_mode", "word")
    const [_animationsEnabled, _setAnimationsEnabled] = kv.signal("animations_enabled", true)
    const [showGenericToolOutput, setShowGenericToolOutput] = kv.signal("generic_tool_output_visibility", false)
-+  const [groupedHistory] = kv.signal("grouped_history", false)
++  const [groupedHistory, setGroupedHistory] = kv.signal("grouped_history", false)
 +  const groups = createGroupState()
  
    const wide = createMemo(() => dimensions().width > 120)
    const sidebarVisible = createMemo(() => {
-@@ -311,6 +323,7 @@ export function Session() {
+@@ -311,6 +324,7 @@ export function Session() {
        }
        editor.reconnect(result.data.directory)
        await sync.session.sync(sessionID)
@@ -5304,7 +5328,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
        if (route.sessionID === sessionID && scroll) scroll.scrollBy(100_000)
      })().catch((error) => {
        if (route.sessionID !== sessionID) return
-@@ -427,6 +440,11 @@ export function Session() {
+@@ -427,6 +441,11 @@ export function Session() {
      }, 50)
    }
  
@@ -5316,7 +5340,27 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
    const local = useLocal()
  
    function enterChild(sessionID: string) {
-@@ -813,7 +831,8 @@ export function Session() {
+@@ -730,6 +749,19 @@ export function Session() {
+         dialog.clear()
+       },
+     },
++    {
++      title: groupedHistory() ? "Show detailed history" : "Group tool and reasoning history",
++      value: "session.toggle.grouped",
++      category: "Session",
++      slash: {
++        name: "grouped-history",
++        aliases: ["grouped", "toggle-grouped"],
++      },
++      run: () => {
++        setGroupedHistory((prev) => !prev)
++        dialog.clear()
++      },
++    },
+     {
+       title: "Toggle session scrollbar",
+       value: "session.toggle.scrollbar",
+@@ -813,7 +845,8 @@ export function Session() {
        value: "session.first",
        category: "Session",
        hidden: true,
@@ -5326,7 +5370,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
          scroll.scrollTo(0)
          dialog.clear()
        },
-@@ -982,7 +1001,7 @@ export function Session() {
+@@ -982,7 +1015,7 @@ export function Session() {
  
            if (options.openWithoutSaving) {
              // Just open in editor without saving
@@ -5335,7 +5379,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
                renderer,
                value: transcript,
                cwd:
-@@ -990,6 +1009,7 @@ export function Session() {
+@@ -990,6 +1023,7 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -5343,7 +5387,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
            } else {
              const exportDir = paths.cwd
              const filename = options.filename.trim()
-@@ -1006,8 +1026,9 @@ export function Session() {
+@@ -1006,8 +1040,9 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -5355,7 +5399,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
-@@ -1169,6 +1190,10 @@ export function Session() {
+@@ -1169,6 +1204,10 @@ export function Session() {
            showDetails,
            showGenericToolOutput,
            diffWrapMode,
@@ -5366,7 +5410,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
            providers,
            sync,
            tui: tuiConfig,
-@@ -1285,6 +1310,10 @@ export function Session() {
+@@ -1285,6 +1324,10 @@ export function Session() {
                        <Match when={message.role === "assistant"}>
                          <AssistantMessage
                            last={lastAssistant()?.id === message.id}
@@ -5377,7 +5421,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
                            message={message as AssistantMessage}
                            parts={sync.data.part[message.id] ?? []}
                          />
-@@ -1298,6 +1327,7 @@ export function Session() {
+@@ -1298,6 +1341,7 @@ export function Session() {
                    <PermissionPrompt
                      request={permissions()[0]}
                      directory={sync.session.get(permissions()[0].sessionID)?.directory}
@@ -5385,7 +5429,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
                    />
                  </Show>
                  <Show when={permissions().length === 0 && questions().length > 0}>
-@@ -1316,16 +1346,14 @@ export function Session() {
+@@ -1316,16 +1360,14 @@ export function Session() {
                      session_id={route.sessionID}
                      visible={visible()}
                      disabled={disabled()}
@@ -5404,7 +5448,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
                        sessionID={route.sessionID}
                        right={<pluginRuntime.Slot name="session_prompt_right" session_id={route.sessionID} />}
                      />
-@@ -1466,7 +1494,20 @@ function UserMessage(props: {
+@@ -1466,7 +1508,20 @@ function UserMessage(props: {
    )
  }
  
@@ -5426,7 +5470,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
    const ctx = use()
    const local = useLocal()
    const { theme } = useTheme()
-@@ -1483,28 +1524,83 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+@@ -1483,28 +1538,93 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
      if (!props.message.time.completed) return 0
      const user = messages().find((x) => x.role === "user" && x.id === props.message.parentID)
      if (!user || !user.time) return 0
@@ -5447,19 +5491,28 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
  
 +  const lastPartID = createMemo(() => props.parts[props.parts.length - 1]?.id)
 +
++  // The calls waiting for a permission of this session. The closed group names
++  // them, so an action request is never hidden by the grouping.
++  const pendingCallIDs = createMemo(() =>
++    (sync.data.permission[props.message.sessionID] ?? []).flatMap((request) =>
++      request.tool?.callID ? [request.tool.callID] : [],
++    ),
++  )
++
 +  // The grouped history collapses the contiguous tool and reasoning runs of the
 +  // message. The detailed history renders every part on its own.
-+  const items = createMemo<GroupedItem[]>(() => {
-+    if (!ctx.groupedHistory()) return props.parts.map((part) => ({ kind: "part", part }) as GroupedItem)
-+    return groupParts({
++  const items = createMemo<GroupedItem[]>(() =>
++    groupedItems({
++      enabled: ctx.groupedHistory(),
 +      sessionID: props.message.sessionID,
 +      messageID: props.message.id,
 +      parts: props.parts,
++      lastPartID: lastPartID(),
 +      revertPartID: ctx.revertPartID(),
 +      summary: props.message.summary === true,
 +      visibility: { tool: ctx.showDetails(), reasoning: ctx.thinkingMode() === "show" },
-+    })
-+  })
++    }),
++  )
 +
    return (
      <>
@@ -5486,7 +5539,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
 +                return (
 +                  <Show when={component()}>
 +                    <Dynamic
-+                      last={part().part.id === lastPartID()}
++                      last={part().last}
 +                      component={component()}
 +                      part={part().part as any}
 +                      message={props.message}
@@ -5504,6 +5557,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
 +                  onToggle={() => ctx.groups.toggle(group().group.id)}
 +                  lastPartID={lastPartID()}
 +                  scroll={ctx.scroll}
++                  pendingCallIDs={pendingCallIDs()}
 +                  render={(part, last) => {
 +                    const component = PART_MAPPING[part.type as keyof typeof PART_MAPPING]
 +                    if (!component) return null
@@ -5525,7 +5579,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
        </For>
        <Show when={props.parts.some((x) => x.type === "tool" && x.tool === "task")}>
          <box paddingTop={1} paddingLeft={3}>
-@@ -1564,6 +1660,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+@@ -1564,6 +1684,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                <Show when={duration()}>
                  <span style={{ fg: theme.textMuted }}> · {Locale.duration(duration())}</span>
                </Show>
@@ -5535,7 +5589,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
                <Show when={props.message.error?.name === "MessageAbortedError"}>
                  <span style={{ fg: theme.textMuted }}> · interrupted</span>
                </Show>
-@@ -1586,6 +1685,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
+@@ -1586,6 +1709,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
  function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: AssistantMessage }) {
    const { theme } = useTheme()
    const ctx = use()
@@ -5543,7 +5597,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
    // Collapsed by default in hide mode: a single line throughout, so the
    // layout never shifts. Click to open the full markdown block, click to close.
    const [expanded, setExpanded] = createSignal(false)
-@@ -1604,7 +1704,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1604,7 +1728,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
      return end === undefined ? 0 : Math.max(0, end - props.part.time.start)
    })
    const summary = createMemo(() => reasoningSummary(content()))
@@ -5552,7 +5606,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
  
    const toggle = () => {
      if (!inMinimal() || opaque()) return
-@@ -1632,10 +1732,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1632,10 +1756,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
          </box>
          <Show when={!opaque() && (!inMinimal() || expanded()) && summary().body}>
            <box paddingLeft={inMinimal() ? 2 : 0} marginTop={1}>
@@ -5565,7 +5619,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
                syntaxStyle={syntax()}
                content={summary().body}
                conceal={ctx.conceal()}
-@@ -1683,22 +1781,24 @@ function ReasoningHeader(props: {
+@@ -1683,22 +1805,24 @@ function ReasoningHeader(props: {
    )
  }
  
@@ -5602,7 +5656,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..70548b72ad30119c5592c65f1b1aba27
        </box>
      </Show>
    )
-@@ -2220,7 +2320,7 @@ function Task(props: ToolProps) {
+@@ -2220,7 +2344,7 @@ function Task(props: ToolProps) {
  
    onMount(() => {
      const sessionID = stringValue(props.metadata.sessionId)

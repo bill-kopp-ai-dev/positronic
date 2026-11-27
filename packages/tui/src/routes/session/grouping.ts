@@ -1,4 +1,5 @@
 import type { Part } from "@opencode-ai/sdk/v2"
+import { errorMessage } from "../../util/error"
 
 /** The kinds of assistant content the grouped history can collapse. */
 export type GroupKind = "tool" | "reasoning"
@@ -23,8 +24,15 @@ export type SessionGroup = {
 }
 
 export type GroupedItem =
-  | { kind: "part"; part: Part }
-  | { kind: "group"; group: SessionGroup }
+  | { kind: "part"; part: Part; last: boolean }
+  | { kind: "group"; group: SessionGroup; last: boolean }
+
+/** A tool of the group that failed, with the error it reported. */
+export type GroupFailure = {
+  part: Part
+  tool: string
+  error: string
+}
 
 /**
  * Which kinds may be collapsed, given the visibility preferences in effect.
@@ -48,12 +56,15 @@ export function groupParts(input: {
   sessionID: string
   messageID: string
   parts: Part[]
+  lastPartID?: string
   revertPartID?: string
   summary?: boolean
   visibility: GroupVisibility
 }): GroupedItem[] {
+  const isLast = (part: Part) => part.id === input.lastPartID
+
   if (input.summary || input.parts.some((part) => part.type === "compaction")) {
-    return input.parts.map((part) => ({ kind: "part", part }) as GroupedItem)
+    return input.parts.map((part) => ({ kind: "part", part, last: isLast(part) }) as GroupedItem)
   }
 
   const items: GroupedItem[] = []
@@ -76,9 +87,10 @@ export function groupParts(input: {
           lastPartID: last.id,
           parts: run.parts,
         },
+        last: isLast(last),
       })
     } else {
-      items.push({ kind: "part", part: first })
+      items.push({ kind: "part", part: first, last: isLast(first) })
     }
     run = undefined
   }
@@ -87,19 +99,19 @@ export function groupParts(input: {
     // Content after the revert limit belongs to the undone region and is not
     // grouped; it renders as it does today.
     if (reverted) {
-      items.push({ kind: "part", part })
+      items.push({ kind: "part", part, last: isLast(part) })
       continue
     }
     if (input.revertPartID && part.id === input.revertPartID) {
       flush()
-      items.push({ kind: "part", part })
+      items.push({ kind: "part", part, last: isLast(part) })
       reverted = true
       continue
     }
     const kind = groupKind(part, input.visibility)
     if (!kind) {
       flush()
-      items.push({ kind: "part", part })
+      items.push({ kind: "part", part, last: isLast(part) })
       continue
     }
     if (run && run.kind !== kind) flush()
@@ -115,6 +127,41 @@ function groupKind(part: Part, visibility: GroupVisibility): GroupKind | undefin
   if (part.type === "tool") return visibility.tool ? "tool" : undefined
   if (part.type === "reasoning") return visibility.reasoning ? "reasoning" : undefined
   return undefined
+}
+
+/**
+ * The items of an assistant message: the detailed history while the grouped
+ * history is off, the groups when it is on.
+ *
+ * Both views mark the same part as the last one of the message. That flag is
+ * what tells the renderers whether the message is still open, so the grouped
+ * view cannot change the policy of an incomplete historical message.
+ */
+export function groupedItems(input: {
+  enabled: boolean
+  sessionID: string
+  messageID: string
+  parts: Part[]
+  lastPartID?: string
+  revertPartID?: string
+  summary?: boolean
+  visibility: GroupVisibility
+}): GroupedItem[] {
+  if (!input.enabled) {
+    return input.parts.map(
+      (part) => ({ kind: "part", part, last: part.id === input.lastPartID }) as GroupedItem,
+    )
+  }
+  return groupParts(input)
+}
+
+/** The tools of the group that failed, with the error they reported. */
+export function groupFailures(group: SessionGroup): GroupFailure[] {
+  return group.parts.flatMap((part) =>
+    part.type === "tool" && part.state.status === "error"
+      ? [{ part, tool: part.tool, error: errorMessage(part.state.error) }]
+      : [],
+  )
 }
 
 /** The label of the closed group. */

@@ -304,3 +304,22 @@ recentes, agrupamento e a ação de provider são derivados desse catálogo, nã
 do indicador legado de conexão. A distinção entre catálogo carregando, vazio e
 elegível permanece explícita no texto e nas ações do diálogo. A evidência e os
 limites estão no Plano 21.
+
+## Adendo — agrupamento do histórico da sessão (2026-11-27)
+
+O histórico agrupado da TUI é uma preferência optante: a chave `grouped_history`
+do KV, com o padrão `false`, mantém o histórico detalhado como configuração
+inicial. O operador liga o piloto pelo comando `session.toggle.grouped` ou
+pela tecla que associar ao keybind `session_toggle_grouped`.
+
+A identidade do grupo é a sessão, a mensagem e a parte que o inicia, e o estado
+de expansão é guardado por essa identidade. O grupo fechado nomeia a falha de
+uma ferramenta e a chamada que espera permissão, casada pelo `callID` com todos
+os pedidos pendentes da sessão; o pedido continua sendo atendido pelo painel
+de permissões. O grupo aberto renderiza as mesmas partes e os mesmos
+renderizadores do histórico detalhado, de modo que diffs, saídas, seleção,
+cópia, navegação por mensagem e exportação mantêm o mesmo significado. A
+última parte da mensagem é marcada em um único lugar para as duas visões, e
+portanto a política de renderização das mensagens históricas sem
+`time.completed` não muda com o agrupamento. A evidência e os limites estão no
+Plano 22.

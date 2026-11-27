@@ -1,10 +1,11 @@
 /** @jsxImportSource @opentui/solid */
-import { For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import type { BoxRenderable, Renderable, ScrollBoxRenderable } from "@opentui/core"
-import type { JSX } from "@opentui/solid"
+import { useRenderer, type JSX } from "@opentui/solid"
 import type { Part } from "@opencode-ai/sdk/v2"
 import { useTheme } from "../../context/theme"
-import { groupSummary, type SessionGroup } from "./grouping"
+import { Locale } from "../../util/locale"
+import { groupFailures, groupSummary, type SessionGroup } from "./grouping"
 
 /** The id of the header of a group, so the route and the tests can find it. */
 export function groupDOMID(id: string) {
@@ -38,9 +39,11 @@ export function toggleGroup(input: {
 /**
  * A closed group of contiguous tools or reasoning of one assistant message.
  *
- * The closed group shows the count and the names of what it holds; the open
- * group renders the same parts the detailed history renders, through the
- * renderers the session route already uses.
+ * The closed group shows the count and the names of what it holds, and never
+ * hides a failure or an action request: a failed tool and a tool waiting for a
+ * permission are named in the closed group, so the operator sees them without
+ * opening it. The open group renders the same parts the detailed history
+ * renders, through the renderers the session route already uses.
  */
 export function Group(props: {
   group: SessionGroup
@@ -48,17 +51,30 @@ export function Group(props: {
   onToggle: () => void
   lastPartID?: string
   scroll?: () => ScrollBoxRenderable | undefined
+  pendingCallIDs?: readonly string[]
   render: (part: Part, last: boolean) => JSX.Element
 }) {
   const { theme } = useTheme()
+  const renderer = useRenderer()
   let header: BoxRenderable | undefined
 
-  const toggle = () =>
+  const failures = createMemo(() => groupFailures(props.group))
+  const awaiting = createMemo(() =>
+    props.group.parts.flatMap((part) =>
+      part.type === "tool" && props.pendingCallIDs?.includes(part.callID) ? [part] : [],
+    ),
+  )
+
+  const toggle = () => {
+    // A selection in the transcript keeps its meaning: the header only opens
+    // the group when the operator is not selecting text.
+    if (renderer.getSelection()?.getSelectedText()) return
     toggleGroup({
       scroll: props.scroll,
       header: () => header,
       onToggle: props.onToggle,
     })
+  }
 
   return (
     <box flexDirection="column" flexShrink={0}>
@@ -72,7 +88,29 @@ export function Group(props: {
         <text fg={theme.textMuted}>
           <span style={{ fg: theme.text }}>{props.expanded ? "- " : "+ "}</span>
           {groupSummary(props.group)}
+          <Show when={failures().length > 0}>
+            <span style={{ fg: theme.error }}> · {failures().length} failed</span>
+          </Show>
+          <Show when={awaiting().length > 0}>
+            <span style={{ fg: theme.warning }}> · permission required</span>
+          </Show>
         </text>
+        <Show when={failures().length > 0}>
+          <text fg={theme.error}>
+            {"  "}
+            {failures()
+              .map((failure) => `${failure.tool}: ${Locale.truncate(failure.error.split("\n")[0], 120)}`)
+              .join(" · ")}
+          </text>
+        </Show>
+        <Show when={awaiting().length > 0}>
+          <text fg={theme.warning}>
+            {"  "}
+            {`${awaiting()
+              .map((part) => (part.type === "tool" ? part.tool : ""))
+              .join(", ")} awaiting permission`}
+          </text>
+        </Show>
       </box>
       <Show when={props.expanded}>
         <For each={props.group.parts}>

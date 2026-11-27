@@ -86,7 +86,7 @@ import { createSessionSubmitHandler } from "./submit-scroll"
 import { permissionSessionIDs, sessionPermissions } from "./permissions"
 import { Group } from "./group"
 import { createGroupState } from "./group-state"
-import { groupParts, type GroupedItem } from "./grouping"
+import { groupedItems, type GroupedItem } from "./grouping"
 
 addDefaultParsers(parsers.parsers)
 
@@ -132,6 +132,7 @@ const sessionBindingCommands = [
   "session.toggle.timestamps",
   "session.toggle.thinking",
   "session.toggle.actions",
+  "session.toggle.grouped",
   "session.toggle.scrollbar",
   "session.toggle.generic_tool_output",
   "session.first",
@@ -276,7 +277,7 @@ export function Session() {
   const [diffWrapMode] = kv.signal<"word" | "none">("diff_wrap_mode", "word")
   const [_animationsEnabled, _setAnimationsEnabled] = kv.signal("animations_enabled", true)
   const [showGenericToolOutput, setShowGenericToolOutput] = kv.signal("generic_tool_output_visibility", false)
-  const [groupedHistory] = kv.signal("grouped_history", false)
+  const [groupedHistory, setGroupedHistory] = kv.signal("grouped_history", false)
   const groups = createGroupState()
 
   const wide = createMemo(() => dimensions().width > 120)
@@ -745,6 +746,19 @@ export function Session() {
       category: "Session",
       run: () => {
         setShowDetails((prev) => !prev)
+        dialog.clear()
+      },
+    },
+    {
+      title: groupedHistory() ? "Show detailed history" : "Group tool and reasoning history",
+      value: "session.toggle.grouped",
+      category: "Session",
+      slash: {
+        name: "grouped-history",
+        aliases: ["grouped", "toggle-grouped"],
+      },
+      run: () => {
+        setGroupedHistory((prev) => !prev)
         dialog.clear()
       },
     },
@@ -1540,19 +1554,28 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
 
   const lastPartID = createMemo(() => props.parts[props.parts.length - 1]?.id)
 
+  // The calls waiting for a permission of this session. The closed group names
+  // them, so an action request is never hidden by the grouping.
+  const pendingCallIDs = createMemo(() =>
+    (sync.data.permission[props.message.sessionID] ?? []).flatMap((request) =>
+      request.tool?.callID ? [request.tool.callID] : [],
+    ),
+  )
+
   // The grouped history collapses the contiguous tool and reasoning runs of the
   // message. The detailed history renders every part on its own.
-  const items = createMemo<GroupedItem[]>(() => {
-    if (!ctx.groupedHistory()) return props.parts.map((part) => ({ kind: "part", part }) as GroupedItem)
-    return groupParts({
+  const items = createMemo<GroupedItem[]>(() =>
+    groupedItems({
+      enabled: ctx.groupedHistory(),
       sessionID: props.message.sessionID,
       messageID: props.message.id,
       parts: props.parts,
+      lastPartID: lastPartID(),
       revertPartID: ctx.revertPartID(),
       summary: props.message.summary === true,
       visibility: { tool: ctx.showDetails(), reasoning: ctx.thinkingMode() === "show" },
-    })
-  })
+    }),
+  )
 
   return (
     <>
@@ -1565,7 +1588,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                 return (
                   <Show when={component()}>
                     <Dynamic
-                      last={part().part.id === lastPartID()}
+                      last={part().last}
                       component={component()}
                       part={part().part as any}
                       message={props.message}
@@ -1583,6 +1606,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                   onToggle={() => ctx.groups.toggle(group().group.id)}
                   lastPartID={lastPartID()}
                   scroll={ctx.scroll}
+                  pendingCallIDs={pendingCallIDs()}
                   render={(part, last) => {
                     const component = PART_MAPPING[part.type as keyof typeof PART_MAPPING]
                     if (!component) return null

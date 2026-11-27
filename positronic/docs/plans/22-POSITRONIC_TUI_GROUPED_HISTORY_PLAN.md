@@ -193,11 +193,81 @@ operador.
 
 ### Fase 3 — Preferência e acesso aos detalhes
 
-- [ ] Expor uma preferência optante com a visualização detalhada como padrão. Mostrar falha e pedido de ação no grupo fechado. Preservar acesso a diffs, saídas disponíveis, seleção, cópia, navegação por mensagem e o conteúdo que a exportação já extrai do histórico. Uma mensagem incompleta histórica segue a política de renderização vigente, com a regressão do Plano 13 coberta.
+- [x] Expor uma preferência optante com a visualização detalhada como padrão. Mostrar falha e pedido de ação no grupo fechado. Preservar acesso a diffs, saídas disponíveis, seleção, cópia, navegação por mensagem e o conteúdo que a exportação já extrai do histórico. Uma mensagem incompleta histórica segue a política de renderização vigente, com a regressão do Plano 13 coberta.
 
 **Critérios de conclusão**
 
-- [ ] Conferir que a configuração inicial abre o histórico detalhado e que o piloto conserva as ações e saídas da mesma mensagem.
+- [x] Conferir que a configuração inicial abre o histórico detalhado e que o piloto conserva as ações e saídas da mesma mensagem.
+
+**Registro — 2026-11-27.** Revisão avaliada `94ac5ca2fb` (`main`), Bun `1.4.2`,
+OpenTUI `0.9.9`, Solid `1.9.16` com o patch local, Linux x86_64 (Omarchy,
+kernel `7.2.15-1-omarchy`).
+
+Preferência: a chave `grouped_history` do KV é a única chave do agrupamento e
+continua com o padrão `false`, de modo que a configuração inicial abre o
+histórico detalhado. O operador liga o piloto pelo comando de paleta
+`session.toggle.grouped` (`/grouped-history`, com os apelidos `/grouped` e
+`/toggle-grouped`) ou pela tecla que ele associar ao keybind
+`session_toggle_grouped`, cujo padrão é `none`. O comando alterna a chave do KV
+e a troca é imediata na janela já aberta, sem recarregar a sessão.
+
+Falha e pedido de ação no grupo fechado: o grupo fechado nomeia a falha de uma
+ferramenta e a chamada que espera permissão, sem exigir a abertura. O cabeçalho
+passa a exibir a contagem de falhas e o pedido de ação, e uma linha abaixo traz
+a ferramenta e a primeira linha do erro reportado; a chamada que espera
+permissão aparece com a ferramenta que a espera. A permissão é casada pelo
+`callID` da chamada com os pedidos pendentes da sessão, todos eles, e não só
+com o primeiro pedido em exibição. A mensagem de erro usa o mesmo
+formatador de erro do restante da TUI, que tolera o erro estruturado da
+projeção V2.
+
+Acesso preservado:
+
+| item | como se preserva |
+|---|---|
+| diffs e saídas | o grupo aberto renderiza as mesmas partes da mensagem, com os mesmos renderizadores do histórico detalhado; a fixture confere que o grupo guarda as próprias partes da mensagem |
+| seleção | o clique no cabeçalho só alterna o grupo quando não há seleção na transcrição, como o resto da TUI |
+| cópia | a cópia da última mensagem e a cópia da transcrição leem as partes da sessão, não a tela |
+| navegação por mensagem | a navegação procura as caixas com o id da mensagem; o grupo só acrescenta o id prefixado `group_`, que não pode sombrear uma mensagem |
+| exportação | a exportação lê as partes da sessão; a fixture confere que a transcrição da janela mantém entrada, saída e erro das ferramentas |
+
+Mensagem incompleta histórica: a marcação da última parte da mensagem passou a
+ser calculada em um único lugar, para as duas visões. É essa marcação que
+decide se a mensagem ainda está aberta, e portanto a política do Plano 13 não
+muda com o agrupamento: uma mensagem sem `time.completed` continua pintada
+como Markdown em sessão ociosa e como texto simples em sessão ocupada, nas duas
+visões.
+
+Verificação — fixture
+[plan22-group-preference.test.tsx](../../../packages/tui/test/fixture/plan22-group-preference.test.tsx),
+10 casos: padrão detalhado da configuração inicial e a chave que o liga, a
+preferência exposta como comando ligável, o grupo fechado com a falha e com o
+pedido de ação, as saídas que só aparecem com o grupo aberto, a seleção que
+mantém o grupo fechado, a exportação da mesma janela, a navegação por mensagem
+e a política do Plano 13 nas duas visões.
+
+`bun test` em `packages/tui`: a suíte completa do pacote, 902 testes, 1 pulado
+e 0 falhas em três execuções consecutivas, incluindo a fixture do Plano 13
+(`test/component/streaming-part.test.tsx`) como regressão; `bun typecheck` em
+`packages/tui`; `python3 positronic/scripts/positronic-fork.py verify` e
+`bun run check:arch`, 28 patches verificados, com o catálogo da família
+`tui-capabilities` regenerado; `bun run docs:capabilities:check`.
+
+Limites: a preferência, a falha, o pedido de ação, a seleção e a exportação
+foram medidas em renderer de teste com transporte simulado, não em terminal
+real; o grupo fechado nomeia a ferramenta e a primeira linha do erro, e não o
+erro inteiro; a mensagem do pedido de ação não é repetida no grupo, porque o
+pedido continua sendo atendido pelo painel de permissões da sessão; a
+exposição da preferência foi conferida pelo comando registrado e pelo keybind,
+sem execução do palette em terminal real; a expansão continua sendo estado de
+memória da rota e não sobrevive a reinício; o defeito de leitura V2 registrado
+na Fase 1 segue bloqueando a medição viva da fonte V2; uma execução da suíte
+completa teve uma falha transitória em teste fora desta fase, que não se
+reproduziu nas execuções seguintes e não foi isolada.
+
+Pendência resolvida: o grupo fechado não esconde mais a falha de uma
+ferramenta nem o pedido de ação associado, e a preferência passa a ser
+exposta ao operador.
 
 ### Fase 4 — Chamadas com trabalho em segundo plano
 
@@ -231,8 +301,12 @@ vinculado no grafo do servidor. A hidratação da sessão falha contra o servido
 do checkout e a página mista viva ficou medida apenas na fonte legada. A
 correção pertence ao core da sessão V2 e precisa de decisão de escopo.
 
-Pendência aberta para a Fase 3: o grupo fechado ainda não mostra a falha de uma
-ferramenta nem o pedido de ação associado. Essa exibição precisa existir antes
-de a preferência ser exposta ao operador.
+Fase 3 concluída em 2026-11-27: preferência e acesso aos detalhes
+implementados sobre a revisão `94ac5ca2fb`. A preferência `grouped_history` é
+optante e o padrão continua sendo o histórico detalhado; o grupo fechado
+nomeia a falha de uma ferramenta e a chamada que espera permissão; e as ações
+e saídas da mesma mensagem, a seleção, a cópia, a navegação por mensagem e o
+conteúdo da exportação seguem com o mesmo significado. O registro completo
+está na própria fase.
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.
