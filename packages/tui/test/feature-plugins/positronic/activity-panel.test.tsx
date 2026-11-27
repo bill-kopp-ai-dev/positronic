@@ -4,6 +4,7 @@ import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { registerCommaBindings } from "@opentui/keymap/addons"
 import { testRender, useRenderer } from "@opentui/solid"
+import { createSignal } from "solid-js"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { ActivityBrowse } from "../../../src/feature-plugins/positronic/activity/browse"
 import { ActivityDetail } from "../../../src/feature-plugins/positronic/activity/detail"
@@ -18,7 +19,7 @@ import {
 } from "../../../src/feature-plugins/positronic/activity/api"
 import { lookupBindings } from "../../../src/feature-plugins/positronic/activity/bindings"
 import { scopeLabel, sourceState, workRow } from "../../../src/feature-plugins/positronic/activity/presentation"
-import { actionFor, confirmedOutcome, facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
+import { actionFor, confirmedOutcome, facetStates, isDivergent, lifecycle, omittedByBound, workItems } from "../../../src/feature-plugins/positronic/activity/work"
 import type { ActivityEntry, SessionActivity } from "../../../src/feature-plugins/positronic/activity/types"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 import { stubPluginApi } from "./plugin-api-fixtures"
@@ -587,6 +588,226 @@ test("the panel shows the goal of the session in its own source", async () => {
     const frame = app.captureCharFrame()
     expect(frame).toContain("Ship the release.")
     expect(frame).toContain("Active")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("a late answer of the previous scope does not overwrite the new one", async () => {
+  const OTHER = "ses_other"
+  let releaseLate: (() => void) | undefined
+  const late = new Promise<Response>((resolve) => {
+    releaseLate = () =>
+      resolve(
+        new Response(
+          JSON.stringify(
+            activityFixture({
+              sessionID: SESSION,
+              processes: [{ id: "call_late", toolCallID: "call_late", state: "running", cancelRequested: false }],
+              processesTotal: 1,
+            }),
+          ),
+          { status: 200 },
+        ),
+      )
+  })
+  let reads = 0
+  let switchSession: (() => void) | undefined
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    registerCommaBindings(keymap)
+    const [session, setSession] = createSignal(SESSION)
+    switchSession = () => setSession(OTHER)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: {
+        get current() {
+          return { name: "activity-panel", params: { sessionID: session() } }
+        },
+        navigate() {},
+      },
+      state: {
+        session: new Map([
+          [SESSION, { id: SESSION, directory: "/projects/demo" }],
+          [OTHER, { id: OTHER, directory: "/projects/demo" }],
+        ]),
+      },
+      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
+      request: async (path: string) => {
+        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
+        if (path.includes("/activity")) {
+          reads += 1
+          if (reads === 1) return late
+          return new Response(
+            JSON.stringify(
+              activityFixture({
+                sessionID: OTHER,
+                delegations: [
+                  {
+                    id: "del_current",
+                    childSessionID: "ses_current_child",
+                    state: "started",
+                    phase: "active",
+                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_current" },
+                    mode: "background",
+                    cancelRequested: false,
+                  },
+                ],
+                delegationsTotal: 1,
+              }),
+            ),
+            { status: 200 },
+          )
+        }
+        if (path.startsWith("/experimental/positronic/schedule/"))
+          return new Response(JSON.stringify({ runs: [], total: 0 }), { status: 200 })
+        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ActivityPanelLayout api={api} />
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
+  try {
+    await Bun.sleep(40)
+    switchSession!()
+    await Bun.sleep(80)
+    await app.renderOnce()
+    const current = app.captureCharFrame()
+    expect(current).toContain(`session ${OTHER}`)
+    expect(current).toContain("delegated child")
+
+    // The answer of the previous scope arrives after the switch.
+    releaseLate!()
+    await Bun.sleep(80)
+    await app.renderOnce()
+    const after = app.captureCharFrame()
+    expect(after).toContain(`session ${OTHER}`)
+    expect(after).toContain("delegated child")
+    expect(after).not.toContain("shell job")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("the cut of the bound is claimed only when the source says how many it has", () => {
+  expect(omittedByBound(12, 10)).toBe(2)
+  expect(omittedByBound(3, 10)).toBe(0)
+  expect(omittedByBound(undefined, 10)).toBe(0)
+})
+
+test("the panel declares the occurrences the history bound left out", async () => {  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    registerCommaBindings(keymap)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
+      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
+      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
+      request: async (path: string) => {
+        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
+        if (path.includes("/activity"))
+          return new Response(JSON.stringify(activityFixture()), { status: 200 })
+        if (path.startsWith("/experimental/positronic/schedule/"))
+          return new Response(JSON.stringify({ runs: [runFixture()], total: 12 }), { status: 200 })
+        return new Response(
+          JSON.stringify({
+            schedules: [
+              { schedule: scheduleFixture({ id: "mine", name: "mine", target: { generation: "v2" as const, sessionID: SESSION, projectKey: "demo", projectPath: "/projects/demo" } }) },
+            ],
+          }),
+          { status: 200 },
+        )
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ActivityPanelLayout api={api} />
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
+  try {
+    await Bun.sleep(60)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("11 more entries were not read")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("a second cancel of the same work reports the confirmed state again", async () => {
+  const posts: string[] = []
+  let cancelled = false
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    registerCommaBindings(keymap)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
+      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
+      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
+      request: async (path: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          posts.push(path)
+          cancelled = true
+          return new Response(JSON.stringify({ confirmed: true, detail: "delegation cancelled" }), { status: 200 })
+        }
+        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
+        if (path.includes("/activity"))
+          return new Response(
+            JSON.stringify(
+              activityFixture({
+                delegations: [
+                  {
+                    id: "del_1",
+                    childSessionID: "ses_child",
+                    state: cancelled ? "terminal" : "started",
+                    phase: cancelled ? "terminal" : "active",
+                    ...(cancelled ? { outcome: "cancelled" as const } : {}),
+                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
+                    mode: "background",
+                    cancelRequested: cancelled,
+                  },
+                ],
+                delegationsTotal: 1,
+              }),
+            ),
+            { status: 200 },
+          )
+        if (path.startsWith("/experimental/positronic/schedule/"))
+          return new Response(JSON.stringify({ runs: [], total: 0 }), { status: 200 })
+        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ActivityPanelLayout api={api} />
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
+  try {
+    await Bun.sleep(40)
+    await app.renderOnce()
+    app.mockInput.pressKey("x")
+    await Bun.sleep(80)
+    app.mockInput.pressKey("x")
+    await Bun.sleep(80)
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(posts.filter((path) => path.includes(`/delegation/del_1/cancel`))).toHaveLength(2)
+    expect(frame).toContain("The delegation is")
+    expect(frame).toContain("cancelled.")
   } finally {
     app.renderer.destroy()
   }

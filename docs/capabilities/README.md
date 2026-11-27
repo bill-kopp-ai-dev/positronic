@@ -60,6 +60,7 @@ A [ADR 0057](../../positronic/docs/decisions/0057-native-agent-runtime.md) defin
 | `experimental.positronic.schedule.complete-run` | scheduler | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.retry-run` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.history` | operator | [schedule.md](./schedule.md) |
+| `experimental.positronic.schedule.run-count` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.heartbeat.set` | operator | [heartbeat.md](./heartbeat.md) |
 | `experimental.positronic.heartbeat.get` | operator | [heartbeat.md](./heartbeat.md) |
 | `experimental.positronic.heartbeat.pause` | operator | [heartbeat.md](./heartbeat.md) |

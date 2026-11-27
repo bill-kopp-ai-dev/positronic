@@ -710,6 +710,9 @@ Run the check.
     }
     expect(await Effect.runPromise(schedules.history(created.schedule.id, 1))).toHaveLength(1)
     expect(await Effect.runPromise(schedules.history(created.schedule.id))).toHaveLength(2)
+    // The count says what the bound of the history left out.
+    expect(await Effect.runPromise(schedules.countRuns(created.schedule.id))).toBe(2)
+    expect(await Effect.runPromise(schedules.countRuns("missing"))).toBe(0)
     await expect(Effect.runPromise(schedules.history(created.schedule.id, 0))).rejects.toMatchObject({
       reason: "invalid-input",
     })

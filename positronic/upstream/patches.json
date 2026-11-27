@@ -9271,7 +9271,7 @@
       "adr": "positronic/docs/decisions/0036-scheduled-dispatch.md",
       "kind": "owned",
       "path": "patches/0036-scheduled-dispatch-owned.patch",
-      "sha256": "a4864ab3ac5f188fbb7dcbf8e5dceda60fb2f153333930e263fb6324989ad520",
+      "sha256": "ada30691e46dae4f7585448d9cdbe7438fa5d9d0c18cdc1658d230d308ab3e28",
       "files": [
         {
           "path": "packages/opencode/src/heartbeat/global-adapter.ts",
@@ -9540,13 +9540,13 @@
         {
           "path": "packages/positronic-schedule/src/service.ts",
           "status": "A",
-          "sha256": "e141bf2011da9cf093fb4934bdae8695b5222a5e3f5484d1cfe12c510158c7c3",
+          "sha256": "7a1b602d4527e7201ddfd3528f9a8c4bafed546e43d16adcef9057855c5c3682",
           "mode": "100644"
         },
         {
           "path": "packages/positronic-schedule/src/store.ts",
           "status": "A",
-          "sha256": "4fb051ebc447293409791f00a9d53e574c0c91d780fbacdb56305621fbe108a2",
+          "sha256": "b861ba2e46aceffd71342e256749b60edddf8ad2e6d89bc84aa6b0af39b729ee",
           "mode": "100644"
         },
         {
@@ -9570,7 +9570,7 @@
         {
           "path": "packages/positronic-schedule/test/store.test.ts",
           "status": "A",
-          "sha256": "17856aebc879897deb426d26b627dfea67c38eb5b8dfbeb381a67c57f8256efb",
+          "sha256": "cb234c729fea44ea9e8f4ee466e51dd4bd444c125ea8adf6bcd12964375545e3",
           "mode": "100644"
         },
         {
@@ -10120,7 +10120,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "owned",
       "path": "patches/0038-http-sdk-owned.patch",
-      "sha256": "d98b09d8e62fecb031c1d20945257d647893cbc2ccf76530af86cdc4693d1eb9",
+      "sha256": "474526a98d6a461478caff9f25057a9c1aca8830e2ae7e119c289a6453c209e8",
       "files": [
         {
           "path": "packages/opencode/src/positronic/agent-stats/cgroup.ts",
@@ -10167,7 +10167,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts",
           "status": "A",
-          "sha256": "3731f733a0c488ed8e3aa33e76f70e6cc5a6074f5e15379cd8859bf895f5510d",
+          "sha256": "caa2d815cb2a87f1418a96cb30629356eb9b5dd354bec069ab66c5aa8cadd9c4",
           "mode": "100644"
         },
         {
@@ -10185,7 +10185,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts",
           "status": "A",
-          "sha256": "34a42a95eb83a15ca9d17613e8be0271b66b12f3b6fe2b9fc907c19eca69964a",
+          "sha256": "71093ef3f61cdec10790b412f604fdfda76d2268a9c95325de1b27eef574fb93",
           "mode": "100644"
         },
         {
@@ -10257,7 +10257,7 @@
         {
           "path": "packages/opencode/test/server/httpapi-positronic-schedule.test.ts",
           "status": "A",
-          "sha256": "5ea388fff276fa3811ce9954b031bd07903e9ac2f4cdbe36a05e0961dd02d034",
+          "sha256": "b1d86963994131aa45151fea84f1d076d06e55dd51764b1a900721af0b490cb2",
           "mode": "100644"
         },
         {
@@ -10648,7 +10648,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "7f9b5bbe2eafa81305f2a69fbc1858337bcb9abf831cbfcae1b0605bcf5ef977",
+      "sha256": "9553fc700f8a1f8c51b8186b68cdd4790bc4066ea71a720ae1db9327f03ba15d",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -10701,13 +10701,13 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/layout.tsx",
           "status": "A",
-          "sha256": "9ddf07425625b7ffa1e0893861979666fbf1528ef294d443abd5154606d9e58a",
+          "sha256": "8bde103459a1103dd601589ce2870cbeec7d4475c0a46bfde9e59716363db2ba",
           "mode": "100644"
         },
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/presentation.ts",
           "status": "A",
-          "sha256": "e05d35fe82abdc58e645b370f40368be482486bff62db8d1c6a8578cc196e544",
+          "sha256": "443f1e38ccb154ed1dc6ed1d534069210ca7a6eee5b2f55159983f61546e3441",
           "mode": "100644"
         },
         {
@@ -10719,7 +10719,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/work.ts",
           "status": "A",
-          "sha256": "fbbccfc0166b492cdc217a94b8a027b493d024ddbd846e174270ae2d1601b359",
+          "sha256": "989b6a462770c15274fa330f36cc802733cb7dfb6329007e61c93240fba1bf3c",
           "mode": "100644"
         },
         {
@@ -11181,7 +11181,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/schedules/api.ts",
           "status": "A",
-          "sha256": "2f6f528113b749c8f3c990505b2d4cc422822c871257859a2e189a456423b72d",
+          "sha256": "28e340639e0e857a64f9a65c7851dad0e36b76deccf67936a555de1f7894eba9",
           "mode": "100644"
         },
         {
@@ -11547,7 +11547,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx",
           "status": "A",
-          "sha256": "3b0b4658f9c5e24d0b9c5574185f52a16ddb87d5bb9c1ee3f8382791313c9a10",
+          "sha256": "1f0079cf072582210e9cf2626aaae098c43cc4013a4d20509139d51cd32264b9",
           "mode": "100644"
         },
         {
@@ -14461,7 +14461,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "e396d7b62b409c68791f4c4b0cfe816da0a302f7a02d1174d88c1f302001bbe1",
+      "sha256": "c2b6f931c2a3679bc8ffd91eeed94fc78a70e8a83f88f2760824239a1ceac9e0",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -14586,7 +14586,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/README.md",
           "status": "A",
-          "sha256": "65d3c6ab77a32d62a502a9e627f9b7e0239120044bbcca2163f25803b6e76346",
+          "sha256": "cd76ee1af298329283ad2e1db6d1dbd6b1b936835a275114146d85986a74ba2d",
           "mode": "100644"
         },
         {

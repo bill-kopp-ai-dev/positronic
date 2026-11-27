@@ -559,3 +559,20 @@ desativação ou rollback no host.
 | Sessão existente (fases 1–5) | Fluxo público e desativação em fixture qualificados; rollback/versão anterior pendentes | Matriz de autorização por origem, `schedule.id`, `session.id` e `run.id` acompanhados por HTTP, CLI e TUI API; cancelamento V2 atômico e backup coerente cobertos; falta leitura por versão anterior instalada. |
 | Sessão filha (fase 6) | Pendente | Revisão do vínculo do Plano 19, IDs de pai/filha/run/mensagem, limites de delegação e prova de retomada. |
 | Release instalada, se autorizada | Pendente | Identidade e tipo de implantação, resultado com TUI reaberta e limites da recuperação. |
+
+### Contrato do total do histórico — 2026-11-27
+
+A leitura do histórico da agenda é limitada e, desde 27 de novembro de 2026,
+a rota `GET /experimental/positronic/schedule/:name/runs` devolve `total` ao
+lado da lista. O total é a contagem de ocorrências da agenda no store, e o
+painel de atividades o usa para declarar o que o limite deixou de fora em vez
+de mostrar uma lista truncada como o histórico inteiro. A regra vive no
+cliente (`omittedByBound`, no painel) e a contagem no produtor
+(`ScheduleStore.countRuns`), e a resposta do servidor exige o total.
+
+A evidência está no [Plano 23](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md),
+na Fase 4: `packages/positronic-schedule` `test/store.test.ts` (25 testes)
+cobre a contagem e `packages/opencode`
+`test/server/httpapi-positronic-schedule.test.ts` cobre o `total` na
+resposta. A HttpApi pública do cliente não mudou: o grupo experimental da
+agenda não é parte do contrato gerado de `packages/client`.

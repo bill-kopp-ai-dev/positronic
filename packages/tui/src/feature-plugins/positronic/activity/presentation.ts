@@ -37,6 +37,16 @@ export function scopeLabel(scope: ActivityScope | undefined): string {
   return `session ${scope.sessionID}`
 }
 
+/**
+ * The identity of a scope. A read belongs to the scope it was asked for, so
+ * the panel can tell an answer of the session on screen from an answer that
+ * arrives late, after the session or the project changed.
+ */
+export function scopeKey(scope: ActivityScope | undefined): string {
+  if (!scope) return "none"
+  return `${scope.kind}:${scope.sessionID}:${scope.directory ?? ""}`
+}
+
 export function scopeDetail(scope: ActivityScope | undefined): string {
   if (!scope) return "Open the panel from a session to see its activity."
   return scope.directory ? `session ${scope.sessionID} · ${scope.directory}` : `session ${scope.sessionID}`

@@ -11,6 +11,8 @@ Phase 2 of
 adds the evidence the session owns and the correlation between the sources.
 Phase 3 adds the action of each source: the panel cancels the work through the
 operation of its owner and then reports the outcome the sources confirm.
+Phase 4 verifies the panel against `opencode serve` and fixes what the
+verification found: the scope of a read and the cut of the history cap.
 
 ## Boundary
 
@@ -44,6 +46,12 @@ the footer. It reads the session scope:
 The project scope is not wired yet. A panel opened without a session says
 so instead of guessing a project.
 
+Every read belongs to the scope it was asked for. The panel keeps the
+identity of the scope whose entries are on screen, drops the answer of a read
+that a newer read superseded, and rereads when the session or the project
+changes. The entries of the old scope leave the screen with it, so the work
+of one session never appears under the header of another.
+
 ## Sources
 
 | Source | Read | Bounded by |
@@ -57,6 +65,12 @@ per occurrence, a legacy `sessionID` names the session directly. The
 panel never reads the history of the schedules that do not belong to the
 scope. When more schedules match than the cap allows, the panel says how
 many were left out instead of reading them all.
+
+The run history is capped too, and the server says how many occurrences the
+schedule has next to the capped list. The panel turns that into the count of
+the occurrences the cap left out (`omittedByBound` in `work/work.ts`). A
+server that does not send the total leaves the cut unknown, and the panel
+claims none.
 
 The session activity read returns the evidence the session owns:
 

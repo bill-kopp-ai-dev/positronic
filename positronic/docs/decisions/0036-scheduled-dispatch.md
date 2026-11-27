@@ -23,6 +23,15 @@ operador fechar a ocorrência original atomicamente, com recibo `cancelled`, run
 restauração dos domínios HOME/sessão são qualificação operacional em cópia, não
 uma propriedade presumida do checkout.
 
+A leitura do histórico da agenda é limitada. A rota HTTP do histórico
+devolve, desde 27 de novembro de 2026, o total de ocorrências da agenda ao
+lado da lista limitada, para que o consumidor declare o que o limite deixou
+de fora em vez de apresentar uma lista truncada como o histórico inteiro. A
+contagem vem do próprio store (`ScheduleStore.countRuns`) e o total é
+obrigatório na resposta do servidor; um cliente que não o receba não afirma
+nenhum corte. A evidência e os limites estão no
+[Plano 23](../plans/23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md).
+
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `scheduled-dispatch`.
 O inventário [audit.json](../../upstream/audit.json) preserva a revisão original;

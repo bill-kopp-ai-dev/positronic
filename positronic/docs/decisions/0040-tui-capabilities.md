@@ -455,3 +455,26 @@ agenda conserva a regra do Plano 18: o slot só fecha depois que o
 supervisor confirma o estado terminal.
 
 A evidência e os limites estão no Plano 23.
+
+## Adendo — verificação e recuperação do painel de atividades (2026-11-27)
+
+A verificação do painel encontrou duas falhas de honestidade e as corrigiu
+antes de fechar a fase.
+
+A primeira é a resposta atrasada. Cada leitura pertence ao escopo que a
+pediu: o painel guarda a identidade do escopo das entradas na tela, descarta
+a resposta de uma leitura superada e relê o escopo novo quando a sessão ou o
+projeto muda. As entradas do escopo antigo saem da tela com ele, e nunca
+aparecem sob o cabeçalho de outra sessão.
+
+A segunda é o corte do teto. A leitura do histórico da agenda é limitada, e o
+produtor passou a dizer quantas ocorrências a agenda tem. O painel declara o
+que o limite deixou de fora pela regra única `omittedByBound`; um servidor
+que não envie o total deixa o corte desconhecido, e o painel não afirma
+nenhum. A contagem vem do store da agenda e o total é obrigatório na
+resposta do servidor.
+
+As duas regras são contrato de leitura: o painel não mostra o trabalho de
+outro escopo, não mostra um histórico truncado como inteiro e não mostra um
+estado que o produtor não confirmou. A evidência e os limites estão no
+[Plano 23](../plans/23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md).

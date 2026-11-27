@@ -645,10 +645,10 @@ index 0000000000000000000000000000000000000000..1efb9dd43f4407f7c8e54e3ddc2fa3e2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/layout.tsx i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586b95f9fee
+index 0000000000000000000000000000000000000000..27edf0eab31157c55d55df67ad0b3c3d2301dc74
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,446 @@
 +/** @jsxImportSource @opentui/solid */
 +import { useTerminalDimensions } from "@opentui/solid"
 +import { createEffect, createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js"
@@ -659,8 +659,8 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +import { ActivityDetail } from "./detail"
 +import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } from "./api"
 +import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
-+import { scopeDetail, sourceState, workRow } from "./presentation"
-+import { actionFor, confirmedOutcome, goalWork, workItems } from "./work"
++import { scopeDetail, scopeKey, sourceState, workRow } from "./presentation"
++import { actionFor, confirmedOutcome, goalWork, omittedByBound, workItems } from "./work"
 +import type {
 +  ActivityAction,
 +  ActivityEntry,
@@ -727,6 +727,10 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +  const [activity, setActivity] = createSignal<SessionActivity | undefined>()
 +  const [goalRecord, setGoalRecord] = createSignal<GoalRecord | undefined>()
 +  const [notice, setNotice] = createSignal("")
++  /** The scope the entries on screen belong to. */
++  const [loaded, setLoaded] = createSignal("")
++  /** The number of the read in flight. An answer of an older read is late. */
++  const [read, setRead] = createSignal(0)
 +
 +  const work = createMemo<readonly WorkItem[]>(() =>
 +    workItems({ occurrences: agenda().entries, activity: activity() }),
@@ -773,8 +777,29 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +    if (index() >= total) setIndex(total - 1)
 +  })
 +
++  /**
++   * The read of the sources of one scope.
++   *
++   * A read belongs to the scope it was asked for. When the session or the
++   * project changes while a read is in flight, the answer that arrives late
++   * describes the old scope and is dropped instead of overwriting the new
++   * one. The entries of the old scope leave the screen with it.
++   */
 +  const load = async (): Promise<void> => {
 +    const current = scope()
++    const key = scopeKey(current)
++    const mine = read() + 1
++    setRead(mine)
++    const fresh = () => read() === mine
++    if (key !== loaded()) {
++      setLoaded(key)
++      setAgenda({ entries: [], pending: true })
++      setSession({ entries: [], pending: true })
++      setGoal({ entries: [], pending: true })
++      setActivity(undefined)
++      setGoalRecord(undefined)
++      setIndex(0)
++    }
 +    if (!current) {
 +      const failure = "Open the panel from a session."
 +      setAgenda({ entries: [], pending: false, error: failure })
@@ -788,33 +813,41 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +
 +    try {
 +      const listed = await activityApi.schedules(props.api)
++      if (!fresh()) return
 +      const bound = schedulesForSession(listed.schedules, current.sessionID)
 +      const capped = bound.slice(0, MAX_SCHEDULES)
 +      const settled = await Promise.allSettled(
 +        capped.map((item) => activityApi.runs(props.api, item.schedule.name, current)),
 +      )
++      if (!fresh()) return
 +      const collected: ActivityEntry[] = []
 +      let failure: string | undefined
++      let omitted = bound.length - capped.length
 +      settled.forEach((result, position) => {
 +        const schedule = capped[position]!
-+        if (result.status === "fulfilled")
++        if (result.status === "fulfilled") {
 +          collected.push(...result.value.runs.map((run) => runEntry(schedule, run)))
-+        else failure = failure ?? errorMessage(result.reason)
++          // The server says how many occurrences the agenda has. Without that
++          // number the cut of the bound stays unknown and is not claimed.
++          omitted += omittedByBound(result.value.total, result.value.runs.length)
++        } else failure = failure ?? errorMessage(result.reason)
 +      })
 +      collected.sort((left, right) => (right.at ?? 0) - (left.at ?? 0))
 +      setAgenda({
 +        entries: collected,
 +        pending: false,
 +        fetchedAt: Date.now(),
-+        omitted: bound.length - capped.length,
++        omitted,
 +        ...(failure ? { error: failure } : {}),
 +      })
 +    } catch (cause) {
++      if (!fresh()) return
 +      setAgenda((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
 +    }
 +
 +    try {
 +      const response = await activityApi.activity(props.api, current)
++      if (!fresh()) return
 +      setActivity(response)
 +      setSession({
 +        entries: [],
@@ -828,11 +861,13 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +          (response.processesTotal - response.processes.length),
 +      })
 +    } catch (cause) {
++      if (!fresh()) return
 +      setSession((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
 +    }
 +
 +    try {
 +      const response = await activityApi.goal(props.api, current)
++      if (!fresh()) return
 +      const record = response.goal
 +      setGoalRecord(record)
 +      setGoal({
@@ -841,12 +876,21 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +        fetchedAt: Date.now(),
 +      })
 +    } catch (cause) {
++      if (!fresh()) return
 +      setGoal((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
 +    }
 +  }
 +
-+  onMount(() => {
++  /**
++   * The scope of the panel follows the session on screen. A change of session
++   * or project reads the new scope and leaves the work of the old one out.
++   */
++  createEffect(() => {
++    if (scopeKey(scope()) === loaded()) return
 +    void load()
++  })
++
++  onMount(() => {
 +    const timer = setInterval(() => {
 +      if (mode() === "browse") void load()
 +    }, POLL_MS)
@@ -906,6 +950,7 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +      setNotice("This work has no action of its own.")
 +      return
 +    }
++    const key = scopeKey(current)
 +    setNotice("Asking the owner of the work to stop it...")
 +    let failure: string | undefined
 +    try {
@@ -914,6 +959,10 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +      failure = errorMessage(cause)
 +    }
 +    await load()
++    if (scopeKey(scope()) !== key) {
++      setNotice(failure ? `The answer was lost: ${failure}. The scope changed.` : "The scope changed.")
++      return
++    }
 +    const outcome = confirmedOutcome(work(), action)
 +    if (!outcome) {
 +      setNotice(
@@ -1048,10 +1097,10 @@ index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/presentation.ts i/packages/tui/src/feature-plugins/positronic/activity/presentation.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b9301dc50480e7bd60400c6f9c823e5a81fa799
+index 0000000000000000000000000000000000000000..39be6b767a799cefb02c6d7c41d51f0678de7100
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/presentation.ts
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,97 @@
 +/**
 + * Activity panel — pure presentation.
 + *
@@ -1089,6 +1138,16 @@ index 0000000000000000000000000000000000000000..9b9301dc50480e7bd60400c6f9c823e5
 +export function scopeLabel(scope: ActivityScope | undefined): string {
 +  if (!scope) return "no scope"
 +  return `session ${scope.sessionID}`
++}
++
++/**
++ * The identity of a scope. A read belongs to the scope it was asked for, so
++ * the panel can tell an answer of the session on screen from an answer that
++ * arrives late, after the session or the project changed.
++ */
++export function scopeKey(scope: ActivityScope | undefined): string {
++  if (!scope) return "none"
++  return `${scope.kind}:${scope.sessionID}:${scope.directory ?? ""}`
 +}
 +
 +export function scopeDetail(scope: ActivityScope | undefined): string {
@@ -1401,10 +1460,10 @@ index 0000000000000000000000000000000000000000..f23635bc24c3f018ebfa5f79b3ce074e
 +
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/work.ts i/packages/tui/src/feature-plugins/positronic/activity/work.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ebcf27f8ab8538c54ed74af86ea67a05c1444ed
+index 0000000000000000000000000000000000000000..1cc9e63e0645c801ad6c9e28d389c0b35c9aeb7b
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/work.ts
-@@ -0,0 +1,454 @@
+@@ -0,0 +1,465 @@
 +/**
 + * Activity panel — correlation of the sources.
 + *
@@ -1784,6 +1843,17 @@ index 0000000000000000000000000000000000000000..7ebcf27f8ab8538c54ed74af86ea67a0
 +    }
 +  }
 +  return undefined
++}
++
++/**
++ * How many entries the bound of the read left out.
++ *
++ * The source says how many entries it has. Without that number the cut of the
++ * bound is unknown, and the panel does not claim one.
++ */
++export function omittedByBound(total: number | undefined, read: number): number {
++  if (total === undefined) return 0
++  return Math.max(0, total - read)
 +}
 +
 +/**
@@ -15733,10 +15803,10 @@ index 0000000000000000000000000000000000000000..635da1ecee8683941837eb4eb0404bce
 +export default plugin
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/api.ts i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b68fe8eb913309301b17764b6f956cde488a07f
+index 0000000000000000000000000000000000000000..277558b2765b98689decc13d0c14e5b66291163e
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,63 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { ScheduleRead, ScheduleRun, ScheduleSession, ScheduleSummary } from "./types"
 +
@@ -15790,8 +15860,13 @@ index 0000000000000000000000000000000000000000..1b68fe8eb913309301b17764b6f956cd
 +  resume: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/resume`, { method: "POST" }),
 +  delete: (api: TuiPluginApi, name: string) =>
 +    request<{ name: string; deleted: boolean }>(api, item(name), { method: "DELETE" }),
++  /**
++   * The bounded history of one agenda. `total` says how many occurrences the
++   * agenda has, so the consumer declares what the bound left out. A server
++   * that does not send it leaves the cut unknown.
++   */
 +  history: (api: TuiPluginApi, name: string, options?: { limit?: number; directory?: string }) =>
-+    request<{ runs: ScheduleRun[] }>(api, `${item(name)}/runs${query({ limit: options?.limit ?? 50, directory: options?.directory })}`),
++    request<{ runs: ScheduleRun[]; total?: number }>(api, `${item(name)}/runs${query({ limit: options?.limit ?? 50, directory: options?.directory })}`),
 +  retry: (api: TuiPluginApi, name: string, runID: string, confirmPossibleDuplicate = false) =>
 +    request<{ run: ScheduleRun }>(api, `${item(name)}/runs/${encodeURIComponent(runID)}/retry`, json("POST", { confirmPossibleDuplicate })),
 +}
@@ -25935,16 +26010,17 @@ index 0000000000000000000000000000000000000000..df7a65f9025d6033adc653cf197de129
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..559b4387be0b1675c36febf430aa74bcd0ded9ce
+index 0000000000000000000000000000000000000000..4c93993e9f36e355685725cf6d8a8b3ee5443f06
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
-@@ -0,0 +1,1071 @@
+@@ -0,0 +1,1292 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
 +import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 +import { registerCommaBindings } from "@opentui/keymap/addons"
 +import { testRender, useRenderer } from "@opentui/solid"
++import { createSignal } from "solid-js"
 +import { OpencodeKeymapProvider } from "../../../src/keymap"
 +import { ActivityBrowse } from "../../../src/feature-plugins/positronic/activity/browse"
 +import { ActivityDetail } from "../../../src/feature-plugins/positronic/activity/detail"
@@ -25959,7 +26035,7 @@ index 0000000000000000000000000000000000000000..559b4387be0b1675c36febf430aa74bc
 +} from "../../../src/feature-plugins/positronic/activity/api"
 +import { lookupBindings } from "../../../src/feature-plugins/positronic/activity/bindings"
 +import { scopeLabel, sourceState, workRow } from "../../../src/feature-plugins/positronic/activity/presentation"
-+import { actionFor, confirmedOutcome, facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
++import { actionFor, confirmedOutcome, facetStates, isDivergent, lifecycle, omittedByBound, workItems } from "../../../src/feature-plugins/positronic/activity/work"
 +import type { ActivityEntry, SessionActivity } from "../../../src/feature-plugins/positronic/activity/types"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +import { stubPluginApi } from "./plugin-api-fixtures"
@@ -26528,6 +26604,226 @@ index 0000000000000000000000000000000000000000..559b4387be0b1675c36febf430aa74bc
 +    const frame = app.captureCharFrame()
 +    expect(frame).toContain("Ship the release.")
 +    expect(frame).toContain("Active")
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("a late answer of the previous scope does not overwrite the new one", async () => {
++  const OTHER = "ses_other"
++  let releaseLate: (() => void) | undefined
++  const late = new Promise<Response>((resolve) => {
++    releaseLate = () =>
++      resolve(
++        new Response(
++          JSON.stringify(
++            activityFixture({
++              sessionID: SESSION,
++              processes: [{ id: "call_late", toolCallID: "call_late", state: "running", cancelRequested: false }],
++              processesTotal: 1,
++            }),
++          ),
++          { status: 200 },
++        ),
++      )
++  })
++  let reads = 0
++  let switchSession: (() => void) | undefined
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    registerCommaBindings(keymap)
++    const [session, setSession] = createSignal(SESSION)
++    switchSession = () => setSession(OTHER)
++    const api = {
++      ...themeApi,
++      renderer,
++      route: {
++        get current() {
++          return { name: "activity-panel", params: { sessionID: session() } }
++        },
++        navigate() {},
++      },
++      state: {
++        session: new Map([
++          [SESSION, { id: SESSION, directory: "/projects/demo" }],
++          [OTHER, { id: OTHER, directory: "/projects/demo" }],
++        ]),
++      },
++      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
++      request: async (path: string) => {
++        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.includes("/activity")) {
++          reads += 1
++          if (reads === 1) return late
++          return new Response(
++            JSON.stringify(
++              activityFixture({
++                sessionID: OTHER,
++                delegations: [
++                  {
++                    id: "del_current",
++                    childSessionID: "ses_current_child",
++                    state: "started",
++                    phase: "active",
++                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_current" },
++                    mode: "background",
++                    cancelRequested: false,
++                  },
++                ],
++                delegationsTotal: 1,
++              }),
++            ),
++            { status: 200 },
++          )
++        }
++        if (path.startsWith("/experimental/positronic/schedule/"))
++          return new Response(JSON.stringify({ runs: [], total: 0 }), { status: 200 })
++        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(40)
++    switchSession!()
++    await Bun.sleep(80)
++    await app.renderOnce()
++    const current = app.captureCharFrame()
++    expect(current).toContain(`session ${OTHER}`)
++    expect(current).toContain("delegated child")
++
++    // The answer of the previous scope arrives after the switch.
++    releaseLate!()
++    await Bun.sleep(80)
++    await app.renderOnce()
++    const after = app.captureCharFrame()
++    expect(after).toContain(`session ${OTHER}`)
++    expect(after).toContain("delegated child")
++    expect(after).not.toContain("shell job")
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("the cut of the bound is claimed only when the source says how many it has", () => {
++  expect(omittedByBound(12, 10)).toBe(2)
++  expect(omittedByBound(3, 10)).toBe(0)
++  expect(omittedByBound(undefined, 10)).toBe(0)
++})
++
++test("the panel declares the occurrences the history bound left out", async () => {  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    registerCommaBindings(keymap)
++    const api = {
++      ...themeApi,
++      renderer,
++      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
++      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
++      request: async (path: string) => {
++        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.includes("/activity"))
++          return new Response(JSON.stringify(activityFixture()), { status: 200 })
++        if (path.startsWith("/experimental/positronic/schedule/"))
++          return new Response(JSON.stringify({ runs: [runFixture()], total: 12 }), { status: 200 })
++        return new Response(
++          JSON.stringify({
++            schedules: [
++              { schedule: scheduleFixture({ id: "mine", name: "mine", target: { generation: "v2" as const, sessionID: SESSION, projectKey: "demo", projectPath: "/projects/demo" } }) },
++            ],
++          }),
++          { status: 200 },
++        )
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(60)
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("11 more entries were not read")
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("a second cancel of the same work reports the confirmed state again", async () => {
++  const posts: string[] = []
++  let cancelled = false
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    registerCommaBindings(keymap)
++    const api = {
++      ...themeApi,
++      renderer,
++      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
++      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
++      request: async (path: string, init?: RequestInit) => {
++        if (init?.method === "POST") {
++          posts.push(path)
++          cancelled = true
++          return new Response(JSON.stringify({ confirmed: true, detail: "delegation cancelled" }), { status: 200 })
++        }
++        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.includes("/activity"))
++          return new Response(
++            JSON.stringify(
++              activityFixture({
++                delegations: [
++                  {
++                    id: "del_1",
++                    childSessionID: "ses_child",
++                    state: cancelled ? "terminal" : "started",
++                    phase: cancelled ? "terminal" : "active",
++                    ...(cancelled ? { outcome: "cancelled" as const } : {}),
++                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
++                    mode: "background",
++                    cancelRequested: cancelled,
++                  },
++                ],
++                delegationsTotal: 1,
++              }),
++            ),
++            { status: 200 },
++          )
++        if (path.startsWith("/experimental/positronic/schedule/"))
++          return new Response(JSON.stringify({ runs: [], total: 0 }), { status: 200 })
++        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(40)
++    await app.renderOnce()
++    app.mockInput.pressKey("x")
++    await Bun.sleep(80)
++    app.mockInput.pressKey("x")
++    await Bun.sleep(80)
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    expect(posts.filter((path) => path.includes(`/delegation/del_1/cancel`))).toHaveLength(2)
++    expect(frame).toContain("The delegation is")
++    expect(frame).toContain("cancelled.")
 +  } finally {
 +    app.renderer.destroy()
 +  }

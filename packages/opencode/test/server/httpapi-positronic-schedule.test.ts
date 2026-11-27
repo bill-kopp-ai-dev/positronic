@@ -112,7 +112,7 @@ test("schedule HTTP lifecycle preserves identity and detects a changed definitio
   expect(((await resume.json()) as typeof first).schedule.enabled).toBeTrue()
   const history = await request(`${base}/http-lifecycle/runs?limit=1`, project.path)
   expect(history.status).toBe(200)
-  expect(await history.json()).toEqual({ runs: [] })
+  expect(await history.json()).toEqual({ runs: [], total: 0 })
   expect((await request(`${base}/http-lifecycle/runs?limit=0`, project.path)).status).toBe(400)
   expect((await request(`${base}/http-lifecycle`, project.path, { method: "DELETE" })).status).toBe(200)
   expect(await (await request(`${base}/http-lifecycle`, project.path, { method: "DELETE" })).json()).toEqual({
@@ -120,6 +120,30 @@ test("schedule HTTP lifecycle preserves identity and detects a changed definitio
     deleted: false,
   })
   expect((await request(`${base}/http-lifecycle/runs`, project.path)).status).toBe(404)
+})
+
+test("the history read says how many occurrences the bound left out", async () => {
+  await using project = await projectDir({ git: true })
+  const base = "/experimental/positronic/schedule"
+  const created = await request(
+    base,
+    project.path,
+    json("POST", { name: "history-total", kind: "interval", intervalMs: 60_000, trigger: "notify_only", prompt: "Report." }),
+  )
+  expect(created.status).toBe(200)
+  const schedule = ((await created.json()) as { schedule: { id: string } }).schedule
+  const store = new Schedule.Store.ScheduleStore({ home })
+  for (const at of [Date.now() + 60_000, Date.now() + 120_000]) {
+    const run = await Effect.runPromise(store.claimDue(schedule.id, at))
+    await Effect.runPromise(store.completeRun(run!.id, "succeeded"))
+  }
+  const history = await request(`${base}/history-total/runs?limit=1`, project.path)
+  expect(history.status).toBe(200)
+  const body = (await history.json()) as { runs: { id: string }[]; total: number }
+  expect(body.runs).toHaveLength(1)
+  // The total counts the occurrences of the agenda, so the bound of the read
+  // does not pass as the whole history.
+  expect(body.total).toBeGreaterThanOrEqual(2)
 })
 
 test("schedule create validates timing and destination", async () => {

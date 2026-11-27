@@ -984,6 +984,28 @@ export class ScheduleStore {
     })
   }
 
+  /**
+   * How many runs a schedule has. The history read is bounded, so the
+   * consumer of the history says what the bound left out.
+   */
+  countRuns(scheduleID: string): Effect.Effect<number, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const row = db.query<{ total: number }, [string]>(
+            "SELECT COUNT(*) AS total FROM schedule_runs WHERE schedule_id = ?",
+          ).get(scheduleID)
+          return row?.total ?? 0
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
   private setEnabled(name: string, enabled: boolean): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
     const self = this
     return self.withDefinition(name, Effect.gen(function* () {

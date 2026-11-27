@@ -228,6 +228,18 @@ export interface Interface {
    * @adr 0010
    */
   readonly history: (scheduleID: string, limit?: number) => Effect.Effect<readonly ScheduleRun[], ScheduleError>
+  /**
+   * Counts the runs of a schedule. The history read is bounded, so the
+   * consumer of the history declares what the bound left out.
+   *
+   * @capability experimental.positronic.schedule.run-count
+   * @invoker operator
+   * @input { scheduleID: string }
+   * @output number
+   * @example const total = yield* schedules.countRuns(schedule.id)
+   * @adr 0010
+   */
+  readonly countRuns: (scheduleID: string) => Effect.Effect<number, ScheduleError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Schedule") {}
@@ -258,6 +270,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     completeRun: store.completeRun.bind(store),
     retryRun: store.retryRunWithAcknowledgement.bind(store),
     history: store.history.bind(store),
+    countRuns: store.countRuns.bind(store),
   }
 }
 

@@ -1323,8 +1323,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       query: { limit?: number }
     }) {
       const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+      const [runs, total] = yield* Effect.all(
+        [schedule.history(item.schedule.id, ctx.query.limit ?? 50), schedule.countRuns(item.schedule.id)],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.mapError(asScheduleError))
       return {
-        runs: yield* schedule.history(item.schedule.id, ctx.query.limit ?? 50).pipe(Effect.mapError(asScheduleError)),
+        runs,
+        // The read is bounded. The total says how many occurrences the bound
+        // left out, so the consumer does not present a cut list as the whole
+        // history.
+        total,
       }
     })
     const cancelScheduleRun = Effect.fn("PositronicHttpApi.cancelScheduleRun")(function* (ctx: {

@@ -1020,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..37729719a772f5b9c464a2ae201fa7586be808d3
+index 0000000000000000000000000000000000000000..0529ff56a131d4c82670eac2c1856e2973ed3bc0
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1987 @@
+@@ -0,0 +1,1990 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1613,7 +1613,10 @@ index 0000000000000000000000000000000000000000..37729719a772f5b9c464a2ae201fa758
 +const ScheduleRunPath = Schema.Struct({ name: Schema.String, runID: Schema.String })
 +const ScheduleRetryRequest = Schema.Struct({ confirmPossibleDuplicate: Schema.optional(Schema.Boolean) })
 +const ScheduleDeleteResponse = Schema.Struct({ name: Schema.String, deleted: Schema.Boolean })
-+const ScheduleHistoryResponse = Schema.Struct({ runs: Schema.Array(Schedule.Schema.ScheduleRun) })
++const ScheduleHistoryResponse = Schema.Struct({
++  runs: Schema.Array(Schedule.Schema.ScheduleRun),
++  total: Schema.Number.annotate({ description: "How many occurrences the schedule has. The list is bounded, so the total says what the bound left out." }),
++})
 +const ScheduleHistoryQuery = Schema.Struct({
 +  ...WorkspaceRoutingQueryFields,
 +  limit: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 200 }))),
@@ -3258,10 +3261,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..85ede9142d5e1a5a0231d438a180539ba766dd3f
+index 0000000000000000000000000000000000000000..8845374f452d0246b3f6f63e042bca17fb1fb32c
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,2212 @@
+@@ -0,0 +1,2220 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -4587,8 +4590,16 @@ index 0000000000000000000000000000000000000000..85ede9142d5e1a5a0231d438a180539b
 +      query: { limit?: number }
 +    }) {
 +      const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
++      const [runs, total] = yield* Effect.all(
++        [schedule.history(item.schedule.id, ctx.query.limit ?? 50), schedule.countRuns(item.schedule.id)],
++        { concurrency: "unbounded" },
++      ).pipe(Effect.mapError(asScheduleError))
 +      return {
-+        runs: yield* schedule.history(item.schedule.id, ctx.query.limit ?? 50).pipe(Effect.mapError(asScheduleError)),
++        runs,
++        // The read is bounded. The total says how many occurrences the bound
++        // left out, so the consumer does not present a cut list as the whole
++        // history.
++        total,
 +      }
 +    })
 +    const cancelScheduleRun = Effect.fn("PositronicHttpApi.cancelScheduleRun")(function* (ctx: {
@@ -8243,10 +8254,10 @@ index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b
 +})
 diff --git c/packages/opencode/test/server/httpapi-positronic-schedule.test.ts i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8842050efe16a04a78f8a6c101d39486283c96fb
+index 0000000000000000000000000000000000000000..9fc201bd2b3e60495d9967f6c62b4dd0d4676c8a
 --- /dev/null
 +++ i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
-@@ -0,0 +1,545 @@
+@@ -0,0 +1,569 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -8361,7 +8372,7 @@ index 0000000000000000000000000000000000000000..8842050efe16a04a78f8a6c101d39486
 +  expect(((await resume.json()) as typeof first).schedule.enabled).toBeTrue()
 +  const history = await request(`${base}/http-lifecycle/runs?limit=1`, project.path)
 +  expect(history.status).toBe(200)
-+  expect(await history.json()).toEqual({ runs: [] })
++  expect(await history.json()).toEqual({ runs: [], total: 0 })
 +  expect((await request(`${base}/http-lifecycle/runs?limit=0`, project.path)).status).toBe(400)
 +  expect((await request(`${base}/http-lifecycle`, project.path, { method: "DELETE" })).status).toBe(200)
 +  expect(await (await request(`${base}/http-lifecycle`, project.path, { method: "DELETE" })).json()).toEqual({
@@ -8369,6 +8380,30 @@ index 0000000000000000000000000000000000000000..8842050efe16a04a78f8a6c101d39486
 +    deleted: false,
 +  })
 +  expect((await request(`${base}/http-lifecycle/runs`, project.path)).status).toBe(404)
++})
++
++test("the history read says how many occurrences the bound left out", async () => {
++  await using project = await projectDir({ git: true })
++  const base = "/experimental/positronic/schedule"
++  const created = await request(
++    base,
++    project.path,
++    json("POST", { name: "history-total", kind: "interval", intervalMs: 60_000, trigger: "notify_only", prompt: "Report." }),
++  )
++  expect(created.status).toBe(200)
++  const schedule = ((await created.json()) as { schedule: { id: string } }).schedule
++  const store = new Schedule.Store.ScheduleStore({ home })
++  for (const at of [Date.now() + 60_000, Date.now() + 120_000]) {
++    const run = await Effect.runPromise(store.claimDue(schedule.id, at))
++    await Effect.runPromise(store.completeRun(run!.id, "succeeded"))
++  }
++  const history = await request(`${base}/history-total/runs?limit=1`, project.path)
++  expect(history.status).toBe(200)
++  const body = (await history.json()) as { runs: { id: string }[]; total: number }
++  expect(body.runs).toHaveLength(1)
++  // The total counts the occurrences of the agenda, so the bound of the read
++  // does not pass as the whole history.
++  expect(body.total).toBeGreaterThanOrEqual(2)
 +})
 +
 +test("schedule create validates timing and destination", async () => {

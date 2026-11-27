@@ -227,3 +227,16 @@ Lists historical runs for a schedule ID.
 ```ts
 const runs = yield* schedules.history(schedule.id)
 ```
+
+## `experimental.positronic.schedule.run-count`
+
+Counts the runs of a schedule. The history read is bounded, so the consumer of the history declares what the bound left out.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ scheduleID: string }`
+- **Schema de output:** `number`
+- **ADR:** [0010](../../positronic/docs/decisions/0010-schedules.md)
+
+```ts
+const total = yield* schedules.countRuns(schedule.id)
+```

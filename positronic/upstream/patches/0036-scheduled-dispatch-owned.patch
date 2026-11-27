@@ -6686,10 +6686,10 @@ index 0000000000000000000000000000000000000000..ee220129081946bc53ac865e37944ba0
 +export * as Schema from "./schema"
 diff --git c/packages/positronic-schedule/src/service.ts i/packages/positronic-schedule/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b416aca49859b5983a3a807683b757633785795
+index 0000000000000000000000000000000000000000..6d3b073982ef9a96c77526056375ca83a2a09d76
 --- /dev/null
 +++ i/packages/positronic-schedule/src/service.ts
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,291 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Paths } from "@positronic/projects"
@@ -6920,6 +6920,18 @@ index 0000000000000000000000000000000000000000..3b416aca49859b5983a3a807683b7576
 +   * @adr 0010
 +   */
 +  readonly history: (scheduleID: string, limit?: number) => Effect.Effect<readonly ScheduleRun[], ScheduleError>
++  /**
++   * Counts the runs of a schedule. The history read is bounded, so the
++   * consumer of the history declares what the bound left out.
++   *
++   * @capability experimental.positronic.schedule.history
++   * @invoker operator
++   * @input { scheduleID: string }
++   * @output number
++   * @example const total = yield* schedules.countRuns(schedule.id)
++   * @adr 0010
++   */
++  readonly countRuns: (scheduleID: string) => Effect.Effect<number, ScheduleError>
 +}
 +
 +export class Service extends Context.Service<Service, Interface>()("@positronic/Schedule") {}
@@ -6950,6 +6962,7 @@ index 0000000000000000000000000000000000000000..3b416aca49859b5983a3a807683b7576
 +    completeRun: store.completeRun.bind(store),
 +    retryRun: store.retryRunWithAcknowledgement.bind(store),
 +    history: store.history.bind(store),
++    countRuns: store.countRuns.bind(store),
 +  }
 +}
 +
@@ -6970,10 +6983,10 @@ index 0000000000000000000000000000000000000000..3b416aca49859b5983a3a807683b7576
 +export * from "./policy-decision"
 diff --git c/packages/positronic-schedule/src/store.ts i/packages/positronic-schedule/src/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..28cfbc1ce37ab520db8bc8e5d644556665a3332d
+index 0000000000000000000000000000000000000000..a8a4ce6e25c3d57e8f06d0cfd08900cdb8f4b2fa
 --- /dev/null
 +++ i/packages/positronic-schedule/src/store.ts
-@@ -0,0 +1,1616 @@
+@@ -0,0 +1,1638 @@
 +import { mkdirSync } from "node:fs"
 +import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 +import { appendFileSync } from "node:fs"
@@ -7952,6 +7965,28 @@ index 0000000000000000000000000000000000000000..28cfbc1ce37ab520db8bc8e5d6445566
 +              })),
 +            }
 +          })
++        } finally {
++          db.close()
++        }
++      },
++      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
++    })
++  }
++
++  /**
++   * How many runs a schedule has. The history read is bounded, so the
++   * consumer of the history says what the bound left out.
++   */
++  countRuns(scheduleID: string): Effect.Effect<number, ScheduleError> {
++    const self = this
++    return Effect.try({
++      try: () => {
++        const db = self.open()
++        try {
++          const row = db.query<{ total: number }, [string]>(
++            "SELECT COUNT(*) AS total FROM schedule_runs WHERE schedule_id = ?",
++          ).get(scheduleID)
++          return row?.total ?? 0
 +        } finally {
 +          db.close()
 +        }
@@ -9560,10 +9595,10 @@ index 0000000000000000000000000000000000000000..0192a963926ba7379aae57f7584f80cc
 +})
 diff --git c/packages/positronic-schedule/test/store.test.ts i/packages/positronic-schedule/test/store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0786c46b253fc3c1d6b11233aa5e1fb9b1783732
+index 0000000000000000000000000000000000000000..1415b1a37ed286c63c09e2764b54e58dda4dfcd3
 --- /dev/null
 +++ i/packages/positronic-schedule/test/store.test.ts
-@@ -0,0 +1,717 @@
+@@ -0,0 +1,720 @@
 +import { describe, expect, test } from "bun:test"
 +import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -10276,6 +10311,9 @@ index 0000000000000000000000000000000000000000..0786c46b253fc3c1d6b11233aa5e1fb9
 +    }
 +    expect(await Effect.runPromise(schedules.history(created.schedule.id, 1))).toHaveLength(1)
 +    expect(await Effect.runPromise(schedules.history(created.schedule.id))).toHaveLength(2)
++    // The count says what the bound of the history left out.
++    expect(await Effect.runPromise(schedules.countRuns(created.schedule.id))).toBe(2)
++    expect(await Effect.runPromise(schedules.countRuns("missing"))).toBe(0)
 +    await expect(Effect.runPromise(schedules.history(created.schedule.id, 0))).rejects.toMatchObject({
 +      reason: "invalid-input",
 +    })

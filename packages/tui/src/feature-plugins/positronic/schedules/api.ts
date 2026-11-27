@@ -51,8 +51,13 @@ export const schedulesApi = {
   resume: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/resume`, { method: "POST" }),
   delete: (api: TuiPluginApi, name: string) =>
     request<{ name: string; deleted: boolean }>(api, item(name), { method: "DELETE" }),
+  /**
+   * The bounded history of one agenda. `total` says how many occurrences the
+   * agenda has, so the consumer declares what the bound left out. A server
+   * that does not send it leaves the cut unknown.
+   */
   history: (api: TuiPluginApi, name: string, options?: { limit?: number; directory?: string }) =>
-    request<{ runs: ScheduleRun[] }>(api, `${item(name)}/runs${query({ limit: options?.limit ?? 50, directory: options?.directory })}`),
+    request<{ runs: ScheduleRun[]; total?: number }>(api, `${item(name)}/runs${query({ limit: options?.limit ?? 50, directory: options?.directory })}`),
   retry: (api: TuiPluginApi, name: string, runID: string, confirmPossibleDuplicate = false) =>
     request<{ run: ScheduleRun }>(api, `${item(name)}/runs/${encodeURIComponent(runID)}/retry`, json("POST", { confirmPossibleDuplicate })),
 }

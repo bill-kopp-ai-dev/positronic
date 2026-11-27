@@ -243,11 +243,109 @@ para as fases seguintes.
 
 ## Fase 4 — Verificação e recuperação
 
-- [ ] Demonstrar cada fonte pelo consumidor de produto contra `opencode serve`. Exercitar reconexão e resposta atrasada após troca de sessão ou projeto, falha de leitura, ausência de histórico suficiente, autorização em outro escopo e duas TUIs cancelando o mesmo item quando houver ação. Verificar que abrir, fechar e reconectar o painel preservam entradas, processos, contabilidade e slots, sem disparar revisão, promoção, wake ou spawn.
-- [ ] Rodar testes focados e `bun typecheck` nos packages afetados com Bun `1.4.2`. Registrar mudanças de contrato no plano que possui a fonte e aplicar a [geração de cliente correspondente](README.md#contratos-e-verificações-em-comum).
+- [x] Demonstrar cada fonte pelo consumidor de produto contra `opencode serve`. Exercitar reconexão e resposta atrasada após troca de sessão ou projeto, falha de leitura, ausência de histórico suficiente, autorização em outro escopo e duas TUIs cancelando o mesmo item quando houver ação. Verificar que abrir, fechar e reconectar o painel preservam entradas, processos, contabilidade e slots, sem disparar revisão, promoção, wake ou spawn.
+- [x] Rodar testes focados e `bun typecheck` nos packages afetados com Bun `1.4.2`. Registrar mudanças de contrato no plano que possui a fonte e aplicar a [geração de cliente correspondente](README.md#contratos-e-verificações-em-comum).
+
+Execução no checkout sobre `f4e9005c9`, com Bun 1.4.2 e OpenTUI 0.9.9: a
+verificação encontrou duas falhas de honestidade do painel e as corrigiu antes
+de registrar a fase.
+
+**A resposta atrasada trocava a sessão.** O painel lia as fontes e pintava o
+resultado quando ele chegava. Com a sessão trocada no meio da leitura, a
+resposta da sessão antiga chegava depois e sobrescrevia a sessão nova, e as
+linhas da sessão antiga ficavam na tela sob o cabeçalho da nova. Agora cada
+leitura pertence ao escopo que a pediu: o painel guarda a identidade do
+escopo das entradas na tela, descarta a resposta de uma leitura superada e
+relê o escopo novo quando a sessão ou o projeto muda. As entradas do escopo
+antigo saem da tela com ele.
+
+**O teto do histórico não era declarado.** A leitura do histórico da agenda
+era limitada e o servidor não dizia quantas ocorrências a agenda tem. O
+painel mostrava uma lista truncada como se fosse o histórico inteiro. O
+contrato do produtor mudou: a rota do histórico devolve agora `total` ao lado
+da lista limitada, e o painel declara o que o limite deixou de fora. Um
+servidor que não envie o total deixa o corte desconhecido, e o painel não
+inventa um.
+
+Os cenários foram exercitados pelo consumidor de produto — o cliente da TUI
+(`activityApi`) e a correlação do painel (`workItems`) — contra `opencode
+serve` com HOME isolado.
+
+- **Reconexão.** Duas leituras seguidas da mesma sessão devolveram as mesmas
+  entradas e a mesma contabilidade: pendentes, assentados, delegações e
+  processos inalterados, e o mesmo número de trabalhos.
+- **Resposta atrasada após troca de sessão.** Coberto pelo teste do painel
+  (a resposta da sessão anterior chega depois da troca e não substitui a
+  sessão nova). O servidor responde pelo escopo nomeado no caminho: a leitura
+  de uma sessão nunca traz a evidência de outra.
+- **Falha de leitura.** Um `limit` fora do intervalo faz a leitura falhar
+  (400); a falha é nomeada e a vista anterior continua a ser a última
+  lida, sem esvaziar a lista.
+- **Histórico insuficiente.** Com 13 ocorrências na agenda, o painel lê 10 e
+  declara 3 deixadas de fora, pela regra única `omittedByBound`, exercitada
+  ao vivo e coberta por teste.
+- **Autorização em outro escopo.** A sessão inexistente respondeu 404; a
+  delegação que a sessão não possui e o job de outra sessão ou de outra
+  Location responderam 404; a sessão doutra não expõe a evidência desta.
+- **Duas TUIs cancelando o mesmo item.** No job de shell da sessão, os dois
+  cancelamentos responderam com o mesmo estado lido e a mesma marca
+  (`confirmed: false`, "the cancel did not reach the process"): o segundo
+  não inventa efeito nem erro. Na ocorrência de shell fixo com processo
+  vivo, o primeiro cancelamento respondeu 200 `skipped` com "shell cancelled
+  reason cancel" e o processo morreu; o segundo respondeu 200 `skipped` com
+  "shell run is not active", e a releitura continuou vendo a ocorrência
+  terminal. O painel relata o desfecho pela identidade, então o segundo
+  painel mostra o mesmo desfecho confirmado.
+- **Abrir, fechar e reconectar.** Três voltas de leitura de todas as fontes
+  não mudaram o goal da sessão, o recibo do job, a contabilidade da sessão
+  nem o slot da agenda: a mesma próxima execução, as mesmas mensagens, a
+  mesma fila. Nenhuma leitura promoveu, acordou ou gerou nada.
+
+Evidência no checkout: `bun test
+test/feature-plugins/positronic/activity-panel.test.tsx` do TUI (32 testes)
+cobre a resposta atrasada da sessão anterior, a troca de escopo, o corte
+declarado do histórico, o segundo cancelamento do mesmo item e a regra do
+corte; `bun test test/store.test.ts` do `positronic-schedule` (25 testes)
+cobre a contagem das ocorrências; `bun test
+test/server/httpapi-positronic-schedule.test.ts` do opencode cobre o `total`
+do histórico; `bun typecheck` nos três pacotes alterados passou. A suíte do
+opencode teve as mesmas 179 falhas da linha de base, sem uma a mais; a do
+core teve as mesmas 9; a do TUI passou com 955 testes e 1 pulado; e a do
+`positronic-schedule` teve a mesma falha do dispatcher já existente. O
+catálogo foi regenerado, `bun run check:arch` e `bun run
+docs:capabilities:check` passaram, e a documentação de capacidades ganhou a
+capacidade `experimental.positronic.schedule.run-count`.
+
+Limites: a filha viva da agenda continua não observável neste checkout, pela
+pendência já registrada no Plano 22 (`Unbound layer node:
+@opencode/v2/SessionExecution`); a admissão de uma entrada viva segue sem
+qualificação ao vivo, e a delegação e o processo de sessão foram qualificados
+por recibo e fixture, como nas fases anteriores. O goal exigiu o
+`projectKeyOrName` explícito, porque a sessão criada no diretório do projeto
+pertence ao projeto global e o goal resolve o projeto pelo nome registrado.
+O escopo de projeto do painel e a consulta de runs por sessão continuam
+abertos.
+
+Observação fora do escopo do painel: o servidor não para os processos de
+shell vivos ao encerrar. A ocorrência seguinte da agenda de shell fixo
+abriu um novo processo depois do cancelamento da anterior — a regra do Plano
+18, que fecha o slot só depois do estado terminal — e esse processo
+sobreviveu ao desligamento do servidor. O recibo reaberto vira `uncertain` e
+bloqueia a agenda até a reconciliação, como o Plano 18 já descreve; o registro
+ficou no plano que possui a fonte.
 
 ## Registro de execução
 
-Pendente. Registrar por fonte a interface efetivamente usada, estados expostos, ações suportadas e evidência de fixture e servidor. O fechamento de um plano produtor, por si só, deixa a integração da TUI por verificar.
+Por fonte, a interface efetivamente usada, os estados expostos, as ações
+suportadas e a evidência.
+
+| Fonte | Interface usada | Estados expostos | Ação | Evidência |
+| --- | --- | --- | --- | --- |
+| Agenda de prompt | `GET /experimental/positronic/schedule` filtrada pela sessão e `GET /experimental/positronic/schedule/:name/runs?limit=10&directory=...`, com `total` no histórico | ocorrência `running`, `succeeded`, `skipped`, `blocked`, `uncertain`, `failed` | pela agenda: a ocorrência de shell fixo e a ocorrência que abriu filha. A ocorrência de prompt sem filha não tem ação, porque o servidor não cancela prompt | servidor ao vivo com HOME isolado: a agenda da sessão teve ocorrência do dispatcher (`blocked`, `grants-absent`) e 13 ocorrências lidas como 10 com 3 declaradas fora do teto |
+| Goal | `GET /experimental/positronic/goal/:sessionID` | `active`, `paused`, `blocked`, `budget_limited`, `complete`, e a ausência de goal | nenhuma: o goal é estado da sessão, não trabalho | servidor ao vivo: goal `active` da sessão do projeto, com a mesma revisão antes e depois das leituras |
+| Inbox | `GET /experimental/positronic/session/:sessionID/activity`, listas `pending` e `settled` com totais | `admitted`, `promoted`, `dispositioned` (`blocked`, `skipped`) | nenhuma: a entrada pendente de um humano não tem dono | leitura ao vivo com a fila vazia e a contabilidade inalterada; a admissão viva segue bloqueada pelo Plano 22 |
+| Shell da sessão | `GET /experimental/positronic/session/:sessionID/activity`, lista `processes` pelo recibo com dono e Location conferidos | `running`, `reserved`, `completed`, `error`, `cancelled`, `uncertain`, com `cancelRequested` | parar o processo pela sessão | servidor ao vivo: o recibo da sessão aparece na leitura e os dois cancelamentos do mesmo item responderam o mesmo estado lido, sem efeito fictício |
+| Subagentes V2 | `GET /experimental/positronic/session/:sessionID/activity`, lista `delegations` pelo vínculo do pai e pela Location | fase `admitted`, `progress`, `active`, `queued`, `cancel_requested`, `terminal` com `outcome` | cancelar a delegação pela sessão | core (`SessionDelegation.list`, `cancel`, `status` pela identidade) e rota ao vivo: 404 para a delegação que a sessão não possui; a filha viva segue não observável pelo Plano 22 |
+| Comandos fixos | a mesma leitura de agenda, com a faceta `fixedShell` da ocorrência | `running`, `completed`, `cancelled`, `uncertain` do recibo do shell | cancelar a ocorrência de shell fixo pela agenda | servidor ao vivo: cancelamento com processo vivo respondeu 200 `skipped` com "shell cancelled reason cancel" e o processo morreu; o segundo cancelamento do mesmo item respondeu "shell run is not active" |
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.

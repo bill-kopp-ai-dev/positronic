@@ -380,6 +380,17 @@ export function actionFor(item: WorkItem | undefined): ActivityAction | undefine
 }
 
 /**
+ * How many entries the bound of the read left out.
+ *
+ * The source says how many entries it has. Without that number the cut of the
+ * bound is unknown, and the panel does not claim one.
+ */
+export function omittedByBound(total: number | undefined, read: number): number {
+  if (total === undefined) return 0
+  return Math.max(0, total - read)
+}
+
+/**
  * The outcome confirmed by the state read back after the action.
  *
  * The answer of the operation is not the outcome: the outcome is what the

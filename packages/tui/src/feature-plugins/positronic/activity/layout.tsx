@@ -8,8 +8,8 @@ import { ActivityBrowse } from "./browse"
 import { ActivityDetail } from "./detail"
 import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } from "./api"
 import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
-import { scopeDetail, sourceState, workRow } from "./presentation"
-import { actionFor, confirmedOutcome, goalWork, workItems } from "./work"
+import { scopeDetail, scopeKey, sourceState, workRow } from "./presentation"
+import { actionFor, confirmedOutcome, goalWork, omittedByBound, workItems } from "./work"
 import type {
   ActivityAction,
   ActivityEntry,
@@ -76,6 +76,10 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
   const [activity, setActivity] = createSignal<SessionActivity | undefined>()
   const [goalRecord, setGoalRecord] = createSignal<GoalRecord | undefined>()
   const [notice, setNotice] = createSignal("")
+  /** The scope the entries on screen belong to. */
+  const [loaded, setLoaded] = createSignal("")
+  /** The number of the read in flight. An answer of an older read is late. */
+  const [read, setRead] = createSignal(0)
 
   const work = createMemo<readonly WorkItem[]>(() =>
     workItems({ occurrences: agenda().entries, activity: activity() }),
@@ -122,8 +126,29 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     if (index() >= total) setIndex(total - 1)
   })
 
+  /**
+   * The read of the sources of one scope.
+   *
+   * A read belongs to the scope it was asked for. When the session or the
+   * project changes while a read is in flight, the answer that arrives late
+   * describes the old scope and is dropped instead of overwriting the new
+   * one. The entries of the old scope leave the screen with it.
+   */
   const load = async (): Promise<void> => {
     const current = scope()
+    const key = scopeKey(current)
+    const mine = read() + 1
+    setRead(mine)
+    const fresh = () => read() === mine
+    if (key !== loaded()) {
+      setLoaded(key)
+      setAgenda({ entries: [], pending: true })
+      setSession({ entries: [], pending: true })
+      setGoal({ entries: [], pending: true })
+      setActivity(undefined)
+      setGoalRecord(undefined)
+      setIndex(0)
+    }
     if (!current) {
       const failure = "Open the panel from a session."
       setAgenda({ entries: [], pending: false, error: failure })
@@ -137,33 +162,41 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
 
     try {
       const listed = await activityApi.schedules(props.api)
+      if (!fresh()) return
       const bound = schedulesForSession(listed.schedules, current.sessionID)
       const capped = bound.slice(0, MAX_SCHEDULES)
       const settled = await Promise.allSettled(
         capped.map((item) => activityApi.runs(props.api, item.schedule.name, current)),
       )
+      if (!fresh()) return
       const collected: ActivityEntry[] = []
       let failure: string | undefined
+      let omitted = bound.length - capped.length
       settled.forEach((result, position) => {
         const schedule = capped[position]!
-        if (result.status === "fulfilled")
+        if (result.status === "fulfilled") {
           collected.push(...result.value.runs.map((run) => runEntry(schedule, run)))
-        else failure = failure ?? errorMessage(result.reason)
+          // The server says how many occurrences the agenda has. Without that
+          // number the cut of the bound stays unknown and is not claimed.
+          omitted += omittedByBound(result.value.total, result.value.runs.length)
+        } else failure = failure ?? errorMessage(result.reason)
       })
       collected.sort((left, right) => (right.at ?? 0) - (left.at ?? 0))
       setAgenda({
         entries: collected,
         pending: false,
         fetchedAt: Date.now(),
-        omitted: bound.length - capped.length,
+        omitted,
         ...(failure ? { error: failure } : {}),
       })
     } catch (cause) {
+      if (!fresh()) return
       setAgenda((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
     }
 
     try {
       const response = await activityApi.activity(props.api, current)
+      if (!fresh()) return
       setActivity(response)
       setSession({
         entries: [],
@@ -177,11 +210,13 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
           (response.processesTotal - response.processes.length),
       })
     } catch (cause) {
+      if (!fresh()) return
       setSession((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
     }
 
     try {
       const response = await activityApi.goal(props.api, current)
+      if (!fresh()) return
       const record = response.goal
       setGoalRecord(record)
       setGoal({
@@ -190,12 +225,21 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
         fetchedAt: Date.now(),
       })
     } catch (cause) {
+      if (!fresh()) return
       setGoal((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
     }
   }
 
-  onMount(() => {
+  /**
+   * The scope of the panel follows the session on screen. A change of session
+   * or project reads the new scope and leaves the work of the old one out.
+   */
+  createEffect(() => {
+    if (scopeKey(scope()) === loaded()) return
     void load()
+  })
+
+  onMount(() => {
     const timer = setInterval(() => {
       if (mode() === "browse") void load()
     }, POLL_MS)
@@ -255,6 +299,7 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
       setNotice("This work has no action of its own.")
       return
     }
+    const key = scopeKey(current)
     setNotice("Asking the owner of the work to stop it...")
     let failure: string | undefined
     try {
@@ -263,6 +308,10 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
       failure = errorMessage(cause)
     }
     await load()
+    if (scopeKey(scope()) !== key) {
+      setNotice(failure ? `The answer was lost: ${failure}. The scope changed.` : "The scope changed.")
+      return
+    }
     const outcome = confirmedOutcome(work(), action)
     if (!outcome) {
       setNotice(

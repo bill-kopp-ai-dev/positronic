@@ -587,7 +587,10 @@ const ScheduleAuthorizationRequest = Schema.Struct({
 const ScheduleRunPath = Schema.Struct({ name: Schema.String, runID: Schema.String })
 const ScheduleRetryRequest = Schema.Struct({ confirmPossibleDuplicate: Schema.optional(Schema.Boolean) })
 const ScheduleDeleteResponse = Schema.Struct({ name: Schema.String, deleted: Schema.Boolean })
-const ScheduleHistoryResponse = Schema.Struct({ runs: Schema.Array(Schedule.Schema.ScheduleRun) })
+const ScheduleHistoryResponse = Schema.Struct({
+  runs: Schema.Array(Schedule.Schema.ScheduleRun),
+  total: Schema.Number.annotate({ description: "How many occurrences the schedule has. The list is bounded, so the total says what the bound left out." }),
+})
 const ScheduleHistoryQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,
   limit: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 200 }))),
