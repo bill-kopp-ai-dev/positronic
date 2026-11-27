@@ -5,7 +5,8 @@ import { useRenderer, type JSX } from "@opentui/solid"
 import type { Part } from "@opencode-ai/sdk/v2"
 import { useTheme } from "../../context/theme"
 import { Locale } from "../../util/locale"
-import { groupFailures, groupSummary, type SessionGroup } from "./grouping"
+import { operationNote, type OperationState } from "../../util/operation"
+import { groupFailures, groupOperations, groupSummary, type SessionGroup } from "./grouping"
 
 /** The id of the header of a group, so the route and the tests can find it. */
 export function groupDOMID(id: string) {
@@ -42,8 +43,11 @@ export function toggleGroup(input: {
  * The closed group shows the count and the names of what it holds, and never
  * hides a failure or an action request: a failed tool and a tool waiting for a
  * permission are named in the closed group, so the operator sees them without
- * opening it. The open group renders the same parts the detailed history
- * renders, through the renderers the session route already uses.
+ * opening it. The same holds for the work that outlived its call: a tool that
+ * returned a handle while the process or the child kept running is named with
+ * the handle, so the closed group never reads as finished work. The open group
+ * renders the same parts the detailed history renders, through the renderers
+ * the session route already uses.
  */
 export function Group(props: {
   group: SessionGroup
@@ -52,6 +56,7 @@ export function Group(props: {
   lastPartID?: string
   scroll?: () => ScrollBoxRenderable | undefined
   pendingCallIDs?: readonly string[]
+  operations?: ReadonlyMap<string, OperationState>
   render: (part: Part, last: boolean) => JSX.Element
 }) {
   const { theme } = useTheme()
@@ -64,6 +69,7 @@ export function Group(props: {
       part.type === "tool" && props.pendingCallIDs?.includes(part.callID) ? [part] : [],
     ),
   )
+  const operations = createMemo(() => groupOperations(props.group, props.operations ?? new Map()))
 
   const toggle = () => {
     // A selection in the transcript keeps its meaning: the header only opens
@@ -94,6 +100,9 @@ export function Group(props: {
           <Show when={awaiting().length > 0}>
             <span style={{ fg: theme.warning }}> · permission required</span>
           </Show>
+          <Show when={operations().length > 0}>
+            <span style={{ fg: theme.warning }}> · {operations().length} still running</span>
+          </Show>
         </text>
         <Show when={failures().length > 0}>
           <text fg={theme.error}>
@@ -109,6 +118,14 @@ export function Group(props: {
             {`${awaiting()
               .map((part) => (part.type === "tool" ? part.tool : ""))
               .join(", ")} awaiting permission`}
+          </text>
+        </Show>
+        <Show when={operations().length > 0}>
+          <text fg={theme.warning}>
+            {"  "}
+            {operations()
+              .map((entry) => `${entry.tool}: ${operationNote(entry.state.operation, entry.part.state.status, entry.state.active)}`)
+              .join(" · ")}
           </text>
         </Show>
       </box>

@@ -323,3 +323,21 @@ cópia, navegação por mensagem e exportação mantêm o mesmo significado. A
 portanto a política de renderização das mensagens históricas sem
 `time.completed` não muda com o agrupamento. A evidência e os limites estão no
 Plano 22.
+
+## Adendo — chamadas com trabalho em segundo plano (2026-11-27)
+
+O histórico da TUI distingue a chamada do estado da operação que ela iniciou.
+A chamada tem o estado que a projeção entrega; a operação tem estado próprio e
+pode continuar viva depois de a chamada ter concluído. O grupo fechado nomeia
+a operação viva com o handle que a alcança, como já nomeia a falha e o
+pedido de ação, e o histórico detalhado mostra a mesma linha sob a chamada.
+
+O handle vem da saída estruturada que a chamada reportou: o id do job do
+shell em segundo plano e o id da delegação, com a sessão da filha; o
+subagente em segundo plano do legado traz o id da sessão filha no metadata
+da chamada. A projeção V2 carrega essa operação junto da parte, e a TUI a
+observa ao vivo quando pode, pelo status da sessão filha do subagente legado.
+O estado do shell e da delegação é o observado no retorno da chamada: o
+desfecho vivo depende da interface do servidor do Plano 23. Goals e agendas
+continuam usando suas identidades de origem e seus workshops. A evidência e
+os limites estão no Plano 22.

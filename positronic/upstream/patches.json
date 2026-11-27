@@ -4656,6 +4656,7 @@
     "packages/tui/src/routes/session/group.tsx",
     "packages/tui/src/routes/session/grouping.ts",
     "packages/tui/src/routes/session/index.tsx",
+    "packages/tui/src/routes/session/operation-note.tsx",
     "packages/tui/src/routes/session/permission.tsx",
     "packages/tui/src/routes/session/permissions.ts",
     "packages/tui/src/routes/session/question.tsx",
@@ -4717,6 +4718,7 @@
     "packages/tui/src/util/layout.ts",
     "packages/tui/src/util/locale.ts",
     "packages/tui/src/util/model.ts",
+    "packages/tui/src/util/operation.ts",
     "packages/tui/src/util/path.ts",
     "packages/tui/src/util/persistence.ts",
     "packages/tui/src/util/presentation.ts",
@@ -4857,6 +4859,7 @@
     "packages/tui/test/fixture/journal-remote.tsx",
     "packages/tui/test/fixture/memory-remote-smoke.tsx",
     "packages/tui/test/fixture/plan12-qualification.test.tsx",
+    "packages/tui/test/fixture/plan22-background-operation.test.tsx",
     "packages/tui/test/fixture/plan22-group-identity.test.tsx",
     "packages/tui/test/fixture/plan22-group-preference.test.tsx",
     "packages/tui/test/fixture/plan22-window-baseline.test.tsx",
@@ -10622,7 +10625,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "49bccafd5282169a9edf431b8075db24e28124f219a8d6131af432a816104ddd",
+      "sha256": "66114c2b87cb7fd8adee09307e0459c025c442624785baf1ec974b2ba0963b23",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -11287,13 +11290,19 @@
         {
           "path": "packages/tui/src/routes/session/group.tsx",
           "status": "A",
-          "sha256": "ab83523bc16466d4ddac8d80a8dd0a6058fa08a8a2d9ebfa0bd11127374a8fe0",
+          "sha256": "8ecc8fc4db9c6d4fd374bd4c6f95363cc2024fc65fbd1fb158e1b868626dccba",
           "mode": "100644"
         },
         {
           "path": "packages/tui/src/routes/session/grouping.ts",
           "status": "A",
-          "sha256": "b98a930b837c6fc777801d9f4382c8b3522202f20f8b9cd962a86ae2f80c5432",
+          "sha256": "9fabddffbe5beb0be6a6fb9d6e95d75c8446119581906be705ad30b166900c02",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/routes/session/operation-note.tsx",
+          "status": "A",
+          "sha256": "889f2a0f611a058c4b72d24ac6a8fdb663d3ffb912027f7b4900dcac6e46be49",
           "mode": "100644"
         },
         {
@@ -11312,6 +11321,12 @@
           "path": "packages/tui/src/routes/session/submit-scroll.ts",
           "status": "A",
           "sha256": "55de67d5e4f54f7f56cbfd1d4ab7e33a55ba522dd86ce618879ec92717f7d8bf",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/util/operation.ts",
+          "status": "A",
+          "sha256": "0a30d77ba0e9e0cd49acba5048436f57e55b6d1fb185d5a41fcf47df408ce262",
           "mode": "100644"
         },
         {
@@ -11909,6 +11924,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/tui/test/fixture/plan22-background-operation.test.tsx",
+          "status": "A",
+          "sha256": "ae88dda0761a8e719f72eca4fced7b81aefe450e5798ff9ba9667cef60d17851",
+          "mode": "100644"
+        },
+        {
           "path": "packages/tui/test/fixture/plan22-group-identity.test.tsx",
           "status": "A",
           "sha256": "516b3fdb972ec2dbf718056a817bf3dfc86bc59c06aa2a6e9e4d46c7e84bd939",
@@ -11963,7 +11984,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "upstream",
       "path": "patches/0040-tui-capabilities-upstream.patch",
-      "sha256": "7ebbf2109e3d060050c4c2b593c5237b4f154fa2e09547fc3df319f3b8d223f5",
+      "sha256": "be02804cadc24bc291e83fa35341bbe501ee3dd7cc06f9ea89bb5c2f3a51207a",
       "files": [
         {
           "path": "packages/plugin/src/tui.ts",
@@ -12094,7 +12115,7 @@
         {
           "path": "packages/tui/src/context/sync.tsx",
           "status": "M",
-          "sha256": "3922d3452de15d97cb4f1b8a1570f9d3fdd4dda515944c3aff539ce225a191e3",
+          "sha256": "a4e171ebc63119abb5dc7d4bfe4a8b4b013280d7b77601ac4eea6c0ee84c8f3a",
           "mode": "100644"
         },
         {
@@ -12214,7 +12235,7 @@
         {
           "path": "packages/tui/src/routes/session/index.tsx",
           "status": "M",
-          "sha256": "d019d360970ae02f9e7ff662c69816092fdec482f9e3be23ace8fc6e3b1eb0eb",
+          "sha256": "69cfd8e016d3ac77217022cede2458be9fac5c5e649e91bac12abefc2aea06e9",
           "mode": "100644"
         },
         {

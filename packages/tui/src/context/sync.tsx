@@ -35,6 +35,8 @@ import { sessionListFilter } from "../component/session-list-target"
 import path from "path"
 import { useKV } from "./kv"
 import { usePermission } from "./permission"
+import { operationFromStructured } from "../util/operation"
+import { toolDisplayMetadata } from "../util/tool-display"
 
 const emptyConsoleState: ConsoleState = {
   consoleManagedProviders: [],
@@ -107,7 +109,7 @@ function compareMessage(a: Message, b: Message) {
   return a.time.created - b.time.created || a.id.localeCompare(b.id)
 }
 
-function adaptV2Message(sessionID: string, input: unknown): { info: Message; parts: Part[] } | undefined {
+export function adaptV2Message(sessionID: string, input: unknown): { info: Message; parts: Part[] } | undefined {
   if (!input || typeof input !== "object") return undefined
   const value = input as Record<string, unknown>
   if (value.type !== "user" && value.type !== "assistant") return undefined
@@ -263,6 +265,11 @@ function legacyToolPart(sessionID: string, messageID: string, item: Record<strin
   const input = record(state.input)
   // The session renderer prints read/write/edit from filePath.
   if (typeof input.path === "string" && typeof input.filePath !== "string") input.filePath = input.path
+  // A call that started an operation outliving it reports the handle of that
+  // operation, so the history can tell the state of the call from the state
+  // of the work it started.
+  const operation = operationFromStructured(item.name, toolDisplayMetadata(state))
+  const metadata = operation ? { operation } : {}
   const base = { id: item.id, sessionID, messageID, type: "tool" as const, callID: item.id, tool: item.name }
   if (status === "pending") {
     return { ...base, state: { status: "pending", input, raw: typeof state.input === "string" ? state.input : "" } }
@@ -278,7 +285,7 @@ function legacyToolPart(sessionID: string, messageID: string, item: Record<strin
         input,
         output: toolOutput(state),
         title: item.name,
-        metadata: {},
+        metadata,
         time: { start, end },
       },
     }
@@ -291,7 +298,7 @@ function legacyToolPart(sessionID: string, messageID: string, item: Record<strin
         : error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string"
           ? (error as { message: string }).message
           : "Tool failed"
-    return { ...base, state: { status: "error", input, error: message, time: { start, end } } }
+    return { ...base, state: { status: "error", input, error: message, metadata, time: { start, end } } }
   }
   return
 }

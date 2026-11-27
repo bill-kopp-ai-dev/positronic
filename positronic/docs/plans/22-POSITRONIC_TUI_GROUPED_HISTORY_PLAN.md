@@ -271,11 +271,95 @@ exposta ao operador.
 
 ### Fase 4 — Chamadas com trabalho em segundo plano
 
-- [ ] Distinguir o estado da chamada exibida no histórico do estado da operação que ela iniciou. Um retorno de handle de `bash` ou `task` pode concluir a chamada enquanto o processo ou a filha continuam ativos. Exibir o estado observado da chamada e manter acesso ao handle. O painel do Plano 23 consulta o desfecho vivo quando houver interface do servidor. Goals e agendas continuam usando suas identidades de origem e seus workshops. [Shell](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md#registro-de-execução) · [Delegação](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md#registro-de-execução) · [Painel](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md)
+- [x] Distinguir o estado da chamada exibida no histórico do estado da operação que ela iniciou. Um retorno de handle de `bash` ou `task` pode concluir a chamada enquanto o processo ou a filha continuam ativos. Exibir o estado observado da chamada e manter acesso ao handle. O painel do Plano 23 consulta o desfecho vivo quando houver interface do servidor. Goals e agendas continuam usando suas identidades de origem e seus workshops. [Shell](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md#registro-de-execução) · [Delegação](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md#registro-de-execução) · [Painel](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md)
 
 **Critérios de conclusão**
 
-- [ ] Exercitar uma chamada concluída com handle e operação ainda ativa, conferindo a exibição do estado da chamada e o acesso ao handle.
+- [x] Exercitar uma chamada concluída com handle e operação ainda ativa, conferindo a exibição do estado da chamada e o acesso ao handle.
+
+**Registro — 2026-11-27.** Revisão avaliada `1f3c0963ac` (`main`), Bun `1.4.2`,
+OpenTUI `0.9.9`, Solid `1.9.16` com o patch local, Linux x86_64 (Omarchy,
+kernel `7.2.15-1-omarchy`).
+
+O histórico passou a distinguir duas coisas: a chamada e a operação que ela
+iniciou. A chamada tem o estado que a projeção entrega (`pending`, `running`,
+`completed`, `error`); a operação tem estado próprio e pode continuar viva
+depois de a chamada ter concluído. As duas aparecem juntas, e a operação leva
+o handle que a alcança.
+
+Implementação:
+
+- [operation.ts](../../../packages/tui/src/util/operation.ts) (novo) — a
+  operação: handle, tipo (`shell`, `delegation`, `subagent`), estado
+  observado e, quando a TUI consegue observar, o estado vivo. As funções
+  `operationFromStructured`, `operationOf`, `operationActive`,
+  `operationStates` e `operationNote` são puras.
+- [sync.tsx](../../../packages/tui/src/context/sync.tsx) — o adaptador da
+  projeção V2 descartava a saída estruturada da chamada, onde vive o handle,
+  e escrevia `metadata: {}`. Agora a chamada carrega a operação que reportou,
+  em `state.metadata.operation`; `adaptV2Message` passou a ser exportado para
+  a fixture.
+- [grouping.ts](../../../packages/tui/src/routes/session/grouping.ts) —
+  `groupOperations` devolve as ferramentas do grupo cuja chamada terminou e
+  cuja operação seguia viva.
+- [group.tsx](../../../packages/tui/src/routes/session/group.tsx) — o
+  cabeçalho do grupo fechado ganha `· N still running` e uma linha que
+  nomeia a ferramenta, o estado da chamada e o handle.
+- [operation-note.tsx](../../../packages/tui/src/routes/session/operation-note.tsx)
+  (novo) — a linha sob a chamada no histórico detalhado.
+- [index.tsx](../../../packages/tui/src/routes/session/index.tsx) — a rota
+  calcula as operações da mensagem e as entrega ao grupo; a nota sai nas duas
+  visões.
+
+De onde vem cada handle:
+
+| origem | handle | estado observado | liveness |
+|---|---|---|---|
+| `bash` em segundo plano (V2) | id do job (`state.structured.id`), com o prazo | `running` | não observável pela TUI: o desfecho vivo depende da interface do servidor do Plano 23 |
+| delegação (V2) | id da delegação, com a sessão da filha | `registered`, `linked`, `admitted`, `started`, `terminal` | idem |
+| subagente em segundo plano (legado) | `jobId`, que é a sessão da filha | `running` | observado ao vivo pelo status da sessão filha, pela mesma regra que o renderizador `task` já usava |
+
+Exibição: a chamada e a operação aparecem como `call completed · job <handle>
+still running`. O grupo fechado mostra a contagem e a linha; o histórico
+detalhado mostra a linha sob a chamada. O handle fica visível nas duas
+visões.
+
+Goals e agendas não foram tocadas: a workshop da meta continua lendo a meta
+da sessão dona pela capability `experimental.positronic.goal.read` e a
+workshop da agenda continua lendo os runs pela agenda e pelo id do run. A
+mudança só acrescenta a chave `operation` no metadata das partes da projeção
+V2 e linhas de exibição, de modo que as identidades de origem seguem como
+estavam.
+
+Verificação — fixture
+[plan22-background-operation.test.tsx](../../../packages/tui/test/fixture/plan22-background-operation.test.tsx),
+7 casos: a projeção V2 carregando o handle da chamada, o grupo fechado com o
+estado da chamada e o handle, o histórico detalhado com o mesmo, a delegação
+nomeando a filha, a operação terminada não sendo reportada como viva, o
+subagente legado observado pelo status da sessão filha, e as duas vistas com
+a mesma operação.
+
+`bun test` em `packages/tui`: a suíte completa do pacote, 909 testes, 1 pulado
+e 0 falhas; `bun typecheck` em `packages/tui`; `python3 positronic/scripts/positronic-fork.py verify` e `bun run check:arch`, 28 patches verificados, com o catálogo da família
+`tui-capabilities` regenerado; `bun run docs:capabilities:check`; oxlint sem
+aviso novo nos arquivos novos e sem aumento nos arquivos alterados.
+
+Limites: a medição é em renderer de teste, com a projeção V2 adaptada; a
+fonte V2 não pode ser observada viva, porque `GET
+/api/session/:sessionID/message` responde 500 com `Unbound layer node:
+@opencode/v2/SessionExecution`, a pendência da Fase 1. O estado do shell e da
+delegação é o observado no retorno da chamada: sem interface do servidor, a
+TUI não consulta o desfecho vivo, que é o trabalho do Plano 23, e uma linha
+de shell pode continuar dizendo `still running` depois de o processo ter
+terminado. O acesso ao handle é a leitura do identificador no histórico; a
+navegação para a sessão filha já existia no subagente legado e continua, e
+para a filha da delegação V2 ela depende da interface do servidor, e por isso
+não foi habilitada. A expansão continua sendo estado de memória da rota. A
+Fase 5, com a comparação entre as duas visões e a medição de memória, segue
+pendente.
+
+Pendência resolvida: o grupo fechado não esconde mais o trabalho que
+sobreviveu à chamada.
 
 ## Fase 5 — Verificação e recuperação
 
@@ -308,5 +392,13 @@ nomeia a falha de uma ferramenta e a chamada que espera permissão; e as ações
 e saídas da mesma mensagem, a seleção, a cópia, a navegação por mensagem e o
 conteúdo da exportação seguem com o mesmo significado. O registro completo
 está na própria fase.
+
+Fase 4 concluída em 2026-11-27: chamadas com trabalho em segundo plano
+implementadas sobre a revisão `1f3c0963ac`. O histórico distingue a chamada da
+operação que ela iniciou: a chamada concluída e o trabalho que continuou
+aparece com o handle que o alcança, no grupo fechado e no histórico
+detalhado. O estado do shell e da delegação é o observado no retorno da
+chamada; o desfecho vivo depende da interface do servidor do Plano 23. O
+registro completo está na própria fase.
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.

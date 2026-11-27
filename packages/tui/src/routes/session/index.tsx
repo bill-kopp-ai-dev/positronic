@@ -87,6 +87,8 @@ import { permissionSessionIDs, sessionPermissions } from "./permissions"
 import { Group } from "./group"
 import { createGroupState } from "./group-state"
 import { groupedItems, type GroupedItem } from "./grouping"
+import { OperationNote } from "./operation-note"
+import { operationStates } from "../../util/operation"
 
 addDefaultParsers(parsers.parsers)
 
@@ -1562,6 +1564,25 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
     ),
   )
 
+  // The calls of the message that started an operation outliving them, with
+  // the handle of that operation. The closed group names them and the
+  // detailed history keeps the handle under the call.
+  const operations = createMemo(() =>
+    operationStates({
+      parts: props.parts,
+      childStatus: (sessionID: string) => sync.data.session_status[sessionID],
+    }),
+  )
+
+  // The line under a call that started an operation outliving it: the state of
+  // the call and the state of the work it started, with the handle.
+  const operationNoteOf = (part: Part) => {
+    if (part.type !== "tool") return null
+    const state = operations().get(part.id)
+    if (!state) return null
+    return <OperationNote state={state} callStatus={part.state.status} />
+  }
+
   // The grouped history collapses the contiguous tool and reasoning runs of the
   // message. The detailed history renders every part on its own.
   const items = createMemo<GroupedItem[]>(() =>
@@ -1594,6 +1615,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                       message={props.message}
                       onMouseUp={props.onMouseUp}
                     />
+                    {operationNoteOf(part().part)}
                   </Show>
                 )
               }}
@@ -1607,17 +1629,21 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                   lastPartID={lastPartID()}
                   scroll={ctx.scroll}
                   pendingCallIDs={pendingCallIDs()}
+                  operations={operations()}
                   render={(part, last) => {
                     const component = PART_MAPPING[part.type as keyof typeof PART_MAPPING]
                     if (!component) return null
                     return (
-                      <Dynamic
-                        last={last}
-                        component={component}
-                        part={part as any}
-                        message={props.message}
-                        onMouseUp={props.onMouseUp}
-                      />
+                      <>
+                        <Dynamic
+                          last={last}
+                          component={component}
+                          part={part as any}
+                          message={props.message}
+                          onMouseUp={props.onMouseUp}
+                        />
+                        {operationNoteOf(part)}
+                      </>
                     )
                   }}
                 />

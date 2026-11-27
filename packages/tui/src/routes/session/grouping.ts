@@ -1,5 +1,6 @@
-import type { Part } from "@opencode-ai/sdk/v2"
+import type { Part, ToolPart } from "@opencode-ai/sdk/v2"
 import { errorMessage } from "../../util/error"
+import type { OperationState } from "../../util/operation"
 
 /** The kinds of assistant content the grouped history can collapse. */
 export type GroupKind = "tool" | "reasoning"
@@ -32,6 +33,13 @@ export type GroupFailure = {
   part: Part
   tool: string
   error: string
+}
+
+/** A tool of the group whose call finished while the work it started went on. */
+export type GroupOperation = {
+  part: ToolPart
+  tool: string
+  state: OperationState
 }
 
 /**
@@ -162,6 +170,23 @@ export function groupFailures(group: SessionGroup): GroupFailure[] {
       ? [{ part, tool: part.tool, error: errorMessage(part.state.error) }]
       : [],
   )
+}
+
+/**
+ * The tools of the group whose call finished while the operation it started
+ * went on. The closed group names them, so the work that outlived the call
+ * is never hidden behind the summary.
+ */
+export function groupOperations(
+  group: SessionGroup,
+  operations: ReadonlyMap<string, OperationState>,
+): GroupOperation[] {
+  return group.parts.flatMap((part) => {
+    if (part.type !== "tool") return []
+    const state = operations.get(part.id)
+    if (!state?.active) return []
+    return [{ part, tool: part.tool, state }]
+  })
 }
 
 /** The label of the closed group. */
