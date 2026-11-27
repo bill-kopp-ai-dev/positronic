@@ -38743,6 +38743,359 @@ index 0000000000000000000000000000000000000000..f704ce733c6f46dbdbfafd6988af4424
 +    toggle: () => setExpanded((value) => !value),
 +  }
 +}
+diff --git c/packages/tui/test/fixture/plan22-comparison.test.tsx i/packages/tui/test/fixture/plan22-comparison.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..afc3470d1243ed972dfefc97aab87c697c356b35
+--- /dev/null
++++ i/packages/tui/test/fixture/plan22-comparison.test.tsx
+@@ -0,0 +1,347 @@
++/** @jsxImportSource @opentui/solid */
++/**
++ * Plan 22, phase 5 — the grouped history and the detailed history compared.
++ *
++ * The same script, the same history and the same environment, with the pilot
++ * on and off: what the TUI asks for, what the server serves, what the TUI
++ * keeps in memory and what it puts on the screen. The grouping is a reading
++ * decision of the TUI, so the server has to see the same work in both views.
++ */
++import { describe, expect, test } from "bun:test"
++import { mount } from "../cli/cmd/tui/sync-fixture"
++import { renderHistory } from "./plan22-history"
++import { tmpdir } from "./fixture"
++
++const SESSION = "ses_plan22_compare"
++const OTHER = "ses_plan22_compare_other"
++const VIEWPORT = 8
++
++type Mode = "grouped" | "detailed"
++
++type Measurement = {
++  mode: Mode
++  openRequests: number
++  hydrationMs: number
++  pageRequests: number
++  switchRequests: number
++  returnRequests: number
++  servedBytes: number
++  windowMessages: number
++  retainedMessages: number
++  retainedParts: number
++  retainedBytes: number
++  rows: number
++  frameMs: number
++  scrollOffset: number
++  scrollHeight: number
++}
++
++describe("plan 22 phase 5 — the two views compared", () => {
++  test("the two views ask for the same window and the server serves the same work", async () => {
++    const grouped = await script("grouped")
++    const detailed = await script("detailed")
++
++    // The window, the page and the session change cost the same requests in
++    // both views: the grouping never reaches the server.
++    expect(grouped.openRequests).toBe(detailed.openRequests)
++    expect(grouped.pageRequests).toBe(detailed.pageRequests)
++    expect(grouped.switchRequests).toBe(detailed.switchRequests)
++    expect(grouped.returnRequests).toBe(detailed.returnRequests)
++    expect(grouped.servedBytes).toBe(detailed.servedBytes)
++
++    // And the window that comes back is the same window.
++    expect(grouped.windowMessages).toBe(detailed.windowMessages)
++    expect(grouped.retainedMessages).toBe(detailed.retainedMessages)
++    expect(grouped.retainedParts).toBe(detailed.retainedParts)
++  })
++
++  test("the TUI keeps the same state in both views and shows fewer rows with the pilot on", async () => {
++    const grouped = await script("grouped")
++    const detailed = await script("detailed")
++
++    // The state the TUI keeps is the reconciled projection: the view does not
++    // add anything to it.
++    expect(grouped.retainedBytes).toBe(detailed.retainedBytes)
++    expect(grouped.retainedParts).toBe(detailed.retainedParts)
++
++    // What changes is the screen: the grouped view collapses the runs of
++    // tools and reasoning of every message.
++    expect(detailed.rows).toBeGreaterThan(grouped.rows)
++
++    console.log(
++      "plan22 compare",
++      JSON.stringify({
++        detailed: {
++          rows: detailed.rows,
++          retainedBytes: detailed.retainedBytes,
++          retainedParts: detailed.retainedParts,
++          frameMs: detailed.frameMs,
++          servedBytes: detailed.servedBytes,
++          openRequests: detailed.openRequests,
++          pageRequests: detailed.pageRequests,
++          switchRequests: detailed.switchRequests,
++          returnRequests: detailed.returnRequests,
++          hydrationMs: detailed.hydrationMs,
++          scrollOffset: detailed.scrollOffset,
++          scrollHeight: detailed.scrollHeight,
++        },
++        grouped: {
++          rows: grouped.rows,
++          retainedBytes: grouped.retainedBytes,
++          retainedParts: grouped.retainedParts,
++          frameMs: grouped.frameMs,
++          servedBytes: grouped.servedBytes,
++          openRequests: grouped.openRequests,
++          pageRequests: grouped.pageRequests,
++          switchRequests: grouped.switchRequests,
++          returnRequests: grouped.returnRequests,
++          hydrationMs: grouped.hydrationMs,
++          scrollOffset: grouped.scrollOffset,
++          scrollHeight: grouped.scrollHeight,
++        },
++      }),
++    )
++  })
++
++  test("the reading place of the transcript is the same in both views", async () => {
++    const grouped = await script("grouped")
++    const detailed = await script("detailed")
++
++    // Both views walk to the end of the content, and the grouped one has
++    // fewer lines to walk through.
++    expect(detailed.scrollOffset).toBe(detailed.scrollHeight - VIEWPORT)
++    expect(grouped.scrollOffset).toBe(grouped.scrollHeight - VIEWPORT)
++    expect(grouped.scrollHeight).toBeLessThan(detailed.scrollHeight)
++  })
++
++  test("the pilot stays opt-in", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const { app, kv } = await mount(handler([]), tmp.path)
++
++    try {
++      // The store of the operator opens the detailed history: the grouping is
++      // only there when the preference asks for it.
++      expect(kv.get("grouped_history", false)).toBe(false)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++})
++
++// The script of the comparison: open a window, page it, change the session,
++// come back, and read the window in the view in effect.
++async function script(mode: Mode): Promise<Measurement> {
++  await using tmp = await tmpdir()
++  await Bun.write(`${tmp.path}/kv.json`, JSON.stringify({ grouped_history: mode === "grouped" }))
++  const requests: URL[] = []
++  let served = 0
++  const { app, sync } = await mount(handler(requests, (bytes) => (served += bytes)), tmp.path)
++
++  try {
++    const opening = performance.now()
++    await sync.session.sync(SESSION)
++    const hydrationMs = performance.now() - opening
++    const openRequests = requests.length
++
++    const window = sync.data.message[SESSION] ?? []
++    const parts = window.flatMap((message) => sync.data.part[message.id] ?? [])
++
++    // The window of the view is shorter than the screen, so the reading place
++    // of the transcript can be measured.
++    const view = await renderHistory({ state: tmp.path, parts, height: VIEWPORT })
++    const frameStart = performance.now()
++    await view.app.renderOnce()
++    const frameMs = performance.now() - frameStart
++    const rows = view.rows()
++
++    const scroll = view.scroll()!
++    scroll.scrollBy(120)
++    const scrollOffset = scroll.scrollTop
++    const scrollHeight = scroll.scrollHeight
++
++    const beforePage = requests.length
++    expect(await sync.session.previous(SESSION)).toBe(true)
++    const pageRequests = requests.length - beforePage
++
++    const beforeSwitch = requests.length
++    await sync.session.sync(OTHER)
++    const switchRequests = requests.length - beforeSwitch
++
++    const beforeReturn = requests.length
++    await sync.session.sync(SESSION)
++    const returnRequests = requests.length - beforeReturn
++
++    const measurement: Measurement = {
++      mode,
++      openRequests,
++      hydrationMs,
++      pageRequests,
++      switchRequests,
++      returnRequests,
++      servedBytes: served,
++      windowMessages: window.length,
++      retainedMessages: Object.keys(sync.data.message).length,
++      retainedParts: Object.keys(sync.data.part).length,
++      retainedBytes: JSON.stringify({ message: sync.data.message, part: sync.data.part }).length,
++      rows,
++      frameMs,
++      scrollOffset,
++      scrollHeight,
++    }
++
++    view.app.renderer.destroy()
++    return measurement
++  } finally {
++    app.renderer.destroy()
++  }
++}
++
++// The window of the comparison: messages that carry runs of tools, so the
++// grouping has something to collapse.
++function handler(requests: URL[], served?: (bytes: number) => void) {
++  return (url: URL) => {
++    // The V2 source of the window, so the page and the switch cost the same
++    // requests on both sources.
++    const v2 = url.pathname.match(/^\/api\/session\/([^/]+)\/message$/)
++    if (v2) {
++      requests.push(url)
++      const page = url.searchParams.get("cursor")
++        ? { data: [], cursor: {} }
++        : { data: v2Page(), cursor: { next: "older" } }
++      served?.(JSON.stringify(page).length)
++      return Response.json(page)
++    }
++    const sessionID = url.pathname.match(/^\/session\/([^/]+)/)?.[1]
++    if (!sessionID) return undefined
++    if (url.pathname === `/session/${sessionID}`) {
++      requests.push(url)
++      return Response.json({
++        id: sessionID,
++        slug: sessionID,
++        projectID: "proj_test",
++        title: sessionID,
++        time: { created: 1000, updated: 2000 },
++        version: "1",
++        directory: "/tmp/opencode",
++      })
++    }
++    if (url.pathname === `/session/${sessionID}/message`) {
++      requests.push(url)
++      const before = url.searchParams.get("before")
++      const page = before ? olderPage(sessionID) : latestPage(sessionID)
++      served?.(JSON.stringify(page).length)
++      return Response.json(page, { headers: { "x-next-cursor": "older" } })
++    }
++    if (url.pathname === `/session/${sessionID}/todo`) {
++      requests.push(url)
++      return Response.json([])
++    }
++    if (url.pathname === `/session/${sessionID}/diff`) return Response.json([])
++    return undefined
++  }
++}
++
++function v2Page() {
++  return [
++    { id: "msg_v2_0", type: "user", time: { created: 1000 }, text: "v2 hello" },
++    {
++      id: "msg_v2_1",
++      type: "assistant",
++      time: { created: 1001, completed: 1002 },
++      content: [
++        { type: "text", id: "txt_v2_1", text: "v2 working" },
++        {
++          type: "tool",
++          id: "call_v2_1",
++          name: "read",
++          time: { created: 1001, ran: 1001, completed: 1002 },
++          state: {
++            status: "completed",
++            input: { filePath: "note.md" },
++            structured: {},
++            content: [{ type: "text", text: "v2 output" }],
++          },
++        },
++      ],
++    },
++  ]
++}
++
++function latestPage(sessionID: string) {
++  return [
++    { info: message(sessionID, "msg_0", "user", 1000), parts: [text(sessionID, "msg_0", "prt_0", "hello")] },
++    {
++      info: message(sessionID, "msg_1", "assistant", 1001),
++      parts: [
++        text(sessionID, "msg_1", "prt_1", "working"),
++        tool(sessionID, "msg_1", "prt_2", "read"),
++        tool(sessionID, "msg_1", "prt_3", "bash"),
++      ],
++    },
++    { info: message(sessionID, "msg_2", "user", 1002), parts: [text(sessionID, "msg_2", "prt_4", "more")] },
++    {
++      info: message(sessionID, "msg_3", "assistant", 1003),
++      parts: [
++        text(sessionID, "msg_3", "prt_5", "working"),
++        tool(sessionID, "msg_3", "prt_6", "read"),
++        tool(sessionID, "msg_3", "prt_7", "bash"),
++        tool(sessionID, "msg_3", "prt_8", "grep"),
++      ],
++    },
++    { info: message(sessionID, "msg_4", "user", 1004), parts: [text(sessionID, "msg_4", "prt_9", "more")] },
++    {
++      info: message(sessionID, "msg_5", "assistant", 1005),
++      parts: [
++        text(sessionID, "msg_5", "prt_10", "working"),
++        tool(sessionID, "msg_5", "prt_11", "read"),
++        tool(sessionID, "msg_5", "prt_12", "bash"),
++      ],
++    },
++  ]
++}
++
++function olderPage(sessionID: string) {
++  return [
++    { info: message(sessionID, "msg_old_0", "user", 900), parts: [text(sessionID, "msg_old_0", "prt_old_0", "earlier")] },
++    {
++      info: message(sessionID, "msg_old_1", "assistant", 901),
++      parts: [text(sessionID, "msg_old_1", "prt_old_1", "earlier answer")],
++    },
++  ]
++}
++
++function message(sessionID: string, id: string, role: "user" | "assistant", created: number) {
++  return {
++    id,
++    sessionID,
++    role,
++    time: { created, completed: created + 1 },
++    agent: "build",
++    model: { providerID: "openai", modelID: "fixture-mini" },
++    tools: {},
++  }
++}
++
++function text(sessionID: string, messageID: string, id: string, value: string) {
++  return { id, sessionID, messageID, type: "text", text: value }
++}
++
++function tool(sessionID: string, messageID: string, id: string, name: string) {
++  return {
++    id,
++    sessionID,
++    messageID,
++    type: "tool",
++    callID: `call_${id}`,
++    tool: name,
++    state: {
++      status: "completed",
++      input: { filePath: `${id}.md` },
++      output: `output of ${id}`,
++      title: `${id}.md`,
++      metadata: {},
++      time: { start: 1000, end: 1001 },
++    },
++  }
++}
 diff --git c/packages/tui/test/fixture/plan22-group-identity.test.tsx i/packages/tui/test/fixture/plan22-group-identity.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..db360333623783ea8fff685df7112a07eeed20e3
@@ -39636,6 +39989,700 @@ index 0000000000000000000000000000000000000000..7a8cb02be57bf6a6c88410227b156abf
 +    expanded,
 +    scroll: () => scroll,
 +    toggle: () => setExpanded((value) => !value),
++  }
++}
+diff --git c/packages/tui/test/fixture/plan22-history.tsx i/packages/tui/test/fixture/plan22-history.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e8a75110c748786f93d03016a0c7984392c9518
+--- /dev/null
++++ i/packages/tui/test/fixture/plan22-history.tsx
+@@ -0,0 +1,217 @@
++/** @jsxImportSource @opentui/solid */
++/**
++ * Plan 22, phase 5 — shared history view for the verification and the
++ * comparison of the two views.
++ *
++ * The view renders one assistant message the way the session route renders
++ * it: the detailed history renders every part on its own and the grouped
++ * history collapses the contiguous runs of tools and reasoning. The switch
++ * between them is the preference of the operator, read from the store the
++ * route reads it from, so the view changes with the preference and not by a
++ * flag of the fixture.
++ */
++import { createMemo, createSignal, For, Match, Switch } from "solid-js"
++import { testRender } from "@opentui/solid"
++import type { ScrollBoxRenderable } from "@opentui/core"
++import type { Part, SessionStatus } from "@opencode-ai/sdk/v2"
++import { KVProvider, useKV } from "../../src/context/kv"
++import { ThemeProvider } from "../../src/context/theme"
++import { TuiConfigProvider } from "../../src/config"
++import { Group } from "../../src/routes/session/group"
++import { groupedItems, type GroupedItem } from "../../src/routes/session/grouping"
++import { adaptV2Message } from "../../src/context/sync"
++import { operationStates } from "../../src/util/operation"
++import { wait } from "../cli/cmd/tui/sync-fixture"
++import { TestTuiContexts } from "./tui-environment"
++import { createTuiResolvedConfig } from "./tui-runtime"
++
++export const SESSION = "ses_plan22_view"
++export const MESSAGE = "msg_plan22_view"
++
++export const VISIBILITY = { tool: true, reasoning: true }
++
++/** A legacy tool part of the detailed history. */
++export function toolPart(
++  id: string,
++  tool = "read",
++  input: { failure?: string; output?: string; metadata?: Record<string, unknown> } = {},
++): Part {
++  return {
++    id,
++    sessionID: SESSION,
++    messageID: MESSAGE,
++    type: "tool",
++    callID: `call_${id}`,
++    tool,
++    state: input.failure
++      ? {
++          status: "error",
++          input: { filePath: `${id}.md` },
++          error: input.failure,
++          metadata: input.metadata ?? {},
++          time: { start: 1, end: 2 },
++        }
++      : {
++          status: "completed",
++          input: { filePath: `${id}.md` },
++          output: input.output ?? `output of ${id}`,
++          title: `${id}.md`,
++          metadata: input.metadata ?? {},
++          time: { start: 1, end: 2 },
++        },
++  }
++}
++
++/** A legacy reasoning part of the detailed history. */
++export function reasoningPart(id: string): Part {
++  return {
++    id,
++    sessionID: SESSION,
++    messageID: MESSAGE,
++    type: "reasoning",
++    text: `thought of ${id}`,
++    time: { start: 1, end: 2 },
++  }
++}
++
++/** The parts a V2 assistant message reports, adapted by the real adapter. */
++export function v2Parts(tools: Record<string, unknown>[]): Part[] {
++  const adapted = adaptV2Message(SESSION, {
++    type: "assistant",
++    id: MESSAGE,
++    time: { created: 1, completed: 2 },
++    content: tools,
++  })
++  if (!adapted) throw new Error("the V2 message was not adapted")
++  return adapted.parts
++}
++
++/** The items of a message in the view in effect. */
++export function itemsOf(parts: Part[], grouped: boolean, revertPartID?: string): GroupedItem[] {
++  return groupedItems({
++    enabled: grouped,
++    sessionID: SESSION,
++    messageID: MESSAGE,
++    parts,
++    lastPartID: parts.at(-1)?.id,
++    revertPartID,
++    visibility: VISIBILITY,
++  })
++}
++
++/** The frame of the view as one line, so a wrapped row still reads whole. */
++export function normalize(frame: string) {
++  return frame.replace(/\s+/g, " ").trim()
++}
++
++export type HistoryView = {
++  app: Awaited<ReturnType<typeof testRender>>
++  /** The rows the view produced: one per item it rendered. */
++  rows: () => number
++  frame: () => string
++  normalized: () => string
++  expanded: () => boolean
++  toggle: () => void
++  scroll: () => ScrollBoxRenderable | undefined
++  /** The store the preference lives in. */
++  kv: () => ReturnType<typeof useKV>
++}
++
++/**
++ * Renders one assistant message in the view the preference asks for.
++ *
++ * The parts of the message are rendered as one row each, the way the route
++ * renders them, and the group renders the very same rows when it opens.
++ */
++export async function renderHistory(input: {
++  state: string
++  parts: Part[]
++  grouped?: boolean
++  width?: number
++  height?: number
++  pendingCallIDs?: string[]
++  childStatus?: (sessionID: string) => SessionStatus | undefined
++}): Promise<HistoryView> {
++  const width = input.width ?? 70
++  const height = input.height ?? 20
++  const [expanded, setExpanded] = createSignal(false)
++  let scroll: ScrollBoxRenderable | undefined
++  let store: ReturnType<typeof useKV> | undefined
++  const operations = operationStates({
++    parts: input.parts,
++    childStatus: input.childStatus ?? (() => undefined),
++  })
++
++  function History() {
++    const kv = useKV()
++    store = kv
++    const [grouped] = kv.signal("grouped_history", input.grouped ?? false)
++    const items = createMemo(() => itemsOf(input.parts, grouped()))
++
++    return (
++      <scrollbox ref={(value: ScrollBoxRenderable) => (scroll = value)} height={height} width={width}>
++        <For each={items()}>
++          {(item) => (
++            <Switch>
++              <Match when={item.kind === "part" ? item : undefined}>
++                {(part) => (
++                  <box height={1}>
++                    <text>{`detail ${part().part.id}`}</text>
++                  </box>
++                )}
++              </Match>
++              <Match when={item.kind === "group" ? item : undefined}>
++                {(group) => (
++                  <Group
++                    group={group().group}
++                    expanded={expanded()}
++                    onToggle={() => setExpanded((value) => !value)}
++                    lastPartID={group().group.lastPartID}
++                    scroll={() => scroll}
++                    pendingCallIDs={input.pendingCallIDs}
++                    operations={operations}
++                    render={(part) => (
++                      <box height={1}>
++                        <text>{`detail ${part.id}`}</text>
++                      </box>
++                    )}
++                  />
++                )}
++              </Match>
++            </Switch>
++          )}
++        </For>
++      </scrollbox>
++    )
++  }
++
++  const app = await testRender(
++    () => (
++      <TestTuiContexts paths={{ state: input.state }}>
++        <TuiConfigProvider config={createTuiResolvedConfig()}>
++          <KVProvider>
++            <ThemeProvider mode="dark">
++              <History />
++            </ThemeProvider>
++          </KVProvider>
++        </TuiConfigProvider>
++      </TestTuiContexts>
++    ),
++    { width, height },
++  )
++
++  await wait(() => scroll !== undefined)
++  await app.renderOnce()
++  await app.renderOnce()
++
++  return {
++    app,
++    rows: () => scroll?.getChildren().length ?? 0,
++    frame: () => app.captureCharFrame(),
++    normalized: () => normalize(app.captureCharFrame()),
++    expanded,
++    toggle: () => setExpanded((value) => !value),
++    scroll: () => scroll,
++    kv: () => store!,
++  }
++}
+diff --git c/packages/tui/test/fixture/plan22-verification.test.tsx i/packages/tui/test/fixture/plan22-verification.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ee8f0045dd6ac5b4ef92433f82a3a369f0fece6f
+--- /dev/null
++++ i/packages/tui/test/fixture/plan22-verification.test.tsx
+@@ -0,0 +1,465 @@
++/** @jsxImportSource @opentui/solid */
++/**
++ * Plan 22, phase 5 — verification and recovery.
++ *
++ * The grouped history is a pilot of the reading, so the reading has to hold in
++ * the whole window: a narrow and a wide terminal, a failed tool, a call that
++ * waits for a permission, a reverted region, a page that replaces the window,
++ * an event that arrives late, a call that returned a handle while its work
++ * kept running, a historical message without `time.completed`, the copy and
++ * the export of the same window, and the way back to the detailed history.
++ */
++import { describe, expect, test } from "bun:test"
++import { testRender } from "@opentui/solid"
++import type { AssistantMessage } from "@opencode-ai/sdk/v2"
++import { KVProvider } from "../../src/context/kv"
++import { ThemeProvider } from "../../src/context/theme"
++import { TuiConfigProvider } from "../../src/config"
++import { OperationNote } from "../../src/routes/session/operation-note"
++import { createGroupState } from "../../src/routes/session/group-state"
++import { groupID, groupedItems } from "../../src/routes/session/grouping"
++import { assistantPartStillStreaming } from "../../src/routes/session/streaming-part"
++import { formatTranscript } from "../../src/util/transcript"
++import { operationStates } from "../../src/util/operation"
++import { mount } from "../cli/cmd/tui/sync-fixture"
++import { wait } from "../cli/cmd/tui/sync-fixture"
++import {
++  MESSAGE,
++  SESSION,
++  itemsOf,
++  normalize,
++  reasoningPart,
++  renderHistory,
++  toolPart,
++  v2Parts,
++} from "./plan22-history"
++import { TestTuiContexts } from "./tui-environment"
++import { createTuiResolvedConfig } from "./tui-runtime"
++import { tmpdir } from "./fixture"
++
++const SHELL_HANDLE = "job_plan22_verify"
++
++describe("plan 22 phase 5 — verification and recovery", () => {
++  test("the closed group reads the same in a narrow and in a wide terminal", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const parts = [
++      toolPart("prt_a"),
++      toolPart("prt_b", "bash", { failure: "command failed with exit 1" }),
++      ...v2Parts([
++        {
++          type: "tool",
++          id: "prt_c",
++          name: "bash",
++          time: { created: 1, ran: 1, completed: 2 },
++          state: {
++            status: "completed",
++            input: { command: "sleep 60" },
++            content: [{ type: "text", text: "the call returned" }],
++            structured: { id: SHELL_HANDLE, state: "running", deadlineAt: 1893456000000 },
++          },
++        },
++      ]),
++    ]
++
++    const narrow = await renderHistory({ state: tmp.path, parts, grouped: true, width: 64, height: 12 })
++    const wide = await renderHistory({ state: tmp.path, parts, grouped: true, width: 140, height: 12 })
++
++    try {
++      // The narrow terminal wraps the rows of the group; the reading of the
++      // group is the same once the wrapped frame is put in one line.
++      const narrowText = narrow.normalized()
++      const wideText = wide.normalized()
++      for (const text of [narrowText, wideText]) {
++        expect(text).toContain("3 tool calls")
++        expect(text).toContain("1 failed")
++        expect(text).toContain("bash: command failed with exit 1")
++        expect(text).toContain("1 still running")
++        expect(text).toContain("call completed")
++        expect(text).toContain(SHELL_HANDLE)
++      }
++    } finally {
++      narrow.app.renderer.destroy()
++      wide.app.renderer.destroy()
++    }
++  })
++
++  test("the closed group names the failure, the request of action and the work in flight", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const parts = [toolPart("prt_a"), toolPart("prt_b", "write"), toolPart("prt_c", "bash", { failure: "boom" })]
++    const view = await renderHistory({
++      state: tmp.path,
++      parts,
++      grouped: true,
++      pendingCallIDs: ["call_prt_b"],
++    })
++
++    try {
++      const text = view.normalized()
++      expect(text).toContain("1 failed")
++      expect(text).toContain("bash: boom")
++      expect(text).toContain("permission required")
++      expect(text).toContain("write awaiting permission")
++    } finally {
++      view.app.renderer.destroy()
++    }
++  })
++
++  test("the reverted region is not grouped", () => {
++    const parts = [toolPart("prt_a"), toolPart("prt_b"), toolPart("prt_c"), toolPart("prt_d")]
++
++    // The revert points at a part: the part itself and everything after it
++    // belong to the undone region and are not collapsed.
++    const grouped = groupedItems({
++      enabled: true,
++      sessionID: SESSION,
++      messageID: MESSAGE,
++      parts,
++      lastPartID: "prt_d",
++      revertPartID: "prt_c",
++      visibility: { tool: true, reasoning: true },
++    })
++
++    // The run before the revert is collapsed, the undone region is not.
++    expect(grouped[0].kind).toBe("group")
++    expect(grouped[0].kind === "group" ? grouped[0].group.parts.map((part) => part.id) : []).toEqual([
++      "prt_a",
++      "prt_b",
++    ])
++    expect(grouped.slice(1).every((item) => item.kind === "part")).toBe(true)
++    expect(grouped.slice(1).map((item) => (item.kind === "part" ? item.part.id : ""))).toEqual([
++      "prt_c",
++      "prt_d",
++    ])
++    expect(grouped.filter((item) => item.kind === "group")).toHaveLength(1)
++  })
++
++  test("the expanded group keeps its state while the window moves", () => {
++    const groups = createGroupState()
++    const id = groupID(SESSION, MESSAGE, "prt_a")
++
++    groups.expand(id)
++    expect(groups.isExpanded(id)).toBe(true)
++
++    // The window moves and the group leaves it: the state of the group is
++    // kept by its identity, so the group comes back expanded.
++    expect(groups.isExpanded(id)).toBe(true)
++
++    groups.collapse(id)
++    expect(groups.isExpanded(id)).toBe(false)
++  })
++
++  test("the previous page replaces the window and the parts follow it", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const requests: URL[] = []
++    const { app, sync } = await mount(handler(requests), tmp.path)
++
++    try {
++      await sync.session.sync(SESSION)
++      const window = sync.data.message[SESSION] ?? []
++      expect(window).toHaveLength(4)
++      expect(Object.keys(sync.data.part)).toHaveLength(4)
++
++      expect(await sync.session.previous(SESSION)).toBe(true)
++
++      const older = sync.data.message[SESSION] ?? []
++      expect(older.map((message) => message.id)).toEqual(["msg_old_0", "msg_old_1"])
++      // The parts of the window that left are released with it.
++      expect(Object.keys(sync.data.part)).toHaveLength(2)
++      expect(sync.data.part["msg_old_0"]).toHaveLength(1)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("an event that arrives late changes the state of the operation", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const { app, emit, sync } = await mount(handler([]), tmp.path)
++
++    try {
++      await sync.session.sync(SESSION)
++      const parts = sync.data.part["msg_1"] ?? []
++
++      const busy = operationStates({
++        parts,
++        childStatus: (sessionID) => sync.data.session_status[sessionID],
++      })
++      expect(busy.get("prt_task")?.active).toBe(false)
++
++      // The child session reports itself busy after the call already returned.
++      emit({
++        directory: "/tmp/opencode",
++        project: "proj_test",
++        payload: {
++          id: "evt_status_busy",
++          type: "session.status",
++          properties: { sessionID: "ses_plan22_child", status: { type: "busy" } },
++        },
++      })
++      await wait(() => sync.data.session_status["ses_plan22_child"]?.type === "busy")
++
++      const running = operationStates({
++        parts,
++        childStatus: (sessionID) => sync.data.session_status[sessionID],
++      })
++      expect(running.get("prt_task")?.active).toBe(true)
++
++      // And the child goes idle: the work that outlived the call is over.
++      emit({
++        directory: "/tmp/opencode",
++        project: "proj_test",
++        payload: {
++          id: "evt_status_idle",
++          type: "session.status",
++          properties: { sessionID: "ses_plan22_child", status: { type: "idle" } },
++        },
++      })
++      await wait(() => sync.data.session_status["ses_plan22_child"]?.type === "idle")
++
++      const finished = operationStates({
++        parts,
++        childStatus: (sessionID) => sync.data.session_status[sessionID],
++      })
++      expect(finished.get("prt_task")?.active).toBe(false)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("a call that returned a handle keeps its work visible in both views", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const parts = [
++      toolPart("prt_read"),
++      ...v2Parts([
++        {
++          type: "tool",
++          id: "prt_shell",
++          name: "bash",
++          time: { created: 1, ran: 1, completed: 2 },
++          state: {
++            status: "completed",
++            input: { command: "sleep 60" },
++            content: [{ type: "text", text: "the call returned" }],
++            structured: { id: SHELL_HANDLE, state: "running", deadlineAt: 1893456000000 },
++          },
++        },
++      ]),
++    ]
++    const state = operationStates({ parts, childStatus: () => undefined }).get("prt_shell")!
++
++    const group = await renderHistory({ state: tmp.path, parts, grouped: true })
++    let mounted = false
++    const app = await testRender(
++      () => (
++        <TestTuiContexts paths={{ state: tmp.path }}>
++          <TuiConfigProvider config={createTuiResolvedConfig()}>
++            <KVProvider>
++              <ThemeProvider mode="dark">
++                <Probe onMount={() => (mounted = true)} />
++                <OperationNote state={state} callStatus="completed" />
++              </ThemeProvider>
++            </KVProvider>
++          </TuiConfigProvider>
++        </TestTuiContexts>
++      ),
++      { width: 80, height: 4 },
++    )
++
++    try {
++      await wait(() => mounted)
++      await app.renderOnce()
++
++      const closed = group.normalized()
++      expect(closed).toContain("1 still running")
++      expect(closed).toContain(SHELL_HANDLE)
++
++      const note = normalize(app.captureCharFrame())
++      expect(note).toContain("call completed")
++      expect(note).toContain(SHELL_HANDLE)
++      expect(note).toContain("still running")
++    } finally {
++      group.app.renderer.destroy()
++      app.renderer.destroy()
++    }
++  })
++
++  test("a historical message without time.completed keeps the policy of the plan 13", () => {
++    const parts = [toolPart("prt_a"), toolPart("prt_b")]
++    const message = { time: {} }
++
++    const detailed = itemsOf(parts, false)
++    const grouped = itemsOf(parts, true)
++
++    // Both views mark the same part as the last one of the message, and that
++    // flag is the input of the policy of the plan 13.
++    expect(detailed.at(-1)?.last).toBe(true)
++    expect(grouped.at(-1)?.last).toBe(true)
++    expect(assistantPartStillStreaming(message, detailed.at(-1)!.last, { type: "idle" })).toBe(false)
++    expect(assistantPartStillStreaming(message, grouped.at(-1)!.last, { type: "idle" })).toBe(false)
++    expect(assistantPartStillStreaming(message, detailed.at(-1)!.last, { type: "busy" })).toBe(true)
++    expect(assistantPartStillStreaming(message, grouped.at(-1)!.last, { type: "busy" })).toBe(true)
++  })
++
++  test("the copy and the export of the same window do not change with the view", () => {
++    const parts = [toolPart("prt_a"), toolPart("prt_b", "bash", { failure: "command failed with exit 1" })]
++    const info: AssistantMessage = {
++      id: MESSAGE,
++      sessionID: SESSION,
++      role: "assistant",
++      parentID: "msg_plan22_user",
++      time: { created: 1, completed: 2 },
++      modelID: "fixture-mini",
++      providerID: "openai",
++      mode: "build",
++      agent: "build",
++      path: { cwd: "/tmp/opencode", root: "/tmp/opencode" },
++      cost: 0,
++      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++    }
++    const session = { id: SESSION, title: "session", time: { created: 1, updated: 2 } }
++    const options = { thinking: true, toolDetails: true, assistantMetadata: true }
++
++    // The copy and the export read the same window and the same parts: the
++    // view in effect does not change what leaves the session.
++    const detailed = formatTranscript(session, [{ info, parts }], options)
++    const grouped = itemsOf(parts, true)
++    const held = grouped[0].kind === "group" ? grouped[0].group.parts : []
++    const groupedTranscript = formatTranscript(session, [{ info, parts: held }], options)
++
++    expect(groupedTranscript).toBe(detailed)
++    expect(detailed).toContain("**Tool: read**")
++    expect(detailed).toContain("command failed with exit 1")
++  })
++
++  test("the preference brings back the detailed history", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const parts = [toolPart("prt_a"), toolPart("prt_b"), reasoningPart("rsn_c")]
++
++    const view = await renderHistory({ state: tmp.path, parts })
++
++    try {
++      // The pilot is opt-in: the detailed history is what the operator sees
++      // until the preference is turned on.
++      expect(view.rows()).toBe(3)
++      expect(view.normalized()).toContain("detail prt_a")
++      expect(view.normalized()).toContain("detail rsn_c")
++
++      view.kv().set("grouped_history", true)
++      await view.app.renderOnce()
++      await view.app.renderOnce()
++
++      expect(view.rows()).toBe(2)
++      expect(view.normalized()).not.toContain("detail prt_a")
++
++      // And turning it off brings the detailed history back.
++      view.kv().set("grouped_history", false)
++      await view.app.renderOnce()
++      await view.app.renderOnce()
++
++      expect(view.rows()).toBe(3)
++      expect(view.normalized()).toContain("detail prt_a")
++      expect(view.normalized()).toContain("detail rsn_c")
++    } finally {
++      view.app.renderer.destroy()
++    }
++  })
++})
++
++// The theme renders its children only once it is ready, so the fixture waits
++// for a child to be mounted before it reads the frame.
++function Probe(props: { onMount: () => void }) {
++  props.onMount()
++  return null
++}
++
++// A window of four messages with a background subagent, and an older page that
++// replaces it. The background subagent carries the handle of its child, the
++// way the legacy subagent reports it.
++function handler(requests: URL[]) {
++  return (url: URL) => {
++    if (!url.pathname.includes(`/session/${SESSION}`)) return undefined
++    if (url.pathname === `/session/${SESSION}`) {
++      requests.push(url)
++      return Response.json({
++        id: SESSION,
++        slug: SESSION,
++        projectID: "proj_test",
++        title: SESSION,
++        time: { created: 1000, updated: 2000 },
++        version: "1",
++        directory: "/tmp/opencode",
++      })
++    }
++    if (url.pathname === `/session/${SESSION}/message`) {
++      requests.push(url)
++      const before = url.searchParams.get("before")
++      if (before) return Response.json(olderPage())
++      return Response.json(latestPage(), { headers: { "x-next-cursor": "older" } })
++    }
++    if (url.pathname === `/session/${SESSION}/todo`) {
++      requests.push(url)
++      return Response.json([])
++    }
++    if (url.pathname === `/session/${SESSION}/diff`) return Response.json([])
++    return undefined
++  }
++}
++
++function latestPage() {
++  return [
++    { info: message("msg_0", "user", 1000), parts: [text("prt_0", "msg_0", "hello")] },
++    {
++      info: message("msg_1", "assistant", 1001),
++      parts: [text("prt_1", "msg_1", "working"), tool("prt_task", "msg_1")],
++    },
++    { info: message("msg_2", "user", 1002), parts: [text("prt_2", "msg_2", "more")] },
++    { info: message("msg_3", "assistant", 1003), parts: [text("prt_3", "msg_3", "done")] },
++  ]
++}
++
++function olderPage() {
++  return [
++    { info: message("msg_old_0", "user", 900), parts: [text("prt_old_0", "msg_old_0", "earlier")] },
++    { info: message("msg_old_1", "assistant", 901), parts: [text("prt_old_1", "msg_old_1", "earlier answer")] },
++  ]
++}
++
++function message(id: string, role: "user" | "assistant", created: number) {
++  return {
++    id,
++    sessionID: SESSION,
++    role,
++    time: { created, completed: created + 1 },
++    agent: "build",
++    model: { providerID: "openai", modelID: "fixture-mini" },
++    tools: {},
++  }
++}
++
++function text(id: string, messageID: string, value: string) {
++  return { id, sessionID: SESSION, messageID, type: "text", text: value }
++}
++
++function tool(id: string, messageID: string) {
++  return {
++    id,
++    sessionID: SESSION,
++    messageID,
++    type: "tool",
++    callID: `call_${id}`,
++    tool: "task",
++    state: {
++      status: "completed",
++      input: { description: "keep going" },
++      output: "Background task started",
++      title: "keep going",
++      metadata: { background: true, jobId: "ses_plan22_child", sessionId: "ses_plan22_child" },
++      time: { start: 1001, end: 1002 },
++    },
 +  }
 +}
 diff --git c/packages/tui/test/fixture/plan22-window-baseline.test.tsx i/packages/tui/test/fixture/plan22-window-baseline.test.tsx

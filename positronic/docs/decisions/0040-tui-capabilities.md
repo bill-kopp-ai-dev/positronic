@@ -341,3 +341,25 @@ O estado do shell e da delegação é o observado no retorno da chamada: o
 desfecho vivo depende da interface do servidor do Plano 23. Goals e agendas
 continuam usando suas identidades de origem e seus workshops. A evidência e
 os limites estão no Plano 22.
+
+## Adendo — verificação e recuperação do agrupamento (2026-11-27)
+
+O piloto do histórico agrupado foi verificado contra a janela reconciliada e
+comparado com o mesmo roteiro, histórico e ambiente, com o agrupamento
+desligado e ligado. A comparação mediu as duas visões separadamente: o lado
+da TUI (janela, requisições, bytes servidos, estado retido, linhas
+renderizadas e altura rolável) e o lado do servidor (requisições, bytes e
+memória residente do processo real).
+
+O resultado é que o agrupamento é uma decisão de leitura do lado do TUI: as
+requisições, os bytes servidos, o estado retido e o lugar de leitura são os
+mesmos nas duas visões, e o que muda é o número de linhas na tela. No
+servidor do checkout, a memória residente cresce com as repetições da janela e
+volta ao repouso quando o servidor fica ocioso, de modo que a vista não pesa
+no servidor.
+
+O grupo fechado se lê igual em terminal estreito e largo, e a cópia e a
+exportação da mesma janela não mudam com a vista: ambas leem as mesmas partes
+da mensagem. A preferência continua sendo a volta ao histórico detalhado, e o
+piloto continua optante enquanto a decisão de default estiver pendente. A
+evidência e os limites estão no Plano 22.

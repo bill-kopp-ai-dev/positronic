@@ -4860,8 +4860,11 @@
     "packages/tui/test/fixture/memory-remote-smoke.tsx",
     "packages/tui/test/fixture/plan12-qualification.test.tsx",
     "packages/tui/test/fixture/plan22-background-operation.test.tsx",
+    "packages/tui/test/fixture/plan22-comparison.test.tsx",
     "packages/tui/test/fixture/plan22-group-identity.test.tsx",
     "packages/tui/test/fixture/plan22-group-preference.test.tsx",
+    "packages/tui/test/fixture/plan22-history.tsx",
+    "packages/tui/test/fixture/plan22-verification.test.tsx",
     "packages/tui/test/fixture/plan22-window-baseline.test.tsx",
     "packages/tui/test/fixture/sync-mock.ts",
     "packages/tui/test/fixture/tui-environment.tsx",
@@ -10625,7 +10628,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "66114c2b87cb7fd8adee09307e0459c025c442624785baf1ec974b2ba0963b23",
+      "sha256": "165d5b898445f75ee32abff0b71d44278fb32ff5dd6edbdb3ef7951df6e662ae",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -11930,6 +11933,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/tui/test/fixture/plan22-comparison.test.tsx",
+          "status": "A",
+          "sha256": "ef74e7b679350115fafb7b37f79929b7e9db42a7452d70f7823e4023a581ad8d",
+          "mode": "100644"
+        },
+        {
           "path": "packages/tui/test/fixture/plan22-group-identity.test.tsx",
           "status": "A",
           "sha256": "516b3fdb972ec2dbf718056a817bf3dfc86bc59c06aa2a6e9e4d46c7e84bd939",
@@ -11939,6 +11948,18 @@
           "path": "packages/tui/test/fixture/plan22-group-preference.test.tsx",
           "status": "A",
           "sha256": "c8fc55471c5086d6f7c12c2b3092b51f7d0506c3b9a318bbe889e98cf4b28c57",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/fixture/plan22-history.tsx",
+          "status": "A",
+          "sha256": "3683aa7ebf920afcafb50a2682ddf0a5a1b43c814e724d09ab9ba2e03b99488b",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/fixture/plan22-verification.test.tsx",
+          "status": "A",
+          "sha256": "26fad82eb16940d3dce6cfb2db727cb74b47b6d152a045950204fd7472fb43c0",
           "mode": "100644"
         },
         {

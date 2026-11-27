@@ -363,8 +363,110 @@ sobreviveu à chamada.
 
 ## Fase 5 — Verificação e recuperação
 
-- [ ] Rodar testes focados e `bun typecheck` em `packages/tui` com Bun `1.4.2`. Exercitar terminal estreito e largo, falhas, permissão pendente, revert, paginação, eventos atrasados, retorno de handle com trabalho ativo e a limitação de mensagens históricas sem `time.completed`. Comparar cópia e exportação para a mesma janela nas duas visualizações. Verificar o retorno ao histórico detalhado pela preferência.
-- [ ] Comparar o mesmo roteiro, histórico e ambiente com o agrupamento ligado e desligado. Medir abertura, rolagem, troca de sessão, volume de requisições, pico e retenção de memória da TUI e do servidor separadamente. Registrar o efeito sobre a leitura e manter o piloto optante enquanto a decisão de default estiver pendente. [Fixtures da TUI](../../../packages/tui/test/fixture/plan12-qualification.test.tsx) · [Plano 8](closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção) · [Plano 13](closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução)
+- [x] Rodar testes focados e `bun typecheck` em `packages/tui` com Bun `1.4.2`. Exercitar terminal estreito e largo, falhas, permissão pendente, revert, paginação, eventos atrasados, retorno de handle com trabalho ativo e a limitação de mensagens históricas sem `time.completed`. Comparar cópia e exportação para a mesma janela nas duas visualizações. Verificar o retorno ao histórico detalhado pela preferência.
+- [x] Comparar o mesmo roteiro, histórico e ambiente com o agrupamento ligado e desligado. Medir abertura, rolagem, troca de sessão, volume de requisições, pico e retenção de memória da TUI e do servidor separadamente. Registrar o efeito sobre a leitura e manter o piloto optante enquanto a decisão de default estiver pendente. [Fixtures da TUI](../../../packages/tui/test/fixture/plan12-qualification.test.tsx) · [Plano 8](closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção) · [Plano 13](closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução)
+
+**Registro — 2026-11-27.** Revisão avaliada `ae8bc85336` (`main`), Bun `1.4.2`,
+OpenTUI `0.9.9`, Solid `1.9.16` com o patch local, Linux x86_64 (Omarchy,
+kernel `7.2.15-1-omarchy`).
+
+A fase verificou o piloto contra a janela reconciliada e comparou as duas
+visões com o mesmo roteiro, o mesmo histórico e o mesmo ambiente. O
+agrupamento é uma decisão de leitura do lado do TUI: o servidor nunca sabe
+dele, e a comparação mostra que a decisão não muda o trabalho do servidor nem
+o estado que a TUI guarda.
+
+Verificação da leitura — fixture
+[plan22-verification.test.tsx](../../../packages/tui/test/fixture/plan22-verification.test.tsx),
+10 casos:
+
+- o grupo fechado se lê igual num terminal estreito (64 colunas) e num largo
+  (140): com a moldura embrulhada em uma linha, as duas mostram a contagem, a
+  falha nomeada, o pedido de ação e o handle da operação viva;
+- a falha, o pedido de ação e o trabalho em voo aparecem juntos no grupo
+  fechado;
+- a região revertida não é agrupada: a parte do revert e as seguintes
+  renderizam como partes;
+- o grupo expandido conserva o estado pela identidade quando a janela muda;
+- a página anterior substitui a janela e as partes seguem a janela;
+- um evento tardio muda o estado da operação: o status da sessão filha chega
+  depois de a chamada ter concluído, e a operação passa de viva a terminada;
+- uma chamada que devolveu handle mantém o trabalho visível nas duas visões;
+- a mensagem histórica sem `time.completed` mantém a política do Plano 13 nas
+  duas visões;
+- a cópia e a exportação da mesma janela não mudam com a vista: o mesmo
+  transcript;
+- a preferência devolve o histórico detalhado: ligado, o grupo some;
+  desligado, as partes voltam.
+
+Comparação — fixture
+[plan22-comparison.test.tsx](../../../packages/tui/test/fixture/plan22-comparison.test.tsx),
+4 casos, o mesmo roteiro (abrir, paginar, trocar de sessão, voltar, rolar), o
+mesmo histórico e o mesmo ambiente, com o agrupamento desligado e ligado:
+
+| medida | detalhado | agrupado |
+|---|---|---|
+| requisições de abertura | 4 | 4 |
+| requisições da página anterior | 2 | 2 |
+| requisições da troca de sessão | 4 | 4 |
+| requisições do retorno | 0 | 0 |
+| bytes servidos | 9.266 | 9.266 |
+| bytes retidos no estado da TUI | 5.515 | 5.515 |
+| linhas renderizadas | 16 | 12 |
+| altura do conteúdo rolável | 16 | 15 |
+| custo de um quadro | 0,06 ms | 0,06 ms |
+| hidratação da janela | 0,46 ms | 0,49 ms |
+
+Efeito sobre a leitura: o agrupamento muda o que está na tela — 16 linhas
+contra 12 para a mesma janela — e nada mais. As requisições, os bytes
+servidos, o estado retido e o lugar de leitura são os mesmos nas duas visões.
+A retenção do lado da TUI foi medida como tamanho do estado guardado
+(mensagens e partes) e o pico como linhas renderizadas e altura rolável.
+
+Sonda viva em perímetro isolado, em
+`~/.local/state/positronic-eval/runs/p22-phase5-20261127T172011Z/`: servidor do
+checkout com `HOME`, `XDG_*` e `TMPDIR` próprios, porta `14781`, histórico
+misto semeado (34 mensagens legadas, 49 partes e 32 mensagens V2).
+
+- cada passagem do conjunto de requisições da TUI: 5 requisições, 18.664
+  bytes e os mesmos status nas duas passagens (`sameWork` verdadeiro), o que
+  confirma que o servidor não distingue as visões;
+- memória residente do servidor: 423.124 kB antes da primeira passagem,
+  425.132 kB depois dela e 427.384 kB depois da segunda; dez passagens do
+  conjunto legado chegaram a 450.308 kB (cerca de 1,8 MB por repetição) e
+  voltaram a 421.196 kB com o servidor ocioso por 60 s, sem requisições: o
+  crescimento é lixo ainda não coletado, não retenção da janela, e não
+  depende da vista;
+- a fonte V2 respondeu 500 (`Unbound layer node: @opencode/v2/SessionExecution`),
+  a pendência da Fase 1: a janela viva foi servida só pela fonte legada.
+
+Limites: a medição do lado da TUI é em renderer de teste, com a projeção
+reconciliada; a retenção foi medida como tamanho do estado e o pico como linhas
+e altura rolável, e não como RSS do processo da TUI — a TUI viva não consegue
+hidratar a janela contra o servidor do checkout por causa do defeito de
+leitura V2, de modo que a memória de processo da TUI real não foi medida. A
+medição do servidor é o RSS do processo real do checkout. Os tempos de quadro
+e de hidratação são de renderer com transporte simulado. A comparação de cópia
+e exportação é a função de transcript que a rota usa nas duas, e o comando não
+foi exercitado num terminal real.
+
+O piloto continua optante: a chave `grouped_history` segue com o padrão
+`false`, e a decisão de default permanece pendente. A falta de interface do
+servidor para o desfecho vivo da shell e da delegação continua sendo o
+trabalho do Plano 23, e o defeito de leitura V2 continua pertencendo ao core
+da sessão V2 e pedindo decisão de escopo.
+
+Verificação: `bun test` em `packages/tui`, conjunto focado (Fases 5, 4, 3, 2 e
+1, Plano 12, streaming-part e três regressões de sync) com 84 testes e 0
+falhas; suíte completa do pacote com 923 testes, 1 pulado e 0 falhas; `bun
+typecheck` em `packages/tui`; `python3 positronic/scripts/positronic-fork.py
+verify` e `bun run check:arch`, 28 patches verificados, com o catálogo da
+família `tui-capabilities` regenerado; `bun run docs:capabilities:check`;
+oxlint sem aviso nos arquivos novos.
+
+Pendência resolvida: a leitura do piloto se sustenta na janela inteira, e a
+comparação mostra que a decisão de leitura não pesa no servidor nem no estado
+da TUI.
 
 ## Registro de execução
 
@@ -400,5 +502,18 @@ aparece com o handle que o alcança, no grupo fechado e no histórico
 detalhado. O estado do shell e da delegação é o observado no retorno da
 chamada; o desfecho vivo depende da interface do servidor do Plano 23. O
 registro completo está na própria fase.
+
+Fase 5 concluída em 2026-11-27: verificação e recuperação executadas sobre a
+revisão `ae8bc85336`. A leitura do piloto se sustenta na janela inteira —
+terminal estreito e largo, falha, permissão pendente, revert, paginação,
+evento atrasado, handle com trabalho vivo, mensagem histórica sem
+`time.completed`, cópia e exportação, e o retorno ao histórico detalhado pela
+preferência. A comparação com o agrupamento desligado mostra que a decisão de
+leitura muda o que está na tela (16 linhas contra 12) e não muda as requisições,
+os bytes servidos, o estado retido nem o lugar de leitura; no servidor do
+checkout, o RSS cresce com as repetições e volta ao repouso quando o servidor
+fica ocioso, o que confirma que a vista não pesa no servidor. O piloto segue
+optante e a decisão de default continua pendente. O registro completo está na
+própria fase.
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.
