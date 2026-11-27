@@ -4854,6 +4854,7 @@
     "packages/tui/test/fixture/journal-remote.tsx",
     "packages/tui/test/fixture/memory-remote-smoke.tsx",
     "packages/tui/test/fixture/plan12-qualification.test.tsx",
+    "packages/tui/test/fixture/plan22-window-baseline.test.tsx",
     "packages/tui/test/fixture/sync-mock.ts",
     "packages/tui/test/fixture/tui-environment.tsx",
     "packages/tui/test/fixture/tui-plugin.ts",
@@ -10616,7 +10617,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "15960e72e5cb2674482aa8fd7a1be8b6c839eb9ae6869d36c20f2030c26da953",
+      "sha256": "def4a5aacdad9adb9ce350f31ab16e698e9ef920d926d60271fcfe38b9a98aa5",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -11882,6 +11883,12 @@
           "path": "packages/tui/test/fixture/plan12-qualification.test.tsx",
           "status": "A",
           "sha256": "9e6e93f3464d55bc3f2cc50cc4950a7ea2ac9513ca914d9a0e4462c00a701f0a",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/fixture/plan22-window-baseline.test.tsx",
+          "status": "A",
+          "sha256": "ce013430abe08c0d00d273cbddcbbdc01b242875ab5aa0b94f388e488346667b",
           "mode": "100644"
         },
         {
