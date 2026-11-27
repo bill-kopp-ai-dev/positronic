@@ -142,12 +142,39 @@ typecheck` passou com Bun 1.4.2.
 
 ### Fase 4 — Mudanças no servidor e integração com o painel
 
-- [ ] Tratar movimento, arquivamento, exclusão e troca de projeto com a informação do servidor. Uma sessão que virou inacessível perde a opção de abrir. O painel pode direcionar à sessão dona ou à filha pelo mesmo resolvedor quando a leitura correspondente estiver qualificada. Estado de sessão ociosa e término de job ou delegação continuam distintos.
+- [x] Tratar movimento, arquivamento, exclusão e troca de projeto com a informação do servidor. Uma sessão que virou inacessível perde a opção de abrir. O painel pode direcionar à sessão dona ou à filha pelo mesmo resolvedor quando a leitura correspondente estiver qualificada. Estado de sessão ociosa e término de job ou delegação continuam distintos.
 
 **Critérios de conclusão**
 
-- [ ] Verificar sessões movidas, arquivadas ou excluídas e isolamento por projeto, workspace e instância da TUI.
-- [ ] Quando disponíveis, testar indicadores e destinos do painel com as fontes qualificadas no Plano 23.
+- [x] Verificar sessões movidas, arquivadas ou excluídas e isolamento por projeto, workspace e instância da TUI.
+- [x] Quando disponíveis, testar indicadores e destinos do painel com as fontes qualificadas no Plano 23.
+
+**Execução.** Não foi necessário ampliar o servidor: o contrato já entrega
+`session.updated` com a marca de arquivamento, `session.deleted` e
+`session.next.moved` com a nova Location. As abas escutam os dois primeiros
+eventos, descartam a referência e o rascunho quando a sessão é arquivada ou
+excluída, e não mantêm uma opção de reabertura obsoleta. Antes de abrir uma
+referência, a TUI consulta o servidor e aceita somente a mesma identidade não
+arquivada; uma resposta ausente, diferente ou com falha remove a referência.
+O movimento permanece uma navegação possível: a rota confirma a sessão e já
+alinha o workspace e o bootstrap à Location devolvida pelo servidor. Assim,
+uma troca de projeto não reutiliza metadados locais como autorização, e cada
+instância mantém suas próprias referências em memória.
+
+O painel de atividades usa o mesmo resolvedor para a sessão filha de uma
+delegação qualificada no Plano 23. Se a filha foi arquivada, removida ou não
+é mais acessível, o painel declara isso e não navega. A rota normal continua
+a adicionar uma filha aberta à barra quando a preferência está ligada. O
+painel não usa `session.status` para inferir término de job ou delegação: os
+estados das facetas continuam sendo os das fontes qualificadas do Plano 23.
+
+`bun --cwd packages/tui test ./test/context/session-tabs.test.tsx
+./test/feature-plugins/positronic/activity-panel.test.tsx
+./test/cli/cmd/tui/sync.test.tsx` e `bun --cwd packages/tui typecheck` são a
+evidência desta fase. Os testes cobrem a remoção de referência e a recusa do
+resolvedor para sessão arquivada ou removida; a suíte de sync cobre os eventos
+de exclusão e movimento, e a do painel cobre o destino da filha e suas fontes
+qualificadas.
 
 ## Fase 5 — Verificação e recuperação
 

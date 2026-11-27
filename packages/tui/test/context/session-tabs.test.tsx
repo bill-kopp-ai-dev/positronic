@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { onMount } from "solid-js"
-import { SESSION_TAB_LIMIT, nextSessionTab, touchSessionTab } from "../../src/context/session-tabs"
+import { SESSION_TAB_LIMIT, nextSessionTab, removeSessionTab, touchSessionTab } from "../../src/context/session-tabs"
 import { PromptDraftProvider, usePromptDraft } from "../../src/prompt/draft"
 import { RouteProvider, useRoute } from "../../src/context/route"
+import { loadOpenSession } from "../../src/util/session-reference"
 import { TestTuiContexts } from "../fixture/tui-environment"
 
 test("selects the following tab when the active tab closes", () => {
@@ -23,6 +24,22 @@ test("keeps five most recently focused tab references", () => {
   expect(SESSION_TAB_LIMIT).toBe(5)
   expect(opened).toEqual(["ses_b", "ses_c", "ses_d", "ses_e", "ses_f"])
   expect(touchSessionTab(opened, "ses_c")).toEqual(["ses_b", "ses_d", "ses_e", "ses_f", "ses_c"])
+})
+
+test("removes a reference when the server says its session is unavailable", async () => {
+  expect(removeSessionTab(["ses_a", "ses_b"], "ses_a")).toEqual(["ses_b"])
+  expect(
+    await loadOpenSession({
+      sessionID: "ses_archived",
+      get: async () => ({ data: { id: "ses_archived", time: { archived: 1 } } }),
+    }),
+  ).toBeUndefined()
+  expect(
+    await loadOpenSession({
+      sessionID: "ses_removed",
+      get: () => Promise.reject(new Error("not found")),
+    }),
+  ).toBeUndefined()
 })
 
 test("keeps each non-empty composer capture by session", async () => {

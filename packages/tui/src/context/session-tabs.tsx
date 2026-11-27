@@ -1,10 +1,13 @@
-import { batch, createEffect, createMemo } from "solid-js"
+import { batch, createEffect, createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createSimpleContext } from "./helper"
+import { useEvent } from "./event"
 import { useKV } from "./kv"
 import { useRoute } from "./route"
+import { useSDK } from "./sdk"
 import { useSync } from "./sync"
 import { usePromptDraft } from "../prompt/draft"
+import { loadOpenSession } from "../util/session-reference"
 
 export const SESSION_TAB_LIMIT = 5
 
@@ -18,12 +21,18 @@ export function touchSessionTab(ids: string[], sessionID: string, limit = SESSIO
   return [...ids.filter((id) => id !== sessionID), sessionID].slice(-limit)
 }
 
+export function removeSessionTab(ids: string[], sessionID: string) {
+  return ids.filter((id) => id !== sessionID)
+}
+
 export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimpleContext({
   name: "SessionTabs",
   init: () => {
     const kv = useKV()
     const route = useRoute()
     const sync = useSync()
+    const sdk = useSDK()
+    const event = useEvent()
     const drafts = usePromptDraft()
     const [store, setStore] = createStore({ ids: [] as string[] })
     const [enabled, setEnabled] = kv.signal("session_tabs_enabled", false)
@@ -47,11 +56,38 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
       store.ids.map((id) => ({ id, title: sync.session.get(id)?.title ?? id })),
     )
 
+    const remove = (sessionID: string) => {
+      if (!store.ids.includes(sessionID)) return
+      batch(() => {
+        drafts.clear(sessionID)
+        setStore("ids", (ids) => removeSessionTab(ids, sessionID))
+      })
+    }
+
+    onCleanup(event.on("session.deleted", (event) => remove(event.properties.info.id)))
+    onCleanup(
+      event.on("session.updated", (event) => {
+        if (event.properties.info.time.archived === undefined) return
+        remove(event.properties.info.id)
+      }),
+    )
+
     return {
       enabled,
       setEnabled,
       tabs,
-      open(sessionID: string) {
+      async open(sessionID: string) {
+        const session = await loadOpenSession({
+          sessionID,
+          get: async (sessionID) => {
+            const result = await sdk.client.session.get({ sessionID }, { throwOnError: true })
+            return { data: result.data }
+          },
+        })
+        if (!session) {
+          remove(sessionID)
+          return false
+        }
         if (!route.navigate({ type: "session", sessionID })) return false
         if (enabled())
           setStore("ids", (ids) => {
@@ -69,7 +105,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
         }
         batch(() => {
           drafts.clear(sessionID)
-          setStore("ids", (ids) => ids.filter((id) => id !== sessionID))
+          setStore("ids", (ids) => removeSessionTab(ids, sessionID))
         })
         return true
       },

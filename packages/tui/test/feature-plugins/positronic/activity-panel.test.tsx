@@ -976,6 +976,11 @@ test("the panel opens the child session of the selected work", async () => {
         },
       },
       state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
+      client: {
+        session: {
+          get: async ({ sessionID }: { sessionID: string }) => ({ data: { id: sessionID } }),
+        },
+      },
       keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
       request: async (path: string) => {
         if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })

@@ -10,6 +10,7 @@ import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } 
 import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
 import { scopeDetail, scopeKey, sourceState, workRow } from "./presentation"
 import { actionFor, confirmedOutcome, goalWork, omittedByBound, workItems } from "./work"
+import { loadOpenSession } from "../../../util/session-reference"
 import type {
   ActivityAction,
   ActivityEntry,
@@ -261,14 +262,25 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
    * child session, which lives in the same Location as the session the panel
    * reads. Everything else opens the workshop that owns the evidence.
    */
-  const openSelected = () => {
+  const openSelected = async () => {
     const item = selected()
     if (source() === "goal") {
       openWorkshop("positronic.goal-workshop.open")
       return
     }
     if (item?.links.childSessionID) {
-      props.api.route.navigate("session", { sessionID: item.links.childSessionID })
+      const session = await loadOpenSession({
+        sessionID: item.links.childSessionID,
+        get: async (sessionID) => {
+          const result = await props.api.client.session.get({ sessionID }, { throwOnError: true })
+          return { data: result.data }
+        },
+      })
+      if (!session) {
+        setNotice("The child session is unavailable.")
+        return
+      }
+      props.api.route.navigate("session", { sessionID: session.id })
       return
     }
     openWorkshop("positronic.schedule-workshop.open")
@@ -344,7 +356,7 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     previous: () => select(-1),
     next: () => select(1),
     "focus.toggle": () => setFocus((current) => (current === "list" ? "detail" : "list")),
-    open: openSelected,
+    open: () => void openSelected(),
     "action.cancel": () => {
       void runAction()
     },

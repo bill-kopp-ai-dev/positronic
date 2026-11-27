@@ -17,7 +17,7 @@ export function SessionTabs() {
               paddingLeft={1}
               paddingRight={1}
               backgroundColor={route.data.type === "session" && route.data.sessionID === tab.id ? theme.background : undefined}
-              onMouseDown={() => tabs.open(tab.id)}
+              onMouseDown={() => void tabs.open(tab.id)}
             >
               <text fg={theme.text}>{tab.title}</text>
               <text fg={theme.textMuted} onMouseDown={(event: { stopPropagation(): void }) => { event.stopPropagation(); tabs.close(tab.id) }}>

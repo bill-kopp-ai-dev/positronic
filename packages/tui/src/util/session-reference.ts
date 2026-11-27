@@ -22,3 +22,15 @@ export function loadExactSession<T extends { id: string }>(input: {
     () => undefined,
   )
 }
+
+/**
+ * A session reference is only a destination while the server still confirms
+ * it and it has not been archived. This keeps callers from reopening a stale
+ * tab or a child that left the current history.
+ */
+export function loadOpenSession<T extends { id: string; time?: { archived?: number } }>(input: {
+  sessionID: string
+  get: (sessionID: string) => Promise<{ data?: T }>
+}) {
+  return loadExactSession(input).then((session) => (session?.time?.archived === undefined ? session : undefined))
+}
