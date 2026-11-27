@@ -225,3 +225,12 @@ idêntico ao de uma entrada. Edições de uma entrada recuperada não alteram o
 histórico nem substituem o rascunho capturado ao navegar novamente. Envio,
 limpeza e troca de sessão ou Location reiniciam a navegação. O Plano 21 registra
 as verificações e seus limites.
+
+## Adendo — colagem, undo e seleção
+
+O compositor mantém as partes removidas junto aos IDs dos extmarks para que
+undo e redo recuperem a parte associada, sem enviar marcadores ausentes ou
+alterados. Cópia expande apenas marcadores inteiros na seleção. Na volta do
+editor externo, índices de texto são convertidos em células do OpenTUI;
+tabulações ocupam duas células. O envio usa um snapshot das partes capturado
+antes das operações assíncronas. A evidência e os limites constam no Plano 21.

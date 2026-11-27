@@ -1,12 +1,95 @@
 import { describe, expect, test } from "bun:test"
+import { TextareaRenderable } from "@opentui/core"
+import { createTestRenderer } from "@opentui/core/testing"
+import { promptOffsetWidth } from "../../src/prompt/display"
+import type { PromptInfo } from "../../src/prompt/history"
 import {
+  expandSelectedPastedText,
   expandTrackedPastedText,
   pastedTextPart,
+  preparePromptPayload,
+  reconcilePromptParts,
+  restoreEditedMentions,
   stripPromptPartIDs,
   trackedPastedTextRanges,
 } from "../../src/prompt/part"
 
 describe("prompt part", () => {
+  test("restores the exact tracked paste through editor undo and redo", async () => {
+    const setup = await createTestRenderer({ width: 80, height: 24 })
+    const input = new TextareaRenderable(setup.renderer, { id: "prompt" })
+    setup.renderer.root.add(input)
+    try {
+      const marker = "[Pasted ~2 lines]"
+      const prefix = "\t中🙂 "
+      input.insertText(prefix + marker)
+      const start = promptOffsetWidth(prefix)
+      expect(input.cursorOffset).toBe(promptOffsetWidth(prefix + marker))
+      const type = input.extmarks.registerType("prompt-part")
+      const id = input.extmarks.create({ start, end: start + marker.length, virtual: true, typeId: type })
+      const attachment = { type: "file" as const, mime: "image/png", url: "data:image/png;base64,AAA" }
+      let parts: PromptInfo["parts"] = [attachment, pastedTextPart("alpha\nbeta", marker, start, start + marker.length)]
+      let indexes = new Map([[id, 1]])
+      const removed = new Map<number, PromptInfo["parts"][number]>()
+      const sync = () => {
+        const result = reconcilePromptParts(parts, indexes, removed, input.extmarks.getAllForTypeId(type))
+        parts = result.parts
+        indexes = result.indexes
+      }
+      input.setSelection(start, start + marker.length)
+      input.deleteSelection()
+      sync()
+      expect(parts).toEqual([attachment])
+      expect(expandTrackedPastedText(input.plainText, trackedPastedTextRanges(parts, input.plainText))).toBe(prefix)
+      input.undo()
+      sync()
+      expect(expandTrackedPastedText(input.plainText, trackedPastedTextRanges(parts, input.plainText))).toBe(prefix + "alpha\nbeta")
+      expect(parts[0]).toEqual(attachment)
+      input.redo()
+      sync()
+      expect(parts).toEqual([attachment])
+    } finally {
+      setup.renderer.destroy()
+    }
+  })
+
+  test("copies only fully selected tracked markers, including identical occurrences", () => {
+    const marker = "[Pasted ~2 lines]"
+    const prefix = `\t中 ${marker} `
+    const input = prefix + marker
+    const start = promptOffsetWidth(prefix)
+    const parts = [pastedTextPart("second\npaste", marker, start, start + marker.length)]
+    expect(expandSelectedPastedText(input, parts, { start: 0, end: start })).toBe(prefix)
+    expect(expandSelectedPastedText(input, parts, { start, end: start + marker.length })).toBe("second\npaste")
+    expect(expandSelectedPastedText(input, parts, { start: start + 1, end: start + marker.length })).toBe(marker.slice(1))
+  })
+
+  test("converts repeated mentions from editor string indices to document cells", () => {
+    const text = "\t中🙂 @agent and @agent"
+    const mention = { type: "agent" as const, name: "agent", source: { start: 0, end: 6, value: "@agent" } }
+    const parts = restoreEditedMentions(text, [mention, mention])
+    expect(parts.map((part) => part.type === "agent" && part.source?.start)).toEqual([
+      promptOffsetWidth("\t中🙂 "),
+      promptOffsetWidth("\t中🙂 @agent and "),
+    ])
+  })
+
+  test("prepares the submitted payload with tracked paste, attachment, and mention", () => {
+    const marker = "[Pasted ~2 lines]"
+    const input = `ask @agent ${marker}`
+    const start = promptOffsetWidth("ask @agent ")
+    const parts: PromptInfo["parts"] = [
+      { type: "agent", name: "agent", source: { start: 4, end: 10, value: "@agent" } },
+      { type: "file", mime: "image/png", filename: "a.png", url: "data:image/png;base64,AAA" },
+      pastedTextPart("alpha\nbeta", marker, start, start + marker.length),
+    ]
+    expect(preparePromptPayload(input, parts)).toEqual({
+      text: "ask @agent alpha\nbeta",
+      files: [{ uri: "data:image/png;base64,AAA", mime: "image/png", name: "a.png" }],
+      agents: [{ name: "agent" }],
+    })
+    expect(preparePromptPayload("ask @agent [edited]", parts).text).toBe("ask @agent [edited]")
+  })
   test("strips persisted IDs from reused parts", () => {
     expect(
       stripPromptPartIDs({

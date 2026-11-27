@@ -36,11 +36,20 @@ fases seguintes. O catálogo da família `tui-capabilities` foi regenerado;
 
 ### Fase 2 — Colagem, undo e menções
 
-- [ ] Separar o manejo de undo e cópia do caminho de envio. Recuperar o conteúdo colado quando o undo recuperar seu marcador rastreado. A cópia expande somente os marcadores contidos na seleção. Conferir se deslocamentos recebidos na restauração de menções estão em índices de texto ou células do terminal e converter na fronteira do editor. Exercitar tabulações, caracteres largos, emoji e menções repetidas. Preservar o tratamento de anexos e o snapshot do prompt capturado antes de operações assíncronas.
+- [x] Separar o manejo de undo e cópia do caminho de envio. Recuperar o conteúdo colado quando o undo recuperar seu marcador rastreado. A cópia expande somente os marcadores contidos na seleção. Conferir se deslocamentos recebidos na restauração de menções estão em índices de texto ou células do terminal e converter na fronteira do editor. Exercitar tabulações, caracteres largos, emoji e menções repetidas. Preservar o tratamento de anexos e o snapshot do prompt capturado antes de operações assíncronas.
 
 **Critérios de conclusão**
 
 - [ ] Verificar remoção, edição e restauração de marcadores, cópia parcial e payload efetivamente enviado com anexos e menções.
+
+Execução no checkout sobre `21c1ea89e`, Bun 1.4.2 e OpenTUI 0.9.9:
+undo/redo de extmark exercitado em textarea real; testes cobrem remoção,
+edição, cópia parcial, marcadores iguais, anexos, menções repetidas,
+tabulação, caracteres largos e emoji. O payload preparado pelo mesmo código
+usado na requisição foi verificado com anexo e menção; falta observar a
+requisição efetiva do compositor em fixture integrada para fechar o critério.
+`bun test test/prompt` (30 testes), `bun typecheck`, verificação do catálogo e
+`bun run check:arch` passaram. Não houve instalação ou teste interativo da release.
 
 [Histórico local](../../../packages/tui/src/prompt/history.tsx) · [Compositor](../../../packages/tui/src/component/prompt/index.tsx) · [Plano 13 — Colagem](closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução) · [Restauração upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/test/prompt/history-composer.test.tsx) · [PR #63989](https://github.com/anomalyco/opencode/pull/63989) · [PR #61460](https://github.com/anomalyco/opencode/pull/61460)
 

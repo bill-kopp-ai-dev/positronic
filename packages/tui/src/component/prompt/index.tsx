@@ -33,7 +33,7 @@ import { promptOffsetWidth } from "../../prompt/display"
 import { createStore, produce, unwrap } from "solid-js/store"
 import { createHistoryNavigation, usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
-import { expandPastedTextPlaceholders, expandTrackedPastedText, pastedTextPart, trackedPastedTextRanges } from "../../prompt/part"
+import { expandSelectedPastedText, expandTrackedPastedText, pastedTextPart, preparePromptPayload, reconcilePromptParts, restoreEditedMentions, trackedPastedTextRanges } from "../../prompt/part"
 import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
 import { usePlacement } from "../../context/placement"
 import { usePromptStash } from "../../prompt/stash"
@@ -259,6 +259,7 @@ export function Prompt(props: PromptProps) {
   const agentStyleId = syntax().getStyleId("extmark.agent")!
   const pasteStyleId = syntax().getStyleId("extmark.paste")!
   let promptPartTypeId = 0
+  const removedParts = new Map<number, PromptInfo["parts"][number]>()
   const event = useEvent()
 
   event.on("tui.prompt.append", (evt, { workspace }) => {
@@ -329,6 +330,7 @@ export function Prompt(props: PromptProps) {
       () => [props.sessionID, location()?.directory, location()?.workspaceID] as const,
       () => {
         historyNavigation.reset()
+        removedParts.clear()
         setStore("placeholder", randomIndex(list().length))
       },
       { defer: true },
@@ -452,14 +454,9 @@ export function Prompt(props: PromptProps) {
           dialog.clear()
 
           // replace summarized text parts with the actual text
-          const text = store.prompt.parts
-            .filter((p) => p.type === "text")
-            .reduce((acc, p) => {
-              if (!p.source) return acc
-              return acc.replace(p.source.text.value, p.text)
-            }, store.prompt.input)
+          const text = expandTrackedPastedText(store.prompt.input, trackedPastedTextRanges(store.prompt.parts, store.prompt.input))
 
-          const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
+          const nonTextParts = structuredClone(unwrap(store.prompt.parts)).filter((p) => p.type !== "text")
 
           const value = text
           const result = await openEditor({
@@ -477,55 +474,7 @@ export function Prompt(props: PromptProps) {
 
           input.setText(normalized)
 
-          // Update positions for nonTextParts based on their location in new content
-          // Filter out parts whose virtual text was deleted
-          // this handles a case where the user edits the text in the editor
-          // such that the virtual text moves around or is deleted
-          const updatedNonTextParts = nonTextParts
-            .map((part) => {
-              let virtualText = ""
-              if (part.type === "file" && part.source?.text) {
-                virtualText = part.source.text.value
-              } else if (part.type === "agent" && part.source) {
-                virtualText = part.source.value
-              }
-
-              if (!virtualText) return part
-
-              const newStart = normalized.indexOf(virtualText)
-              // if the virtual text is deleted, remove the part
-              if (newStart === -1) return null
-
-              const newEnd = newStart + virtualText.length
-
-              if (part.type === "file" && part.source?.text) {
-                return {
-                  ...part,
-                  source: {
-                    ...part.source,
-                    text: {
-                      ...part.source.text,
-                      start: newStart,
-                      end: newEnd,
-                    },
-                  },
-                }
-              }
-
-              if (part.type === "agent" && part.source) {
-                return {
-                  ...part,
-                  source: {
-                    ...part.source,
-                    start: newStart,
-                    end: newEnd,
-                  },
-                }
-              }
-
-              return part
-            })
-            .filter((part) => part !== null)
+          const updatedNonTextParts = restoreEditedMentions(normalized, nonTextParts)
 
           setStore("prompt", {
             input: normalized,
@@ -534,7 +483,7 @@ export function Prompt(props: PromptProps) {
             parts: updatedNonTextParts,
           })
           restoreExtmarksFromParts(updatedNonTextParts)
-          input.cursorOffset = Bun.stringWidth(normalized)
+          input.cursorOffset = promptOffsetWidth(normalized)
         },
       },
       {
@@ -625,6 +574,7 @@ export function Prompt(props: PromptProps) {
     },
     reset() {
       historyNavigation.reset()
+      removedParts.clear()
       input.clear()
       input.extmarks.clear()
       setStore("prompt", {
@@ -683,6 +633,7 @@ export function Prompt(props: PromptProps) {
 
   function restoreExtmarksFromParts(parts: PromptInfo["parts"]) {
     input.extmarks.clear()
+    removedParts.clear()
     setStore("extmarkToPartIndex", new Map())
 
     parts.forEach((part, partIndex) => {
@@ -727,36 +678,14 @@ export function Prompt(props: PromptProps) {
 
   function syncExtmarksWithPromptParts() {
     const allExtmarks = input.extmarks.getAllForTypeId(promptPartTypeId)
-    setStore(
-      produce((draft) => {
-        const newMap = new Map<number, number>()
-        const newParts: typeof draft.prompt.parts = []
-
-        for (const extmark of allExtmarks) {
-          const partIndex = draft.extmarkToPartIndex.get(extmark.id)
-          if (partIndex !== undefined) {
-            const part = draft.prompt.parts[partIndex]
-            if (part) {
-              if (part.type === "agent" && part.source) {
-                part.source.start = extmark.start
-                part.source.end = extmark.end
-              } else if (part.type === "file" && part.source?.text) {
-                part.source.text.start = extmark.start
-                part.source.text.end = extmark.end
-              } else if (part.type === "text" && part.source?.text) {
-                part.source.text.start = extmark.start
-                part.source.text.end = extmark.end
-              }
-              newMap.set(extmark.id, newParts.length)
-              newParts.push(part)
-            }
-          }
-        }
-
-        draft.extmarkToPartIndex = newMap
-        draft.prompt.parts = newParts
-      }),
+    const result = reconcilePromptParts(
+      structuredClone(unwrap(store.prompt.parts)),
+      store.extmarkToPartIndex,
+      removedParts,
+      allExtmarks,
     )
+    setStore("prompt", "parts", result.parts)
+    setStore("extmarkToPartIndex", result.indexes)
   }
 
   const stashCommands = createMemo(() =>
@@ -1109,7 +1038,7 @@ export function Prompt(props: PromptProps) {
     const variant = local.model.variant.current()
     const homeCreation = props.sessionID ? undefined : homeDestination?.capture()
     const capturedPromptInput = store.prompt.input
-    const capturedPromptParts = store.prompt.parts
+    const capturedPromptParts = structuredClone(unwrap(store.prompt.parts))
     const capturedMode = store.mode
     const capturedEditorSelection = editorContext()
     const capturedEditorParts =
@@ -1267,13 +1196,7 @@ export function Prompt(props: PromptProps) {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             id: promptID,
-            prompt: {
-              text: editorParts.length > 0 ? `${editorParts[0].text}\n\n${inputText}` : inputText,
-              files: nonTextParts.flatMap((part) =>
-                part.type === "file" ? [{ uri: part.url, mime: part.mime, name: part.filename }] : [],
-              ),
-              agents: nonTextParts.flatMap((part) => (part.type === "agent" ? [{ name: part.name }] : [])),
-            },
+            prompt: preparePromptPayload(capturedPromptInput, capturedPromptParts, editorParts[0]?.text),
             resume: true,
           }),
         })
@@ -1296,6 +1219,7 @@ export function Prompt(props: PromptProps) {
       mode: currentMode,
     })
     historyNavigation.reset()
+    removedParts.clear()
     input.extmarks.clear()
     setStore("prompt", {
       input: "",
@@ -1436,6 +1360,7 @@ export function Prompt(props: PromptProps) {
 
   function clearPrompt() {
     historyNavigation.reset()
+    removedParts.clear()
     if (store.prompt.input.trim().length >= DRAFT_RETENTION_MIN_CHARS || store.prompt.parts.length > 0) {
       history.append({
         ...store.prompt,
@@ -1587,7 +1512,11 @@ export function Prompt(props: PromptProps) {
               ref={(r: TextareaRenderable) => {
                 input = r
                 Object.assign(r, {
-                  getClipboardText: (text: string) => expandPastedTextPlaceholders(text, store.prompt.parts),
+                  getClipboardText: (text: string) => {
+                    const selection = input.getSelection()
+                    if (!selection || text !== input.getSelectedText()) return text
+                    return expandSelectedPastedText(input.plainText, store.prompt.parts, selection)
+                  },
                 })
                 setInputTarget(r)
                 if (promptPartTypeId === 0) {

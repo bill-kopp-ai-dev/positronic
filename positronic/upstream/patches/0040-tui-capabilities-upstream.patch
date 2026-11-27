@@ -863,7 +863,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..e809eda7a2d68d5226485e99f4daae3d
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020c07b8083 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8c922d1211211ee583d072f2e4e05e30c77afa7c 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -24,15 +24,18 @@ import { useSDK } from "../../context/sdk"
@@ -881,7 +881,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
 +import { createHistoryNavigation, usePromptHistory, type PromptInfo } from "../../prompt/history"
  import { computePromptTraits } from "../../prompt/traits"
 -import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
-+import { expandPastedTextPlaceholders, expandTrackedPastedText, pastedTextPart, trackedPastedTextRanges } from "../../prompt/part"
++import { expandSelectedPastedText, expandTrackedPastedText, pastedTextPart, preparePromptPayload, reconcilePromptParts, restoreEditedMentions, trackedPastedTextRanges } from "../../prompt/part"
 +import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
 +import { usePlacement } from "../../context/placement"
  import { usePromptStash } from "../../prompt/stash"
@@ -958,7 +958,15 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -241,7 +268,6 @@ export function Prompt(props: PromptProps) {
+@@ -232,6 +259,7 @@ export function Prompt(props: PromptProps) {
+   const agentStyleId = syntax().getStyleId("extmark.agent")!
+   const pasteStyleId = syntax().getStyleId("extmark.paste")!
+   let promptPartTypeId = 0
++  const removedParts = new Map<number, PromptInfo["parts"][number]>()
+   const event = useEvent()
+ 
+   event.on("tui.prompt.append", (evt, { workspace }) => {
+@@ -241,7 +269,6 @@ export function Prompt(props: PromptProps) {
      setTimeout(() => {
        // setTimeout is a workaround and needs to be addressed properly
        if (!input || input.isDestroyed) return
@@ -966,7 +974,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
        input.gotoBufferEnd()
        renderer.requestRender()
      }, 0)
-@@ -300,8 +326,9 @@ export function Prompt(props: PromptProps) {
+@@ -300,8 +327,10 @@ export function Prompt(props: PromptProps) {
  
    createEffect(
      on(
@@ -974,10 +982,11 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
 +      () => [props.sessionID, location()?.directory, location()?.workspaceID] as const,
        () => {
 +        historyNavigation.reset()
++        removedParts.clear()
          setStore("placeholder", randomIndex(list().length))
        },
        { defer: true },
-@@ -315,7 +342,7 @@ export function Prompt(props: PromptProps) {
+@@ -315,7 +344,7 @@ export function Prompt(props: PromptProps) {
      const msg = lastUserMessage()
  
      if (sessionID !== syncedSessionID) {
@@ -986,7 +995,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
  
        syncedSessionID = sessionID
  
-@@ -324,10 +351,6 @@ export function Prompt(props: PromptProps) {
+@@ -324,10 +353,6 @@ export function Prompt(props: PromptProps) {
        if (msg.agent && isPrimaryAgent) {
          // Keep command line --agent if specified.
          if (!args.agent) local.agent.set(msg.agent)
@@ -997,8 +1006,20 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
        }
      }
    })
-@@ -439,7 +462,7 @@ export function Prompt(props: PromptProps) {
-           const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
+@@ -429,17 +454,12 @@ export function Prompt(props: PromptProps) {
+           dialog.clear()
+ 
+           // replace summarized text parts with the actual text
+-          const text = store.prompt.parts
+-            .filter((p) => p.type === "text")
+-            .reduce((acc, p) => {
+-              if (!p.source) return acc
+-              return acc.replace(p.source.text.value, p.text)
+-            }, store.prompt.input)
++          const text = expandTrackedPastedText(store.prompt.input, trackedPastedTextRanges(store.prompt.parts, store.prompt.input))
+ 
+-          const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
++          const nonTextParts = structuredClone(unwrap(store.prompt.parts)).filter((p) => p.type !== "text")
  
            const value = text
 -          const content = await openEditor({
@@ -1006,7 +1027,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
              renderer,
              value,
              cwd:
-@@ -447,7 +470,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,60 +467,14 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -1017,15 +1038,131 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -599,6 +624,7 @@ export function Prompt(props: PromptProps) {
+ 
+-          // Update positions for nonTextParts based on their location in new content
+-          // Filter out parts whose virtual text was deleted
+-          // this handles a case where the user edits the text in the editor
+-          // such that the virtual text moves around or is deleted
+-          const updatedNonTextParts = nonTextParts
+-            .map((part) => {
+-              let virtualText = ""
+-              if (part.type === "file" && part.source?.text) {
+-                virtualText = part.source.text.value
+-              } else if (part.type === "agent" && part.source) {
+-                virtualText = part.source.value
+-              }
+-
+-              if (!virtualText) return part
+-
+-              const newStart = normalized.indexOf(virtualText)
+-              // if the virtual text is deleted, remove the part
+-              if (newStart === -1) return null
+-
+-              const newEnd = newStart + virtualText.length
+-
+-              if (part.type === "file" && part.source?.text) {
+-                return {
+-                  ...part,
+-                  source: {
+-                    ...part.source,
+-                    text: {
+-                      ...part.source.text,
+-                      start: newStart,
+-                      end: newEnd,
+-                    },
+-                  },
+-                }
+-              }
+-
+-              if (part.type === "agent" && part.source) {
+-                return {
+-                  ...part,
+-                  source: {
+-                    ...part.source,
+-                    start: newStart,
+-                    end: newEnd,
+-                  },
+-                }
+-              }
+-
+-              return part
+-            })
+-            .filter((part) => part !== null)
++          const updatedNonTextParts = restoreEditedMentions(normalized, nonTextParts)
+ 
+           setStore("prompt", {
+             input: normalized,
+@@ -509,7 +483,7 @@ export function Prompt(props: PromptProps) {
+             parts: updatedNonTextParts,
+           })
+           restoreExtmarksFromParts(updatedNonTextParts)
+-          input.cursorOffset = Bun.stringWidth(normalized)
++          input.cursorOffset = promptOffsetWidth(normalized)
+         },
+       },
+       {
+@@ -599,6 +573,8 @@ export function Prompt(props: PromptProps) {
        input.gotoBufferEnd()
      },
      reset() {
 +      historyNavigation.reset()
++      removedParts.clear()
        input.clear()
        input.extmarks.clear()
        setStore("prompt", {
-@@ -877,13 +903,16 @@ export function Prompt(props: PromptProps) {
+@@ -657,6 +633,7 @@ export function Prompt(props: PromptProps) {
+ 
+   function restoreExtmarksFromParts(parts: PromptInfo["parts"]) {
+     input.extmarks.clear()
++    removedParts.clear()
+     setStore("extmarkToPartIndex", new Map())
+ 
+     parts.forEach((part, partIndex) => {
+@@ -701,36 +678,14 @@ export function Prompt(props: PromptProps) {
+ 
+   function syncExtmarksWithPromptParts() {
+     const allExtmarks = input.extmarks.getAllForTypeId(promptPartTypeId)
+-    setStore(
+-      produce((draft) => {
+-        const newMap = new Map<number, number>()
+-        const newParts: typeof draft.prompt.parts = []
+-
+-        for (const extmark of allExtmarks) {
+-          const partIndex = draft.extmarkToPartIndex.get(extmark.id)
+-          if (partIndex !== undefined) {
+-            const part = draft.prompt.parts[partIndex]
+-            if (part) {
+-              if (part.type === "agent" && part.source) {
+-                part.source.start = extmark.start
+-                part.source.end = extmark.end
+-              } else if (part.type === "file" && part.source?.text) {
+-                part.source.text.start = extmark.start
+-                part.source.text.end = extmark.end
+-              } else if (part.type === "text" && part.source?.text) {
+-                part.source.text.start = extmark.start
+-                part.source.text.end = extmark.end
+-              }
+-              newMap.set(extmark.id, newParts.length)
+-              newParts.push(part)
+-            }
+-          }
+-        }
+-
+-        draft.extmarkToPartIndex = newMap
+-        draft.prompt.parts = newParts
+-      }),
++    const result = reconcilePromptParts(
++      structuredClone(unwrap(store.prompt.parts)),
++      store.extmarkToPartIndex,
++      removedParts,
++      allExtmarks,
+     )
++    setStore("prompt", "parts", result.parts)
++    setStore("extmarkToPartIndex", result.indexes)
+   }
+ 
+   const stashCommands = createMemo(() =>
+@@ -877,13 +832,16 @@ export function Prompt(props: PromptProps) {
                return false
              }
  
@@ -1048,7 +1185,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
            },
          },
        ],
-@@ -913,13 +942,16 @@ export function Prompt(props: PromptProps) {
+@@ -913,13 +871,16 @@ export function Prompt(props: PromptProps) {
                return false
              }
  
@@ -1071,7 +1208,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
            },
          },
        ],
-@@ -958,6 +990,90 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +919,90 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -1162,7 +1299,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -965,8 +1081,12 @@ export function Prompt(props: PromptProps) {
+@@ -965,8 +1010,12 @@ export function Prompt(props: PromptProps) {
        void exit()
        return true
      }
@@ -1176,14 +1313,14 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
        void promptModelWarning()
        return false
      }
-@@ -987,76 +1107,126 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1036,126 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
 -    let sessionID = props.sessionID
 +    const homeCreation = props.sessionID ? undefined : homeDestination?.capture()
 +    const capturedPromptInput = store.prompt.input
-+    const capturedPromptParts = store.prompt.parts
++    const capturedPromptParts = structuredClone(unwrap(store.prompt.parts))
 +    const capturedMode = store.mode
 +    const capturedEditorSelection = editorContext()
 +    const capturedEditorParts =
@@ -1351,7 +1488,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1068,17 +1238,15 @@ export function Prompt(props: PromptProps) {
+@@ -1068,17 +1167,15 @@ export function Prompt(props: PromptProps) {
          command: inputText,
        })
        setStore("mode", "normal")
@@ -1374,7 +1511,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,38 +1259,43 @@ export function Prompt(props: PromptProps) {
+@@ -1091,38 +1188,38 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -1411,13 +1548,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
 +          headers: { "content-type": "application/json" },
 +          body: JSON.stringify({
 +            id: promptID,
-+            prompt: {
-+              text: editorParts.length > 0 ? `${editorParts[0].text}\n\n${inputText}` : inputText,
-+              files: nonTextParts.flatMap((part) =>
-+                part.type === "file" ? [{ uri: part.url, mime: part.mime, name: part.filename }] : [],
-+              ),
-+              agents: nonTextParts.flatMap((part) => (part.type === "agent" ? [{ name: part.name }] : [])),
-+            },
++            prompt: preparePromptPayload(capturedPromptInput, capturedPromptParts, editorParts[0]?.text),
 +            resume: true,
 +          }),
          })
@@ -1440,10 +1571,11 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
        mode: currentMode,
      })
 +    historyNavigation.reset()
++    removedParts.clear()
      input.extmarks.clear()
      setStore("prompt", {
        input: "",
-@@ -1134,10 +1307,13 @@ export function Prompt(props: PromptProps) {
+@@ -1134,10 +1231,13 @@ export function Prompt(props: PromptProps) {
      // temporary hack to make sure the message is sent
      if (!props.sessionID) {
        if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
@@ -1458,7 +1590,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
          })
        }, 50)
      }
-@@ -1164,17 +1340,7 @@ export function Prompt(props: PromptProps) {
+@@ -1164,17 +1264,7 @@ export function Prompt(props: PromptProps) {
      setStore(
        produce((draft) => {
          const partIndex = draft.prompt.parts.length
@@ -1477,7 +1609,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
          draft.extmarkToPartIndex.set(extmarkId, partIndex)
        }),
      )
-@@ -1216,7 +1382,6 @@ export function Prompt(props: PromptProps) {
+@@ -1216,7 +1306,6 @@ export function Prompt(props: PromptProps) {
  
      setTimeout(() => {
        if (!input || input.isDestroyed) return
@@ -1485,15 +1617,29 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020
        renderer.requestRender()
      }, 0)
    }
-@@ -1270,6 +1435,7 @@ export function Prompt(props: PromptProps) {
+@@ -1270,6 +1359,8 @@ export function Prompt(props: PromptProps) {
    }
  
    function clearPrompt() {
 +    historyNavigation.reset()
++    removedParts.clear()
      if (store.prompt.input.trim().length >= DRAFT_RETENTION_MIN_CHARS || store.prompt.parts.length > 0) {
        history.append({
          ...store.prompt,
-@@ -1714,3 +1880,11 @@ export function Prompt(props: PromptProps) {
+@@ -1421,7 +1512,11 @@ export function Prompt(props: PromptProps) {
+               ref={(r: TextareaRenderable) => {
+                 input = r
+                 Object.assign(r, {
+-                  getClipboardText: (text: string) => expandPastedTextPlaceholders(text, store.prompt.parts),
++                  getClipboardText: (text: string) => {
++                    const selection = input.getSelection()
++                    if (!selection || text !== input.getSelectedText()) return text
++                    return expandSelectedPastedText(input.plainText, store.prompt.parts, selection)
++                  },
+                 })
+                 setInputTarget(r)
+                 if (promptPartTypeId === 0) {
+@@ -1714,3 +1809,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -4370,6 +4516,19 @@ index 4130ac9be7ce7f7568f82c33835c7fbebd4cd488..41a36bfe0ab62ffae36439c78250b9f1
      },
    }
  }
+diff --git c/packages/tui/src/prompt/display.ts i/packages/tui/src/prompt/display.ts
+index 4c22942ea897cf3ace1857fe2135e176d0ce594f..4af046dab7688c9b04275b05add53a26827778fc 100644
+--- c/packages/tui/src/prompt/display.ts
++++ i/packages/tui/src/prompt/display.ts
+@@ -4,7 +4,7 @@ export function promptOffsetWidth(value: string) {
+   let width = 0
+   for (const part of graphemes.segment(value)) {
+     // Textarea offsets count newlines as one position; Bun.stringWidth counts them as zero.
+-    width += part.segment === "\n" ? 1 : Bun.stringWidth(part.segment)
++    width += part.segment === "\n" ? 1 : part.segment === "\t" ? 2 : Bun.stringWidth(part.segment)
+   }
+   return width
+ }
 diff --git c/packages/tui/src/prompt/history.tsx i/packages/tui/src/prompt/history.tsx
 index e795d11da48bd767705391db8bb93f08cbc780b0..22dcd6e3c310503bd6c167ac7cbb809d6e326ab8 100644
 --- c/packages/tui/src/prompt/history.tsx
@@ -4444,10 +4603,49 @@ index e795d11da48bd767705391db8bb93f08cbc780b0..22dcd6e3c310503bd6c167ac7cbb809d
          )
  
 diff --git c/packages/tui/src/prompt/part.ts i/packages/tui/src/prompt/part.ts
-index 0027b9aaed778d46aa34b77a20c096299289534e..180bb490a51664a7f8f057c9b284cf3f5224b24c 100644
+index 0027b9aaed778d46aa34b77a20c096299289534e..26c37d4716593a73578df49eaf77141b9627aca1 100644
 --- c/packages/tui/src/prompt/part.ts
 +++ i/packages/tui/src/prompt/part.ts
-@@ -21,9 +21,48 @@ function isPastedTextPart(part: unknown): part is { type: "text"; text: string;
+@@ -1,4 +1,37 @@
+-import { displaySlice } from "./display"
++import { displaySlice, promptOffsetWidth } from "./display"
++import type { PromptInfo } from "./history"
++
++export function reconcilePromptParts(
++  parts: PromptInfo["parts"],
++  indexes: Map<number, number>,
++  removed: Map<number, PromptInfo["parts"][number]>,
++  marks: { id: number; start: number; end: number }[],
++) {
++  const live = new Set(marks.map((mark) => mark.id))
++  for (const [id, index] of indexes) {
++    const part = parts[index]
++    if (!live.has(id) && part) removed.set(id, structuredClone(part))
++  }
++  const next = parts.filter((part) => part.type === "file" && !part.source?.text)
++  const nextIndexes = new Map<number, number>()
++  for (const mark of marks) {
++    const index = indexes.get(mark.id)
++    const part = index === undefined ? removed.get(mark.id) : parts[index]
++    if (!part) continue
++    removed.delete(mark.id)
++    if (part.type === "agent" && part.source) {
++      part.source.start = mark.start
++      part.source.end = mark.end
++    }
++    if ((part.type === "file" || part.type === "text") && part.source?.text) {
++      part.source.text.start = mark.start
++      part.source.text.end = mark.end
++    }
++    nextIndexes.set(mark.id, next.length)
++    next.push(part)
++  }
++  return { parts: next, indexes: nextIndexes }
++}
+ 
+ export function stripPromptPartIDs<Part extends { id: string; messageID: string; sessionID: string }>(part: Part) {
+   const { id: _id, messageID: _messageID, sessionID: _sessionID, ...rest } = part
+@@ -21,9 +54,80 @@ function isPastedTextPart(part: unknown): part is { type: "text"; text: string;
    return Boolean(text && typeof text === "object" && "value" in text && typeof text.value === "string")
  }
  
@@ -4474,6 +4672,38 @@ index 0027b9aaed778d46aa34b77a20c096299289534e..180bb490a51664a7f8f057c9b284cf3f
 +    if (!isTrackedTextPart(part)) return []
 +    if (part.source.text.end <= part.source.text.start || displaySlice(input, part.source.text.start, part.source.text.end) !== part.source.text.value) return []
 +    return [{ start: part.source.text.start, end: part.source.text.end, text: part.text }]
++  })
++}
++
++export function expandSelectedPastedText(input: string, parts: readonly unknown[], selection: { start: number; end: number }) {
++  const ranges = trackedPastedTextRanges(parts, input)
++    .filter((range) => range.start >= selection.start && range.end <= selection.end)
++    .map((range) => ({ ...range, start: range.start - selection.start, end: range.end - selection.start }))
++  return expandTrackedPastedText(displaySlice(input, selection.start, selection.end), ranges)
++}
++
++export function preparePromptPayload(input: string, parts: PromptInfo["parts"], editorText?: string) {
++  const text = expandTrackedPastedText(input, trackedPastedTextRanges(parts, input))
++  return {
++    text: editorText ? `${editorText}\n\n${text}` : text,
++    files: parts.flatMap((part) => part.type === "file" ? [{ uri: part.url, mime: part.mime, name: part.filename }] : []),
++    agents: parts.flatMap((part) => part.type === "agent" ? [{ name: part.name }] : []),
++  }
++}
++
++export function restoreEditedMentions(input: string, parts: PromptInfo["parts"]) {
++  let searchFrom = 0
++  return parts.flatMap((part) => {
++    const source = part.type === "agent" ? part.source : part.type === "file" ? part.source?.text : undefined
++    if (!source) return [part]
++    const index = input.indexOf(source.value, searchFrom)
++    if (index < 0) return []
++    searchFrom = index + source.value.length
++    const start = promptOffsetWidth(input.slice(0, index))
++    const end = start + promptOffsetWidth(source.value)
++    if (part.type === "agent" && part.source) return [{ ...part, source: { ...part.source, start, end } }]
++    if (part.type === "file" && part.source?.text) return [{ ...part, source: { ...part.source, text: { ...part.source.text, start, end } } }]
++    return [part]
 +  })
 +}
 +
@@ -6880,22 +7110,107 @@ index ebd3660d405570dfb052cb6871a8d9cb959a0156..fa6ba13de09b5e96ae0769fb76201f0e
 +  })
  })
 diff --git c/packages/tui/test/prompt/part.test.ts i/packages/tui/test/prompt/part.test.ts
-index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..90dbf0dd514bdd517cb3e8ae19c00f28d78f2f02 100644
+index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..6d017d5cbbaa0dedf4285c6f3b2ae36381655969 100644
 --- c/packages/tui/test/prompt/part.test.ts
 +++ i/packages/tui/test/prompt/part.test.ts
-@@ -1,5 +1,10 @@
+@@ -1,7 +1,95 @@
  import { describe, expect, test } from "bun:test"
 -import { expandTrackedPastedText, stripPromptPartIDs } from "../../src/prompt/part"
++import { TextareaRenderable } from "@opentui/core"
++import { createTestRenderer } from "@opentui/core/testing"
++import { promptOffsetWidth } from "../../src/prompt/display"
++import type { PromptInfo } from "../../src/prompt/history"
 +import {
++  expandSelectedPastedText,
 +  expandTrackedPastedText,
 +  pastedTextPart,
++  preparePromptPayload,
++  reconcilePromptParts,
++  restoreEditedMentions,
 +  stripPromptPartIDs,
 +  trackedPastedTextRanges,
 +} from "../../src/prompt/part"
  
  describe("prompt part", () => {
++  test("restores the exact tracked paste through editor undo and redo", async () => {
++    const setup = await createTestRenderer({ width: 80, height: 24 })
++    const input = new TextareaRenderable(setup.renderer, { id: "prompt" })
++    setup.renderer.root.add(input)
++    try {
++      const marker = "[Pasted ~2 lines]"
++      const prefix = "\t中🙂 "
++      input.insertText(prefix + marker)
++      const start = promptOffsetWidth(prefix)
++      expect(input.cursorOffset).toBe(promptOffsetWidth(prefix + marker))
++      const type = input.extmarks.registerType("prompt-part")
++      const id = input.extmarks.create({ start, end: start + marker.length, virtual: true, typeId: type })
++      const attachment = { type: "file" as const, mime: "image/png", url: "data:image/png;base64,AAA" }
++      let parts: PromptInfo["parts"] = [attachment, pastedTextPart("alpha\nbeta", marker, start, start + marker.length)]
++      let indexes = new Map([[id, 1]])
++      const removed = new Map<number, PromptInfo["parts"][number]>()
++      const sync = () => {
++        const result = reconcilePromptParts(parts, indexes, removed, input.extmarks.getAllForTypeId(type))
++        parts = result.parts
++        indexes = result.indexes
++      }
++      input.setSelection(start, start + marker.length)
++      input.deleteSelection()
++      sync()
++      expect(parts).toEqual([attachment])
++      expect(expandTrackedPastedText(input.plainText, trackedPastedTextRanges(parts, input.plainText))).toBe(prefix)
++      input.undo()
++      sync()
++      expect(expandTrackedPastedText(input.plainText, trackedPastedTextRanges(parts, input.plainText))).toBe(prefix + "alpha\nbeta")
++      expect(parts[0]).toEqual(attachment)
++      input.redo()
++      sync()
++      expect(parts).toEqual([attachment])
++    } finally {
++      setup.renderer.destroy()
++    }
++  })
++
++  test("copies only fully selected tracked markers, including identical occurrences", () => {
++    const marker = "[Pasted ~2 lines]"
++    const prefix = `\t中 ${marker} `
++    const input = prefix + marker
++    const start = promptOffsetWidth(prefix)
++    const parts = [pastedTextPart("second\npaste", marker, start, start + marker.length)]
++    expect(expandSelectedPastedText(input, parts, { start: 0, end: start })).toBe(prefix)
++    expect(expandSelectedPastedText(input, parts, { start, end: start + marker.length })).toBe("second\npaste")
++    expect(expandSelectedPastedText(input, parts, { start: start + 1, end: start + marker.length })).toBe(marker.slice(1))
++  })
++
++  test("converts repeated mentions from editor string indices to document cells", () => {
++    const text = "\t中🙂 @agent and @agent"
++    const mention = { type: "agent" as const, name: "agent", source: { start: 0, end: 6, value: "@agent" } }
++    const parts = restoreEditedMentions(text, [mention, mention])
++    expect(parts.map((part) => part.type === "agent" && part.source?.start)).toEqual([
++      promptOffsetWidth("\t中🙂 "),
++      promptOffsetWidth("\t中🙂 @agent and "),
++    ])
++  })
++
++  test("prepares the submitted payload with tracked paste, attachment, and mention", () => {
++    const marker = "[Pasted ~2 lines]"
++    const input = `ask @agent ${marker}`
++    const start = promptOffsetWidth("ask @agent ")
++    const parts: PromptInfo["parts"] = [
++      { type: "agent", name: "agent", source: { start: 4, end: 10, value: "@agent" } },
++      { type: "file", mime: "image/png", filename: "a.png", url: "data:image/png;base64,AAA" },
++      pastedTextPart("alpha\nbeta", marker, start, start + marker.length),
++    ]
++    expect(preparePromptPayload(input, parts)).toEqual({
++      text: "ask @agent alpha\nbeta",
++      files: [{ uri: "data:image/png;base64,AAA", mime: "image/png", name: "a.png" }],
++      agents: [{ name: "agent" }],
++    })
++    expect(preparePromptPayload("ask @agent [edited]", parts).text).toBe("ask @agent [edited]")
++  })
    test("strips persisted IDs from reused parts", () => {
-@@ -50,4 +55,69 @@ describe("prompt part", () => {
+     expect(
+       stripPromptPartIDs({
+@@ -50,4 +138,69 @@ describe("prompt part", () => {
        ]),
      ).toBe(`keep ${marker} then alpha\nbeta\ngamma tail`)
    })
