@@ -1,6 +1,6 @@
 # Plano 23 — Painel de atividades da TUI
 
-**Planejado.** Abrir a atividade da sessão a partir do rodapé com navegação por teclado. Entregar primeiro leitura de agenda e goal e acrescentar fontes e ações à medida que seus contratos de servidor forem verificados. Usar o Plano 21 para a integração visual e o resolvedor de destino do Plano 20 para abrir sessões. [Referência de interação upstream](https://github.com/anomalyco/opencode/pull/64972)
+**Planejado.** Abrir a atividade da sessão a partir do rodapé com navegação por teclado. Entregar primeiro leitura de agenda e goal e acrescentar fontes e ações à medida que seus contratos de servidor forem verificados. Usar o Plano 20 para a integração visual e o resolvedor de destino do Plano 21 para abrir sessões. [Referência de interação upstream](https://github.com/anomalyco/opencode/pull/64972)
 
 ## Fontes e dependências
 

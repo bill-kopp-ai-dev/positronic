@@ -1,14 +1,14 @@
-# Plano 21 — Migração para OpenTUI 0.9.9
+# Plano 20 — Migração para OpenTUI 0.9.9
 
 **Planejado.** Atualizar o renderer do Positronic de OpenTUI `0.4.5` para `0.9.9` e verificar a TUI existente com Bun `1.4.2`. A série `0.9` muda o parser de entrada e o renderer Markdown. A `0.9.9` corrige uma falha em listas Markdown durante o streaming presente na `0.9.4` usada pelo OpenCode avaliado. [OpenTUI 0.9.0](https://opentui.com/docs/releases/0.9.0/) · [OpenTUI 0.9.9](https://opentui.com/docs/releases/0.9.9/) · [Avaliação comparativa](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md#avaliação-comparativa-da-tui)
 
 ## Dependências e escopo
 
-A migração pode começar independentemente da qualificação pendente dos Planos 15–19. Este é o primeiro plano na [ordem de execução da TUI](README.md#ordem-de-execução-e-integração). A base qualificada sustenta todas as fases do Plano 20 e a integração visual dos pilotos 22–24. Fixar a comparação entre `0.4.5` e `0.9.9` no mesmo checkout e no mesmo servidor de fixture. Os resultados de agenda, goal, delegação e shell nos planos produtores continuam sendo a referência para as operações do servidor. Preservar a base OpenCode, a identidade Effect, Bun 1.4.2 e os contratos de sessão e dados do operador. [Ordem e dependências](README.md#ordem-de-execução-e-integração)
+A migração pode começar independentemente da qualificação pendente dos Planos 15–19. Este é o primeiro plano na [ordem de execução da TUI](README.md#ordem-de-execução-e-integração). A base qualificada sustenta todas as fases do Plano 21 e a integração visual dos pilotos 22–24. Fixar a comparação entre `0.4.5` e `0.9.9` no mesmo checkout e no mesmo servidor de fixture. Os resultados de agenda, goal, delegação e shell nos planos produtores continuam sendo a referência para as operações do servidor. Preservar a base OpenCode, a identidade Effect, Bun 1.4.2 e os contratos de sessão e dados do operador. [Ordem e dependências](README.md#ordem-de-execução-e-integração)
 
 ## Implementação por fases
 
-Executar as fases 1 a 5 em ordem. Registrar a baseline antes de alterar as dependências, verificar a resolução antes de adaptar a TUI e confirmar a paridade no checkout antes de compilar a candidata. Usar a mesma fixture na comparação. Iniciar o [Plano 20, Fase 1](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md#fase-1--rascunho-e-histórico) após concluir a Fase 5.
+Executar as fases 1 a 5 em ordem. Registrar a baseline antes de alterar as dependências, verificar a resolução antes de adaptar a TUI e confirmar a paridade no checkout antes de compilar a candidata. Usar a mesma fixture na comparação. Iniciar o [Plano 20, Fase 1](21-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md#fase-1--rascunho-e-histórico) após concluir a Fase 5.
 
 ### Fase 1 — Baseline e compatibilidade do Solid
 

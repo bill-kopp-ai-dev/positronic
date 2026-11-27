@@ -1,10 +1,10 @@
 # Plano 24 — Abas de sessão da TUI
 
-**Planejado.** Pilotar uma barra optante com referências leves por projeto e workspace, mantidas em memória por instância da TUI. Usar a base do Plano 21 e a mesma validação de destino do Plano 20. Navegar com os metadados existentes. Reservar os indicadores de atividade por fonte para as interfaces qualificadas no Plano 23 e a política de leitura para uma entrega posterior. [Controlador upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/context/session-tabs.tsx) · [ADR 0049](../decisions/0049-tui-project-indicator.md)
+**Planejado.** Pilotar uma barra optante com referências leves por projeto e workspace, mantidas em memória por instância da TUI. Usar a base do Plano 20 e a mesma validação de destino do Plano 21. Navegar com os metadados existentes. Reservar os indicadores de atividade por fonte para as interfaces qualificadas no Plano 23 e a política de leitura para uma entrega posterior. [Controlador upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/context/session-tabs.tsx) · [ADR 0049](../decisions/0049-tui-project-indicator.md)
 
 ## Implementação por fases
 
-Medir sobre a base do Plano 21 e integrar navegação, compositor e permissões do Plano 20 antes de qualificar o piloto.
+Medir sobre a base do Plano 20 e integrar navegação, compositor e permissões do Plano 21 antes de qualificar o piloto.
 
 ### Fase 1 — Baseline de hidratação e retenção
 
@@ -16,7 +16,7 @@ Medir sobre a base do Plano 21 e integrar navegação, compositor e permissões 
 
 ### Fase 2 — Barra optante e rota em foco
 
-- [ ] Montar uma única rota de sessão e hidratar a transcrição ao entrar em foco pelo fluxo atual. Preservar guards de navegação, contexto de projeto, retornos de rotas próprias, fixados e seus atalhos de troca rápida. Fechar a aba ativa seleciona uma vizinha acessível ou volta à home. Fechar aba é navegação local e o servidor conserva histórico, prompts e trabalhos ativos. Preservar o rascunho ao alternar entre abas abertas com a identidade de compositor do Plano 20. Contabilizar esse estado local na medição. Ao voltar a uma sessão com pedido pendente, usar o fluxo de permissões do Plano 20. [Roteamento](../../../packages/tui/src/context/route.tsx) · [Fixados e troca rápida](../../../packages/tui/src/context/local.tsx)
+- [ ] Montar uma única rota de sessão e hidratar a transcrição ao entrar em foco pelo fluxo atual. Preservar guards de navegação, contexto de projeto, retornos de rotas próprias, fixados e seus atalhos de troca rápida. Fechar a aba ativa seleciona uma vizinha acessível ou volta à home. Fechar aba é navegação local e o servidor conserva histórico, prompts e trabalhos ativos. Preservar o rascunho ao alternar entre abas abertas com a identidade de compositor do Plano 21. Contabilizar esse estado local na medição. Ao voltar a uma sessão com pedido pendente, usar o fluxo de permissões do Plano 21. [Roteamento](../../../packages/tui/src/context/route.tsx) · [Fixados e troca rápida](../../../packages/tui/src/context/local.tsx)
 
 **Critérios de conclusão**
 

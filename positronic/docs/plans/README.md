@@ -27,21 +27,21 @@ O relatório de 25 de novembro registra a avaliação que deu origem aos Planos 
 
 | Plano | Primeira entrega e dependências |
 | --- | --- |
-| [21 — Migração para OpenTUI 0.9.9](21-POSITRONIC_OPENTUI_UPGRADE_PLAN.md) | Qualificar a TUI existente e a candidata nativa com Bun 1.4.2. |
-| [20 — Correções de uso diário da TUI](20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | Executar após a qualificação da candidata do Plano 21. Começar por rascunho e histórico. Era o Plano 25 na avaliação. |
-| [22 — Histórico agrupado](22-POSITRONIC_TUI_GROUPED_HISTORY_PLAN.md) | Piloto optante sobre a projeção reconciliada após o Plano 21. Reusar o comportamento de âncora do Plano 20. |
-| [23 — Painel de atividades](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md) | Piloto visual na base do Plano 21 com leitura de agenda e goal. Inbox, shell, delegação e ações entram conforme cada operação do servidor for qualificada. |
-| [24 — Abas de sessão](24-POSITRONIC_TUI_SESSION_TABS_PLAN.md) | Medir retenção e reidratação na base do Plano 21. Reusar navegação, identidade do compositor e permissões do Plano 20. Indicadores por fonte dependem dos sinais qualificados no Plano 23. |
+| [20 — Migração para OpenTUI 0.9.9](20-POSITRONIC_OPENTUI_UPGRADE_PLAN.md) | Qualificar a TUI existente e a candidata nativa com Bun 1.4.2. |
+| [21 — Correções de uso diário da TUI](21-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | Executar após a qualificação da candidata do Plano 20. Começar por rascunho e histórico. Era o Plano 25 na avaliação. |
+| [22 — Histórico agrupado](22-POSITRONIC_TUI_GROUPED_HISTORY_PLAN.md) | Piloto optante sobre a projeção reconciliada após o Plano 20. Reusar o comportamento de âncora do Plano 21. |
+| [23 — Painel de atividades](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md) | Piloto visual na base do Plano 20 com leitura de agenda e goal. Inbox, shell, delegação e ações entram conforme cada operação do servidor for qualificada. |
+| [24 — Abas de sessão](24-POSITRONIC_TUI_SESSION_TABS_PLAN.md) | Medir retenção e reidratação na base do Plano 20. Reusar navegação, identidade do compositor e permissões do Plano 21. Indicadores por fonte dependem dos sinais qualificados no Plano 23. |
 
 ### Ordem de execução e integração
 
 Executar um plano por vez e, dentro dele, uma fase por vez. Os números identificam os planos e preservam as referências existentes. A ordem de execução da TUI é:
 
-1. **Plano 21.** Registrar a baseline, resolver Solid e OpenTUI, adaptar a TUI, verificar a paridade no checkout e qualificar a candidata nativa.
-2. **Plano 20.** Começar pelo rascunho e histórico na base qualificada, seguir a ordem das fases e concluir a verificação integrada.
-3. **Plano 22.** Pilotar o histórico agrupado com o comportamento de âncora do Plano 20.
+1. **Plano 20.** Registrar a baseline, resolver Solid e OpenTUI, adaptar a TUI, verificar a paridade no checkout e qualificar a candidata nativa.
+2. **Plano 21.** Começar pelo rascunho e histórico na base qualificada, seguir a ordem das fases e concluir a verificação integrada.
+3. **Plano 22.** Pilotar o histórico agrupado com o comportamento de âncora do Plano 21.
 4. **Plano 23.** Preparar as fixtures do painel, integrar a leitura de agenda e goal e qualificar cada fonte adicional pelo servidor. Tratar as falhas dos fluxos V2 nos respectivos produtores antes de qualificar essas operações na interface.
-5. **Plano 24.** Pilotar as abas com a validação de destino, a identidade do compositor e as permissões do Plano 20. Usar os sinais do painel conforme qualificados no Plano 23.
+5. **Plano 24.** Pilotar as abas com a validação de destino, a identidade do compositor e as permissões do Plano 21. Usar os sinais do painel conforme qualificados no Plano 23.
 
 ### Contratos e verificações em comum
 

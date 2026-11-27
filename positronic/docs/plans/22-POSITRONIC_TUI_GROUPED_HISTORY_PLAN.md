@@ -1,10 +1,10 @@
 # Plano 22 — Histórico agrupado da TUI
 
-**Planejado.** Pilotar uma visualização optante que resume sequências de ferramentas e raciocínio e permite expandi-las no histórico de sessão. Usar o [Plano 21](21-POSITRONIC_OPENTUI_UPGRADE_PLAN.md) como base. O piloto usa a projeção de mensagens e partes que a TUI já reconcilia entre legado e V2. [Agrupamento upstream](https://github.com/anomalyco/opencode/pull/63207) · [ADR 0040](../decisions/0040-tui-capabilities.md)
+**Planejado.** Pilotar uma visualização optante que resume sequências de ferramentas e raciocínio e permite expandi-las no histórico de sessão. Usar o [Plano 21](20-POSITRONIC_OPENTUI_UPGRADE_PLAN.md) como base. O piloto usa a projeção de mensagens e partes que a TUI já reconcilia entre legado e V2. [Agrupamento upstream](https://github.com/anomalyco/opencode/pull/63207) · [ADR 0040](../decisions/0040-tui-capabilities.md)
 
 ## Implementação por fases
 
-Executar sobre a base do Plano 21. Integrar a âncora do Plano 20 antes de qualificar o piloto.
+Executar sobre a base do Plano 20. Integrar a âncora do Plano 21 antes de qualificar o piloto.
 
 ### Fase 1 — Baseline da janela reconciliada
 
@@ -16,7 +16,7 @@ Executar sobre a base do Plano 21. Integrar a âncora do Plano 20 antes de quali
 
 ### Fase 2 — Agrupamento e identidade de expansão
 
-- [ ] Agrupar sequências contíguas de ferramentas e raciocínio que já são visíveis na mesma mensagem de assistente. Respeitar os limites de texto, compactação e revert e as preferências de detalhes e raciocínio. Identificar a expansão pela sessão, mensagem e parte que inicia o grupo. Preservar expansão e âncora enquanto o item estiver na janela, com um destino previsível quando a página mudar. Reusar os renderizadores de detalhes e o contrato de âncora do Plano 20.
+- [ ] Agrupar sequências contíguas de ferramentas e raciocínio que já são visíveis na mesma mensagem de assistente. Respeitar os limites de texto, compactação e revert e as preferências de detalhes e raciocínio. Identificar a expansão pela sessão, mensagem e parte que inicia o grupo. Preservar expansão e âncora enquanto o item estiver na janela, com um destino previsível quando a página mudar. Reusar os renderizadores de detalhes e o contrato de âncora do Plano 21.
 
 **Critérios de conclusão**
 

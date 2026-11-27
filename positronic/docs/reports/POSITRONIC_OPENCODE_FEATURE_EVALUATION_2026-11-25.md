@@ -11,10 +11,10 @@ upstream ainda precisam de medição em fixture. [Estratégia de incorporação 
 
 A [avaliação complementar da TUI](#avaliação-comparativa-da-tui) usa a
 release estável OpenCode v2.4.1 e prioriza melhorias de interação que cabem
-na TUI do Positronic. O Plano 20 detalha a implementação e as verificações.
+na TUI do Positronic. O Plano 21 detalha a implementação e as verificações.
 As recomendações comparativas registram a análise da época. Os candidatos
 selecionados, os arquivados e a ordem vigente estão no índice de planos.
-[Plano 20 — TUI](../plans/20-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) ·
+[Plano 20 — TUI](../plans/21-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) ·
 [Índice de planos](../plans/README.md#implementações-planejadas-a-partir-da-avaliação-opencode)
 
 ## Como ler as notas
