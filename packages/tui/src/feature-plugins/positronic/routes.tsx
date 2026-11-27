@@ -5,6 +5,8 @@ import type { BuiltinTuiPlugin } from "../builtins"
 import { AgentHarnessLayout } from "./agent-harness/layout"
 import { AgentStatsLayout } from "./agent-stats/layout"
 import { SkillsLayout } from "./skills/layout"
+import { ActivityPanelLayout } from "./activity/layout"
+import { ActivityFooterEntry } from "./activity/footer"
 import { GoalWorkshopLayout } from "./goals/layout"
 import { McpLayout } from "./mcp/layout"
 import { HeartbeatLayout } from "./heartbeat/layout"
@@ -15,6 +17,7 @@ const ROUTES = [
   "journal-navigator",
   "goal-workshop",
   "schedule-workshop",
+  "activity-panel",
   "heartbeat-monitor",
   "mcp-navigator",
   "skill-workshop",
@@ -56,6 +59,9 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
       </Match>
       <Match when={props.route === "schedule-workshop"}>
         <ScheduleWorkshopLayout api={props.api} />
+      </Match>
+      <Match when={props.route === "activity-panel"}>
+        <ActivityPanelLayout api={props.api} />
       </Match>
       <Match when={props.route === "heartbeat-monitor"}>
         <HeartbeatLayout api={props.api} />
@@ -131,12 +137,21 @@ const tui: TuiPlugin = async (api) => {
       "positronic.journal.open",
       "positronic.goal-workshop.open",
       "positronic.schedule-workshop.open",
+      "positronic.activity-panel.open",
       "positronic.heartbeat-monitor.open",
       "positronic.mcp-navigator.open",
       "positronic.skill-workshop.open",
       "positronic.agent.open",
       "positronic.agent-stats.open",
     ]),
+  })
+  api.slots.register({
+    order: 60,
+    slots: {
+      session_prompt_right(_ctx, props) {
+        return <ActivityFooterEntry api={api} sessionID={props.session_id} />
+      },
+    },
   })
 }
 

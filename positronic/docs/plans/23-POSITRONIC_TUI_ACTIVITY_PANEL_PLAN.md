@@ -19,12 +19,57 @@ Preparar os contratos e as fixtures de fonte ao iniciar este plano, na [ordem de
 
 ### Fase 1 — Protótipo e leitura de agenda e goal
 
-- [ ] Prototipar o painel em fixture e ligar as leituras de agenda e goal que já têm consumidores. Mostrar o escopo de sessão ou projeto e distinguir lista vazia, fonte indisponível e estado desatualizado. Usar consultas limitadas no servidor, com autorização e Location verificadas. Evitar consultar o histórico de todas as agendas para abrir um painel de sessão.
+- [x] Prototipar o painel em fixture e ligar as leituras de agenda e goal que já têm consumidores. Mostrar o escopo de sessão ou projeto e distinguir lista vazia, fonte indisponível e estado desatualizado. Usar consultas limitadas no servidor, com autorização e Location verificadas. Evitar consultar o histórico de todas as agendas para abrir um painel de sessão.
 
 **Critérios de conclusão**
 
-- [ ] Preparar fixtures de lista vazia, erro de fonte e estado desatualizado, com navegação de teclado e indicação de escopo.
-- [ ] Qualificar a leitura de agenda e goal pelo servidor e usar o atalho para o Workshop enquanto faltar consulta de runs por sessão.
+- [x] Preparar fixtures de lista vazia, erro de fonte e estado desatualizado, com navegação de teclado e indicação de escopo.
+- [x] Qualificar a leitura de agenda e goal pelo servidor e usar o atalho para o Workshop enquanto faltar consulta de runs por sessão.
+
+Execução no checkout sobre `999cac7c2f`, com Bun 1.4.2 e OpenTUI 0.9.9: a
+rota `/activity-panel` abre pelo rodapé da sessão e por `ctrl+shift+v`, e
+mostra um escopo por vez. O escopo da Fase 1 é o da sessão; o escopo de
+projeto ainda não está ligado e a rota sem sessão diz isso em vez de adivinhar.
+
+As duas fontes leem o contrato publicado e nada mais. Agenda: a lista de
+agendas é filtrada pela sessão antes de qualquer histórico, e só as agendas
+da sessão têm o histórico lido, com `limit` explícito e o `directory` da
+sessão na consulta. Goal: a leitura por sessão do Goal Workshop. A
+correlação do pai é o alvo V2 e, no legado, o `sessionID` da agenda. O
+painel nunca lê o histórico das agendas que não pertencem ao escopo, e
+declara quantas entradas ficaram de fora quando o teto de leitura corta
+algo. O painel só lê: abrir, fechar, recarregar e mover a seleção não
+revisa, promove, acorda nem gera nada.
+
+Os três estados que o operador precisa distinguir são derivados: lista
+vazia, fonte indisponível e estado desatualizado, com a última leitura
+datada e a falha visível. O atalho para o Workshop substitui a consulta de
+runs por sessão enquanto ela não existir; `w` abre o Schedule Workshop e
+`g` o Goal Workshop, e `↵` abre o workshop da entrada selecionada.
+
+Evidência no checkout: `bun test test/feature-plugins/positronic/activity-panel.test.tsx`
+(14 testes) cobre a derivação de estado, a correlação das agendas da sessão,
+o teto e a Location da consulta, as fixtures de lista vazia, erro de fonte e
+estado desatualizado, a indicação de escopo, a navegação de teclado e a
+ausência de mutação; `bun test` do pacote (938 testes), `bun typecheck`, o
+catálogo regenerado e `bun run check:arch` passaram. A fixture do painel
+registra as alternativas de tecla, que o app expande pelo registro de
+bindings por vírgula.
+
+Qualificação pelo servidor no checkout: `opencode serve` com HOME isolado
+respondeu 200 a `GET /experimental/positronic/schedule` (com e sem o
+`directory` que a TUI envia), a
+`GET /experimental/positronic/schedule/:name/runs?limit=10&directory=...` e a
+`GET /experimental/positronic/goal/:sessionID`. A lista expôs o
+`sessionID` legado de uma agenda apontada para a sessão, o campo que a
+correlação do painel lê. Limite: o alvo V2 exige projeto registrado e a
+troca de projeto da sessão respondeu 403 ao cliente não ligado, então a
+correlação do pai V2 ficou por fixture; o ciclo do alvo V2 no servidor tem
+cobertura própria.
+
+Pendências: a Location da leitura de agenda é a `directory` da sessão e a
+Location do objetivo, a sessão dona; o escopo de projeto, a consulta de
+runs por sessão e as demais fontes e ações ficam para as fases seguintes.
 
 ### Fase 2 — Correlação e integração das fontes
 

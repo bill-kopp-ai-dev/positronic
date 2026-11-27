@@ -363,3 +363,24 @@ exportação da mesma janela não mudam com a vista: ambas leem as mesmas partes
 da mensagem. A preferência continua sendo a volta ao histórico detalhado, e o
 piloto continua optante enquanto a decisão de default estiver pendente. A
 evidência e os limites estão no Plano 22.
+
+## Adendo — painel de atividades da sessão (2026-11-27)
+
+O painel de atividades abre pelo rodapé da sessão e por `ctrl+shift+v` e
+mostra, sob um escopo nomeado, as fontes que já têm consumidor: as
+ocorrências da agenda ligadas à sessão e o goal da sessão dona. A rota
+`/activity-panel` é um plugin próprio da família `tui-capabilities` e
+registra a entrada no slot `session_prompt_right` do compositor da sessão.
+
+O painel só lê. A agenda é filtrada pela sessão antes de qualquer
+histórico, e cada leitura de histórico leva `limit` explícito e a
+`directory` da sessão; o goal é lido pela sessão dona. A lista de origem
+é derivada do que o servidor respondeu: lista vazia, fonte indisponível e
+estado desatualizado com a última leitura datada e a falha visível. A
+correlação do pai é o alvo V2 e, no legado, o `sessionID` da agenda.
+
+Enquanto o servidor não oferecer uma consulta de runs por sessão, o atalho
+para o Schedule Workshop e o Goal Workshop substitui o link direto e o
+painel declara a fonte que não tem leitura própria. O escopo de projeto, as
+demais fontes e as ações entram quando a operação do servidor for
+qualificada; a evidência e os limites estão no Plano 23.

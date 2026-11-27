@@ -1875,7 +1875,7 @@ index bde0bfb0718ad3752d4ae199b1028eb2047a254e..112e67de621354e0a17f2d8eeb52bef0
    scroll_acceleration: Schema.optional(ScrollAcceleration),
    diff_style: Schema.optional(DiffStyle),
 diff --git c/packages/tui/src/config/keybind.ts i/packages/tui/src/config/keybind.ts
-index 5dd7e4b5aafe91a13d033839025b3be836f5e448..3ff973b29f0ff422abc8d9bb5ea01b7f403a6573 100644
+index 5dd7e4b5aafe91a13d033839025b3be836f5e448..d16ac524136b1127d0b338436fe501be2a4c2955 100644
 --- c/packages/tui/src/config/keybind.ts
 +++ i/packages/tui/src/config/keybind.ts
 @@ -98,6 +98,7 @@ export const Definitions = {
@@ -1886,7 +1886,7 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..3ff973b29f0ff422abc8d9bb5ea01b7f
    session_toggle_generic_tool_output: keybind("none", "Toggle generic tool output"),
    session_queued_prompts: keybind("<leader>q", "Manage queued prompts"),
    session_child_first: keybind("<leader>down", "Go to first child session"),
-@@ -226,6 +227,16 @@ export const Definitions = {
+@@ -226,6 +227,17 @@ export const Definitions = {
    plugin_manager: keybind("none", "Open plugin manager dialog"),
    plugin_install: keybind("none", "Install plugin"),
  
@@ -1894,6 +1894,7 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..3ff973b29f0ff422abc8d9bb5ea01b7f
 +  positronic_journal: keybind("ctrl+shift+j", "Open Positronic journal"),
 +  positronic_goal: keybind("ctrl+shift+g", "Open Positronic Goal Workshop"),
 +  positronic_schedule: keybind("ctrl+shift+s", "Open Positronic schedule"),
++  positronic_activity: keybind("ctrl+shift+v", "Open the Positronic activity panel"),
 +  positronic_heartbeat: keybind("ctrl+shift+h", "Open Positronic heartbeat monitor"),
 +  positronic_mcp: keybind("ctrl+shift+m", "Open MCP Navigator"),
 +  positronic_workshop: keybind("ctrl+shift+k", "Open Positronic skill workshop"),
@@ -1903,7 +1904,7 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..3ff973b29f0ff422abc8d9bb5ea01b7f
    which_key_toggle: keybind("ctrl+alt+k", "Toggle which-key panel"),
    which_key_layout_toggle: keybind("ctrl+alt+shift+k", "Switch which-key layout"),
    which_key_pending_toggle: keybind("ctrl+alt+shift+p", "Toggle which-key pending preview"),
-@@ -305,6 +316,7 @@ export const CommandMap = {
+@@ -305,6 +317,7 @@ export const CommandMap = {
    session_background: "session.background",
    session_compact: "session.compact",
    session_toggle_timestamps: "session.toggle.timestamps",
@@ -1911,7 +1912,7 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..3ff973b29f0ff422abc8d9bb5ea01b7f
    session_toggle_generic_tool_output: "session.toggle.generic_tool_output",
    session_queued_prompts: "session.queued_prompts",
    session_child_first: "session.child.first",
-@@ -406,6 +418,15 @@ export const CommandMap = {
+@@ -406,6 +419,16 @@ export const CommandMap = {
    tips_toggle: "tips.toggle",
    plugin_manager: "plugins.list",
    plugin_install: "plugins.install",
@@ -1919,6 +1920,7 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..3ff973b29f0ff422abc8d9bb5ea01b7f
 +  positronic_journal: "positronic.journal.open",
 +  positronic_goal: "positronic.goal-workshop.open",
 +  positronic_schedule: "positronic.schedule-workshop.open",
++  positronic_activity: "positronic.activity-panel.open",
 +  positronic_heartbeat: "positronic.heartbeat-monitor.open",
 +  positronic_mcp: "positronic.mcp-navigator.open",
 +  positronic_workshop: "positronic.skill-workshop.open",

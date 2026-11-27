@@ -1,0 +1,89 @@
+/**
+ * Activity panel — server reads.
+ *
+ * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reuses the
+ * reads that already have a consumer: the run history by schedule name that
+ * the Schedule Workshop uses and the goal read of the Goal Workshop.
+ *
+ * Two rules shape every call here:
+ *
+ * - The panel asks for one session scope, never for the history of every
+ *   schedule. The schedule list is filtered by the session target before a
+ *   single run is read, and each run read carries an explicit limit.
+ * - The location is explicit. The goal read names the session in the path,
+ *   so the server resolves its workspace, and the run read carries the
+ *   session directory as the `directory` query the routing middleware reads.
+ */
+
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { schedulesApi } from "../schedules/api"
+import type { ScheduleRun, ScheduleSummary } from "../schedules/types"
+import type { GoalReadResponse, GoalRecord } from "../goals/types"
+import type { ActivityEntry, ActivityScope } from "./types"
+
+/** How many schedules of one session get their history read. */
+export const MAX_SCHEDULES = 5
+
+/** How many runs of one schedule are read. */
+export const RUN_LIMIT = 10
+
+async function request<T>(api: TuiPluginApi, path: string, init?: RequestInit): Promise<T> {
+  const response = await api.request(path, init)
+  if (!response.ok)
+    throw new Error(`${response.status} ${response.statusText}: ${await response.text().catch(() => "")}`)
+  return (await response.json()) as T
+}
+
+/**
+ * The schedules that belong to a session: a V2 target names the parent
+ * session and the dispatcher opens one child per occurrence; a legacy
+ * `sessionID` names the session directly.
+ */
+export function schedulesForSession(schedules: readonly ScheduleSummary[], sessionID: string): ScheduleSummary[] {
+  return schedules.filter((item) => {
+    const target = item.schedule.target
+    if (target?.generation === "v2") return target.sessionID === sessionID
+    return item.schedule.sessionID === sessionID
+  })
+}
+
+export function runEntry(schedule: ScheduleSummary, run: ScheduleRun): ActivityEntry {
+  return {
+    id: `${schedule.schedule.id}:${run.id}`,
+    source: "agenda",
+    title: schedule.schedule.name,
+    status: run.status,
+    at: run.startedAt,
+    ...(run.detail ? { detail: run.detail } : {}),
+    ...(run.finishedAt !== undefined ? { finishedAt: run.finishedAt } : {}),
+    ...(run.reasonCode ? { reasonCode: run.reasonCode } : {}),
+    attempts: run.attempts,
+    scheduleName: schedule.schedule.name,
+    runID: run.id,
+    ...(run.receipt?.sessionID ? { sessionID: run.receipt.sessionID } : {}),
+    ...(run.receipt?.messageID ? { messageID: run.receipt.messageID } : {}),
+    ...(run.events ? { events: run.events } : {}),
+  }
+}
+
+export function goalEntry(goal: GoalRecord): ActivityEntry {
+  return {
+    id: goal.id,
+    source: "goal",
+    title: goal.objective,
+    status: goal.status,
+    at: goal.updatedAt,
+    ...(goal.reason ? { detail: goal.reason } : {}),
+    sessionID: goal.sessionID,
+  }
+}
+
+export const activityApi = {
+  goal: (api: TuiPluginApi, scope: ActivityScope) =>
+    request<GoalReadResponse>(api, `/experimental/positronic/goal/${encodeURIComponent(scope.sessionID)}`),
+
+  schedules: (api: TuiPluginApi) => schedulesApi.list(api),
+
+  runs: (api: TuiPluginApi, name: string, scope: ActivityScope, limit = RUN_LIMIT) =>
+    schedulesApi.history(api, name, { limit, directory: scope.directory }),
+}

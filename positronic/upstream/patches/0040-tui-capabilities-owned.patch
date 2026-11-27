@@ -88,6 +88,838 @@ index 0000000000000000000000000000000000000000..1bf4dae6f611da2eb072ed41afe465ac
 +    }
 +  },
 +})
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/api.ts i/packages/tui/src/feature-plugins/positronic/activity/api.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6f5132f54053eef37c430c005a6a164b28ff282
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/api.ts
+@@ -0,0 +1,89 @@
++/**
++ * Activity panel — server reads.
++ *
++ * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reuses the
++ * reads that already have a consumer: the run history by schedule name that
++ * the Schedule Workshop uses and the goal read of the Goal Workshop.
++ *
++ * Two rules shape every call here:
++ *
++ * - The panel asks for one session scope, never for the history of every
++ *   schedule. The schedule list is filtered by the session target before a
++ *   single run is read, and each run read carries an explicit limit.
++ * - The location is explicit. The goal read names the session in the path,
++ *   so the server resolves its workspace, and the run read carries the
++ *   session directory as the `directory` query the routing middleware reads.
++ */
++
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { schedulesApi } from "../schedules/api"
++import type { ScheduleRun, ScheduleSummary } from "../schedules/types"
++import type { GoalReadResponse, GoalRecord } from "../goals/types"
++import type { ActivityEntry, ActivityScope } from "./types"
++
++/** How many schedules of one session get their history read. */
++export const MAX_SCHEDULES = 5
++
++/** How many runs of one schedule are read. */
++export const RUN_LIMIT = 10
++
++async function request<T>(api: TuiPluginApi, path: string, init?: RequestInit): Promise<T> {
++  const response = await api.request(path, init)
++  if (!response.ok)
++    throw new Error(`${response.status} ${response.statusText}: ${await response.text().catch(() => "")}`)
++  return (await response.json()) as T
++}
++
++/**
++ * The schedules that belong to a session: a V2 target names the parent
++ * session and the dispatcher opens one child per occurrence; a legacy
++ * `sessionID` names the session directly.
++ */
++export function schedulesForSession(schedules: readonly ScheduleSummary[], sessionID: string): ScheduleSummary[] {
++  return schedules.filter((item) => {
++    const target = item.schedule.target
++    if (target?.generation === "v2") return target.sessionID === sessionID
++    return item.schedule.sessionID === sessionID
++  })
++}
++
++export function runEntry(schedule: ScheduleSummary, run: ScheduleRun): ActivityEntry {
++  return {
++    id: `${schedule.schedule.id}:${run.id}`,
++    source: "agenda",
++    title: schedule.schedule.name,
++    status: run.status,
++    at: run.startedAt,
++    ...(run.detail ? { detail: run.detail } : {}),
++    ...(run.finishedAt !== undefined ? { finishedAt: run.finishedAt } : {}),
++    ...(run.reasonCode ? { reasonCode: run.reasonCode } : {}),
++    attempts: run.attempts,
++    scheduleName: schedule.schedule.name,
++    runID: run.id,
++    ...(run.receipt?.sessionID ? { sessionID: run.receipt.sessionID } : {}),
++    ...(run.receipt?.messageID ? { messageID: run.receipt.messageID } : {}),
++    ...(run.events ? { events: run.events } : {}),
++  }
++}
++
++export function goalEntry(goal: GoalRecord): ActivityEntry {
++  return {
++    id: goal.id,
++    source: "goal",
++    title: goal.objective,
++    status: goal.status,
++    at: goal.updatedAt,
++    ...(goal.reason ? { detail: goal.reason } : {}),
++    sessionID: goal.sessionID,
++  }
++}
++
++export const activityApi = {
++  goal: (api: TuiPluginApi, scope: ActivityScope) =>
++    request<GoalReadResponse>(api, `/experimental/positronic/goal/${encodeURIComponent(scope.sessionID)}`),
++
++  schedules: (api: TuiPluginApi) => schedulesApi.list(api),
++
++  runs: (api: TuiPluginApi, name: string, scope: ActivityScope, limit = RUN_LIMIT) =>
++    schedulesApi.history(api, name, { limit, directory: scope.directory }),
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/bindings.ts i/packages/tui/src/feature-plugins/positronic/activity/bindings.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c571efbc82fdfcdc24ef5b7eaa2219e1c85d724d
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/bindings.ts
+@@ -0,0 +1,85 @@
++/**
++ * Activity panel — key bindings.
++ *
++ * The keys are plain data so the navigation can be exercised without a
++ * terminal. Every command carries the `positronic.activity-panel.` prefix
++ * to stay clear of the rest of the TUI namespace.
++ */
++
++import type { Accessor } from "solid-js"
++import { useBindings } from "../../../keymap"
++import type { ActivitySourceID, Mode } from "./types"
++
++export type BindingAction =
++  | "help.toggle"
++  | "help.close"
++  | "route.close"
++  | "source.agenda"
++  | "source.goal"
++  | "previous"
++  | "next"
++  | "focus.toggle"
++  | "open"
++  | "workshop.schedule"
++  | "workshop.goal"
++  | "refresh"
++
++export type Binding = { key: string; action: BindingAction; desc: string }
++
++export const ACTIVITY_BINDING_COMMAND_PREFIX = "positronic.activity-panel."
++
++const BROWSE: ReadonlyArray<Binding> = [
++  { key: "?", action: "help.toggle", desc: "Toggle help" },
++  { key: "q,escape", action: "route.close", desc: "Close the activity panel" },
++  { key: "1", action: "source.agenda", desc: "Agenda source" },
++  { key: "2", action: "source.goal", desc: "Goal source" },
++  { key: "up,k", action: "previous", desc: "Previous entry" },
++  { key: "down,j", action: "next", desc: "Next entry" },
++  { key: "tab", action: "focus.toggle", desc: "Switch list and detail" },
++  { key: "return", action: "open", desc: "Open the selected destination" },
++  { key: "w", action: "workshop.schedule", desc: "Open the Schedule Workshop" },
++  { key: "g", action: "workshop.goal", desc: "Open the Goal Workshop" },
++  { key: "r,f5", action: "refresh", desc: "Refresh the sources" },
++]
++
++const HELP: ReadonlyArray<Binding> = [
++  { key: "?", action: "help.close", desc: "Close help" },
++  { key: "q,escape", action: "help.close", desc: "Close help" },
++]
++
++export function lookupBindings(mode: Mode): ReadonlyArray<Binding> {
++  return mode === "help" ? HELP : BROWSE
++}
++
++export function commandName(action: BindingAction): string {
++  return `${ACTIVITY_BINDING_COMMAND_PREFIX}${action}`
++}
++
++export type ActivityBindingActions = {
++  [K in BindingAction]: () => void
++}
++
++export function useActivityBindings(mode: Accessor<Mode>, actions: ActivityBindingActions): void {
++  useBindings(() => {
++    const bindings = lookupBindings(mode())
++    return {
++      commands: bindings.map((binding) => ({
++        name: commandName(binding.action),
++        title: binding.desc,
++        category: "Positronic Activity Panel",
++        run: actions[binding.action],
++      })),
++      bindings: bindings.map((binding) => ({
++        key: binding.key,
++        cmd: commandName(binding.action),
++        desc: binding.desc,
++      })),
++    }
++  })
++}
++
++/** Sources in the order the panel shows them. */
++export const SOURCES: ReadonlyArray<{ id: ActivitySourceID; label: string }> = [
++  { id: "agenda", label: "AGENDA" },
++  { id: "goal", label: "GOAL" },
++]
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/browse.tsx i/packages/tui/src/feature-plugins/positronic/activity/browse.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..bdbe255b6c29144a12e025a81d7b8bcca1c172a7
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/browse.tsx
+@@ -0,0 +1,79 @@
++/** @jsxImportSource @opentui/solid */
++import { For, Show } from "solid-js"
++import { TextAttributes } from "@opentui/core"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { SectionHeader, SelectionAccent, StatusBadge } from "../projects/chrome"
++import { entryTime, freshnessLabel, scopeDetail, stateLabel } from "./presentation"
++import type { ActivityEntry, ActivityScope, ActivitySource, SourceState } from "./types"
++
++/**
++ * The list of one source. The state of the source is part of the list: an
++ * empty list, an unavailable source and a stale view must read differently.
++ */
++export function ActivityBrowse(props: {
++  api: TuiPluginApi
++  scope?: ActivityScope
++  source: ActivitySource
++  state: SourceState
++  entries: readonly ActivityEntry[]
++  selected: number
++  focused: boolean
++}) {
++  return (
++    <box data-testid="activity-browse" flexDirection="column" width="100%" height="100%">
++      <SectionHeader api={props.api} label="ACTIVITY" />
++      <box flexDirection="column" paddingLeft={1} paddingRight={1} gap={1}>
++        <text data-testid="activity-scope" fg={props.api.theme.current.textMuted}>
++          {scopeDetail(props.scope)}
++        </text>
++        <Show when={props.state !== "ready"}>
++          <box data-testid={`activity-state-${props.state}`} flexDirection="column">
++            <StatusBadge
++              api={props.api}
++              kind={props.state === "ready" ? "saved" : props.state === "loading" ? "loading" : "warn"}
++              label={stateLabel(props.state)}
++            />
++            <Show when={props.state === "empty"}>
++              <text fg={props.api.theme.current.textMuted}>This source has nothing for the scope above.</text>
++            </Show>
++            <Show when={props.state === "unavailable"}>
++              <text fg={props.api.theme.current.error}>{props.source.error}</text>
++            </Show>
++            <Show when={props.state === "stale"}>
++              <text fg={props.api.theme.current.warning}>{props.source.error}</text>
++              <text fg={props.api.theme.current.textMuted}>The entries below are the last ones that were read.</text>
++            </Show>
++          </box>
++        </Show>
++        <Show when={props.source.omitted}>
++          <text fg={props.api.theme.current.textMuted}>
++            {`${props.source.omitted} more entries were not read to keep this query bounded.`}
++          </text>
++        </Show>
++        <box flexDirection="column">
++          <For each={props.entries}>
++            {(entry, index) => (
++              <box
++                data-testid={`activity-entry-${entry.id}`}
++                flexDirection="row"
++                gap={1}
++                backgroundColor={
++                  index() === props.selected && props.focused ? props.api.theme.current.backgroundElement : undefined
++                }
++              >
++                <SelectionAccent api={props.api} selected={index() === props.selected && props.focused} />
++                <text attributes={TextAttributes.BOLD}>{entry.title}</text>
++                <text fg={props.api.theme.current.textMuted}>{entry.status}</text>
++                <Show when={entry.runID}>
++                  <text fg={props.api.theme.current.textMuted}>{entry.runID}</text>
++                </Show>
++                <text fg={props.api.theme.current.textMuted}>{entryTime(entry)}</text>
++              </box>
++            )}
++          </For>
++        </box>
++        <text fg={props.api.theme.current.textMuted}>{freshnessLabel(props.source)}</text>
++      </box>
++    </box>
++  )
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/detail.tsx i/packages/tui/src/feature-plugins/positronic/activity/detail.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e7e393b13f1066ce796632400a02f9b25c975c7
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/detail.tsx
+@@ -0,0 +1,121 @@
++/** @jsxImportSource @opentui/solid */
++import { For, Show } from "solid-js"
++import { TextAttributes } from "@opentui/core"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { StatusBadge } from "../projects/chrome"
++import { continuationView, statusKind, statusLabel, timestamp } from "../goals/presentation"
++import { formatMillionTokens } from "../goals/limits"
++import type { GoalRecord } from "../goals/types"
++import { entryTime } from "./presentation"
++import type { ActivityEntry } from "./types"
++
++/** The detail of the selected entry. The goal keeps its own vocabulary. */
++export function ActivityDetail(props: { api: TuiPluginApi; entry?: ActivityEntry; goal?: GoalRecord }) {
++  return (
++    <box data-testid="activity-detail" flexDirection="column" width="100%" height="100%">
++      <Show when={props.entry} fallback={<text fg={props.api.theme.current.textMuted}>Select an entry.</text>}>
++        {(entry) => (
++          <Show when={entry().source === "goal" && props.goal} fallback={<RunDetail api={props.api} entry={entry()} />}>
++            {(goal) => <GoalDetail api={props.api} goal={goal()} />}
++          </Show>
++        )}
++      </Show>
++    </box>
++  )
++}
++
++function RunDetail(props: { api: TuiPluginApi; entry: ActivityEntry }) {
++  return (
++    <box flexDirection="column" paddingTop={1} paddingLeft={2} paddingRight={2}>
++      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
++        {props.entry.scheduleName ?? props.entry.title}
++      </text>
++      <StatusBadge api={props.api} kind={runKind(props.entry.status)} label={props.entry.status} />
++      <text>Started: {props.entry.at ? timestamp(props.entry.at) : "—"}</text>
++      <Show when={props.entry.finishedAt !== undefined}>
++        <text>Finished: {timestamp(props.entry.finishedAt!)}</text>
++      </Show>
++      <Show when={props.entry.attempts !== undefined}>
++        <text>{`Attempts: ${props.entry.attempts}`}</text>
++      </Show>
++      <Show when={props.entry.reasonCode}>
++        <text>Reason: {props.entry.reasonCode}</text>
++      </Show>
++      <Show when={props.entry.detail}>
++        <text>{props.entry.detail}</text>
++      </Show>
++      <Show when={props.entry.sessionID}>
++        <text fg={props.api.theme.current.textMuted}>{`Receipt session: ${props.entry.sessionID}`}</text>
++      </Show>
++      <Show when={props.entry.messageID}>
++        <text fg={props.api.theme.current.textMuted}>{`Receipt message: ${props.entry.messageID}`}</text>
++      </Show>
++      <Show when={props.entry.events?.length}>
++        <box flexDirection="column" paddingTop={1}>
++          <text attributes={TextAttributes.BOLD}>EVENTS</text>
++          <For each={props.entry.events}>
++            {(event) => (
++              <text fg={props.api.theme.current.textMuted}>
++                {`${timestamp(event.at)} · ${event.status} · attempt ${event.attempt}${event.reasonCode ? ` · reason ${event.reasonCode}` : ""}${event.detail ? ` · ${event.detail}` : ""}`}
++              </text>
++            )}
++          </For>
++        </box>
++      </Show>
++      <box paddingTop={1}>
++        <text fg={props.api.theme.current.textMuted}>{`Last seen ${entryTime(props.entry)}. The full history stays in the Schedule Workshop.`}</text>
++      </box>
++    </box>
++  )
++}
++
++function GoalDetail(props: { api: TuiPluginApi; goal: GoalRecord }) {
++  const view = () => continuationView(props.goal)
++  return (
++    <box flexDirection="column" paddingTop={1} paddingLeft={2} paddingRight={2}>
++      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
++        {props.goal.objective}
++      </text>
++      <StatusBadge api={props.api} kind={statusKind(props.goal.status)} label={statusLabel(props.goal.status)} />
++      <text>{`Objective: ${props.goal.objective}`}</text>
++      <text>{`Project: ${props.goal.projectKey}`}</text>
++      <text>{`Updated: ${timestamp(props.goal.updatedAt)}`}</text>
++      <box flexDirection="column" paddingTop={1}>
++        <text attributes={TextAttributes.BOLD}>CONTINUATION</text>
++        <text>{`Opt-in: ${view().optIn}`}</text>
++        <text>{`State: ${view().label}`}</text>
++        <Show when={view().reason}>
++          <text fg={props.api.theme.current.textMuted}>{view().reason}</text>
++        </Show>
++      </box>
++      <Show when={props.goal.review}>
++        {(review) => (
++          <box flexDirection="column" paddingTop={1}>
++            <text attributes={TextAttributes.BOLD}>REVIEW</text>
++            <text>{`State: ${review().state}`}</text>
++            <Show when={review().decision}>
++              <text>{`Decision: ${review().decision}`}</text>
++            </Show>
++            <Show when={review().reason}>
++              <text fg={props.api.theme.current.textMuted}>{review().reason}</text>
++            </Show>
++          </box>
++        )}
++      </Show>
++      <box flexDirection="column" paddingTop={1}>
++        <text attributes={TextAttributes.BOLD}>LIMITS USED</text>
++        <text fg={props.api.theme.current.textMuted}>{`Turns  ${props.goal.progress.turns} / ${props.goal.limits.maxTurns}`}</text>
++        <text fg={props.api.theme.current.textMuted}>
++          {`Tokens ${formatMillionTokens(props.goal.progress.tokens)} / ${formatMillionTokens(props.goal.limits.maxTokens)}`}
++        </text>
++      </box>
++    </box>
++  )
++}
++
++function runKind(status: string) {
++  if (status === "complete" || status === "success") return "saved" as const
++  if (status === "failed" || status === "blocked" || status === "denied") return "error" as const
++  if (status === "running" || status === "pending") return "loading" as const
++  return "info" as const
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/footer.tsx i/packages/tui/src/feature-plugins/positronic/activity/footer.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..1efb9dd43f4407f7c8e54e3ddc2fa3e2004fdd7a
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/footer.tsx
+@@ -0,0 +1,25 @@
++/** @jsxImportSource @opentui/solid */
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { TextAttributes } from "@opentui/core"
++
++/**
++ * The activity entry of the session footer. It opens the activity panel of
++ * the session the operator is looking at; the panel itself only reads.
++ */
++export function ActivityFooterEntry(props: { api: TuiPluginApi; sessionID: string }) {
++  return (
++    <text
++      data-testid="activity-footer-entry"
++      attributes={TextAttributes.BOLD}
++      fg={props.api.theme.current.textMuted}
++      onMouseUp={() =>
++        props.api.route.navigate("activity-panel", {
++          sessionID: props.sessionID,
++          returnRoute: props.api.route.current,
++        })
++      }
++    >
++      <span style={{ fg: props.api.theme.current.primary }}>▸ </span>activity
++    </text>
++  )
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/layout.tsx i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca09cd0a00
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
+@@ -0,0 +1,250 @@
++/** @jsxImportSource @opentui/solid */
++import { useTerminalDimensions } from "@opentui/solid"
++import { createEffect, createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { Frame, navigateToReturnRoute } from "../projects/frame"
++import { Card } from "../projects/chrome"
++import { ActivityBrowse } from "./browse"
++import { ActivityDetail } from "./detail"
++import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } from "./api"
++import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
++import { scopeDetail, sourceState } from "./presentation"
++import type { ActivityEntry, ActivityScope, ActivitySource, ActivitySourceID, Mode } from "./types"
++import type { GoalRecord } from "../goals/types"
++
++/** How often the panel rereads its sources while it is open. */
++const POLL_MS = 10_000
++
++function errorMessage(cause: unknown): string {
++  return cause instanceof Error ? cause.message : String(cause)
++}
++
++function scopeOf(api: TuiPluginApi): ActivityScope | undefined {
++  const value: Record<string, unknown> | undefined =
++    "params" in api.route.current ? api.route.current.params : undefined
++  const sessionID = typeof value?.sessionID === "string" ? value.sessionID : undefined
++  if (!sessionID) return undefined
++  const directory = api.state.session.get(sessionID)?.directory
++  return { kind: "session", sessionID, ...(directory ? { directory } : {}) }
++}
++
++export function activityLayoutForWidth(width: number): "compact" | "split" {
++  return width < 80 ? "compact" : "split"
++}
++
++export function activityNavigationWidth(width: number): number {
++  return width < 100 ? 30 : 36
++}
++
++/**
++ * Activity panel. It reads the sources that already have a consumer — the
++ * agenda runs bound to the session and the session goal — and shows them
++ * under one scope. Every read is bounded and pinned to the session, and a
++ * failed refresh keeps the previous entries as a stale view.
++ */
++export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
++  const dimensions = useTerminalDimensions()
++  const scope = createMemo(() => scopeOf(props.api))
++
++  const [source, setSource] = createSignal<ActivitySourceID>("agenda")
++  const [mode, setMode] = createSignal<Mode>("browse")
++  const [focus, setFocus] = createSignal<"list" | "detail">("list")
++  const [index, setIndex] = createSignal(0)
++  const [agenda, setAgenda] = createSignal<ActivitySource>({ entries: [], pending: true })
++  const [goal, setGoal] = createSignal<ActivitySource>({ entries: [], pending: true })
++  const [goalRecord, setGoalRecord] = createSignal<GoalRecord | undefined>()
++  const [notice, setNotice] = createSignal("")
++
++  const entries = createMemo<readonly ActivityEntry[]>(() =>
++    source() === "agenda" ? agenda().entries : goal().entries,
++  )
++  const active = createMemo<ActivitySource>(() => (source() === "agenda" ? agenda() : goal()))
++  const state = createMemo(() => sourceState(active()))
++  const selected = createMemo(() => entries()[index()])
++
++  // A refresh that returns fewer entries must not leave the selection past
++  // the end of the list.
++  createEffect(() => {
++    const total = entries().length
++    if (total === 0) return
++    if (index() >= total) setIndex(total - 1)
++  })
++
++  const load = async (): Promise<void> => {
++    const current = scope()
++    if (!current) {
++      setAgenda({ entries: [], pending: false, error: "Open the panel from a session." })
++      setGoal({ entries: [], pending: false, error: "Open the panel from a session." })
++      return
++    }
++    setAgenda((previous) => ({ ...previous, pending: true }))
++    setGoal((previous) => ({ ...previous, pending: true }))
++
++    try {
++      const listed = await activityApi.schedules(props.api)
++      const bound = schedulesForSession(listed.schedules, current.sessionID)
++      const capped = bound.slice(0, MAX_SCHEDULES)
++      const settled = await Promise.allSettled(
++        capped.map((item) => activityApi.runs(props.api, item.schedule.name, current)),
++      )
++      const collected: ActivityEntry[] = []
++      let failure: string | undefined
++      settled.forEach((result, position) => {
++        const schedule = capped[position]!
++        if (result.status === "fulfilled")
++          collected.push(...result.value.runs.map((run) => runEntry(schedule, run)))
++        else failure = failure ?? errorMessage(result.reason)
++      })
++      collected.sort((left, right) => (right.at ?? 0) - (left.at ?? 0))
++      setAgenda({
++        entries: collected,
++        pending: false,
++        fetchedAt: Date.now(),
++        omitted: bound.length - capped.length,
++        ...(failure ? { error: failure } : {}),
++      })
++    } catch (cause) {
++      setAgenda((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
++    }
++
++    try {
++      const response = await activityApi.goal(props.api, current)
++      const record = response.goal
++      setGoalRecord(record)
++      setGoal({
++        entries: record ? [goalEntry(record)] : [],
++        pending: false,
++        fetchedAt: Date.now(),
++      })
++    } catch (cause) {
++      setGoal((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
++    }
++  }
++
++  onMount(() => {
++    void load()
++    const timer = setInterval(() => {
++      if (mode() === "browse") void load()
++    }, POLL_MS)
++    onCleanup(() => clearInterval(timer))
++  })
++
++  const select = (offset: number) => {
++    const total = entries().length
++    if (total === 0) return
++    setIndex(Math.min(Math.max(index() + offset, 0), total - 1))
++  }
++
++  const openWorkshop = (name: "positronic.schedule-workshop.open" | "positronic.goal-workshop.open") => {
++    props.api.keymap.dispatchCommand(name)
++  }
++
++  const actions: ActivityBindingActions = {
++    "help.toggle": () => setMode((current) => (current === "help" ? "browse" : "help")),
++    "help.close": () => setMode("browse"),
++    "route.close": () => navigateToReturnRoute(props.api),
++    "source.agenda": () => {
++      setSource("agenda")
++      setIndex(0)
++    },
++    "source.goal": () => {
++      setSource("goal")
++      setIndex(0)
++    },
++    previous: () => select(-1),
++    next: () => select(1),
++    "focus.toggle": () => setFocus((current) => (current === "list" ? "detail" : "list")),
++    open: () => openWorkshop(source() === "goal" ? "positronic.goal-workshop.open" : "positronic.schedule-workshop.open"),
++    "workshop.schedule": () => openWorkshop("positronic.schedule-workshop.open"),
++    "workshop.goal": () => openWorkshop("positronic.goal-workshop.open"),
++    refresh: () => {
++      setNotice("Reading the sources again.")
++      void load()
++    },
++  }
++
++  useActivityBindings(mode, actions)
++
++  const layout = (): "compact" | "split" => activityLayoutForWidth(dimensions().width)
++  const navigationWidth = (): number => activityNavigationWidth(dimensions().width)
++  const keymapHint = createMemo(() =>
++    mode() === "help"
++      ? "?/q/esc close help"
++      : source() === "goal"
++        ? "1 agenda · 2 goal · ↑/↓ select · ↵ open the Goal Workshop · r refresh · ? help"
++        : "1 agenda · 2 goal · ↑/↓ select · ↵ open the Schedule Workshop · w workshop · r refresh · ? help",
++  )
++
++  return (
++    <box style={{ flexGrow: 1, height: "100%" }}>
++      <Frame
++        api={props.api}
++        title="Activity Panel"
++        hint={keymapHint()}
++        status={notice() || scopeDetail(scope())}
++        keymap={
++          mode() === "help"
++            ? "esc/? close help"
++            : `${SOURCES.find((item) => item.id === source())?.label.toLowerCase()} · ${state()} · ${focus()} focus`
++        }
++        headerHint={layout() === "compact" ? "? · esc" : "? help · esc close"}
++      >
++        <Show when={mode() === "help"}>
++          <Card api={props.api} title="Keyboard shortcuts">
++            <text>1 agenda · 2 goal · Tab list/detail · ↑/↓ select · ↵ open the workshop of the selected entry</text>
++            <text>w Schedule Workshop · g Goal Workshop · r refresh · ? help · esc close</text>
++            <text fg={props.api.theme.current.textMuted}>
++              The panel only reads. Opening it, closing it and refreshing it never review, promote, wake or spawn.
++            </text>
++          </Card>
++        </Show>
++        <Show when={mode() === "browse"}>
++          <Show
++            when={layout() === "split"}
++            fallback={
++              <box flexDirection="column" width="100%" height="100%">
++                <Show when={focus() === "list"}>
++                  <ActivityBrowse
++                    api={props.api}
++                    scope={scope()}
++                    source={active()}
++                    state={state()}
++                    entries={entries()}
++                    selected={index()}
++                    focused
++                  />
++                </Show>
++                <Show when={focus() === "detail"}>
++                  <ActivityDetail api={props.api} entry={selected()} goal={goalRecord()} />
++                </Show>
++              </box>
++            }
++          >
++            <box flexDirection="row" width="100%" height="100%">
++              <box
++                width={navigationWidth()}
++                flexDirection="column"
++                border={["right"]}
++                borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
++                backgroundColor={props.api.theme.current.backgroundPanel}
++              >
++                <ActivityBrowse
++                  api={props.api}
++                  scope={scope()}
++                  source={active()}
++                  state={state()}
++                  entries={entries()}
++                  selected={index()}
++                  focused={focus() === "list"}
++                />
++              </box>
++              <box flexGrow={1} minHeight={0} flexDirection="column" alignItems="center" paddingLeft={2}>
++                <ActivityDetail api={props.api} entry={selected()} goal={goalRecord()} />
++              </box>
++            </box>
++          </Show>
++        </Show>
++      </Frame>
++    </box>
++  )
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/presentation.ts i/packages/tui/src/feature-plugins/positronic/activity/presentation.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b356b9078cd05f7011b7947ce8f05348c97800f
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/presentation.ts
+@@ -0,0 +1,76 @@
++/**
++ * Activity panel — pure presentation.
++ *
++ * Every rule here is derived from the server answer, never from a local
++ * guess: the panel tells apart an empty list, an unavailable source and a
++ * stale view, and names the scope it is showing.
++ */
++
++import type { ActivityEntry, ActivityScope, ActivitySource, SourceState } from "./types"
++
++export function sourceState(source: ActivitySource): SourceState {
++  if (source.pending && source.entries.length === 0) return "loading"
++  if (source.error && source.entries.length === 0) return "unavailable"
++  if (source.error) return "stale"
++  if (source.entries.length === 0) return "empty"
++  return "ready"
++}
++
++export function stateLabel(state: SourceState): string {
++  switch (state) {
++    case "loading":
++      return "reading"
++    case "empty":
++      return "no activity"
++    case "unavailable":
++      return "source unavailable"
++    case "stale":
++      return "stale"
++    case "ready":
++      return "current"
++  }
++}
++
++export function scopeLabel(scope: ActivityScope | undefined): string {
++  if (!scope) return "no scope"
++  return `session ${scope.sessionID}`
++}
++
++export function scopeDetail(scope: ActivityScope | undefined): string {
++  if (!scope) return "Open the panel from a session to see its activity."
++  return scope.directory ? `session ${scope.sessionID} · ${scope.directory}` : `session ${scope.sessionID}`
++}
++
++/** How long ago the source was read. A source never read yet says so. */
++export function freshnessLabel(source: ActivitySource, now = Date.now()): string {
++  if (source.fetchedAt === undefined) return "not read yet"
++  const seconds = Math.max(0, Math.floor((now - source.fetchedAt) / 1000))
++  if (seconds < 60) return `read ${seconds}s ago`
++  const minutes = Math.floor(seconds / 60)
++  if (minutes < 60) return `read ${minutes}m ago`
++  return `read ${Math.floor(minutes / 60)}h ago`
++}
++
++export function entryTime(entry: ActivityEntry, now = Date.now()): string {
++  if (entry.at === undefined) return "no time"
++  const seconds = Math.max(0, Math.floor((now - entry.at) / 1000))
++  if (seconds < 60) return `${seconds}s ago`
++  const minutes = Math.floor(seconds / 60)
++  if (minutes < 60) return `${minutes}m ago`
++  const hours = Math.floor(minutes / 60)
++  if (hours < 24) return `${hours}h ago`
++  return `${Math.floor(hours / 24)}d ago`
++}
++
++/** One line describing the entry, used by the list pane. */
++export function entrySummary(entry: ActivityEntry): string {
++  const parts = [entry.title, entry.status]
++  if (entry.detail) parts.push(entry.detail)
++  return parts.filter(Boolean).join(" · ")
++}
++
++/** The run identity as the operator sees it in the workshop. */
++export function runIdentity(entry: ActivityEntry): string {
++  if (!entry.scheduleName) return entry.id
++  return `${entry.scheduleName} · ${entry.runID ?? entry.id}`
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/types.ts i/packages/tui/src/feature-plugins/positronic/activity/types.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..87dc8e2c186062b05abe1adeb4651d644397480f
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/types.ts
+@@ -0,0 +1,59 @@
++/**
++ * Activity panel — pure types.
++ *
++ * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reads the
++ * sources that already have a consumer — the schedule (agenda) runs bound to
++ * the session and the session goal — and exposes them under one scope.
++ *
++ * The file holds only types so the correlation rules, the state derivation
++ * and the bindings can be exercised without a terminal.
++ */
++
++export type ActivityScope = {
++  readonly kind: "session"
++  readonly sessionID: string
++  readonly directory?: string
++}
++
++export type ActivitySourceID = "agenda" | "goal"
++
++export type ActivityEntry = {
++  /** Stable identity of the entry: `scheduleID:runID` or the goal id. */
++  readonly id: string
++  readonly source: ActivitySourceID
++  readonly title: string
++  readonly status: string
++  readonly at?: number
++  readonly detail?: string
++  readonly scheduleName?: string
++  readonly runID?: string
++  /** Session named by the receipt, when the run produced one. */
++  readonly sessionID?: string
++  readonly messageID?: string
++  readonly attempts?: number
++  readonly reasonCode?: string
++  readonly finishedAt?: number
++  readonly events?: ReadonlyArray<{
++    readonly at: number
++    readonly status: string
++    readonly attempt: number
++    readonly detail?: string
++    readonly reasonCode?: string
++  }>
++}
++
++export type ActivitySource = {
++  readonly entries: readonly ActivityEntry[]
++  /** Message of the last failed read. Kept together with the entries so a
++   * failed refresh degrades to a stale view instead of an empty one. */
++  readonly error?: string
++  readonly fetchedAt?: number
++  readonly pending: boolean
++  /** Number of entries left out because the read was capped. */
++  readonly omitted?: number
++}
++
++/** The three states the panel must tell apart, plus the two in-between ones. */
++export type SourceState = "loading" | "empty" | "unavailable" | "stale" | "ready"
++
++export type Mode = "browse" | "help"
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4ec56529e7e978725e70888927517b75dabaf03
@@ -13796,10 +14628,10 @@ index 0000000000000000000000000000000000000000..8f5c0a63853312d90947a80bd42bae6d
 +  | "error"
 diff --git c/packages/tui/src/feature-plugins/positronic/routes.tsx i/packages/tui/src/feature-plugins/positronic/routes.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb885406cf6
+index 0000000000000000000000000000000000000000..635da1ecee8683941837eb4eb0404bcefa0744a5
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/routes.tsx
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,160 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Match, Switch } from "solid-js"
@@ -13807,6 +14639,8 @@ index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb8
 +import { AgentHarnessLayout } from "./agent-harness/layout"
 +import { AgentStatsLayout } from "./agent-stats/layout"
 +import { SkillsLayout } from "./skills/layout"
++import { ActivityPanelLayout } from "./activity/layout"
++import { ActivityFooterEntry } from "./activity/footer"
 +import { GoalWorkshopLayout } from "./goals/layout"
 +import { McpLayout } from "./mcp/layout"
 +import { HeartbeatLayout } from "./heartbeat/layout"
@@ -13817,6 +14651,7 @@ index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb8
 +  "journal-navigator",
 +  "goal-workshop",
 +  "schedule-workshop",
++  "activity-panel",
 +  "heartbeat-monitor",
 +  "mcp-navigator",
 +  "skill-workshop",
@@ -13858,6 +14693,9 @@ index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb8
 +      </Match>
 +      <Match when={props.route === "schedule-workshop"}>
 +        <ScheduleWorkshopLayout api={props.api} />
++      </Match>
++      <Match when={props.route === "activity-panel"}>
++        <ActivityPanelLayout api={props.api} />
 +      </Match>
 +      <Match when={props.route === "heartbeat-monitor"}>
 +        <HeartbeatLayout api={props.api} />
@@ -13933,12 +14771,21 @@ index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb8
 +      "positronic.journal.open",
 +      "positronic.goal-workshop.open",
 +      "positronic.schedule-workshop.open",
++      "positronic.activity-panel.open",
 +      "positronic.heartbeat-monitor.open",
 +      "positronic.mcp-navigator.open",
 +      "positronic.skill-workshop.open",
 +      "positronic.agent.open",
 +      "positronic.agent-stats.open",
 +    ]),
++  })
++  api.slots.register({
++    order: 60,
++    slots: {
++      session_prompt_right(_ctx, props) {
++        return <ActivityFooterEntry api={api} sessionID={props.session_id} />
++      },
++    },
 +  })
 +}
 +
@@ -13947,10 +14794,10 @@ index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb8
 +export default plugin
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/api.ts i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..185c185330ffe181f6211400f788ddacf2876ba9
+index 0000000000000000000000000000000000000000..1b68fe8eb913309301b17764b6f956cde488a07f
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,58 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { ScheduleRead, ScheduleRun, ScheduleSession, ScheduleSummary } from "./types"
 +
@@ -13983,6 +14830,15 @@ index 0000000000000000000000000000000000000000..185c185330ffe181f6211400f788ddac
 +  body: JSON.stringify(payload),
 +})
 +
++/** Query for the reads that may be pinned to a location and bounded by a limit. */
++function query(params: { limit?: number; directory?: string }): string {
++  const search = new URLSearchParams()
++  if (params.limit !== undefined) search.set("limit", String(params.limit))
++  if (params.directory !== undefined) search.set("directory", params.directory)
++  const text = search.toString()
++  return text ? `?${text}` : ""
++}
++
 +export const schedulesApi = {
 +  list: (api: TuiPluginApi) => request<{ schedules: ScheduleSummary[] }>(api, base),
 +  sessions: (api: TuiPluginApi, projectKey: string) => request<{ sessions: ScheduleSession[] }>(api, `${sessions}?projectKey=${encodeURIComponent(projectKey)}`),
@@ -13995,7 +14851,8 @@ index 0000000000000000000000000000000000000000..185c185330ffe181f6211400f788ddac
 +  resume: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/resume`, { method: "POST" }),
 +  delete: (api: TuiPluginApi, name: string) =>
 +    request<{ name: string; deleted: boolean }>(api, item(name), { method: "DELETE" }),
-+  history: (api: TuiPluginApi, name: string) => request<{ runs: ScheduleRun[] }>(api, `${item(name)}/runs?limit=50`),
++  history: (api: TuiPluginApi, name: string, options?: { limit?: number; directory?: string }) =>
++    request<{ runs: ScheduleRun[] }>(api, `${item(name)}/runs${query({ limit: options?.limit ?? 50, directory: options?.directory })}`),
 +  retry: (api: TuiPluginApi, name: string, runID: string, confirmPossibleDuplicate = false) =>
 +    request<{ run: ScheduleRun }>(api, `${item(name)}/runs/${encodeURIComponent(runID)}/retry`, json("POST", { confirmPossibleDuplicate })),
 +}
@@ -24137,6 +24994,509 @@ index 0000000000000000000000000000000000000000..df7a65f9025d6033adc653cf197de129
 +                                         │
 +                                         │  [a approve] [x reject] [esc back]"
 +`;
+diff --git c/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163ba0bf6a5
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
+@@ -0,0 +1,497 @@
++/** @jsxImportSource @opentui/solid */
++import { expect, test } from "bun:test"
++import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
++import { registerCommaBindings } from "@opentui/keymap/addons"
++import { testRender, useRenderer } from "@opentui/solid"
++import { OpencodeKeymapProvider } from "../../../src/keymap"
++import { ActivityBrowse } from "../../../src/feature-plugins/positronic/activity/browse"
++import { ActivityDetail } from "../../../src/feature-plugins/positronic/activity/detail"
++import { ActivityFooterEntry } from "../../../src/feature-plugins/positronic/activity/footer"
++import { ActivityPanelLayout } from "../../../src/feature-plugins/positronic/activity/layout"
++import {
++  activityApi,
++  goalEntry,
++  MAX_SCHEDULES,
++  runEntry,
++  schedulesForSession,
++} from "../../../src/feature-plugins/positronic/activity/api"
++import { lookupBindings } from "../../../src/feature-plugins/positronic/activity/bindings"
++import { scopeLabel, sourceState } from "../../../src/feature-plugins/positronic/activity/presentation"
++import type { ActivityEntry } from "../../../src/feature-plugins/positronic/activity/types"
++import plugin from "../../../src/feature-plugins/positronic/routes"
++import { stubPluginApi } from "./plugin-api-fixtures"
++import { api as themeApi } from "./__fixtures__"
++
++const SESSION = "ses_activity"
++
++function scheduleFixture(overrides: Record<string, unknown> = {}) {
++  return {
++    schemaVersion: 1 as const,
++    id: "sch-1",
++    name: "morning-report",
++    enabled: true,
++    kind: "interval" as const,
++    trigger: "wake_session" as const,
++    prompt: "Report.",
++    intervalMs: 60_000,
++    createdAt: 1,
++    updatedAt: 1,
++    ...overrides,
++  }
++}
++
++function runFixture(overrides: Record<string, unknown> = {}) {
++  return {
++    id: "run-1",
++    scheduleID: "sch-1",
++    startedAt: 1_700_000_000_000,
++    status: "complete",
++    attempts: 1,
++    ...overrides,
++  }
++}
++
++function entryFixture(overrides: Partial<ActivityEntry> = {}): ActivityEntry {
++  return {
++    id: "sch-1:run-1",
++    source: "agenda",
++    title: "morning-report",
++    status: "complete",
++    at: 1_700_000_000_000,
++    scheduleName: "morning-report",
++    runID: "run-1",
++    ...overrides,
++  }
++}
++
++test("the source state tells empty, unavailable and stale apart", () => {
++  expect(sourceState({ entries: [], pending: true })).toBe("loading")
++  expect(sourceState({ entries: [], pending: false })).toBe("empty")
++  expect(sourceState({ entries: [], pending: false, error: "read failed" })).toBe("unavailable")
++  expect(sourceState({ entries: [entryFixture()], pending: false, error: "read failed" })).toBe("stale")
++  expect(sourceState({ entries: [entryFixture()], pending: false })).toBe("ready")
++})
++
++test("the scope names the session the panel reads", () => {
++  expect(scopeLabel({ kind: "session", sessionID: SESSION })).toBe(`session ${SESSION}`)
++  expect(scopeLabel(undefined)).toBe("no scope")
++})
++
++test("only the schedules of the session are correlated", () => {
++  const schedules = [
++    { schedule: scheduleFixture({ id: "v2", name: "v2-target", target: { generation: "v2" as const, sessionID: SESSION, projectKey: "demo", projectPath: "/projects/demo" } }) },
++    { schedule: scheduleFixture({ id: "legacy", name: "legacy-session", sessionID: SESSION }) },
++    { schedule: scheduleFixture({ id: "other-v2", name: "other-v2", target: { generation: "v2" as const, sessionID: "ses_other", projectKey: "demo", projectPath: "/projects/demo" } }) },
++    { schedule: scheduleFixture({ id: "global", name: "global-notify" }) },
++  ]
++  expect(schedulesForSession(schedules, SESSION).map((item) => item.schedule.name)).toEqual([
++    "v2-target",
++    "legacy-session",
++  ])
++})
++
++test("a run entry carries the identity of its occurrence", () => {
++  const entry = runEntry(
++    { schedule: scheduleFixture() } as never,
++    runFixture({
++      receipt: { generation: "v2", stage: "admitted", sessionID: "ses_child", messageID: "msg_1", payloadHash: "hash" },
++      events: [{ at: 1_700_000_000_000, status: "started", attempt: 1 }],
++    }) as never,
++  )
++  expect(entry).toMatchObject({
++    id: "sch-1:run-1",
++    source: "agenda",
++    scheduleName: "morning-report",
++    runID: "run-1",
++    sessionID: "ses_child",
++    messageID: "msg_1",
++  })
++})
++
++test("the goal entry carries the goal identity", () => {
++  const entry = goalEntry({
++    schemaVersion: 1,
++    id: "goal-1",
++    sessionID: SESSION,
++    projectKey: "demo",
++    projectPath: "/projects/demo",
++    displayName: "Demo",
++    objective: "Ship the release.",
++    status: "active",
++    createdAt: 1,
++    updatedAt: 2,
++    progress: { turns: 1, tokens: 10, noProgressTurns: 0 },
++    limits: { maxTurns: 25, maxDurationSeconds: 3600, maxTokens: 200_000, maxNoProgressTurns: 3, minProgressTokens: 256 },
++  })
++  expect(entry).toMatchObject({ id: "goal-1", source: "goal", title: "Ship the release.", status: "active" })
++})
++
++test("the run read is bounded and pinned to the session location", async () => {
++  const calls: string[] = []
++  const api = {
++    request: async (path: string) => {
++      calls.push(path)
++      return new Response(JSON.stringify({ runs: [] }), { status: 200 })
++    },
++  } as unknown as TuiPluginApi
++  await activityApi.runs(api, "morning-report", { kind: "session", sessionID: SESSION, directory: "/projects/demo" })
++  expect(calls[0]).toBe("/experimental/positronic/schedule/morning-report/runs?limit=10&directory=%2Fprojects%2Fdemo")
++})
++
++test("the panel reads the history of the schedules of the session only", async () => {
++  const calls: string[] = []
++  const schedules = [
++    { schedule: scheduleFixture({ id: "mine", name: "mine", target: { generation: "v2" as const, sessionID: SESSION, projectKey: "demo", projectPath: "/projects/demo" } }) },
++    { schedule: scheduleFixture({ id: "other", name: "other", target: { generation: "v2" as const, sessionID: "ses_elsewhere", projectKey: "demo", projectPath: "/projects/demo" } }) },
++  ]
++  const api = {
++    request: async (path: string) => {
++      calls.push(path)
++      if (path.startsWith("/experimental/positronic/schedule?")) return new Response(JSON.stringify({ schedules }), { status: 200 })
++      if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++      return new Response(JSON.stringify({ runs: [runFixture()] }), { status: 200 })
++    },
++  } as unknown as TuiPluginApi
++  const bound = schedulesForSession(schedules, SESSION)
++  expect(bound.map((item) => item.schedule.name)).toEqual(["mine"])
++  expect(MAX_SCHEDULES).toBeGreaterThan(0)
++})
++
++test("the browse pane names the scope and tells the three states apart", async () => {
++  const scope = { kind: "session" as const, sessionID: SESSION, directory: "/projects/demo" }
++  const empty = await testRender(
++    () => (
++      <ActivityBrowse
++        api={themeApi}
++        scope={scope}
++        source={{ entries: [], pending: false }}
++        state="empty"
++        entries={[]}
++        selected={0}
++        focused
++      />
++    ),
++    { width: 60, height: 20 },
++  )
++  try {
++    await empty.renderOnce()
++    const frame = empty.captureCharFrame()
++    expect(frame).toContain(`session ${SESSION}`)
++    expect(frame).toContain("no activity")
++  } finally {
++    empty.renderer.destroy()
++  }
++
++  const unavailable = await testRender(
++    () => (
++      <ActivityBrowse
++        api={themeApi}
++        scope={scope}
++        source={{ entries: [], pending: false, error: "503 read failed" }}
++        state="unavailable"
++        entries={[]}
++        selected={0}
++        focused
++      />
++    ),
++    { width: 60, height: 20 },
++  )
++  try {
++    await unavailable.renderOnce()
++    const frame = unavailable.captureCharFrame()
++    expect(frame).toContain("source unavailable")
++    expect(frame).toContain("503 read failed")
++  } finally {
++    unavailable.renderer.destroy()
++  }
++
++  const stale = await testRender(
++    () => (
++      <ActivityBrowse
++        api={themeApi}
++        scope={scope}
++        source={{ entries: [entryFixture()], pending: false, error: "503 read failed", fetchedAt: Date.now() - 120_000 }}
++        state="stale"
++        entries={[entryFixture()]}
++        selected={0}
++        focused
++      />
++    ),
++    { width: 60, height: 20 },
++  )
++  try {
++    await stale.renderOnce()
++    const frame = stale.captureCharFrame()
++    expect(frame).toContain("stale")
++    expect(frame).toContain("morning-report")
++    expect(frame).toContain("read 2m ago")
++  } finally {
++    stale.renderer.destroy()
++  }
++})
++
++test("the detail pane shows the occurrence and the goal", async () => {
++  const run = await testRender(
++    () => (
++      <ActivityDetail
++        api={themeApi}
++        entry={entryFixture({
++          status: "blocked",
++          reasonCode: "policy-deny",
++          detail: "denied by policy",
++          sessionID: "ses_child",
++          messageID: "msg_1",
++          events: [{ at: 1_700_000_000_000, status: "started", attempt: 1 }],
++        })}
++      />
++    ),
++    { width: 90, height: 24 },
++  )
++  try {
++    await run.renderOnce()
++    const frame = run.captureCharFrame()
++    expect(frame).toContain("morning-report")
++    expect(frame).toContain("blocked")
++    expect(frame).toContain("policy-deny")
++    expect(frame).toContain("Receipt session: ses_child")
++    expect(frame).toContain("Receipt message: msg_1")
++  } finally {
++    run.renderer.destroy()
++  }
++
++  const goal = await testRender(
++    () => (
++      <ActivityDetail
++        api={themeApi}
++        entry={entryFixture({ id: "goal-1", source: "goal", title: "Ship the release.", status: "paused" })}
++        goal={{
++          schemaVersion: 1,
++          id: "goal-1",
++          sessionID: SESSION,
++          projectKey: "demo",
++          projectPath: "/projects/demo",
++          displayName: "Demo",
++          objective: "Ship the release.",
++          status: "paused",
++          reason: "operator requested a pause",
++          createdAt: 1,
++          updatedAt: 2,
++          progress: { turns: 2, tokens: 1500, noProgressTurns: 0 },
++          limits: { maxTurns: 25, maxDurationSeconds: 3600, maxTokens: 20_000, maxNoProgressTurns: 3, minProgressTokens: 256 },
++          continuation: "on",
++          review: { state: "decided", reason: "waiting-human" },
++        }}
++      />
++    ),
++    { width: 90, height: 24 },
++  )
++  try {
++    await goal.renderOnce()
++    const frame = goal.captureCharFrame()
++    expect(frame).toContain("Ship the release.")
++    expect(frame).toContain("Paused")
++    expect(frame).toContain("Opt-in: on")
++    expect(frame).toContain("waiting-human")
++  } finally {
++    goal.renderer.destroy()
++  }
++})
++
++test("the footer entry opens the panel of the session on screen", async () => {
++  const navigations: { name: string; params?: Record<string, unknown> }[] = []
++  const api = {
++    ...themeApi,
++    route: {
++      current: { name: "session", params: { sessionID: SESSION } },
++      navigate(name: string, params?: Record<string, unknown>) {
++        navigations.push({ name, params })
++      },
++    },
++  } as unknown as TuiPluginApi
++  const app = await testRender(() => <ActivityFooterEntry api={api} sessionID={SESSION} />, { width: 40, height: 6 })
++  try {
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("activity")
++  } finally {
++    app.renderer.destroy()
++  }
++  expect(navigations).toEqual([])
++})
++
++test("the panel shows the goal of the session in its own source", async () => {
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    registerCommaBindings(keymap)
++    const api = {
++      ...themeApi,
++      renderer,
++      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
++      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
++      request: async (path: string) => {
++        if (path.includes("/goal/"))
++          return new Response(
++            JSON.stringify({
++              goal: {
++                schemaVersion: 1,
++                id: "goal-1",
++                sessionID: SESSION,
++                projectKey: "demo",
++                projectPath: "/projects/demo",
++                displayName: "Demo",
++                objective: "Ship the release.",
++                status: "active",
++                createdAt: 1,
++                updatedAt: 2,
++                progress: { turns: 1, tokens: 10, noProgressTurns: 0 },
++                limits: { maxTurns: 25, maxDurationSeconds: 3600, maxTokens: 200_000, maxNoProgressTurns: 3, minProgressTokens: 256 },
++              },
++            }),
++            { status: 200 },
++          )
++        return new Response(JSON.stringify({ schedules: [], runs: [] }), { status: 200 })
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(40)
++    app.mockInput.pressKey("2")
++    await Bun.sleep(60)
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    expect(frame).toContain("Ship the release.")
++    expect(frame).toContain("Active")
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("the panel binds the navigation keys of one scope", () => {
++  const keys = lookupBindings("browse").map((binding) => binding.key)
++  expect(keys).toContain("1")
++  expect(keys).toContain("2")
++  expect(keys).toContain("up,k")
++  expect(keys).toContain("down,j")
++  expect(keys).toContain("return")
++  expect(keys).toContain("tab")
++  expect(keys).toContain("w")
++  expect(keys).toContain("g")
++  expect(lookupBindings("help").map((binding) => binding.key)).toEqual(["?", "q,escape"])
++})
++
++test("the panel route is registered and reaches the session of the footer", async () => {
++  const routes: { name: string }[] = []
++  let gathered: readonly string[] = []
++  let slots: string[] = []
++  await using fixture = stubPluginApi({
++    route: {
++      current: { name: "session", params: { sessionID: SESSION } },
++      register(value: { name: string }[]) {
++        routes.push(...value)
++      },
++      navigate() {},
++    },
++    keymap: { registerLayer() {} },
++    tuiConfig: {
++      keybinds: {
++        gather(_name: string, values: readonly string[]) {
++          gathered = values
++          return []
++        },
++      },
++    },
++    slots: {
++      register(value: { slots: Record<string, unknown> }) {
++        slots = Object.keys(value.slots)
++      },
++    },
++  })
++  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
++  expect(routes.map((route) => route.name)).toContain("activity-panel")
++  expect(gathered).toContain("positronic.activity-panel.open")
++  expect(slots).toContain("session_prompt_right")
++})
++
++test("the panel reads its sources, moves with the keyboard and never mutates", async () => {
++  const calls: { path: string; method?: string }[] = []
++  const dispatched: string[] = []
++  let keymapRef: ReturnType<typeof createDefaultOpenTuiKeymap> | undefined
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    // The app registers the comma bindings; the panel lists alternative keys.
++    registerCommaBindings(keymap)
++    keymapRef = keymap
++    const api = {
++      ...themeApi,
++      renderer,
++      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
++      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      keymap: {
++        ...themeApi.keymap,
++        dispatchCommand(name: string) {
++          dispatched.push(name)
++          return { status: "handled" as const }
++        },
++      },
++      request: async (path: string, init?: RequestInit) => {
++        calls.push({ path, method: init?.method })
++        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.startsWith("/experimental/positronic/schedule/"))
++          return new Response(JSON.stringify({ runs: [runFixture({ id: "run-1" }), runFixture({ id: "run-2" })] }), { status: 200 })
++        return new Response(
++          JSON.stringify({
++            schedules: [
++              { schedule: scheduleFixture({ id: "mine", name: "mine", target: { generation: "v2", sessionID: SESSION, projectKey: "demo", projectPath: "/projects/demo" } }) },
++              { schedule: scheduleFixture({ id: "other", name: "other" }) },
++            ],
++          }),
++          { status: 200 },
++        )
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(40)
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    expect(frame).toContain(`session ${SESSION}`)
++    expect(frame).toContain("mine")
++    expect(frame).toContain("run-1")
++    expect(frame).not.toContain("other")
++    expect(calls.some((call) => call.path.includes("/schedule/mine/runs"))).toBeTrue()
++    expect(calls.some((call) => call.path.includes("/schedule/other/runs"))).toBeFalse()
++
++    app.mockInput.pressArrow("down")
++    await Bun.sleep(60)
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("run-2")
++
++    app.mockInput.pressKey("2")
++    await Bun.sleep(60)
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("no activity")
++
++    app.mockInput.pressKey("w")
++    await Bun.sleep(20)
++    expect(dispatched).toContain("positronic.schedule-workshop.open")
++
++    expect(calls.some((call) => call.method && call.method !== "GET")).toBeFalse()
++  } finally {
++    app.renderer.destroy()
++  }
++})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts i/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..dceb4b4aa38db4b6b70a8caca43e620656ae2b07

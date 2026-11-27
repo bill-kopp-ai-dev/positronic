@@ -30,6 +30,15 @@ const json = (method: string, payload: object): RequestInit => ({
   body: JSON.stringify(payload),
 })
 
+/** Query for the reads that may be pinned to a location and bounded by a limit. */
+function query(params: { limit?: number; directory?: string }): string {
+  const search = new URLSearchParams()
+  if (params.limit !== undefined) search.set("limit", String(params.limit))
+  if (params.directory !== undefined) search.set("directory", params.directory)
+  const text = search.toString()
+  return text ? `?${text}` : ""
+}
+
 export const schedulesApi = {
   list: (api: TuiPluginApi) => request<{ schedules: ScheduleSummary[] }>(api, base),
   sessions: (api: TuiPluginApi, projectKey: string) => request<{ sessions: ScheduleSession[] }>(api, `${sessions}?projectKey=${encodeURIComponent(projectKey)}`),
@@ -42,7 +51,8 @@ export const schedulesApi = {
   resume: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/resume`, { method: "POST" }),
   delete: (api: TuiPluginApi, name: string) =>
     request<{ name: string; deleted: boolean }>(api, item(name), { method: "DELETE" }),
-  history: (api: TuiPluginApi, name: string) => request<{ runs: ScheduleRun[] }>(api, `${item(name)}/runs?limit=50`),
+  history: (api: TuiPluginApi, name: string, options?: { limit?: number; directory?: string }) =>
+    request<{ runs: ScheduleRun[] }>(api, `${item(name)}/runs${query({ limit: options?.limit ?? 50, directory: options?.directory })}`),
   retry: (api: TuiPluginApi, name: string, runID: string, confirmPossibleDuplicate = false) =>
     request<{ run: ScheduleRun }>(api, `${item(name)}/runs/${encodeURIComponent(runID)}/retry`, json("POST", { confirmPossibleDuplicate })),
 }
