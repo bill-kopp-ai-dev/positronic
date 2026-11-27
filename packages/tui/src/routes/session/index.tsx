@@ -82,6 +82,7 @@ import { getRevertDiffFiles } from "../../util/revert-diff"
 import { OPENCODE_BASE_MODE, useBindings, useCommandShortcut, useOpencodeKeymap } from "../../keymap"
 import { usePathFormatter } from "../../context/path-format"
 import { LocationProvider } from "../../context/location"
+import { createSessionSubmitHandler } from "./submit-scroll"
 
 addDefaultParsers(parsers.parsers)
 
@@ -428,6 +429,11 @@ export function Session() {
       scroll.scrollTo(scroll.scrollHeight)
     }, 50)
   }
+
+  const onPromptSubmit = createSessionSubmitHandler({
+    preference: () => tuiConfig.session?.submit_scroll,
+    toBottom,
+  })
 
   const local = useLocal()
 
@@ -1321,16 +1327,14 @@ export function Session() {
                     session_id={route.sessionID}
                     visible={visible()}
                     disabled={disabled()}
-                    on_submit={toBottom}
+                    on_submit={onPromptSubmit}
                     ref={bind}
                   >
                     <Prompt
                       visible={visible()}
                       ref={bind}
                       disabled={disabled()}
-                      onSubmit={() => {
-                        toBottom()
-                      }}
+                      onSubmit={onPromptSubmit}
                       sessionID={route.sessionID}
                       right={<pluginRuntime.Slot name="session_prompt_right" session_id={route.sessionID} />}
                     />

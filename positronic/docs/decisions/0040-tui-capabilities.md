@@ -244,3 +244,14 @@ reconcilia a tentativa pendente e então admite a edição com um novo message I
 a limpeza só ocorre quando o snapshot confirmado ainda é o rascunho atual.
 Shell e comandos legados preservam seus fluxos próprios. O Plano 21 registra a
 simulação e os limites da verificação.
+
+## Adendo — rolagem no envio
+
+`tui.session.submit_scroll` aceita `"bottom"` (default compatível) e
+`"keep"`. O callback de submit do compositor normal e o callback exposto ao
+slot `session_prompt` compartilham a mesma decisão: o default solicita o salto
+ao fim; `keep` não o solicita. O `stickyScroll` do transcript continua sendo a
+autoridade para acompanhar conteúdo novo quando já está no fim e conservar a
+âncora quando a leitura está acima dele. Paginação anterior, troca de sessão e
+os comandos explícitos de primeiro/último não usam essa preferência. A prova e
+os limites estão no Plano 21.

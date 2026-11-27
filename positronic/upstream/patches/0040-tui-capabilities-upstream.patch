@@ -1692,6 +1692,31 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
 +  if (status >= 500) return `registry-unavailable: ${status} ${statusText}`
 +  return `${status} ${statusText}`
 +}
+diff --git c/packages/tui/src/config/index.tsx i/packages/tui/src/config/index.tsx
+index bde0bfb0718ad3752d4ae199b1028eb2047a254e..112e67de621354e0a17f2d8eeb52bef0a2c0b9b2 100644
+--- c/packages/tui/src/config/index.tsx
++++ i/packages/tui/src/config/index.tsx
+@@ -58,6 +58,12 @@ export const Prompt = Schema.Struct({
+   }),
+ }).annotate({ description: "Prompt size settings" })
+ 
++export const Session = Schema.Struct({
++  submit_scroll: Schema.optional(Schema.Literals(["bottom", "keep"])).annotate({
++    description: "Jump to the latest message when sending a prompt, or keep the current transcript position",
++  }),
++}).annotate({ description: "Session presentation settings" })
++
+ export const Info = Schema.Struct({
+   $schema: Schema.optional(Schema.String),
+   theme: Schema.optional(Schema.String),
+@@ -67,6 +73,7 @@ export const Info = Schema.Struct({
+   leader_timeout: Schema.optional(LeaderTimeout),
+   attention: Schema.optional(Attention),
+   prompt: Schema.optional(Prompt),
++  session: Schema.optional(Session),
+   scroll_speed: Schema.optional(ScrollSpeed).annotate({ description: "TUI scroll speed" }),
+   scroll_acceleration: Schema.optional(ScrollAcceleration),
+   diff_style: Schema.optional(DiffStyle),
 diff --git c/packages/tui/src/config/keybind.ts i/packages/tui/src/config/keybind.ts
 index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee429df200 100644
 --- c/packages/tui/src/config/keybind.ts
@@ -4913,7 +4938,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..666e99489fccc248e356d0f0688e0f75
        {props.children}
      </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56297c8f93 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59e8cef3df 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
 @@ -73,6 +73,7 @@ import { setPreLayoutSiblingMargin } from "../../util/layout"
@@ -4924,7 +4949,15 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
  import { getScrollAcceleration } from "../../util/scroll"
  import { collapseToolOutput } from "../../util/collapse-tool-output"
  import { usePluginRuntime } from "../../plugin/runtime"
-@@ -311,6 +312,7 @@ export function Session() {
+@@ -81,6 +82,7 @@ import { getRevertDiffFiles } from "../../util/revert-diff"
+ import { OPENCODE_BASE_MODE, useBindings, useCommandShortcut, useOpencodeKeymap } from "../../keymap"
+ import { usePathFormatter } from "../../context/path-format"
+ import { LocationProvider } from "../../context/location"
++import { createSessionSubmitHandler } from "./submit-scroll"
+ 
+ addDefaultParsers(parsers.parsers)
+ 
+@@ -311,6 +313,7 @@ export function Session() {
        }
        editor.reconnect(result.data.directory)
        await sync.session.sync(sessionID)
@@ -4932,7 +4965,19 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
        if (route.sessionID === sessionID && scroll) scroll.scrollBy(100_000)
      })().catch((error) => {
        if (route.sessionID !== sessionID) return
-@@ -813,7 +815,8 @@ export function Session() {
+@@ -427,6 +430,11 @@ export function Session() {
+     }, 50)
+   }
+ 
++  const onPromptSubmit = createSessionSubmitHandler({
++    preference: () => tuiConfig.session?.submit_scroll,
++    toBottom,
++  })
++
+   const local = useLocal()
+ 
+   function enterChild(sessionID: string) {
+@@ -813,7 +821,8 @@ export function Session() {
        value: "session.first",
        category: "Session",
        hidden: true,
@@ -4942,7 +4987,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
          scroll.scrollTo(0)
          dialog.clear()
        },
-@@ -982,7 +985,7 @@ export function Session() {
+@@ -982,7 +991,7 @@ export function Session() {
  
            if (options.openWithoutSaving) {
              // Just open in editor without saving
@@ -4951,7 +4996,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
                renderer,
                value: transcript,
                cwd:
-@@ -990,6 +993,7 @@ export function Session() {
+@@ -990,6 +999,7 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -4959,7 +5004,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
            } else {
              const exportDir = paths.cwd
              const filename = options.filename.trim()
-@@ -1006,8 +1010,9 @@ export function Session() {
+@@ -1006,8 +1016,9 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -4971,7 +5016,26 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
-@@ -1466,6 +1471,19 @@ function UserMessage(props: {
+@@ -1316,16 +1327,14 @@ export function Session() {
+                     session_id={route.sessionID}
+                     visible={visible()}
+                     disabled={disabled()}
+-                    on_submit={toBottom}
++                    on_submit={onPromptSubmit}
+                     ref={bind}
+                   >
+                     <Prompt
+                       visible={visible()}
+                       ref={bind}
+                       disabled={disabled()}
+-                      onSubmit={() => {
+-                        toBottom()
+-                      }}
++                      onSubmit={onPromptSubmit}
+                       sessionID={route.sessionID}
+                       right={<pluginRuntime.Slot name="session_prompt_right" session_id={route.sessionID} />}
+                     />
+@@ -1466,6 +1475,19 @@ function UserMessage(props: {
    )
  }
  
@@ -4991,7 +5055,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
  function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean }) {
    const ctx = use()
    const local = useLocal()
-@@ -1483,7 +1501,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+@@ -1483,7 +1505,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
      if (!props.message.time.completed) return 0
      const user = messages().find((x) => x.role === "user" && x.id === props.message.parentID)
      if (!user || !user.time) return 0
@@ -5008,7 +5072,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
    })
  
    const childShortcut = useCommandShortcut("session.child.first")
-@@ -1564,6 +1590,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+@@ -1564,6 +1594,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                <Show when={duration()}>
                  <span style={{ fg: theme.textMuted }}> · {Locale.duration(duration())}</span>
                </Show>
@@ -5018,7 +5082,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
                <Show when={props.message.error?.name === "MessageAbortedError"}>
                  <span style={{ fg: theme.textMuted }}> · interrupted</span>
                </Show>
-@@ -1586,6 +1615,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
+@@ -1586,6 +1619,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
  function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: AssistantMessage }) {
    const { theme } = useTheme()
    const ctx = use()
@@ -5026,7 +5090,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
    // Collapsed by default in hide mode: a single line throughout, so the
    // layout never shifts. Click to open the full markdown block, click to close.
    const [expanded, setExpanded] = createSignal(false)
-@@ -1604,7 +1634,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1604,7 +1638,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
      return end === undefined ? 0 : Math.max(0, end - props.part.time.start)
    })
    const summary = createMemo(() => reasoningSummary(content()))
@@ -5035,7 +5099,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
  
    const toggle = () => {
      if (!inMinimal() || opaque()) return
-@@ -1632,10 +1662,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1632,10 +1666,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
          </box>
          <Show when={!opaque() && (!inMinimal() || expanded()) && summary().body}>
            <box paddingLeft={inMinimal() ? 2 : 0} marginTop={1}>
@@ -5048,7 +5112,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
                syntaxStyle={syntax()}
                content={summary().body}
                conceal={ctx.conceal()}
-@@ -1685,16 +1713,16 @@ function ReasoningHeader(props: {
+@@ -1685,16 +1717,16 @@ function ReasoningHeader(props: {
  
  function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
    const ctx = use()
@@ -5071,7 +5135,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56
            conceal={ctx.conceal()}
            fg={theme.markdownText}
            bg={theme.background}
-@@ -2220,7 +2248,7 @@ function Task(props: ToolProps) {
+@@ -2220,7 +2252,7 @@ function Task(props: ToolProps) {
  
    onMount(() => {
      const sessionID = stringValue(props.metadata.sessionId)
@@ -6734,10 +6798,34 @@ index 977904799504cb9eeccdfef572003a0cb0285973..cde81b1f5f542f4d0780641074aacc9d
      expect(
        await loadDialogSessionList({
 diff --git c/packages/tui/test/config.test.tsx i/packages/tui/test/config.test.tsx
-index 37fc0033e56103b08e26db853fac522347a5c938..2929e04c86614bd1de8b6383cbccc7208f343320 100644
+index 37fc0033e56103b08e26db853fac522347a5c938..e57f77509f92abdf224046ff813cfb924a6eeed1 100644
 --- c/packages/tui/test/config.test.tsx
 +++ i/packages/tui/test/config.test.tsx
-@@ -63,6 +63,8 @@ test("resolves host-neutral defaults", () => {
+@@ -29,6 +29,7 @@ test("validates config constraints", () => {
+       leader_timeout: 250,
+       attention: { volume: 1, sounds: { done: "done.wav" } },
+       prompt: { max_height: 10, max_width: "auto" },
++      session: { submit_scroll: "keep" },
+       scroll_speed: 0.001,
+       diff_style: "stacked",
+       cursor: { blinking: false },
+@@ -38,6 +39,7 @@ test("validates config constraints", () => {
+     leader_timeout: 250,
+     attention: { volume: 1 },
+     diff_style: "stacked",
++    session: { submit_scroll: "keep" },
+     cursor: { blinking: false },
+   })
+   expect(() => decodeInfo({ leader_timeout: 0 })).toThrow()
+@@ -45,6 +47,7 @@ test("validates config constraints", () => {
+   expect(() => decodeInfo({ prompt: { max_width: 0 } })).toThrow()
+   expect(() => decodeInfo({ scroll_speed: 0 })).toThrow()
+   expect(() => decodeInfo({ cursor: { style: "beam" } })).toThrow()
++  expect(() => decodeInfo({ session: { submit_scroll: "always" } })).toThrow()
+   expect(decodeInfo({ attention: { sounds: { unknown: "sound.wav" } } })).toEqual({ attention: { sounds: {} } })
+ })
+ 
+@@ -63,6 +66,8 @@ test("resolves host-neutral defaults", () => {
    expect(config.mouse).toBe(true)
    expect(config.keybinds.has("terminal.suspend")).toBe(true)
    expect(config.keybinds.has("session.list")).toBe(true)

@@ -74,11 +74,26 @@ integrada da Fase 2 permanece separada.
 
 ### Fase 4 — Rolagem no envio e no streaming
 
-- [ ] Adicionar preferência de rolagem ao enviar na sessão aberta. Manter o salto ao fim como padrão. Com `keep`, conservar a âncora durante o envio e o streaming quando a leitura estiver acima do fim e seguir o fluxo quando já estiver no fim. Cobrir o `on_submit` do slot `session_prompt` e o `onSubmit` do compositor padrão. Conferir a interação com `stickyScroll`, carregamento de páginas anteriores, troca de sessão e salto explícito para o fim.
+- [x] Adicionar preferência de rolagem ao enviar na sessão aberta. Manter o salto ao fim como padrão. Com `keep`, conservar a âncora durante o envio e o streaming quando a leitura estiver acima do fim e seguir o fluxo quando já estiver no fim. Cobrir o `on_submit` do slot `session_prompt` e o `onSubmit` do compositor padrão. Conferir a interação com `stickyScroll`, carregamento de páginas anteriores, troca de sessão e salto explícito para o fim.
 
 **Critérios de conclusão**
 
-- [ ] Comparar o comportamento padrão e `keep` acima do fim e no fim do histórico, com o compositor padrão e com o slot.
+- [x] Comparar o comportamento padrão e `keep` acima do fim e no fim do histórico, com o compositor padrão e com o slot.
+
+Execução no checkout sobre `791d7e5ef0`, com Bun 1.4.2: a nova preferência
+`tui.session.submit_scroll` aceita `bottom` (default) e `keep`. Os callbacks
+do compositor normal e do slot `session_prompt` usam o mesmo handler. A
+fixture de scrollbox compara ambos os caminhos: o default salta e permanece no
+fim durante conteúdo novo; `keep` conserva uma âncora acima do fim durante o
+streaming e continua seguindo o conteúdo quando já está no fim. Inspeção do
+fluxo confirma que `stickyScroll` preserva essa distinção, enquanto paginação
+anterior, troca de sessão e o comando explícito de último continuam com seus
+saltos próprios, independentes da preferência. `bun test
+test/routes/session-submit-scroll.test.tsx test/config.test.tsx` (13 testes),
+`bun typecheck`, verificação do catálogo e `bun run check:arch` passaram em
+`packages/tui`. Não houve instalação nem smoke contra `opencode serve`; a
+fixture integrada de payload da Fase 2 permanece pendente e não bloqueia esta
+fase.
 
 [Chat](../../../packages/tui/src/routes/session/index.tsx) · [Sync e permissões](../../../packages/tui/src/context/sync.tsx) · [Seletor de sessões](../../../packages/tui/src/component/dialog-session-list.tsx) · [PR #64343](https://github.com/anomalyco/opencode/pull/64343) · [PR #62262](https://github.com/anomalyco/opencode/pull/62262)
 
