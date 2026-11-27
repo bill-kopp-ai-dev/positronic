@@ -83,6 +83,7 @@ import { OPENCODE_BASE_MODE, useBindings, useCommandShortcut, useOpencodeKeymap 
 import { usePathFormatter } from "../../context/path-format"
 import { LocationProvider } from "../../context/location"
 import { createSessionSubmitHandler } from "./submit-scroll"
+import { permissionSessionIDs, sessionPermissions } from "./permissions"
 
 addDefaultParsers(parsers.parsers)
 
@@ -231,16 +232,16 @@ export function Session() {
         )
       : [],
   )
-  const permissions = createMemo(() => {
-    if (session()?.parentID) return []
-    return children().flatMap((x) => sync.data.permission[x.id] ?? [])
-  })
+  const permissionIDs = createMemo(() => permissionSessionIDs(session(), sync.data.session))
+  const permissions = createMemo(() => sessionPermissions(session(), sync.data.session, sync.data.permission))
   const questions = createMemo(() => {
     if (session()?.parentID) return []
     return children().flatMap((x) => sync.data.question[x.id] ?? [])
   })
   const visible = createMemo(() => !session()?.parentID && permissions().length === 0 && questions().length === 0)
   const disabled = createMemo(() => permissions().length > 0 || questions().length > 0)
+
+  createEffect(on(permissionIDs, (sessionIDs) => void sync.permission.refresh(sessionIDs), { defer: true }))
 
   const pending = createMemo(() => {
     const completed = messages().findLastIndex((message) => message.role === "assistant" && message.time.completed)
@@ -1309,6 +1310,7 @@ export function Session() {
                   <PermissionPrompt
                     request={permissions()[0]}
                     directory={sync.session.get(permissions()[0].sessionID)?.directory}
+                    workspace={sync.permission.scope(permissions()[0])?.workspace}
                   />
                 </Show>
                 <Show when={permissions().length === 0 && questions().length > 0}>

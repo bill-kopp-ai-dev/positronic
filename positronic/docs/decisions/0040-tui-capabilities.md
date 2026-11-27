@@ -255,3 +255,15 @@ autoridade para acompanhar conteúdo novo quando já está no fim e conservar a
 âncora quando a leitura está acima dele. Paginação anterior, troca de sessão e
 os comandos explícitos de primeiro/último não usam essa preferência. A prova e
 os limites estão no Plano 21.
+
+## Adendo — permissões de sessões filhas
+
+A rota de uma filha exibe seus próprios pedidos de permissão; a raiz agrega
+somente ela e as filhas diretas conhecidas. Na abertura ou reconexão, a TUI
+consulta a lista legada pendente e a lista V2 por sessão relevante. A leitura
+guarda a geração observada por sessão e não substitui estado alterado por um
+evento posterior, portanto uma resposta recebida de outra TUI não é
+ressuscitada por uma resposta HTTP atrasada. Eventos preservam o escopo de
+diretório/workspace para a resposta legada. Perguntas continuam abaixo das
+permissões e o rodapé da filha permanece montado após a resolução. A evidência
+e os limites estão no Plano 21.

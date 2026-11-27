@@ -174,6 +174,29 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
   return { info: info as unknown as Message, parts }
 }
 
+function adaptV2Permission(input: {
+  id: string
+  sessionID: string
+  action: string
+  resources?: string[]
+  save?: string[]
+  metadata?: Record<string, unknown>
+  source?: { type: string; messageID?: string; callID?: string }
+}): PermissionRequest {
+  return {
+    id: input.id,
+    sessionID: input.sessionID,
+    permission: input.action,
+    patterns: input.resources ?? [],
+    always: input.save ?? [],
+    metadata: input.metadata ?? {},
+    tool:
+      input.source?.type === "tool" && input.source.messageID && input.source.callID
+        ? { messageID: input.source.messageID, callID: input.source.callID }
+        : undefined,
+  }
+}
+
 function modelRecord(value: unknown) {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {}
 }
@@ -392,6 +415,9 @@ export const {
     const previousLegacyCursor = new Map<string, string>()
     const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
     const sessionRevisions = new Map<string, number>()
+    const permissionRevisions = new Map<string, number>()
+    const permissionRefreshes = new Map<string, Promise<void>>()
+    const permissionScopes = new Map<string, { directory: string; workspace: string | undefined; generation: number }>()
     const [listDirectory, setListDirectory] = createSignal<string | undefined>()
     const [loadedDirectory, setLoadedDirectory] = createSignal<string | undefined>()
     let sessionListCache:
@@ -410,6 +436,11 @@ export const {
     let bootstrapRevision = 0
     const markSessionChanged = (sessionID: string) => {
       sessionRevisions.set(sessionID, (sessionRevisions.get(sessionID) ?? 0) + 1)
+    }
+    const permissionKey = (request: Pick<PermissionRequest, "id" | "sessionID">) => `${request.sessionID}:${request.id}`
+    const markPermissionChanged = (sessionID: string) => {
+      permissionRevisions.set(sessionID, (permissionRevisions.get(sessionID) ?? 0) + 1)
+      return permissionRevisions.get(sessionID)!
     }
     const touchMessage = (sessionID: string, messageID: string) => {
       hydratingSessions.get(sessionID)?.messages.add(messageID)
@@ -613,6 +644,8 @@ export const {
         return
       }
       const requests = store.permission[request.sessionID]
+      const generation = markPermissionChanged(request.sessionID)
+      permissionScopes.set(permissionKey(request), { directory, workspace, generation })
       if (!requests) {
         setStore("permission", request.sessionID, [request])
         return
@@ -631,6 +664,34 @@ export const {
       )
     }
 
+    function refreshPermissions(sessionIDs: string[]) {
+      const targets = [...new Set(sessionIDs)]
+      if (targets.length === 0) return Promise.resolve()
+      const key = targets.toSorted().join(",")
+      const pending = permissionRefreshes.get(key)
+      if (pending) return pending
+      const revisions = new Map(targets.map((sessionID) => [sessionID, permissionRevisions.get(sessionID) ?? 0]))
+      const task = Promise.all([
+        sdk.client.permission.list(undefined, { throwOnError: true }),
+        ...targets.map((sessionID) => sdk.client.v2.session.permission.list({ sessionID }, { throwOnError: true })),
+      ])
+        .then(([legacy, ...v2]) => {
+          for (const [index, sessionID] of targets.entries()) {
+            if ((permissionRevisions.get(sessionID) ?? 0) !== revisions.get(sessionID)) continue
+            const requests = [
+              ...(legacy.data ?? []).filter((request) => request.sessionID === sessionID),
+              ...(v2[index].data?.data ?? []).map(adaptV2Permission),
+            ].toSorted((a, b) => a.id.localeCompare(b.id))
+            setStore("permission", sessionID, reconcile(requests))
+          }
+        })
+        .finally(() => {
+          if (permissionRefreshes.get(key) === task) permissionRefreshes.delete(key)
+        })
+      permissionRefreshes.set(key, task)
+      return task
+    }
+
     event.subscribe((event, { directory, workspace }) => {
       switch (event.type) {
         case "server.instance.disposed":
@@ -642,6 +703,8 @@ export const {
           if (!requests) break
           const match = search(requests, event.properties.requestID, (r) => r.id)
           if (!match.found) break
+          markPermissionChanged(event.properties.sessionID)
+          permissionScopes.delete(`${event.properties.sessionID}:${event.properties.requestID}`)
           setStore(
             "permission",
             event.properties.sessionID,
@@ -1426,6 +1489,14 @@ export const {
           if (v2Response?.data.cursor?.next) previousV2Cursor.set(sessionID, v2Response.data.cursor.next)
           else previousV2Cursor.delete(sessionID)
           return true
+        },
+      },
+      permission: {
+        refresh(sessionIDs: string[]) {
+          return refreshPermissions(sessionIDs)
+        },
+        scope(request: PermissionRequest) {
+          return permissionScopes.get(permissionKey(request))
         },
       },
       bootstrap,

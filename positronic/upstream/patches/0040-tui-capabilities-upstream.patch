@@ -2527,7 +2527,7 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a75dfd1eca 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..2789c53ef123be9629699a8864beea12a7eb5e44 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
 @@ -4,6 +4,7 @@ import type {
@@ -2612,7 +2612,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
  function search<T>(items: T[], target: string, key: (item: T) => string) {
    let left = 0
    let right = items.length - 1
-@@ -55,8 +107,192 @@ function compareMessage(a: Message, b: Message) {
+@@ -55,8 +107,215 @@ function compareMessage(a: Message, b: Message) {
    return a.time.created - b.time.created || a.id.localeCompare(b.id)
  }
  
@@ -2681,6 +2681,29 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
 +    }
 +  }
 +  return { info: info as unknown as Message, parts }
++}
++
++function adaptV2Permission(input: {
++  id: string
++  sessionID: string
++  action: string
++  resources?: string[]
++  save?: string[]
++  metadata?: Record<string, unknown>
++  source?: { type: string; messageID?: string; callID?: string }
++}): PermissionRequest {
++  return {
++    id: input.id,
++    sessionID: input.sessionID,
++    permission: input.action,
++    patterns: input.resources ?? [],
++    always: input.save ?? [],
++    metadata: input.metadata ?? {},
++    tool:
++      input.source?.type === "tool" && input.source.messageID && input.source.callID
++        ? { messageID: input.source.messageID, callID: input.source.callID }
++        : undefined,
++  }
 +}
 +
 +function modelRecord(value: unknown) {
@@ -2805,7 +2828,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
  export const {
    context: SyncContext,
    use: useSync,
-@@ -148,8 +384,33 @@ export const {
+@@ -148,8 +407,41 @@ export const {
      const sdk = useSDK()
  
      const fullSyncedSessions = new Set<string>()
@@ -2817,6 +2840,9 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
 +    const previousLegacyCursor = new Map<string, string>()
      const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
 +    const sessionRevisions = new Map<string, number>()
++    const permissionRevisions = new Map<string, number>()
++    const permissionRefreshes = new Map<string, Promise<void>>()
++    const permissionScopes = new Map<string, { directory: string; workspace: string | undefined; generation: number }>()
 +    const [listDirectory, setListDirectory] = createSignal<string | undefined>()
 +    const [loadedDirectory, setLoadedDirectory] = createSignal<string | undefined>()
 +    let sessionListCache:
@@ -2836,10 +2862,15 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
 +    const markSessionChanged = (sessionID: string) => {
 +      sessionRevisions.set(sessionID, (sessionRevisions.get(sessionID) ?? 0) + 1)
 +    }
++    const permissionKey = (request: Pick<PermissionRequest, "id" | "sessionID">) => `${request.sessionID}:${request.id}`
++    const markPermissionChanged = (sessionID: string) => {
++      permissionRevisions.set(sessionID, (permissionRevisions.get(sessionID) ?? 0) + 1)
++      return permissionRevisions.get(sessionID)!
++    }
      const touchMessage = (sessionID: string, messageID: string) => {
        hydratingSessions.get(sessionID)?.messages.add(messageID)
      }
-@@ -157,7 +418,74 @@ export const {
+@@ -157,7 +449,74 @@ export const {
        hydratingSessions.get(sessionID)?.parts.add(partID)
      }
  
@@ -2915,7 +2946,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
        if (!kv.get("session_directory_filter_enabled", true)) return { scope: "project" }
        if (!project.data.instance.path.worktree || !project.data.instance.path.directory) return { scope: "project" }
        return {
-@@ -167,17 +495,148 @@ export const {
+@@ -167,22 +526,185 @@ export const {
        }
      }
  
@@ -3039,6 +3070,8 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
 +        return
 +      }
 +      const requests = store.permission[request.sessionID]
++      const generation = markPermissionChanged(request.sessionID)
++      permissionScopes.set(permissionKey(request), { directory, workspace, generation })
 +      if (!requests) {
 +        setStore("permission", request.sessionID, [request])
 +        return
@@ -3057,6 +3090,34 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
 +      )
 +    }
 +
++    function refreshPermissions(sessionIDs: string[]) {
++      const targets = [...new Set(sessionIDs)]
++      if (targets.length === 0) return Promise.resolve()
++      const key = targets.toSorted().join(",")
++      const pending = permissionRefreshes.get(key)
++      if (pending) return pending
++      const revisions = new Map(targets.map((sessionID) => [sessionID, permissionRevisions.get(sessionID) ?? 0]))
++      const task = Promise.all([
++        sdk.client.permission.list(undefined, { throwOnError: true }),
++        ...targets.map((sessionID) => sdk.client.v2.session.permission.list({ sessionID }, { throwOnError: true })),
++      ])
++        .then(([legacy, ...v2]) => {
++          for (const [index, sessionID] of targets.entries()) {
++            if ((permissionRevisions.get(sessionID) ?? 0) !== revisions.get(sessionID)) continue
++            const requests = [
++              ...(legacy.data ?? []).filter((request) => request.sessionID === sessionID),
++              ...(v2[index].data?.data ?? []).map(adaptV2Permission),
++            ].toSorted((a, b) => a.id.localeCompare(b.id))
++            setStore("permission", sessionID, reconcile(requests))
++          }
++        })
++        .finally(() => {
++          if (permissionRefreshes.get(key) === task) permissionRefreshes.delete(key)
++        })
++      permissionRefreshes.set(key, task)
++      return task
++    }
++
      event.subscribe((event, { directory, workspace }) => {
        switch (event.type) {
          case "server.instance.disposed":
@@ -3066,7 +3127,14 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
          case "permission.replied": {
            const requests = store.permission[event.properties.sessionID]
            if (!requests) break
-@@ -193,37 +652,32 @@ export const {
+           const match = search(requests, event.properties.requestID, (r) => r.id)
+           if (!match.found) break
++          markPermissionChanged(event.properties.sessionID)
++          permissionScopes.delete(`${event.properties.sessionID}:${event.properties.requestID}`)
+           setStore(
+             "permission",
+             event.properties.sessionID,
+@@ -193,37 +715,32 @@ export const {
            break
          }
  
@@ -3126,7 +3194,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
          case "question.replied":
          case "question.rejected": {
            const requests = store.question[event.properties.sessionID]
-@@ -267,10 +721,12 @@ export const {
+@@ -267,10 +784,12 @@ export const {
            break
  
          case "session.diff":
@@ -3139,7 +3207,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
            const result = search(store.session, event.properties.info.id, (s) => s.id)
            if (result.found) {
              setStore(
-@@ -283,6 +739,7 @@ export const {
+@@ -283,6 +802,7 @@ export const {
            break
          }
          case "session.updated": {
@@ -3147,7 +3215,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
            const result = search(store.session, event.properties.info.id, (s) => s.id)
            if (result.found) {
              setStore("session", result.index, reconcile(event.properties.info))
-@@ -298,6 +755,7 @@ export const {
+@@ -298,6 +818,7 @@ export const {
          }
  
          case "session.next.moved": {
@@ -3155,7 +3223,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
            const result = search(store.session, event.properties.sessionID, (s) => s.id)
            if (!result.found) break
            setStore(
-@@ -313,49 +771,234 @@ export const {
+@@ -313,49 +834,234 @@ export const {
            break
          }
  
@@ -3427,7 +3495,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
            break
          }
          case "message.removed": {
-@@ -374,24 +1017,7 @@ export const {
+@@ -374,24 +1080,7 @@ export const {
            break
          }
          case "message.part.updated": {
@@ -3453,7 +3521,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
            break
          }
  
-@@ -431,14 +1057,18 @@ export const {
+@@ -431,14 +1120,18 @@ export const {
          }
  
          case "lsp.updated": {
@@ -3475,7 +3543,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
            }
            break
          }
-@@ -450,105 +1080,62 @@ export const {
+@@ -450,105 +1143,62 @@ export const {
  
      async function bootstrap(input: { fatal?: boolean } = {}) {
        const fatal = input.fatal ?? true
@@ -3625,7 +3693,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
      }
  
      onMount(() => {
-@@ -558,6 +1145,84 @@ export const {
+@@ -558,6 +1208,84 @@ export const {
      const result = {
        data: store,
        set: setStore,
@@ -3710,7 +3778,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
        get status() {
          return store.status
        },
-@@ -577,9 +1242,19 @@ export const {
+@@ -577,9 +1305,19 @@ export const {
          query() {
            return sessionListQuery()
          },
@@ -3732,7 +3800,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
          },
          status(sessionID: string) {
            const session = result.session.get(sessionID)
-@@ -597,21 +1272,50 @@ export const {
+@@ -597,21 +1335,50 @@ export const {
            if (syncing) return syncing
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
@@ -3790,7 +3858,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -622,10 +1326,10 @@ export const {
+@@ -622,10 +1389,10 @@ export const {
                    ),
                  )
                  infos.sort(compareMessage)
@@ -3804,7 +3872,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,9 +1358,13 @@ export const {
+@@ -654,9 +1421,13 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
@@ -3819,7 +3887,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
              fullSyncedSessions.add(sessionID)
            })().finally(() => {
              syncingSessions.delete(sessionID)
-@@ -665,6 +1373,60 @@ export const {
+@@ -665,6 +1436,68 @@ export const {
            syncingSessions.set(sessionID, task)
            return task
          },
@@ -3876,6 +3944,14 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
 +          if (v2Response?.data.cursor?.next) previousV2Cursor.set(sessionID, v2Response.data.cursor.next)
 +          else previousV2Cursor.delete(sessionID)
 +          return true
++        },
++      },
++      permission: {
++        refresh(sessionIDs: string[]) {
++          return refreshPermissions(sessionIDs)
++        },
++        scope(request: PermissionRequest) {
++          return permissionScopes.get(permissionKey(request))
 +        },
        },
        bootstrap,
@@ -4938,7 +5014,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..666e99489fccc248e356d0f0688e0f75
        {props.children}
      </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59e8cef3df 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fdb9b0ba5f 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
 @@ -73,6 +73,7 @@ import { setPreLayoutSiblingMargin } from "../../util/layout"
@@ -4949,15 +5025,38 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
  import { getScrollAcceleration } from "../../util/scroll"
  import { collapseToolOutput } from "../../util/collapse-tool-output"
  import { usePluginRuntime } from "../../plugin/runtime"
-@@ -81,6 +82,7 @@ import { getRevertDiffFiles } from "../../util/revert-diff"
+@@ -81,6 +82,8 @@ import { getRevertDiffFiles } from "../../util/revert-diff"
  import { OPENCODE_BASE_MODE, useBindings, useCommandShortcut, useOpencodeKeymap } from "../../keymap"
  import { usePathFormatter } from "../../context/path-format"
  import { LocationProvider } from "../../context/location"
 +import { createSessionSubmitHandler } from "./submit-scroll"
++import { permissionSessionIDs, sessionPermissions } from "./permissions"
  
  addDefaultParsers(parsers.parsers)
  
-@@ -311,6 +313,7 @@ export function Session() {
+@@ -229,10 +232,8 @@ export function Session() {
+         )
+       : [],
+   )
+-  const permissions = createMemo(() => {
+-    if (session()?.parentID) return []
+-    return children().flatMap((x) => sync.data.permission[x.id] ?? [])
+-  })
++  const permissionIDs = createMemo(() => permissionSessionIDs(session(), sync.data.session))
++  const permissions = createMemo(() => sessionPermissions(session(), sync.data.session, sync.data.permission))
+   const questions = createMemo(() => {
+     if (session()?.parentID) return []
+     return children().flatMap((x) => sync.data.question[x.id] ?? [])
+@@ -240,6 +241,8 @@ export function Session() {
+   const visible = createMemo(() => !session()?.parentID && permissions().length === 0 && questions().length === 0)
+   const disabled = createMemo(() => permissions().length > 0 || questions().length > 0)
+ 
++  createEffect(on(permissionIDs, (sessionIDs) => void sync.permission.refresh(sessionIDs), { defer: true }))
++
+   const pending = createMemo(() => {
+     const completed = messages().findLastIndex((message) => message.role === "assistant" && message.time.completed)
+     const pending = messages().findLastIndex(
+@@ -311,6 +314,7 @@ export function Session() {
        }
        editor.reconnect(result.data.directory)
        await sync.session.sync(sessionID)
@@ -4965,7 +5064,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
        if (route.sessionID === sessionID && scroll) scroll.scrollBy(100_000)
      })().catch((error) => {
        if (route.sessionID !== sessionID) return
-@@ -427,6 +430,11 @@ export function Session() {
+@@ -427,6 +431,11 @@ export function Session() {
      }, 50)
    }
  
@@ -4977,7 +5076,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
    const local = useLocal()
  
    function enterChild(sessionID: string) {
-@@ -813,7 +821,8 @@ export function Session() {
+@@ -813,7 +822,8 @@ export function Session() {
        value: "session.first",
        category: "Session",
        hidden: true,
@@ -4987,7 +5086,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
          scroll.scrollTo(0)
          dialog.clear()
        },
-@@ -982,7 +991,7 @@ export function Session() {
+@@ -982,7 +992,7 @@ export function Session() {
  
            if (options.openWithoutSaving) {
              // Just open in editor without saving
@@ -4996,7 +5095,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
                renderer,
                value: transcript,
                cwd:
-@@ -990,6 +999,7 @@ export function Session() {
+@@ -990,6 +1000,7 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -5004,7 +5103,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
            } else {
              const exportDir = paths.cwd
              const filename = options.filename.trim()
-@@ -1006,8 +1016,9 @@ export function Session() {
+@@ -1006,8 +1017,9 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -5016,7 +5115,15 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
-@@ -1316,16 +1327,14 @@ export function Session() {
+@@ -1298,6 +1310,7 @@ export function Session() {
+                   <PermissionPrompt
+                     request={permissions()[0]}
+                     directory={sync.session.get(permissions()[0].sessionID)?.directory}
++                    workspace={sync.permission.scope(permissions()[0])?.workspace}
+                   />
+                 </Show>
+                 <Show when={permissions().length === 0 && questions().length > 0}>
+@@ -1316,16 +1329,14 @@ export function Session() {
                      session_id={route.sessionID}
                      visible={visible()}
                      disabled={disabled()}
@@ -5035,7 +5142,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
                        sessionID={route.sessionID}
                        right={<pluginRuntime.Slot name="session_prompt_right" session_id={route.sessionID} />}
                      />
-@@ -1466,6 +1475,19 @@ function UserMessage(props: {
+@@ -1466,6 +1477,19 @@ function UserMessage(props: {
    )
  }
  
@@ -5055,7 +5162,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
  function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean }) {
    const ctx = use()
    const local = useLocal()
-@@ -1483,7 +1505,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+@@ -1483,7 +1507,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
      if (!props.message.time.completed) return 0
      const user = messages().find((x) => x.role === "user" && x.id === props.message.parentID)
      if (!user || !user.time) return 0
@@ -5072,7 +5179,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
    })
  
    const childShortcut = useCommandShortcut("session.child.first")
-@@ -1564,6 +1594,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+@@ -1564,6 +1596,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                <Show when={duration()}>
                  <span style={{ fg: theme.textMuted }}> · {Locale.duration(duration())}</span>
                </Show>
@@ -5082,7 +5189,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
                <Show when={props.message.error?.name === "MessageAbortedError"}>
                  <span style={{ fg: theme.textMuted }}> · interrupted</span>
                </Show>
-@@ -1586,6 +1619,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
+@@ -1586,6 +1621,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
  function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: AssistantMessage }) {
    const { theme } = useTheme()
    const ctx = use()
@@ -5090,7 +5197,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
    // Collapsed by default in hide mode: a single line throughout, so the
    // layout never shifts. Click to open the full markdown block, click to close.
    const [expanded, setExpanded] = createSignal(false)
-@@ -1604,7 +1638,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1604,7 +1640,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
      return end === undefined ? 0 : Math.max(0, end - props.part.time.start)
    })
    const summary = createMemo(() => reasoningSummary(content()))
@@ -5099,7 +5206,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
  
    const toggle = () => {
      if (!inMinimal() || opaque()) return
-@@ -1632,10 +1666,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1632,10 +1668,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
          </box>
          <Show when={!opaque() && (!inMinimal() || expanded()) && summary().body}>
            <box paddingLeft={inMinimal() ? 2 : 0} marginTop={1}>
@@ -5112,7 +5219,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
                syntaxStyle={syntax()}
                content={summary().body}
                conceal={ctx.conceal()}
-@@ -1685,16 +1717,16 @@ function ReasoningHeader(props: {
+@@ -1685,16 +1719,16 @@ function ReasoningHeader(props: {
  
  function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
    const ctx = use()
@@ -5135,7 +5242,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
            conceal={ctx.conceal()}
            fg={theme.markdownText}
            bg={theme.background}
-@@ -2220,7 +2252,7 @@ function Task(props: ToolProps) {
+@@ -2220,7 +2254,7 @@ function Task(props: ToolProps) {
  
    onMount(() => {
      const sessionID = stringValue(props.metadata.sessionId)
@@ -5145,7 +5252,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..71fb1c2d7c1793a62682f5d466b5ba59
  
    const sessionID = createMemo(() => stringValue(props.metadata.sessionId))
 diff --git c/packages/tui/src/routes/session/permission.tsx i/packages/tui/src/routes/session/permission.tsx
-index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f954ce797 100644
+index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..bbb276f92cd529e2903557878fc69c0038064d9b 100644
 --- c/packages/tui/src/routes/session/permission.tsx
 +++ i/packages/tui/src/routes/session/permission.tsx
 @@ -7,7 +7,7 @@ import { useTheme, selectedForeground } from "../../context/theme"
@@ -5157,6 +5264,15 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f
  import { useProject } from "../../context/project"
  import { filetype } from "../../util/filetype"
  import { Locale } from "../../util/locale"
+@@ -108,7 +108,7 @@ function TextBody(props: { title: string; description?: string; icon?: string })
+   )
+ }
+ 
+-export function PermissionPrompt(props: { request: PermissionRequest; directory?: string }) {
++export function PermissionPrompt(props: { request: PermissionRequest; directory?: string; workspace?: string }) {
+   const sdk = useSDK()
+   const project = useProject()
+   const sync = useSync()
 @@ -141,11 +141,11 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
            body={
              <Switch>
@@ -5171,7 +5287,7 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f
                    <box>
                      <For each={props.request.always}>
                        {(pattern) => (
-@@ -165,9 +165,9 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
+@@ -165,11 +165,11 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
            onSelect={(option) => {
              setStore("stage", "permission")
              if (option === "cancel") return
@@ -5181,9 +5297,12 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f
                reply: "always",
 -              requestID: props.request.id,
                directory: props.directory,
-               workspace: project.workspace.current(),
+-              workspace: project.workspace.current(),
++              workspace: props.workspace ?? project.workspace.current(),
              })
-@@ -177,11 +177,11 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
+           }}
+         />
+@@ -177,12 +177,12 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
        <Match when={store.stage === "reject"}>
          <RejectPrompt
            onConfirm={(message) => {
@@ -5194,11 +5313,13 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f
 -              requestID: props.request.id,
 -              directory: props.directory,
                message: message || undefined,
+-              workspace: project.workspace.current(),
 +              directory: props.directory,
-               workspace: project.workspace.current(),
++              workspace: props.workspace ?? project.workspace.current(),
              })
            }}
-@@ -415,17 +415,17 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
+           onCancel={() => {
+@@ -415,19 +415,19 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
                      setStore("stage", "reject")
                      return
                    }
@@ -5208,7 +5329,8 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f
                      reply: "reject",
 -                    requestID: props.request.id,
                      directory: props.directory,
-                     workspace: project.workspace.current(),
+-                    workspace: project.workspace.current(),
++                    workspace: props.workspace ?? project.workspace.current(),
                    })
                    return
                  }
@@ -5218,8 +5340,11 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f
                    reply: "once",
 -                  requestID: props.request.id,
                    directory: props.directory,
-                   workspace: project.workspace.current(),
+-                  workspace: project.workspace.current(),
++                  workspace: props.workspace ?? project.workspace.current(),
                  })
+               }}
+             />
 @@ -483,7 +483,7 @@ function RejectPrompt(props: { onConfirm: (message: string) => void; onCancel: (
            <text fg={theme.text}>Reject permission</text>
          </box>

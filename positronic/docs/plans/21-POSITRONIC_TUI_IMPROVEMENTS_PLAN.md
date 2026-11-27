@@ -99,11 +99,27 @@ fase.
 
 ### Fase 5 — Permissões de sessões filhas
 
-- [ ] A rota hoje agrega pedidos da raiz e das filhas diretas presentes no sync e devolve uma lista vazia em uma filha. Exibir o pedido da filha em foco acima de seu rodapé e preservar o agregado na raiz. Resolver os vínculos e reconciliar pedidos pendentes com as operações de leitura legada e V2 já existentes, inclusive ao abrir depois do evento ou reconectar. Identificar cada pedido por geração, sessão dona, request ID e escopo de origem. Reutilizar a resposta correspondente, tratar um pedido resolvido em outra TUI e restaurar foco segundo a pilha de diálogos. Preservar a precedência sobre perguntas e o rodapé de navegação das filhas. Exercitar permissões reais fora do piloto delegado do Plano 19 quando necessário. A política dessa delegação bloqueia `ask` no teto de autoridade.
+- [x] A rota hoje agrega pedidos da raiz e das filhas diretas presentes no sync e devolve uma lista vazia em uma filha. Exibir o pedido da filha em foco acima de seu rodapé e preservar o agregado na raiz. Resolver os vínculos e reconciliar pedidos pendentes com as operações de leitura legada e V2 já existentes, inclusive ao abrir depois do evento ou reconectar. Identificar cada pedido por geração, sessão dona, request ID e escopo de origem. Reutilizar a resposta correspondente, tratar um pedido resolvido em outra TUI e restaurar foco segundo a pilha de diálogos. Preservar a precedência sobre perguntas e o rodapé de navegação das filhas. Exercitar permissões reais fora do piloto delegado do Plano 19 quando necessário. A política dessa delegação bloqueia `ask` no teto de autoridade.
 
 **Critérios de conclusão**
 
-- [ ] Validar descoberta inicial, reconexão e resolução concorrente de pedidos, incluindo o retorno do foco à sessão certa.
+- [x] Validar descoberta inicial, reconexão e resolução concorrente de pedidos, incluindo o retorno do foco à sessão certa.
+
+Execução no checkout sobre `89095b702`, com Bun 1.4.2: a sessão raiz agrega
+somente seus pedidos e os das filhas diretas; uma filha exibe o pedido do seu
+próprio ID acima do rodapé. Quando a rota conhece esses IDs, consulta as listas
+pendentes legada e V2; o estado é indexado por sessão e request ID, e uma
+geração por sessão impede que uma resposta de leitura anterior restaure um
+pedido resolvido por outra TUI. Eventos guardam o diretório/workspace de origem
+para a resposta legada. A fixture cobre agregação raiz/filha, descoberta V2
+depois da abertura e a corrida asked → replied → leitura atrasada. A hierarquia
+de montagem mantém permissões antes de perguntas e do rodapé; ao resolver, o
+`Show` desmonta somente o prompt e devolve o foco normal à rota da sessão
+atual. `bun test test/routes/session-permissions.test.ts
+test/cli/cmd/tui/sync-v2-live.test.tsx` (11 testes), `bun typecheck`,
+verificação do catálogo e `bun run check:arch` passaram em `packages/tui`.
+Não houve uma permissão real contra `opencode serve`: a política de delegação
+do Plano 19 continua bloqueando `ask` no teto e não foi alterada.
 
 ### Fase 6 — Busca por ID e navegação
 

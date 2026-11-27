@@ -19772,6 +19772,27 @@ index 0000000000000000000000000000000000000000..c268981d13df67f4e8c047ea0c798d40
 +  if (/\b404\b/.test(error)) return "project-not-found: project registry entry was not found"
 +  return `registry-unavailable: ${error}`
 +}
+diff --git c/packages/tui/src/routes/session/permissions.ts i/packages/tui/src/routes/session/permissions.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5e4422902700e33785ce2675ec5fc18989d16ff
+--- /dev/null
++++ i/packages/tui/src/routes/session/permissions.ts
+@@ -0,0 +1,15 @@
++import type { PermissionRequest, Session } from "@opencode-ai/sdk/v2"
++
++export function permissionSessionIDs(session: Session | undefined, sessions: Session[]) {
++  if (!session) return []
++  if (session.parentID) return [session.id]
++  return sessions.filter((candidate) => candidate.id === session.id || candidate.parentID === session.id).map((candidate) => candidate.id)
++}
++
++export function sessionPermissions(
++  session: Session | undefined,
++  sessions: Session[],
++  permissions: Record<string, PermissionRequest[]>,
++) {
++  return permissionSessionIDs(session, sessions).flatMap((sessionID) => permissions[sessionID] ?? [])
++}
 diff --git c/packages/tui/src/routes/session/streaming-part.tsx i/packages/tui/src/routes/session/streaming-part.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..48b7e7a465dd1233f9a99f791487528021c75f6a
@@ -19865,10 +19886,10 @@ index 0000000000000000000000000000000000000000..e27084df57c7af13f50cc9d5396db8ad
 +}
 diff --git c/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx i/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f9495133a216974f8a4284580fab590180b90f4d
+index 0000000000000000000000000000000000000000..8f39f05f069e0bc7874887140d3ea82721cbfd06
 --- /dev/null
 +++ i/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,428 @@
 +/** @jsxImportSource @opentui/solid */
 +/**
 + * Live delivery of durable V2 stream events (`session.next.*`) into the
@@ -19977,15 +19998,29 @@ index 0000000000000000000000000000000000000000..f9495133a216974f8a4284580fab5901
 +  },
 +]
 +
-+const mountDefault = (state: string, v2Messages: unknown[] = []) =>
++const mountDefault = (state: string, v2Messages: unknown[] = [], permissions: unknown[] = []) =>
 +  mount((url) => {
 +    if (url.pathname === `/session/${sessionID}`) return json(session)
 +    if (url.pathname === `/session/${sessionID}/message`) return json([])
 +    if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: v2Messages })
++    if (url.pathname === `/api/session/${sessionID}/permission`) return json({ data: permissions })
++    if (url.pathname === "/permission") return json([])
 +    if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
 +    if (url.pathname === "/session") return json([session])
 +    return undefined
 +  }, state)
++
++function v2Permission(id = "per_initial") {
++  return {
++    id,
++    sessionID,
++    action: "edit",
++    resources: ["/workspace/file.ts"],
++    save: [],
++    metadata: {},
++    source: { type: "tool" as const, messageID: assistantMessageID, callID: "call_edit" },
++  }
++}
 +
 +test("a live V2 turn renders streamed text and settles completed", async () => {
 +  await using tmp = await tmpdir()
@@ -20223,6 +20258,62 @@ index 0000000000000000000000000000000000000000..f9495133a216974f8a4284580fab5901
 +      }),
 +    )
 +    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 0)
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("permission refresh discovers pending V2 requests opened before the TUI", async () => {
++  await using tmp = await tmpdir()
++  await Bun.write(`${tmp.path}/kv.json`, "{}")
++  const { app, sync } = await mountDefault(tmp.path, [], [v2Permission()])
++  try {
++    await sync.permission.refresh([sessionID])
++
++    expect(JSON.parse(JSON.stringify(sync.data.permission[sessionID]))).toMatchObject([
++      { id: "per_initial", sessionID, permission: "edit", patterns: ["/workspace/file.ts"] },
++    ])
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("a stale refresh cannot restore a permission resolved by another TUI", async () => {
++  await using tmp = await tmpdir()
++  await Bun.write(`${tmp.path}/kv.json`, "{}")
++  const delayed = Promise.withResolvers<Response>()
++  const { app, emit, sync } = await mount((url) => {
++    if (url.pathname === `/session/${sessionID}`) return json(session)
++    if (url.pathname === `/session/${sessionID}/message`) return json([])
++    if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [] })
++    if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
++    if (url.pathname === `/api/session/${sessionID}/permission`) return delayed.promise
++    if (url.pathname === "/permission") return json([])
++    if (url.pathname === "/session") return json([session])
++    return undefined
++  }, tmp.path)
++  try {
++    const refresh = sync.permission.refresh([sessionID])
++    emit(
++      global({
++        id: "evt_permission_asked_race",
++        type: "permission.v2.asked",
++        properties: v2Permission("per_race"),
++      }),
++    )
++    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 1)
++    emit(
++      global({
++        id: "evt_permission_replied_race",
++        type: "permission.v2.replied",
++        properties: { sessionID, requestID: "per_race", reply: "once" },
++      }),
++    )
++    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 0)
++    delayed.resolve(json({ data: [v2Permission("per_race")] }))
++    await refresh
++
++    expect(sync.data.permission[sessionID]).toEqual([])
 +  } finally {
 +    app.renderer.destroy()
 +  }
@@ -37805,6 +37896,58 @@ index 0000000000000000000000000000000000000000..fd0dfcf931fccb146d02fc546a922a56
 +    const edited = admission.begin(attempt("msg_2", { text: "edited" }))
 +    expect(edited).toEqual({ attempt: attempt("msg_2", { text: "edited" }), retry: false, matches: true })
 +  })
++})
+diff --git c/packages/tui/test/routes/session-permissions.test.ts i/packages/tui/test/routes/session-permissions.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f3cc936b155381c520fabe8a6a65bf1e5eb0d0a8
+--- /dev/null
++++ i/packages/tui/test/routes/session-permissions.test.ts
+@@ -0,0 +1,46 @@
++import { expect, test } from "bun:test"
++import type { PermissionRequest, Session } from "@opencode-ai/sdk/v2"
++import { permissionSessionIDs, sessionPermissions } from "../../src/routes/session/permissions"
++
++function session(id: string, parentID?: string): Session {
++  return {
++    id,
++    title: id,
++    slug: id,
++    projectID: "project",
++    directory: "/workspace",
++    version: "test",
++    time: { created: 0, updated: 0 },
++    ...(parentID ? { parentID } : {}),
++  }
++}
++
++function permission(id: string, sessionID: string): PermissionRequest {
++  return { id, sessionID, permission: "edit", patterns: [], metadata: {}, always: [] }
++}
++
++test("the root aggregates only itself and direct children", () => {
++  const root = session("root")
++  const child = session("child", "root")
++  const grandchild = session("grandchild", "child")
++  const permissions = {
++    root: [permission("root-request", "root")],
++    child: [permission("child-request", "child")],
++    grandchild: [permission("grandchild-request", "grandchild")],
++  }
++
++  expect(permissionSessionIDs(root, [root, child, grandchild])).toEqual(["root", "child"])
++  expect(sessionPermissions(root, [root, child, grandchild], permissions).map((request) => request.id)).toEqual([
++    "root-request",
++    "child-request",
++  ])
++})
++
++test("a child shows its own request above its footer", () => {
++  const root = session("root")
++  const child = session("child", "root")
++  const permissions = { root: [permission("root-request", "root")], child: [permission("child-request", "child")] }
++
++  expect(permissionSessionIDs(child, [root, child])).toEqual(["child"])
++  expect(sessionPermissions(child, [root, child], permissions).map((request) => request.id)).toEqual(["child-request"])
 +})
 diff --git c/packages/tui/test/routes/session-submit-scroll.test.tsx i/packages/tui/test/routes/session-submit-scroll.test.tsx
 new file mode 100644

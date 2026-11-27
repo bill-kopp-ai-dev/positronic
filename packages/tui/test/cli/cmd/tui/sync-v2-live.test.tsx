@@ -106,15 +106,29 @@ const persistedV2 = [
   },
 ]
 
-const mountDefault = (state: string, v2Messages: unknown[] = []) =>
+const mountDefault = (state: string, v2Messages: unknown[] = [], permissions: unknown[] = []) =>
   mount((url) => {
     if (url.pathname === `/session/${sessionID}`) return json(session)
     if (url.pathname === `/session/${sessionID}/message`) return json([])
     if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: v2Messages })
+    if (url.pathname === `/api/session/${sessionID}/permission`) return json({ data: permissions })
+    if (url.pathname === "/permission") return json([])
     if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
     if (url.pathname === "/session") return json([session])
     return undefined
   }, state)
+
+function v2Permission(id = "per_initial") {
+  return {
+    id,
+    sessionID,
+    action: "edit",
+    resources: ["/workspace/file.ts"],
+    save: [],
+    metadata: {},
+    source: { type: "tool" as const, messageID: assistantMessageID, callID: "call_edit" },
+  }
+}
 
 test("a live V2 turn renders streamed text and settles completed", async () => {
   await using tmp = await tmpdir()
@@ -352,6 +366,62 @@ test("an external_directory permission.v2.asked enters the prompt list and repli
       }),
     )
     await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 0)
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("permission refresh discovers pending V2 requests opened before the TUI", async () => {
+  await using tmp = await tmpdir()
+  await Bun.write(`${tmp.path}/kv.json`, "{}")
+  const { app, sync } = await mountDefault(tmp.path, [], [v2Permission()])
+  try {
+    await sync.permission.refresh([sessionID])
+
+    expect(JSON.parse(JSON.stringify(sync.data.permission[sessionID]))).toMatchObject([
+      { id: "per_initial", sessionID, permission: "edit", patterns: ["/workspace/file.ts"] },
+    ])
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("a stale refresh cannot restore a permission resolved by another TUI", async () => {
+  await using tmp = await tmpdir()
+  await Bun.write(`${tmp.path}/kv.json`, "{}")
+  const delayed = Promise.withResolvers<Response>()
+  const { app, emit, sync } = await mount((url) => {
+    if (url.pathname === `/session/${sessionID}`) return json(session)
+    if (url.pathname === `/session/${sessionID}/message`) return json([])
+    if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [] })
+    if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
+    if (url.pathname === `/api/session/${sessionID}/permission`) return delayed.promise
+    if (url.pathname === "/permission") return json([])
+    if (url.pathname === "/session") return json([session])
+    return undefined
+  }, tmp.path)
+  try {
+    const refresh = sync.permission.refresh([sessionID])
+    emit(
+      global({
+        id: "evt_permission_asked_race",
+        type: "permission.v2.asked",
+        properties: v2Permission("per_race"),
+      }),
+    )
+    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 1)
+    emit(
+      global({
+        id: "evt_permission_replied_race",
+        type: "permission.v2.replied",
+        properties: { sessionID, requestID: "per_race", reply: "once" },
+      }),
+    )
+    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 0)
+    delayed.resolve(json({ data: [v2Permission("per_race")] }))
+    await refresh
+
+    expect(sync.data.permission[sessionID]).toEqual([])
   } finally {
     app.renderer.destroy()
   }

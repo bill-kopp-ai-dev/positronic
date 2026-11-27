@@ -108,7 +108,7 @@ function TextBody(props: { title: string; description?: string; icon?: string })
   )
 }
 
-export function PermissionPrompt(props: { request: PermissionRequest; directory?: string }) {
+export function PermissionPrompt(props: { request: PermissionRequest; directory?: string; workspace?: string }) {
   const sdk = useSDK()
   const project = useProject()
   const sync = useSync()
@@ -169,7 +169,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
               request: props.request,
               reply: "always",
               directory: props.directory,
-              workspace: project.workspace.current(),
+              workspace: props.workspace ?? project.workspace.current(),
             })
           }}
         />
@@ -182,7 +182,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
               reply: "reject",
               message: message || undefined,
               directory: props.directory,
-              workspace: project.workspace.current(),
+              workspace: props.workspace ?? project.workspace.current(),
             })
           }}
           onCancel={() => {
@@ -419,7 +419,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
                     request: props.request,
                     reply: "reject",
                     directory: props.directory,
-                    workspace: project.workspace.current(),
+                    workspace: props.workspace ?? project.workspace.current(),
                   })
                   return
                 }
@@ -427,7 +427,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
                   request: props.request,
                   reply: "once",
                   directory: props.directory,
-                  workspace: project.workspace.current(),
+                  workspace: props.workspace ?? project.workspace.current(),
                 })
               }}
             />
