@@ -1020,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c6301c1ea
+index 0000000000000000000000000000000000000000..cbe67b6a7afa198680ab67d7c365cbad3d3e4c07
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1811 @@
+@@ -0,0 +1,1847 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1079,6 +1079,7 @@ index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c
 +  schedulePause: "/experimental/positronic/schedule/:name/pause",
 +  scheduleResume: "/experimental/positronic/schedule/:name/resume",
 +  scheduleRuns: "/experimental/positronic/schedule/:name/runs",
++  scheduleCancelRun: "/experimental/positronic/schedule/:name/runs/:runID/cancel",
 +  scheduleRetryRun: "/experimental/positronic/schedule/:name/runs/:runID/retry",
 +  scheduleAuthorization: "/experimental/positronic/schedule/:name/authorization",
 +  heartbeat: "/experimental/positronic/heartbeat",
@@ -1392,6 +1393,15 @@ index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c
 +  }),
 +  reason: Schema.optional(Schema.String),
 +  evidence: Schema.optional(Goal.Schema.GoalEvidence),
++  revision: Schema.optional(Schema.Number),
++  continuation: Schema.optional(Schema.Literals(["off", "on"])),
++  review: Schema.optional(
++    Schema.Struct({
++      state: Schema.String,
++      decision: Schema.optional(Schema.String),
++      reason: Schema.optional(Schema.String),
++    }),
++  ),
 +}).annotate({ identifier: "PositronicGoal" })
 +
 +const GoalReadResponse = Schema.Struct({
@@ -1401,10 +1411,12 @@ index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c
 +const GoalCreateRequest = Schema.Struct({
 +  projectKeyOrName: Schema.optional(Schema.String),
 +  objective: Schema.String,
++  continuation: Schema.optional(Schema.Literals(["off", "on"])),
 +}).annotate({ identifier: "PositronicGoalCreateRequest" })
 +
 +const GoalEditRequest = Schema.Struct({
 +  objective: Schema.String,
++  continuation: Schema.optional(Schema.Literals(["off", "on"])),
 +}).annotate({ identifier: "PositronicGoalEditRequest" })
 +
 +const GoalLimitsUpdateRequest = Goal.Schema.GoalLimitsUpdate.annotate({
@@ -1437,8 +1449,15 @@ index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c
 +    name: Schema.String,
 +    enabled: Schema.Boolean,
 +    kind: Schema.Literals(["cron", "interval", "once"]),
-+    trigger: Schema.Literals(["wake_session", "run_skill", "notify_only"]),
++    trigger: Schema.Literals(["wake_session", "run_skill", "notify_only", "fixed_shell"]),
 +    prompt: Schema.String,
++    action: Schema.optional(Schema.Literals(["shell"])),
++    command: Schema.optional(Schema.String),
++    shell: Schema.optional(Schema.String),
++    location: Schema.optional(Schema.String),
++    directory: Schema.optional(Schema.String),
++    deadlineMs: Schema.optional(Schema.Number),
++    directoryIdentity: Schema.optional(Schema.String),
 +    cron: Schema.optional(Schema.String),
 +    intervalMs: Schema.optional(Schema.Number),
 +    runAt: Schema.optional(Schema.Number),
@@ -2270,7 +2289,7 @@ index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c
 +            identifier: "experimental.positronic.goal.create",
 +            summary: "Create a session goal",
 +            description:
-+              "Create the sole non-terminal goal for a session. `projectKeyOrName` resolves the project through `Projects.Service.info`. Returns 409 when the session already has a non-terminal goal.",
++              "Create the sole non-terminal goal for a session. `projectKeyOrName` resolves the project through `Projects.Service.info`. `continuation` defaults to off. Returns 409 when the session already has a non-terminal goal.",
 +          }),
 +        ),
 +        HttpApiEndpoint.post("goalEdit", PositronicPaths.goalEdit, {
@@ -2288,7 +2307,7 @@ index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c
 +            identifier: "experimental.positronic.goal.edit",
 +            summary: "Edit a session goal",
 +            description:
-+              "Replace the objective of a non-terminal session goal. Returns 404 when no goal exists, 409 when the goal is terminal.",
++              "Replace the objective of a non-terminal session goal. An omitted `continuation` leaves the current opt-in. Returns 404 when no goal exists, 409 when the goal is terminal.",
 +          }),
 +        ),
 +        HttpApiEndpoint.post("goalLimits", PositronicPaths.goalLimits, {
@@ -2483,6 +2502,23 @@ index 0000000000000000000000000000000000000000..8a921f4bef64b63638d31021869fb90c
 +          OpenApi.annotations({
 +            identifier: "experimental.positronic.schedule.history",
 +            summary: "List schedule runs",
++          }),
++        ),
++        HttpApiEndpoint.post("cancelScheduleRun", PositronicPaths.scheduleCancelRun, {
++          params: ScheduleRunPath,
++          success: Schema.Struct({
++            scheduleID: Schema.String,
++            scheduleName: Schema.String,
++            status: Schema.String,
++            runID: Schema.optional(Schema.String),
++            detail: Schema.optional(Schema.String),
++            reasonCode: Schema.optional(Schema.String),
++          }),
++          error: ScheduleErrors,
++        }).annotateMerge(
++          OpenApi.annotations({
++            identifier: "experimental.positronic.schedule.cancel-run",
++            summary: "Cancel a fixed shell run after the supervisor accepts the job id",
 +          }),
 +        ),
 +        HttpApiEndpoint.post("retryScheduleRun", PositronicPaths.scheduleRetryRun, {
@@ -3082,10 +3118,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671de26a09f3
+index 0000000000000000000000000000000000000000..faea78626fe97b848b467c2362f64822b73b8088
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1956 @@
+@@ -0,0 +1,2003 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -3114,6 +3150,7 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +import { Session } from "@/session/session"
 +import { SessionID } from "@/session/schema"
 +import { SessionV2 } from "@opencode-ai/core/session"
++import { SessionDelegation } from "@opencode-ai/core/session/delegation"
 +import { ProjectV2 } from "@opencode-ai/core/project"
 +import { Location } from "@opencode-ai/core/location"
 +import { AbsolutePath } from "@opencode-ai/core/schema"
@@ -3947,6 +3984,9 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +        minProgressTokens: number
 +      }
 +      reason?: string
++      revision: number
++      continuation: "off" | "on"
++      review?: { state: string; decision?: string; reason?: string }
 +    } => ({
 +      schemaVersion: 1 as const,
 +      id: current.id,
@@ -3972,6 +4012,17 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +      },
 +      ...(current.reason !== undefined ? { reason: current.reason } : {}),
 +      ...(current.evidence !== undefined ? { evidence: current.evidence } : {}),
++      revision: current.revision ?? 1,
++      continuation: current.continuation ?? "off",
++      ...(current.review
++        ? {
++            review: {
++              state: current.review.state,
++              ...(current.review.decision !== undefined ? { decision: current.review.decision } : {}),
++              ...(current.review.reason !== undefined ? { reason: current.review.reason } : {}),
++            },
++          }
++        : {}),
 +    })
 +
 +    const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: { params: { sessionID: string } }) {
@@ -4034,13 +4085,14 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +
 +    const createGoal = Effect.fn("PositronicHttpApi.createGoal")(function* (ctx: {
 +      params: { sessionID: string }
-+      payload: { projectKeyOrName?: string; objective: string }
++      payload: { projectKeyOrName?: string; objective: string; continuation?: "off" | "on" }
 +    }) {
 +      const created = yield* goal
 +        .create({
 +          sessionID: ctx.params.sessionID,
 +          ...(ctx.payload.projectKeyOrName !== undefined ? { projectKeyOrName: ctx.payload.projectKeyOrName } : {}),
 +          objective: ctx.payload.objective,
++          ...(ctx.payload.continuation !== undefined ? { continuation: ctx.payload.continuation } : {}),
 +        })
 +        .pipe(Effect.mapError(asGoalCreateError))
 +      return { goal: formatGoal(created) }
@@ -4048,10 +4100,10 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +
 +    const editGoal = Effect.fn("PositronicHttpApi.editGoal")(function* (ctx: {
 +      params: { sessionID: string }
-+      payload: { objective: string }
++      payload: { objective: string; continuation?: "off" | "on" }
 +    }) {
 +      const updated = yield* goal
-+        .edit(ctx.params.sessionID, ctx.payload.objective)
++        .edit(ctx.params.sessionID, ctx.payload.objective, undefined, ctx.payload.continuation)
 +        .pipe(Effect.mapError(asGoalMutationError))
 +      return { goal: formatGoal(updated) }
 +    })
@@ -4077,6 +4129,13 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +            kind: item.schedule.kind,
 +            trigger: item.schedule.trigger,
 +            prompt: item.schedule.prompt,
++            ...(item.schedule.action !== undefined ? { action: item.schedule.action } : {}),
++            ...(item.schedule.command !== undefined ? { command: item.schedule.command } : {}),
++            ...(item.schedule.shell !== undefined ? { shell: item.schedule.shell } : {}),
++            ...(item.schedule.location !== undefined ? { location: item.schedule.location } : {}),
++            ...(item.schedule.directory !== undefined ? { directory: item.schedule.directory } : {}),
++            ...(item.schedule.deadlineMs !== undefined ? { deadlineMs: item.schedule.deadlineMs } : {}),
++            ...(item.schedule.directoryIdentity !== undefined ? { directoryIdentity: item.schedule.directoryIdentity } : {}),
 +            ...(item.schedule.cron !== undefined ? { cron: item.schedule.cron } : {}),
 +            ...(item.schedule.intervalMs !== undefined ? { intervalMs: item.schedule.intervalMs } : {}),
 +            ...(item.schedule.runAt !== undefined ? { runAt: item.schedule.runAt } : {}),
@@ -4214,6 +4273,29 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +      return {
 +        runs: yield* schedule.history(item.schedule.id, ctx.query.limit ?? 50).pipe(Effect.mapError(asScheduleError)),
 +      }
++    })
++    const cancelScheduleRun = Effect.fn("PositronicHttpApi.cancelScheduleRun")(function* (ctx: {
++      params: { name: string; runID: string }
++    }) {
++      const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
++      const runs = yield* schedule.history(item.schedule.id).pipe(Effect.mapError(asScheduleError))
++      if (!runs.some((run) => run.id === ctx.params.runID)) return yield* new HttpApiError.NotFound({})
++      const { cancelFixedShell } = yield* Effect.promise(() => import("@/schedule/runtime"))
++      const outcome = yield* cancelFixedShell(ctx.params.runID)
++      const recorded = runs.find((run) => run.id === ctx.params.runID)
++      if (outcome.detail === "shell run not found" && recorded?.receipt?.childSessionID && recorded.receipt.parentSessionID) {
++        const delegation = yield* SessionDelegation.Service
++        yield* delegation.cancel({
++          id: `del_${ctx.params.runID.replaceAll("-", "")}`,
++          parentID: SessionV2.ID.make(recorded.receipt.parentSessionID),
++          location: Location.Ref.make({ directory: AbsolutePath.make(recorded.receipt.sessionDirectory) }),
++        }).pipe(Effect.ignore)
++        yield* schedule.cancelV2Run(ctx.params.runID).pipe(Effect.mapError(asScheduleError))
++        return { ...outcome, scheduleID: item.schedule.id, status: "skipped" as const, detail: "delegation cancelled" }
++      }
++      if (outcome.scheduleID !== item.schedule.id) return yield* new HttpApiError.NotFound({})
++      if (outcome.detail === "shell supervisor is not running") return yield* new HttpApiError.Conflict({})
++      return outcome
 +    })
 +    const retryScheduleRun = Effect.fn("PositronicHttpApi.retryScheduleRun")(function* (ctx: {
 +      params: { name: string; runID: string }
@@ -4847,6 +4929,7 @@ index 0000000000000000000000000000000000000000..7e90ce825bac71a4055812062a13671d
 +      .handle("resumeSchedule", resumeSchedule)
 +      .handle("deleteSchedule", deleteSchedule)
 +      .handle("scheduleHistory", scheduleHistory)
++      .handle("cancelScheduleRun", cancelScheduleRun)
 +      .handle("retryScheduleRun", retryScheduleRun)
 +      .handle("heartbeatSet", heartbeatSet)
 +      .handle("heartbeatGet", heartbeatGet)
@@ -5463,10 +5546,10 @@ index 0000000000000000000000000000000000000000..5f82694f10cba2aed78c3a192d32ea4e
 +})
 diff --git c/packages/opencode/test/server/httpapi-positronic-goal.test.ts i/packages/opencode/test/server/httpapi-positronic-goal.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..80780635dcb5bd7504b54d711847f8b23a82381a
+index 0000000000000000000000000000000000000000..41198822072cee1e3af0556bf8cc781e32abf764
 --- /dev/null
 +++ i/packages/opencode/test/server/httpapi-positronic-goal.test.ts
-@@ -0,0 +1,623 @@
+@@ -0,0 +1,646 @@
 +/**
 + * Goal HTTP integration tests.
 + *
@@ -6079,6 +6162,29 @@ index 0000000000000000000000000000000000000000..80780635dcb5bd7504b54d711847f8b2
 +          status: "active",
 +          limits: { maxTurns: 40, maxTokens: 250_000 },
 +        })
++
++        yield* store.create({
++          sessionID: "ses_http_opt_in",
++          projectKey: "demo",
++          projectPath: "/projects/demo",
++          displayName: "Demo",
++          objective: "Keep going",
++          continuation: "on",
++        })
++        const opted = yield* Effect.promise(() => fetch(`${server.url}/experimental/positronic/goal/ses_http_opt_in`))
++        expect(opted.status).toBe(200)
++        const optedBody = (yield* Effect.promise(() => opted.json())) as {
++          goal: { continuation: string; progress: { turns: number; tokens: number; noProgressTurns: number }; review?: unknown }
++        }
++        expect(optedBody.goal.continuation).toBe("on")
++        expect(optedBody.goal.progress).toEqual({ turns: 0, tokens: 0, noProgressTurns: 0 })
++        expect(optedBody.goal.review).toBeUndefined()
++        const edited = yield* Effect.promise(() =>
++          post("ses_http_opt_in", "edit", { objective: "Keep going", continuation: "off" }),
++        )
++        expect(edited.status).toBe(200)
++        const editedBody = (yield* Effect.promise(() => edited.json())) as { goal: { continuation: string; objective: string } }
++        expect(editedBody.goal).toMatchObject({ continuation: "off", objective: "Keep going" })
 +
 +        const workshopRead = yield* Effect.promise(() =>
 +          fetch(`${server.url}/experimental/positronic/goal/ses_http_complete`),
@@ -7788,10 +7894,10 @@ index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b
 +})
 diff --git c/packages/opencode/test/server/httpapi-positronic-schedule.test.ts i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7e956a8608ffbc15a03499c4d5a10932133c2157
+index 0000000000000000000000000000000000000000..8842050efe16a04a78f8a6c101d39486283c96fb
 --- /dev/null
 +++ i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
-@@ -0,0 +1,540 @@
+@@ -0,0 +1,545 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -8082,11 +8188,11 @@ index 0000000000000000000000000000000000000000..7e956a8608ffbc15a03499c4d5a10932
 +        grants,
 +      }))
 +      expect((yield* Effect.promise(() => create("v2-idle", "Idle V2 prompt"))).status).toBe(200)
-+      let idleRun: { status: string; detail?: string } | undefined
++      let idleRun: { status: string; detail?: string; receipt?: { parentSessionID?: string; childSessionID?: string } } | undefined
 +      for (let attempt = 0; attempt < 35; attempt++) {
 +        yield* Effect.sleep("500 millis")
 +        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-idle/runs", project.projectRoot))
-+        idleRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string; detail?: string }[] }).runs[0]
++        idleRun = ((yield* Effect.promise(() => response.json())) as { runs: typeof idleRun[] }).runs[0]
 +        if (idleRun?.status === "succeeded") break
 +      }
 +      expect(idleRun).toMatchObject({ status: "succeeded" })
@@ -8095,11 +8201,11 @@ index 0000000000000000000000000000000000000000..7e956a8608ffbc15a03499c4d5a10932
 +      const held = new Promise<void>((resolve) => { release = resolve })
 +      yield* llm.hold("occupied", held)
 +      expect((yield* Effect.promise(() => create("v2-occupied", "Occupied V2 prompt"))).status).toBe(200)
-+      let occupiedRun: { status: string } | undefined
++      let occupiedRun: { status: string; receipt?: { parentSessionID?: string; childSessionID?: string } } | undefined
 +      for (let attempt = 0; attempt < 25; attempt++) {
 +        yield* Effect.sleep("500 millis")
 +        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
-+        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
++        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: typeof occupiedRun[] }).runs[0]
 +        if (occupiedRun?.status === "running") break
 +      }
 +      expect(occupiedRun?.status).toBe("running")
@@ -8107,10 +8213,15 @@ index 0000000000000000000000000000000000000000..7e956a8608ffbc15a03499c4d5a10932
 +      for (let attempt = 0; attempt < 25; attempt++) {
 +        yield* Effect.sleep("500 millis")
 +        const response = yield* Effect.promise(() => request("/experimental/positronic/schedule/v2-occupied/runs", project.projectRoot))
-+        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: { status: string }[] }).runs[0]
++        occupiedRun = ((yield* Effect.promise(() => response.json())) as { runs: typeof occupiedRun[] }).runs[0]
 +        if (occupiedRun?.status === "succeeded") break
 +      }
 +      expect(occupiedRun?.status).toBe("succeeded")
++      expect(idleRun?.receipt).toMatchObject({ parentSessionID: session.data.id })
++      expect(occupiedRun?.receipt).toMatchObject({ parentSessionID: session.data.id })
++      expect(idleRun?.receipt?.childSessionID).toBeDefined()
++      expect(occupiedRun?.receipt?.childSessionID).toBeDefined()
++      expect(occupiedRun?.receipt?.childSessionID).not.toBe(idleRun?.receipt?.childSessionID)
 +    }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 +  } finally {
 +    await AppRuntime.runPromise(projects.delete(project.projectKey).pipe(Effect.ignore))

@@ -39,7 +39,7 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
 diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
-index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b1a22b3a8 100644
+index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89b1734179 100644
 --- c/packages/tui/src/app.tsx
 +++ i/packages/tui/src/app.tsx
 @@ -86,6 +86,12 @@ import * as TuiAudio from "./audio"
@@ -63,7 +63,20 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
    headers?: RequestInit["headers"]
    events?: EventSource
    pluginHost: TuiPluginHost
-@@ -302,36 +309,40 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+@@ -251,7 +258,11 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+                 destroyRenderer(renderer)
+               }}
+             >
+-              <EpilogueProvider set={(value) => (exit.epilogue = value)}>
++              <EpilogueProvider set={(value) => {
++                // Solid cleanup runs during asynchronous renderer shutdown.
++                // Preserve the last visible session's epilogue once exit starts.
++                if (!renderer.isDestroyed) exit.epilogue = value
++              }}>
+                 <ErrorBoundary fallback={(error, reset) => <ErrorComponent error={error} reset={reset} mode={mode} />}>
+                   <TuiPathsProvider
+                     value={{
+@@ -302,36 +313,40 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                            headers={input.headers}
                                            events={input.events}
                                          >
@@ -134,7 +147,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
                                          </SDKProvider>
                                        </PluginRuntimeProvider>
                                      </TuiConfigProvider>
-@@ -376,6 +387,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -376,6 +391,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const keymap = useOpencodeKeymap()
    const event = useEvent()
    const sdk = useSDK()
@@ -142,7 +155,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
    const toast = useToast()
    const themeState = useTheme()
    const { theme, mode, setMode, locked, lock, unlock } = themeState
-@@ -386,6 +398,17 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -386,6 +402,17 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const pluginRuntime = usePluginRuntime()
    const attention = createTuiAttention({ renderer, config: tuiConfig, kv })
    const clipboard = useClipboard()
@@ -160,7 +173,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
  
    const api = createTuiApi(
      createTuiApiAdapters({
-@@ -406,6 +429,35 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -406,6 +433,35 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
        Slot: pluginRuntime.Slot,
      }),
    )
@@ -196,7 +209,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
    const [ready, setReady] = createSignal(false)
    props.pluginHost
      .start({
-@@ -456,24 +508,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -456,24 +512,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
  
      if (route.data.type === "home") {
@@ -225,7 +238,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
      }
    })
  
-@@ -489,7 +541,6 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -489,7 +545,6 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
              message: `Invalid model format: ${args.model}`,
              duration: 3000,
            })
@@ -233,7 +246,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
        }
        if (args.sessionID && !args.fork) {
          route.navigate({
-@@ -569,6 +620,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -569,6 +624,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
            dialog.replace(() => <CommandPaletteDialog />)
          },
        },
@@ -247,7 +260,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
        {
          name: "session.list",
          title: "Switch session",
-@@ -588,6 +646,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -588,6 +650,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
          slashName: "new",
          slashAliases: ["clear"],
          run: () => {
@@ -255,7 +268,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
            route.navigate({
              type: "home",
            })
-@@ -708,7 +767,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -708,7 +771,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
          title: "Variant cycle",
          category: "Agent",
          run: () => {
@@ -264,7 +277,18 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
          },
        },
        {
-@@ -965,6 +1024,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -872,8 +935,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+         category: "System",
+         hidden: true,
+         enabled: process.platform !== "win32",
+-        run: () => {
+-          renderer.suspend()
++        run: async () => {
++          await renderer.suspend()
+           process.once("SIGCONT", () => renderer.resume())
+           process.kill(0, "SIGTSTP")
+         },
+@@ -965,6 +1028,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      commands: appCommands(),
    }))
  
@@ -275,7 +299,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
    useBindings(() => ({
      mode: OPENCODE_BASE_MODE,
      bindings: tuiConfig.keybinds.gather("app", appBindingCommands),
-@@ -1072,7 +1135,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1072,7 +1139,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      await DialogAlert.show(
        dialog,
        "Update Complete",
@@ -284,7 +308,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b
      )
  
      void exit()
-@@ -1081,6 +1144,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1081,6 +1148,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const plugin = createMemo(() => {
      if (!ready()) return
      if (route.data.type !== "plugin") return
@@ -839,7 +863,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..e809eda7a2d68d5226485e99f4daae3d
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da229a6692b9 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246d298754d 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -24,6 +24,7 @@ import { useSDK } from "../../context/sdk"
@@ -926,7 +950,15 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -315,7 +341,7 @@ export function Prompt(props: PromptProps) {
+@@ -241,7 +267,6 @@ export function Prompt(props: PromptProps) {
+     setTimeout(() => {
+       // setTimeout is a workaround and needs to be addressed properly
+       if (!input || input.isDestroyed) return
+-      input.getLayoutNode().markDirty()
+       input.gotoBufferEnd()
+       renderer.requestRender()
+     }, 0)
+@@ -315,7 +340,7 @@ export function Prompt(props: PromptProps) {
      const msg = lastUserMessage()
  
      if (sessionID !== syncedSessionID) {
@@ -935,7 +967,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
  
        syncedSessionID = sessionID
  
-@@ -324,10 +350,6 @@ export function Prompt(props: PromptProps) {
+@@ -324,10 +349,6 @@ export function Prompt(props: PromptProps) {
        if (msg.agent && isPrimaryAgent) {
          // Keep command line --agent if specified.
          if (!args.agent) local.agent.set(msg.agent)
@@ -946,7 +978,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
        }
      }
    })
-@@ -439,7 +461,7 @@ export function Prompt(props: PromptProps) {
+@@ -439,7 +460,7 @@ export function Prompt(props: PromptProps) {
            const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
  
            const value = text
@@ -955,7 +987,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
              renderer,
              value,
              cwd:
-@@ -447,7 +469,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,7 +468,9 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -966,7 +998,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +982,87 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +981,87 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -1054,7 +1086,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -965,8 +1070,12 @@ export function Prompt(props: PromptProps) {
+@@ -965,8 +1069,12 @@ export function Prompt(props: PromptProps) {
        void exit()
        return true
      }
@@ -1068,7 +1100,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
        void promptModelWarning()
        return false
      }
-@@ -987,76 +1096,126 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1095,126 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
@@ -1243,7 +1275,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1068,17 +1227,15 @@ export function Prompt(props: PromptProps) {
+@@ -1068,17 +1226,15 @@ export function Prompt(props: PromptProps) {
          command: inputText,
        })
        setStore("mode", "normal")
@@ -1266,7 +1298,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,32 +1248,36 @@ export function Prompt(props: PromptProps) {
+@@ -1091,32 +1247,36 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -1328,7 +1360,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
        if (editorParts.length > 0) editor.markSelectionSent()
      }
      history.append({
-@@ -1134,10 +1295,13 @@ export function Prompt(props: PromptProps) {
+@@ -1134,10 +1294,13 @@ export function Prompt(props: PromptProps) {
      // temporary hack to make sure the message is sent
      if (!props.sessionID) {
        if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
@@ -1343,7 +1375,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
          })
        }, 50)
      }
-@@ -1164,17 +1328,7 @@ export function Prompt(props: PromptProps) {
+@@ -1164,17 +1327,7 @@ export function Prompt(props: PromptProps) {
      setStore(
        produce((draft) => {
          const partIndex = draft.prompt.parts.length
@@ -1362,7 +1394,15 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..7d139d7c86e471db8d65ecf18b76da22
          draft.extmarkToPartIndex.set(extmarkId, partIndex)
        }),
      )
-@@ -1714,3 +1868,11 @@ export function Prompt(props: PromptProps) {
+@@ -1216,7 +1369,6 @@ export function Prompt(props: PromptProps) {
+ 
+     setTimeout(() => {
+       if (!input || input.isDestroyed) return
+-      input.getLayoutNode().markDirty()
+       renderer.requestRender()
+     }, 0)
+   }
+@@ -1714,3 +1866,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -3538,7 +3578,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..40c6329f737f5dd931b2346a1f7182a7
        bootstrap,
      }
 diff --git c/packages/tui/src/context/theme.tsx i/packages/tui/src/context/theme.tsx
-index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953adcb3383 100644
+index 909dd69ac2493cb0554520e25c3a0ecbebad6252..7ef78853e6bd2308a9611cc68a9be90a68c7d8f3 100644
 --- c/packages/tui/src/context/theme.tsx
 +++ i/packages/tui/src/context/theme.tsx
 @@ -93,7 +93,7 @@ const [store, setStore] = createStore<State>({
@@ -3588,7 +3628,7 @@ index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953
          })
      }
  
-@@ -263,7 +263,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
+@@ -263,13 +263,13 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
          if (theme) return resolveTheme(theme, store.mode)
        }
  
@@ -3597,8 +3637,34 @@ index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953
      })
  
      createEffect(() => renderer.setBackgroundColor(values().background))
+ 
+-    const syntax = createSyntaxStyleMemo(() => generateSyntax(values()))
+-    const subtleSyntax = createSyntaxStyleMemo(() => generateSubtleSyntax(values()))
++    const syntax = createSyntaxStyleMemo((owner) => generateSyntax(values(), owner))
++    const subtleSyntax = createSyntaxStyleMemo((owner) => generateSubtleSyntax(values(), owner))
+ 
+     return {
+       theme: new Proxy(values(), {
+@@ -303,7 +303,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
+   },
+ })
+ 
+-export function createSyntaxStyleMemo(factory: () => SyntaxStyle) {
++export function createSyntaxStyleMemo(factory: (owner: ReturnType<typeof useRenderer>["nativeScene"]) => SyntaxStyle) {
+   const renderer = useRenderer()
+   const retained = new Set<SyntaxStyle>()
+   let current: SyntaxStyle | undefined
+@@ -325,7 +325,7 @@ export function createSyntaxStyleMemo(factory: () => SyntaxStyle) {
+ 
+   return createMemo(() => {
+     const previous = current
+-    current = factory()
++    current = factory(renderer.nativeScene)
+     if (previous) release(previous)
+     return current
+   })
 diff --git c/packages/tui/src/editor.ts i/packages/tui/src/editor.ts
-index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad009a0aa44c 100644
+index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..68d6e9fdb3c8cc8923a3922cae2b8b49abc76488 100644
 --- c/packages/tui/src/editor.ts
 +++ i/packages/tui/src/editor.ts
 @@ -1,6 +1,6 @@
@@ -3646,7 +3712,7 @@ index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad00
  export function normalizePromptContent(content: string) {
    if (content.endsWith("\r\n")) {
      const body = content.slice(0, -2)
-@@ -23,36 +52,173 @@ export function normalizePromptContent(content: string) {
+@@ -23,36 +52,171 @@ export function normalizePromptContent(content: string) {
    return content
  }
  
@@ -3668,6 +3734,8 @@ index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad00
 -  if (!editor) return
 -  const file = path.join(os.tmpdir(), `${Date.now()}.md`)
 -  await writeFile(file, input.value)
+-  input.renderer.suspend()
+-  input.renderer.currentRenderBuffer.clear()
 +  if (!editor) {
 +    return {
 +      _tag: "no-editor",
@@ -3685,7 +3753,8 @@ index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad00
 +  const file = path.join(directory, normalizeFilename(input.filename, extension))
 +  // Restrict the tmp file to the operator so other local users cannot
 +  // read the draft (the file may be a sensitive `policy.json`).
-+  try {
+   try {
+-    await new Promise<void>((resolve, reject) => {
 +    await writeFile(file, input.value, { mode: 0o600 })
 +  } catch (cause) {
 +    await rm(directory, { recursive: true, force: true }).catch(() => {})
@@ -3698,10 +3767,8 @@ index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad00
 +  // external editor. This is especially important for plugin call sites,
 +  // which do not have a separate renderer lifecycle boundary to await.
 +  await input.renderer.idle().catch(() => {})
-   input.renderer.suspend()
-   input.renderer.currentRenderBuffer.clear()
-   try {
--    await new Promise<void>((resolve, reject) => {
++  await input.renderer.suspend()
++  try {
 +    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
        const parts = editor.split(" ")
 +      // The suspended renderer has released its stdin listener and raw
@@ -3749,9 +3816,10 @@ index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad00
 +    return { _tag: "ok", value, tmpfile: file } satisfies OpenEditorResult
    } finally {
 -    await rm(file, { force: true }).catch(() => {})
+-    input.renderer.currentRenderBuffer.clear()
+-    input.renderer.resume()
 +    await rm(directory, { recursive: true, force: true }).catch(() => {})
-     input.renderer.currentRenderBuffer.clear()
-     input.renderer.resume()
++    await input.renderer.resume()
      input.renderer.requestRender()
    }
  }
@@ -3946,11 +4014,56 @@ index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233
              <text fg={theme().textMuted}>
                Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
              </text>
+diff --git c/packages/tui/src/feature-plugins/system/diff-viewer-file-tree.tsx i/packages/tui/src/feature-plugins/system/diff-viewer-file-tree.tsx
+index cb15eaa5034a0d3600794732929f930b2207b35b..4979165d870992d2391e92c9807aed02102780ee 100644
+--- c/packages/tui/src/feature-plugins/system/diff-viewer-file-tree.tsx
++++ i/packages/tui/src/feature-plugins/system/diff-viewer-file-tree.tsx
+@@ -1,5 +1,6 @@
+ /** @jsxImportSource @opentui/solid */
+ import type { ColorInput, RGBA, ScrollBoxRenderable } from "@opentui/core"
++import { useRenderer } from "@opentui/solid"
+ import { Locale } from "../../util/locale"
+ import { tint } from "../../context/theme"
+ import { createEffect, createMemo, For, Match, Switch } from "solid-js"
+@@ -35,6 +36,7 @@ export type DiffViewerFileTreeProps = {
+ }
+ 
+ export function DiffViewerFileTree(props: DiffViewerFileTreeProps) {
++  const renderer = useRenderer()
+   const tree = createMemo(() => buildFileTree(props.files))
+   const rows = createMemo(() => flattenFileTree(tree(), props.expandedNodes))
+   let scroll: ScrollBoxRenderable | undefined
+@@ -46,7 +48,7 @@ export function DiffViewerFileTree(props: DiffViewerFileTreeProps) {
+     if (selectedIndex === -1) return
+     const scrollSelectedIntoView = () => scrollFileTreeRowIntoView(scroll, selectedIndex)
+     scrollSelectedIntoView()
+-    requestAnimationFrame(scrollSelectedIntoView)
++    renderer.requestAnimationFrame(scrollSelectedIntoView)
+   })
+ 
+   const fadedColor = () => tint(props.theme.text, props.theme.background, 0.75)
 diff --git c/packages/tui/src/feature-plugins/system/diff-viewer.tsx i/packages/tui/src/feature-plugins/system/diff-viewer.tsx
-index c4c6aed646e5a6871407541ea3c3fa1a570f612b..b64c7e117969fa930b49f919255e9b0c8a59915d 100644
+index c4c6aed646e5a6871407541ea3c3fa1a570f612b..065fe2ceff250f7048deb4ec734b60f2551088a7 100644
 --- c/packages/tui/src/feature-plugins/system/diff-viewer.tsx
 +++ i/packages/tui/src/feature-plugins/system/diff-viewer.tsx
-@@ -128,7 +128,15 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+@@ -11,7 +11,7 @@ import {
+ import { LANGUAGE_EXTENSIONS } from "../../util/filetype"
+ import { useBindings, useCommandShortcut } from "../../keymap"
+ import { useTheme } from "../../context/theme"
+-import { useTerminalDimensions } from "@opentui/solid"
++import { useRenderer, useTerminalDimensions } from "@opentui/solid"
+ import path from "path"
+ import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+ import { DiffViewerFileTree } from "./diff-viewer-file-tree"
+@@ -89,6 +89,7 @@ function diffSourceLabel(mode: DiffMode) {
+ }
+ 
+ function DiffViewer(props: { api: TuiPluginApi }) {
++  const renderer = useRenderer()
+   const dimensions = useTerminalDimensions()
+   const themeState = useTheme()
+   const theme = () => props.api.theme.current
+@@ -128,7 +129,15 @@ function DiffViewer(props: { api: TuiPluginApi }) {
      )
      return normalizeDiffs(result.data ?? [])
    })
@@ -3967,7 +4080,7 @@ index c4c6aed646e5a6871407541ea3c3fa1a570f612b..b64c7e117969fa930b49f919255e9b0c
    const [focus, setFocus] = createSignal<DiffViewerFocus>("patches")
    const [fileTreeEnabled, setFileTreeEnabled] = createSignal(
      props.api.kv.get<boolean>(KV_SHOW_FILE_TREE, true) !== false,
-@@ -185,6 +193,37 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+@@ -185,6 +194,37 @@ function DiffViewer(props: { api: TuiPluginApi }) {
      setReviewedFileNames(new Set<string>())
    })
  
@@ -4005,6 +4118,58 @@ index c4c6aed646e5a6871407541ea3c3fa1a570f612b..b64c7e117969fa930b49f919255e9b0c
    const ensureHighlightedFileNode = () => {
      const highlighted = highlightedFileNode()
      if (highlighted !== undefined && fileRows().some((row) => row.id === highlighted)) return
+@@ -211,7 +251,7 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+   }
+ 
+   const scrollPatchNodeToTop = (patchNode: BoxRenderable) => {
+-    requestAnimationFrame(() => {
++    renderer.requestAnimationFrame(() => {
+       if (!scroll) return
+       const scrollDelta = patchNode.y - scroll.viewport.y
+       const contentY = scroll.scrollTop + scrollDelta
+@@ -341,10 +381,10 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+ 
+   const scrollToPatchFileIndexAfterRender = (fileIndex: number) => {
+     setPendingPatchScrollFileIndex(fileIndex)
+-    requestAnimationFrame(() => {
++    renderer.requestAnimationFrame(() => {
+       const patchNode = patchNodeByFileIndex.get(fileIndex)
+       if (patchNode) scrollPatchNodeToTop(patchNode)
+-      requestAnimationFrame(() => {
++      renderer.requestAnimationFrame(() => {
+         const patchNode = patchNodeByFileIndex.get(fileIndex)
+         if (patchNode) scrollPatchNodeToTop(patchNode)
+         setPendingPatchScrollFileIndex(undefined)
+@@ -353,14 +393,14 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+   }
+ 
+   const scrollSinglePatchToTop = () => {
+-    requestAnimationFrame(() => {
++    renderer.requestAnimationFrame(() => {
+       scroll?.scrollTo(0)
+-      requestAnimationFrame(() => scroll?.scrollTo(0))
++      renderer.requestAnimationFrame(() => scroll?.scrollTo(0))
+     })
+   }
+ 
+   const measurePatchFiller = () => {
+-    requestAnimationFrame(() => {
++    renderer.requestAnimationFrame(() => {
+       if (!scroll) return
+       const entries = visiblePatchFiles()
+         .map((entry) => patchNodeByFileIndex.get(entry.fileIndex))
+@@ -380,9 +420,9 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+     patchNodeByFileIndex.set(fileIndex, element)
+     measurePatchFiller()
+     if (pendingPatchScrollFileIndex() !== fileIndex) return
+-    requestAnimationFrame(() => {
++    renderer.requestAnimationFrame(() => {
+       scrollPatchNodeToTop(element)
+-      requestAnimationFrame(() => {
++      renderer.requestAnimationFrame(() => {
+         scrollPatchNodeToTop(element)
+         setPendingPatchScrollFileIndex(undefined)
+       })
 diff --git c/packages/tui/src/index.tsx i/packages/tui/src/index.tsx
 index 722c2baf51b08d6b830a386176ce36dc298f4fe5..d53aa9585b06c59a6ede603d6244102a397a8c2b 100644
 --- c/packages/tui/src/index.tsx
@@ -4313,7 +4478,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..666e99489fccc248e356d0f0688e0f75
        {props.children}
      </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1e14a96d49ecf9a87c072c13756cf98b1169c247 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..8b03c7b464bb2dfb151dd2b056870e56297c8f93 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
 @@ -73,6 +73,7 @@ import { setPreLayoutSiblingMargin } from "../../util/layout"
@@ -4426,6 +4591,15 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1e14a96d49ecf9a87c072c13756cf98b
    // Collapsed by default in hide mode: a single line throughout, so the
    // layout never shifts. Click to open the full markdown block, click to close.
    const [expanded, setExpanded] = createSignal(false)
+@@ -1604,7 +1634,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+     return end === undefined ? 0 : Math.max(0, end - props.part.time.start)
+   })
+   const summary = createMemo(() => reasoningSummary(content()))
+-  const syntax = createSyntaxStyleMemo(() => generateSubtleSyntax(theme))
++  const syntax = createSyntaxStyleMemo((owner) => generateSubtleSyntax(theme, owner))
+ 
+   const toggle = () => {
+     if (!inMinimal() || opaque()) return
 @@ -1632,10 +1662,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
          </box>
          <Show when={!opaque() && (!inMinimal() || expanded()) && summary().body}>
@@ -4557,7 +4731,7 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..21e3417df7b3cfcb446755ebfec0b14f
        </box>
        <box
 diff --git c/packages/tui/src/theme/index.ts i/packages/tui/src/theme/index.ts
-index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc823819f327659 100644
+index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..feb7f8a1ba5d32a26a1bfcd3457303ed9eda7fba 100644
 --- c/packages/tui/src/theme/index.ts
 +++ i/packages/tui/src/theme/index.ts
 @@ -149,6 +149,7 @@ export const DEFAULT_THEMES: Record<string, ThemeJson> = {
@@ -4568,6 +4742,90 @@ index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc82381
    opencode,
    orng,
    ["lucent-orng"]: lucentOrng,
+@@ -553,11 +554,15 @@ function generateMutedTextColor(bg: RGBA, isDark: boolean): RGBA {
+   return RGBA.fromInts(grayValue, grayValue, grayValue)
+ }
+ 
+-export function generateSyntax(theme: Theme) {
+-  return SyntaxStyle.fromTheme(getSyntaxRules(theme))
++export function generateSyntax(theme: Theme, owner: Parameters<typeof SyntaxStyle.fromTheme>[1]) {
++  return SyntaxStyle.fromTheme(getSyntaxRules(theme), owner)
+ }
+ 
+-export function generateSubtleSyntax(theme: Theme, overrides?: SyntaxStyleOverrides) {
++export function generateSubtleSyntax(
++  theme: Theme,
++  owner: Parameters<typeof SyntaxStyle.fromTheme>[1],
++  overrides?: SyntaxStyleOverrides,
++) {
+   const rules = getSyntaxRules(theme)
+   return SyntaxStyle.fromTheme(
+     rules.map((rule) => {
+@@ -580,6 +585,7 @@ export function generateSubtleSyntax(theme: Theme, overrides?: SyntaxStyleOverri
+       }
+       return rule
+     }),
++    owner,
+   )
+ }
+ 
+diff --git c/packages/tui/src/ui/dialog-select.tsx i/packages/tui/src/ui/dialog-select.tsx
+index df2913ede08c1ffc04078d10f61031001b088ee7..a0afa335ce0abb6ee34dfb69420dd1bbde1e9fd5 100644
+--- c/packages/tui/src/ui/dialog-select.tsx
++++ i/packages/tui/src/ui/dialog-select.tsx
+@@ -11,7 +11,7 @@ import { useTheme, selectedForeground } from "../context/theme"
+ import { entries, filter, flatMap, groupBy, pipe } from "remeda"
+ import { batch, createEffect, createMemo, createSignal, For, Show, type JSX, on, onCleanup } from "solid-js"
+ import { createStore } from "solid-js/store"
+-import { useTerminalDimensions } from "@opentui/solid"
++import { useRenderer, useTerminalDimensions } from "@opentui/solid"
+ import * as fuzzysort from "fuzzysort"
+ import { isDeepEqual } from "remeda"
+ import { useDialog, type DialogContext } from "./dialog"
+@@ -78,6 +78,7 @@ export type DialogSelectRef<T> = {
+ }
+ 
+ export function DialogSelect<T>(props: DialogSelectProps<T>) {
++  const renderer = useRenderer()
+   type Action = NonNullable<DialogSelectProps<T>["actions"]>[number]
+   type FooterHint = NonNullable<DialogSelectProps<T>["footerHints"]>[number]
+   type VisibleAction = (Action & { label: string }) | FooterHint
+@@ -250,8 +251,8 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
+           if (!moved) return
+           const value = option.value
+           const generation = ++visibilityGeneration
+-          requestAnimationFrame(() => {
+-            requestAnimationFrame(() => {
++          renderer.requestAnimationFrame(() => {
++            renderer.requestAnimationFrame(() => {
+               if (generation !== visibilityGeneration) return
+               if (!props.preserveSelection || store.filter.length > 0) return
+               if (!isDeepEqual(selected()?.value, value)) return
+@@ -556,7 +557,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
+ 
+   return (
+     <box gap={1} paddingBottom={1} flexGrow={1}>
+-      <box paddingLeft={4} paddingRight={4}>
++      <box paddingLeft={4} paddingRight={4} flexShrink={0}>
+         <box flexDirection="row" justifyContent="space-between">
+           {props.titleView ?? (
+             <text fg={theme.text} attributes={TextAttributes.BOLD}>
+diff --git c/packages/tui/src/util/renderer.ts i/packages/tui/src/util/renderer.ts
+index a0c16faa7bf557bd4691a526a3d36d37d97ba5df..0f5b879adbb598d945dfa20d65444e975373cc95 100644
+--- c/packages/tui/src/util/renderer.ts
++++ i/packages/tui/src/util/renderer.ts
+@@ -1,7 +1,9 @@
+ import type { CliRenderer } from "@opentui/core"
+ 
+-export function destroyRenderer(renderer: Pick<CliRenderer, "isDestroyed" | "setTerminalTitle" | "destroy">) {
+-  renderer.setTerminalTitle("")
++export function destroyRenderer(
++  renderer: Pick<CliRenderer, "isDestroyed" | "setTerminalTitle" | "destroy">,
++) {
+   if (renderer.isDestroyed) return
++  renderer.setTerminalTitle("")
+   renderer.destroy()
+ }
 diff --git c/packages/tui/src/util/session.ts i/packages/tui/src/util/session.ts
 index 94ccad22d0931f7bc1527157a3c450ae2a4575a7..795ab97ec3c6c86cf07f06341b4c517e0f285fbb 100644
 --- c/packages/tui/src/util/session.ts
@@ -4589,6 +4847,89 @@ index 94ccad22d0931f7bc1527157a3c450ae2a4575a7..795ab97ec3c6c86cf07f06341b4c517e
 +  if (!normalized) return undefined
 +  return normalized.length > titleMaxLength ? `${normalized.slice(0, titleMaxLength - 3)}...` : normalized
 +}
+diff --git c/packages/tui/test/app-lifecycle.test.tsx i/packages/tui/test/app-lifecycle.test.tsx
+index 8cd40315ccc50b1503a7a9c4959552a0be385d82..ac3f624ed33942962485d1a8401acb4a38c99c99 100644
+--- c/packages/tui/test/app-lifecycle.test.tsx
++++ i/packages/tui/test/app-lifecycle.test.tsx
+@@ -7,16 +7,11 @@ import { Global } from "@opencode-ai/core/global"
+ import { createTuiResolvedConfig } from "./fixture/tui-runtime"
+ import { createEventSource, createFetch, directory, json } from "./fixture/tui-sdk"
+ 
+-test("SIGHUP clears title and disposes scoped resources once", async () => {
+-  const setup = await createTestRenderer({ width: 80, height: 24, useThread: false })
++test("SIGHUP destroys the renderer and disposes scoped resources once", async () => {
++  const setup = await createTestRenderer({ width: 80, height: 24 })
++  await setup.renderer.setupTerminal()
+   const core = await import("@opentui/core")
+   mock.module("@opentui/core", () => ({ ...core, createCliRenderer: async () => setup.renderer }))
+-  const titles: string[] = []
+-  const setTitle = setup.renderer.setTerminalTitle.bind(setup.renderer)
+-  setup.renderer.setTerminalTitle = (title) => {
+-    titles.push(title)
+-    setTitle(title)
+-  }
+   const listeners = new Set(process.listeners("SIGHUP"))
+   const events = createEventSource()
+   const calls = createFetch()
+@@ -51,7 +46,6 @@ test("SIGHUP clears title and disposes scoped resources once", async () => {
+     await task
+ 
+     expect(setup.renderer.isDestroyed).toBe(true)
+-    expect(titles.at(-1)).toBe("")
+     expect(disposes).toBe(1)
+     expect(process.listeners("SIGHUP").every((listener) => listeners.has(listener))).toBe(true)
+   } finally {
+@@ -61,13 +55,14 @@ test("SIGHUP clears title and disposes scoped resources once", async () => {
+ })
+ 
+ test("app.exit prints the session epilogue after scoped cleanup", async () => {
+-  const setup = await createTestRenderer({ width: 80, height: 24, useThread: false })
++  const setup = await createTestRenderer({ width: 80, height: 24 })
++  await setup.renderer.setupTerminal()
+   const core = await import("@opentui/core")
+   mock.module("@opentui/core", () => ({ ...core, createCliRenderer: async () => setup.renderer }))
+   const events = createEventSource()
+   const calls = createFetch((url) => {
+-    if (url.pathname === "/session")
+-      return json([
++    if (url.pathname === "/session" || url.pathname === "/session/dummy") {
++      const sessions = [
+         {
+           id: "dummy",
+           title: "Demo session",
+@@ -77,7 +72,10 @@ test("app.exit prints the session epilogue after scoped cleanup", async () => {
+           version: "0.0.0-test",
+           time: { created: 0, updated: 0 },
+         },
+-      ])
++      ]
++      return json(url.pathname === "/session" ? sessions : sessions[0])
++    }
++    if (["/session/dummy/message", "/session/dummy/todo", "/session/dummy/diff", "/session/dummy/children"].includes(url.pathname)) return json([])
+   })
+   const originalWrite = process.stdout.write.bind(process.stdout)
+   let stdout = ""
+@@ -115,6 +113,10 @@ test("app.exit prints the session epilogue after scoped cleanup", async () => {
+     await ready
+     await setup.renderOnce()
+     await setup.renderOnce()
++    await setup.waitFor(() => api?.state.session.get("dummy")?.title === "Demo session")
++    api?.ui.dialog.clear()
++    await setup.renderOnce()
++    expect(api?.keymap.getCommands().some((command) => command.name === "app.exit")).toBe(true)
+     api?.keymap.dispatchCommand("app.exit")
+     await task
+ 
+@@ -128,7 +130,8 @@ test("app.exit prints the session epilogue after scoped cleanup", async () => {
+ })
+ 
+ test("fatal startup errors set a nonzero exit after scoped cleanup", async () => {
+-  const setup = await createTestRenderer({ width: 80, height: 24, useThread: false })
++  const setup = await createTestRenderer({ width: 80, height: 24 })
++  await setup.renderer.setupTerminal()
+   const core = await import("@opentui/core")
+   await mock.module("@opentui/core", () => ({ ...core, createCliRenderer: async () => setup.renderer }))
+   const events = createEventSource()
 diff --git c/packages/tui/test/cli/cmd/tui/sync-fixture.tsx i/packages/tui/test/cli/cmd/tui/sync-fixture.tsx
 index f81c4401a61a0f0b81955dd2db75520fadd88cd8..266ac83178101b865fdd5e8cb56865edcbf7de42 100644
 --- c/packages/tui/test/cli/cmd/tui/sync-fixture.tsx
@@ -5609,6 +5950,19 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..ff74fb3fce0a664efc086ef29608ee40
 +    }
 +  })
  })
+diff --git c/packages/tui/test/cli/tui/__snapshots__/inline-tool-wrap-snapshot.test.tsx.snap i/packages/tui/test/cli/tui/__snapshots__/inline-tool-wrap-snapshot.test.tsx.snap
+index 46c48ef325f5eddbb7cf3c012930936a7e691a64..81a83df091eccc87f1b508a81c7e424d0ecfd5b1 100644
+--- c/packages/tui/test/cli/tui/__snapshots__/inline-tool-wrap-snapshot.test.tsx.snap
++++ i/packages/tui/test/cli/tui/__snapshots__/inline-tool-wrap-snapshot.test.tsx.snap
+@@ -69,7 +69,7 @@ exports[`TUI inline tool wrapping separates after a multi-line task row 1`] = `
+ 
+ exports[`TUI inline tool wrapping separates a task row from a preceding inline detail 1`] = `
+ "   → Read src/cli/cmd/tui/routes/session/index.tsx
+-   ↳ Loaded src/cli/cmd/tui/routes/session/tools.tsx
++      ↳ Loaded src/cli/cmd/tui/routes/session/tools.tsx
+ 
+    ✓ Explore Task — Inspect active task spacing
+      ↳ 1 toolcall · 501ms"
 diff --git c/packages/tui/test/cli/tui/data.test.tsx i/packages/tui/test/cli/tui/data.test.tsx
 index 279ba4d065c48c63451abbc3aeda99166f9ec795..f9b9276ab7277b57444d2d927a10157a65af461f 100644
 --- c/packages/tui/test/cli/tui/data.test.tsx
@@ -5828,6 +6182,26 @@ index 279ba4d065c48c63451abbc3aeda99166f9ec795..f9b9276ab7277b57444d2d927a10157a
    } finally {
      app.renderer.destroy()
    }
+diff --git c/packages/tui/test/cli/tui/diff-viewer.test.tsx i/packages/tui/test/cli/tui/diff-viewer.test.tsx
+index f7fc9c0a5159819ba393472fe1e3cde9dff08092..f462315ba13214f380dd3a7d821332ffbaaef232 100644
+--- c/packages/tui/test/cli/tui/diff-viewer.test.tsx
++++ i/packages/tui/test/cli/tui/diff-viewer.test.tsx
+@@ -111,11 +111,10 @@ async function renderDiffViewer(vcsDiff: unknown[], height = 20, initialRoute?:
+   function Harness() {
+     const renderer = useRenderer()
+     const keymap = createDefaultOpenTuiKeymap(renderer)
+-    const registerLayer = keymap.registerLayer.bind(keymap)
+-    keymap.registerLayer = (layer) => {
+-      layer.commands?.forEach((command) => commands.set(command.name, command))
+-      return registerLayer(layer)
+-    }
++    keymap.on("state", () => {
++      commands.clear()
++      keymap.getCommands().forEach((command) => commands.set(command.name, command))
++    })
+     const base = createTuiPluginApi({
+       keymap,
+       client: {
 diff --git c/packages/tui/test/cli/tui/prompt-submit-race.test.ts i/packages/tui/test/cli/tui/prompt-submit-race.test.ts
 index fb85a7f5b1288b111be7ea2679003104f3092f0d..53f3ede95ee9ccc14b8d2d714b31ed01d1d79bf2 100644
 --- c/packages/tui/test/cli/tui/prompt-submit-race.test.ts
@@ -5938,10 +6312,10 @@ index 37fc0033e56103b08e26db853fac522347a5c938..2929e04c86614bd1de8b6383cbccc720
  })
  
 diff --git c/packages/tui/test/editor.test.ts i/packages/tui/test/editor.test.ts
-index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be4a70b52d 100644
+index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..3372fda446d4523a7150b5152ec7183c8e361202 100644
 --- c/packages/tui/test/editor.test.ts
 +++ i/packages/tui/test/editor.test.ts
-@@ -1,25 +1,243 @@
+@@ -1,25 +1,245 @@
  import { afterEach, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -6154,7 +6528,7 @@ index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be
 +  }
 +})
 +
-+test("the renderer is always resumed (finally path) even when persistence fails", async () => {
++test("awaits terminal transitions and redraws without clearing native frame buffers", async () => {
 +  let suspendCount = 0
 +  let resumeCount = 0
 +  let renderCount = 0
@@ -6166,10 +6540,12 @@ index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be
 +  process.env.EDITOR = script
 +  const renderer = {
 +    async idle() {},
-+    suspend() {
++    async suspend() {
++      await Bun.sleep(1)
 +      suspendCount += 1
 +    },
-+    resume() {
++    async resume() {
++      await Bun.sleep(1)
 +      resumeCount += 1
 +    },
 +    requestRender() {
@@ -6186,14 +6562,14 @@ index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be
 +    expect(suspendCount).toBe(1)
 +    expect(resumeCount).toBe(1)
 +    expect(renderCount).toBe(1)
-+    expect(clearCount).toBeGreaterThanOrEqual(1)
++    expect(clearCount).toBe(0)
 +  } finally {
 +    await rm(dir, { recursive: true, force: true }).catch(() => {})
 +  }
  })
  
  test("normalizes a single trailing editor newline for one-line prompts", () => {
-@@ -30,3 +248,87 @@ test("normalizes a single trailing editor newline for one-line prompts", () => {
+@@ -30,3 +250,87 @@ test("normalizes a single trailing editor newline for one-line prompts", () => {
  test("preserves multiline prompts that end with a newline", () => {
    expect(normalizePromptContent("hello\nworld\n")).toBe("hello\nworld\n")
  })
@@ -6378,6 +6754,26 @@ index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..90dbf0dd514bdd517cb3e8ae19c00f28
 +    expect(trackedPastedTextRanges([part], "before  after")).toEqual([])
 +    expect(trackedPastedTextRanges([part], "before [Edited] after")).toEqual([])
 +  })
+ })
+diff --git c/packages/tui/test/util/renderer.test.ts i/packages/tui/test/util/renderer.test.ts
+index a5c4e7b54eb8a344a8d209d1a1323b38ebac1c56..04af6a48baf89395e5166e453c66c7bdedf87b67 100644
+--- c/packages/tui/test/util/renderer.test.ts
++++ i/packages/tui/test/util/renderer.test.ts
+@@ -15,7 +15,7 @@ test("clears the terminal title before destroying the renderer", () => {
+   expect(calls).toEqual(["title:", "destroy"])
+ })
+ 
+-test("still clears the title after renderer destruction", () => {
++test("does not send terminal controls after renderer destruction", () => {
+   const calls: string[] = []
+   destroyRenderer({
+     isDestroyed: true,
+@@ -26,5 +26,5 @@ test("still clears the title after renderer destruction", () => {
+       calls.push("destroy")
+     },
+   })
+-  expect(calls).toEqual(["title:"])
++  expect(calls).toEqual([])
  })
 diff --git c/packages/tui/test/util/session.test.ts i/packages/tui/test/util/session.test.ts
 index faf889781f598cd588f2030f843e270e1bc99136..f7c86862a727a978e869653b7a2a471aa5a214c5 100644

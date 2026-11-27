@@ -41,7 +41,7 @@ function renderer(
 
       return input.colors ?? terminalColors()
     },
-  } as CliRenderer
+  } as unknown as CliRenderer
 }
 
 function expectRgba(color: unknown) {

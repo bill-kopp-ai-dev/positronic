@@ -4572,10 +4572,10 @@ index 0000000000000000000000000000000000000000..c3409881dfd3b5aeeca3ee7ca5776746
 +)
 diff --git c/packages/opencode/test/runtime-tools-v2.test.ts i/packages/opencode/test/runtime-tools-v2.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..df163f8645d620f6635b670803e135801b6f8d77
+index 0000000000000000000000000000000000000000..e77f743f3ae02820dfcf162c6bdc89df58a639cf
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools-v2.test.ts
-@@ -0,0 +1,367 @@
+@@ -0,0 +1,413 @@
 +import { expect } from "bun:test"
 +import { DateTime, Effect, Layer } from "effect"
 +import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
@@ -4861,6 +4861,52 @@ index 0000000000000000000000000000000000000000..df163f8645d620f6635b670803e13580
 +        }),
 +      )
 +    expect(sessionDenied.result.type).toBe("error")
++
++    const goalOrigin = yield* materialized
++      .settle({
++        sessionID: session.id,
++        agent: AgentV2.ID.make("build"),
++        assistantMessageID: SessionMessage.ID.make("msg_goal_origin"),
++        call: { type: "tool-call", name: "runtime_capabilities", id: "call_goal_origin", input: {} },
++      })
++      .pipe(
++        Effect.provideService(ScheduleAuthorization, {
++          scheduleID: "schedule_v2",
++          runID: "run_goal",
++          state: { hadAuthorizedTool: false },
++          grants: [],
++        }),
++        Effect.provideService(SessionExecutionOrigin.Current, {
++          origin: { type: "goal", goalID: "goal_v2", decisionID: "decision_v2", revision: 1 },
++          ambiguous: false,
++          inputIDs: [],
++          tool: () => Effect.void,
++        }),
++      )
++    expect(goalOrigin.result.type).toBe("text")
++
++    const humanAfterGoal = yield* materialized
++      .settle({
++        sessionID: session.id,
++        agent: AgentV2.ID.make("build"),
++        assistantMessageID: SessionMessage.ID.make("msg_human_after_goal"),
++        call: { type: "tool-call", name: "runtime_capabilities", id: "call_human_after_goal", input: {} },
++      })
++      .pipe(
++        Effect.provideService(ScheduleAuthorization, {
++          scheduleID: "schedule_v2",
++          runID: "run_human_after_goal",
++          state: { hadAuthorizedTool: false },
++          grants: [{ permission: "runtime_capabilities", pattern: "*" }],
++        }),
++        Effect.provideService(SessionExecutionOrigin.Current, {
++          origin: { type: "human" },
++          ambiguous: false,
++          inputIDs: [],
++          tool: () => Effect.void,
++        }),
++      )
++    expect(humanAfterGoal.result.type).toBe("text")
 +  }),
 +)
 +

@@ -1393,3 +1393,20 @@ index 80c8fd22f88603cd2f2977ec65b9f9b48200bae6..df21cfd8cedae816f657b905d6998ebd
  
      yield* mcp.disconnect("reconnect-server")
      expect((yield* mcp.status())["reconnect-server"]?.status).toBe("disabled")
+diff --git c/packages/plugin/package.json i/packages/plugin/package.json
+index 09c1210988cbd93d32f5395d7c7a3619be28961f..fc2e7b270f94cf19c9331411da5a7507433eb5d9 100644
+--- c/packages/plugin/package.json
++++ i/packages/plugin/package.json
+@@ -27,9 +27,9 @@
+     "zod": "catalog:"
+   },
+   "peerDependencies": {
+-    "@opentui/core": ">=0.4.5",
+-    "@opentui/keymap": ">=0.4.5",
+-    "@opentui/solid": ">=0.4.5"
++    "@opentui/core": ">=0.9.9",
++    "@opentui/keymap": ">=0.9.9",
++    "@opentui/solid": ">=0.9.9"
+   },
+   "peerDependenciesMeta": {
+     "@opentui/core": {

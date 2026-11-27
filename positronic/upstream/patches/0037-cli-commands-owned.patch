@@ -157,10 +157,10 @@ index 0000000000000000000000000000000000000000..79e0fe7b95141f03ddf54b712185059c
 +})
 diff --git c/packages/opencode/src/cli/cmd/positronic-goal.ts i/packages/opencode/src/cli/cmd/positronic-goal.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f336174660
+index 0000000000000000000000000000000000000000..06ccbafbdc47878d8f4e7cb87155ae99bed42f85
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/positronic-goal.ts
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,299 @@
 +import type { Argv } from "yargs"
 +import { Effect, Schema } from "effect"
 +import { stat } from "node:fs/promises"
@@ -183,6 +183,7 @@ index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f3
 +      .command(PositronicGoalCompleteCommand)
 +      .command(PositronicGoalBlockCommand)
 +      .command(PositronicGoalClearCommand)
++      .command(PositronicGoalContinuationCommand)
 +      .demandCommand(),
 +  async handler() {},
 +})
@@ -230,6 +231,8 @@ index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f3
 +    `Status:    ${goal.status}`,
 +    `Objective: ${goal.objective}`,
 +    `Budget:    ${goal.progress.turns}/${goal.limits.maxTurns} turns, ${formatMillionTokens(goal.progress.tokens)}/${formatMillionTokens(goal.limits.maxTokens)} tokens`,
++    `Continue:  ${goal.continuation ?? "off"}`,
++    ...(goal.review ? [`Review:    ${goal.review.state}${goal.review.reason ? ` (${goal.review.reason})` : ""}`] : []),
 +    ...(goal.reason ? [`Reason:    ${goal.reason}`] : []),
 +    ...(goal.evidence ? [`Evidence:  ${goal.evidence.summary}`] : []),
 +  ].join("\n")
@@ -244,9 +247,11 @@ index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f3
 +      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
 +      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "goal objective" })
 +      .option("max-tokens-m", { type: "string", demandOption: true, describe: "human-approved token budget in millions" })
-+      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" }),
++      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" })
++      .option("continuation", { type: "string", choices: ["off", "on"], describe: "continuation opt-in; defaults to off" }),
 +  handler: Effect.fn("Cli.positronic.goal.create")(function* (args) {
 +    const budget = yield* parseBudget(args.maxTurns as string, args.maxTokensM as string)
++    const continuation = args.continuation as "off" | "on" | undefined
 +    const goal = yield* withCliError(
 +      Effect.gen(function* () {
 +        const projects = yield* Projects.Service
@@ -258,6 +263,7 @@ index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f3
 +          ...(project !== undefined && project !== "" ? { projectKeyOrName: project } : {}),
 +          objective: args.objective as string,
 +          limits: budget,
++          ...(continuation !== undefined ? { continuation } : {}),
 +        })
 +      }),
 +    )
@@ -275,13 +281,15 @@ index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f3
 +      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
 +      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "new goal objective" })
 +      .option("max-tokens-m", { type: "string", demandOption: true, describe: "human-approved token budget in millions" })
-+      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" }),
++      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" })
++      .option("continuation", { type: "string", choices: ["off", "on"], describe: "continuation opt-in; omit to leave it unchanged" }),
 +  handler: Effect.fn("Cli.positronic.goal.edit")(function* (args) {
 +    const budget = yield* parseBudget(args.maxTurns as string, args.maxTokensM as string)
++    const continuation = args.continuation as "off" | "on" | undefined
 +    const goal = yield* withCliError(
 +      Effect.gen(function* () {
 +        const service = yield* Goal.Service
-+        return yield* service.edit(args.session as string, args.objective as string, budget)
++        return yield* service.edit(args.session as string, args.objective as string, budget, continuation)
 +      }),
 +    )
 +    UI.println(`edited goal for ${goal.sessionID}`)
@@ -404,6 +412,31 @@ index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f3
 +      }),
 +    )
 +    UI.println(`blocked goal for ${blocked.sessionID}: ${blocked.reason}`)
++  }),
++})
++
++export const PositronicGoalContinuationCommand = effectCmd({
++  command: "continuation",
++  describe: "show or set continuation opt-in for a session goal",
++  instance: false,
++  builder: (yargs) =>
++    yargs
++      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
++      .option("set", { type: "string", choices: ["off", "on"], describe: "new opt-in value" }),
++  handler: Effect.fn("Cli.positronic.goal.continuation")(function* (args) {
++    const next = args.set as "off" | "on" | undefined
++    const goal = yield* withCliError(
++      Effect.gen(function* () {
++        const service = yield* Goal.Service
++        if (next === undefined) {
++          const current = yield* service.read(args.session as string)
++          if (!current) return yield* new Goal.Schema.GoalError({ reason: "missing", message: "no goal for this session" })
++          return current
++        }
++        return yield* service.setContinuation(args.session as string, next)
++      }),
++    )
++    console.log(formatGoal(goal))
 +  }),
 +})
 +
@@ -3300,10 +3333,10 @@ index 0000000000000000000000000000000000000000..2860744959904d51054dccfd729fbb48
 +})
 diff --git c/packages/opencode/src/cli/cmd/positronic-schedule.ts i/packages/opencode/src/cli/cmd/positronic-schedule.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46fea2947a
+index 0000000000000000000000000000000000000000..92e46e0ed74fc83004878a1e169b525f20639084
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/positronic-schedule.ts
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,465 @@
 +import type { Argv } from "yargs"
 +import { Effect } from "effect"
 +import { Schedule } from "@positronic/schedule"
@@ -3326,6 +3359,8 @@ index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46
 +      .command(PositronicScheduleDeleteCommand)
 +      .command(PositronicScheduleHistoryCommand)
 +      .command(PositronicScheduleAuthorizeCommand)
++      .command(PositronicScheduleReviseShellCommand)
++      .command(PositronicScheduleCancelCommand)
 +      .command(PositronicScheduleRetryCommand)
 +      .demandCommand(),
 +  async handler() {},
@@ -3346,9 +3381,21 @@ index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46
 +    `Enabled:  ${item.schedule.enabled}`,
 +    `Schedule: ${item.schedule.kind === "cron" ? item.schedule.cron : item.schedule.kind === "interval" ? `${item.schedule.intervalMs}ms` : new Date(item.schedule.runAt!).toISOString()}`,
 +    `Trigger:  ${item.schedule.trigger}`,
++    `Action:   ${item.schedule.action ?? "prompt"}`,
 +    `Generation: ${item.schedule.target?.generation ?? "v1"}`,
 +    ...(item.schedule.target?.generation === "v2" ? [`Target session: ${item.schedule.target.sessionID}`, `Target project: ${item.schedule.target.projectKey} (${item.schedule.target.projectPath})`] : []),
 +    `Authorization: ${Schedule.Authorization.authorizationState(item.schedule)} at last read (rechecked at run)`,
++    ...(item.schedule.action === "shell"
++      ? [
++          `Command:  ${item.schedule.command}`,
++          `Shell:    ${item.schedule.shell}`,
++          `Project:  ${item.schedule.projectKey} (${item.schedule.projectPath})`,
++          `Location: ${item.schedule.location}`,
++          `Directory: ${item.schedule.directory}`,
++          `Deadline: ${item.schedule.deadlineMs}ms`,
++          `Directory identity: ${item.schedule.directoryIdentity ?? "not observed"}`,
++        ]
++      : []),
 +    `Grants:   ${item.schedule.grants?.length ? item.schedule.grants.map((grant) => `${grant.permission}=${grant.pattern}`).join(", ") : "none"}`,
 +    `Next run: ${formatNextRun(item.nextRunAt)}`,
 +  ].join("\n")
@@ -3532,6 +3579,15 @@ index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46
 +    console.log(`ID:            ${audit.scheduleID}`)
 +    console.log(`Authorization: ${audit.authorization} (from Markdown)`)
 +    console.log(`Modified:      ${new Date(audit.updatedAt).toISOString()}`)
++    if (audit.shell) {
++      console.log(`Command:       ${audit.shell.command}`)
++      console.log(`Shell:         ${audit.shell.shell}`)
++      console.log(`Project:       ${audit.shell.projectKey} (${audit.shell.projectPath})`)
++      console.log(`Location:      ${audit.shell.location}`)
++      console.log(`Directory:     ${audit.shell.directory}`)
++      console.log(`Deadline:      ${audit.shell.deadlineMs}ms`)
++      console.log(`Directory identity: ${audit.shell.directoryIdentity ?? "not observed"}`)
++    }
 +    console.log(`Grants:        ${audit.grants.length}`)
 +    audit.grants.forEach((grant) => console.log(`  ${grant.permission}=${grant.pattern}`))
 +    console.log(`Fingerprint:   ${audit.fingerprintPresent ? audit.fingerprintMatch ? "matches" : "stale" : "absent"}`)
@@ -3544,7 +3600,9 @@ index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46
 +      console.log(`Approval no longer matches the definition modified at ${new Date(audit.updatedAt).toISOString()}.`)
 +    }
 +    if (audit.authorization !== "current") {
-+      console.log("Recovery: positronic schedule authorize <name> --grant permission=pattern --approve-automation")
++      console.log(audit.shell
++        ? "Recovery: positronic schedule authorize <name> --approve-automation"
++        : "Recovery: positronic schedule authorize <name> --grant permission=pattern --approve-automation")
 +      console.log("Then retry a blocked run with: positronic schedule retry <run-id>")
 +    }
 +  }),
@@ -3616,7 +3674,8 @@ index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46
 +    }
 +    if (args.format === "json") console.log(JSON.stringify(history, null, 2))
 +    else history.forEach((run) => {
-+      console.log(`${run.id} · ${run.status} · attempt ${run.attempts}${run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}${run.detail ? ` · ${run.detail}` : ""}`)
++      const detail = run.detail?.replaceAll("\n", " | ")
++      console.log(`${run.id} · ${run.status} · attempt ${run.attempts}${run.reasonCode ? ` · reason ${run.reasonCode}` : ""}${run.receipt ? ` · ${run.receipt.generation}/${run.receipt.stage} · session ${run.receipt.sessionID} · message ${run.receipt.messageID}` : ""}${detail ? ` · ${detail}` : ""}`)
 +    })
 +  }),
 +})
@@ -3647,18 +3706,79 @@ index 0000000000000000000000000000000000000000..aeb9e3f3b98ea35e03d8ef4533cadb46
 +    const grants = parseGrants(args.grant)
 +    if (grants === undefined) return yield* new CliError({ message: "each --grant must be permission=pattern" })
 +    if (args.revoke && (grants.length || args.approveAutomation)) return yield* new CliError({ message: "--revoke cannot be combined with grants" })
-+    if (!args.revoke && !grants.length) return yield* new CliError({ message: "pass --grant permission=pattern or explicitly request --revoke" })
-+    if (!args.revoke && grants.length && !args.approveAutomation) {
-+      return yield* new CliError({ message: "granting automation requires --approve-automation" })
-+    }
 +    const updated = yield* withCliError(Effect.gen(function* () {
 +      const schedules = yield* Schedule.Service
 +      const current = yield* schedules.get(args.name as string)
++      if (current.schedule.action === "shell" && !args.revoke && !grants.length) {
++        if (!args.approveAutomation) return yield* new CliError({ message: "approving a fixed shell requires --approve-automation" })
++        yield* schedules.approveShell(args.name as string, current.schedule)
++        return yield* schedules.get(args.name as string)
++      }
++      if (!args.revoke && !grants.length) return yield* new CliError({ message: "pass --grant permission=pattern or explicitly request --revoke" })
++      if (!args.revoke && grants.length && !args.approveAutomation) {
++        return yield* new CliError({ message: "granting automation requires --approve-automation" })
++      }
 +      yield* schedules.setGrants(args.name as string, args.revoke ? [] : grants, current.schedule)
 +      return yield* schedules.get(args.name as string)
 +    }))
-+    UI.println(args.revoke || !grants.length ? `revoked schedule grants for ${args.name}` : `stored ${grants.length} grants for ${args.name}`)
++    const approvedShell = updated.schedule.action === "shell" && !args.revoke && !grants.length
++    UI.println(args.revoke ? `revoked schedule grants for ${args.name}` : approvedShell ? `approved fixed shell ${args.name}` : `stored ${grants.length} grants for ${args.name}`)
 +    console.log(formatSchedule(updated))
++  }),
++})
++
++export const PositronicScheduleReviseShellCommand = effectCmd({
++  command: "revise-shell <name>",
++  describe: "replace the approved fixed-shell command, shell, project, location, directory, and deadline",
++  instance: false,
++  builder: (yargs) => yargs
++    .positional("name", { type: "string", demandOption: true })
++    .option("command", { type: "string", demandOption: true, describe: "literal command" })
++    .option("shell", { type: "string", demandOption: true, describe: "absolute shell path" })
++    .option("project-key", { type: "string", demandOption: true })
++    .option("project-path", { type: "string", demandOption: true })
++    .option("location", { type: "string", demandOption: true })
++    .option("directory", { type: "string", demandOption: true, describe: "canonical absolute directory" })
++    .option("deadline-ms", { type: "number", demandOption: true })
++    .option("confirm-invalidation", { type: "boolean", default: false, describe: "accept that the current approval becomes stale" }),
++  handler: Effect.fn("Cli.positronic.schedule.reviseShell")(function* (args) {
++    const updated = yield* withCliError(Effect.gen(function* () {
++      const schedules = yield* Schedule.Service
++      const current = yield* schedules.get(args.name as string)
++      return yield* schedules.updateShell(args.name as string, {
++        command: args.command as string,
++        shell: args.shell as string,
++        projectKey: args.projectKey as string,
++        projectPath: args.projectPath as string,
++        location: args.location as string,
++        directory: args.directory as string,
++        deadlineMs: args.deadlineMs as number,
++      }, current.schedule, Boolean(args.confirmInvalidation))
++    }))
++    UI.println(updated.authorizationInvalidated ? `revised ${args.name}; approval is stale` : `revised ${args.name}`)
++    console.log(formatSchedule(updated))
++  }),
++})
++
++export const PositronicScheduleCancelCommand = effectCmd({
++  command: "cancel <name> <runID>",
++  describe: "cancel a fixed shell run through the server that owns the supervisor",
++  instance: false,
++  builder: (yargs) => yargs
++    .positional("name", { type: "string", demandOption: true })
++    .positional("runID", { type: "string", demandOption: true })
++    .option("server", { type: "string", demandOption: true, describe: "opencode serve URL" }),
++  handler: Effect.fn("Cli.positronic.schedule.cancel")(function* (args) {
++    const response = yield* Effect.tryPromise({
++      try: () => fetch(`${String(args.server).replace(/\/$/, "")}/experimental/positronic/schedule/${encodeURIComponent(args.name as string)}/runs/${encodeURIComponent(args.runID as string)}/cancel`, { method: "POST" }),
++      catch: (cause) => new CliError({ message: cause instanceof Error ? cause.message : String(cause) }),
++    })
++    const body = yield* Effect.tryPromise({
++      try: () => response.text(),
++      catch: (cause) => new CliError({ message: cause instanceof Error ? cause.message : String(cause) }),
++    })
++    if (!response.ok) return yield* new CliError({ message: `${response.status} ${body}` })
++    UI.println(body)
 +  }),
 +})
 +

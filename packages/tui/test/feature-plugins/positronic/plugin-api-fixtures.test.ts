@@ -3,25 +3,10 @@ import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 import { stubPluginApi } from "./plugin-api-fixtures"
 
-test("routes register indicator disposal that aborts an in-flight project request", async () => {
-  const requests: AbortSignal[] = []
-  await using fixture = stubPluginApi({
-    request: (_path: string, init?: RequestInit) => {
-      if (!init?.signal) throw new Error("Project request is missing its abort signal")
-      requests.push(init.signal)
-      return new Promise<Response>(() => {})
-    },
-  })
-  expect(fixture.disposers).toHaveLength(0)
+test("routes do not start the core-owned project indicator", async () => {
+  await using fixture = stubPluginApi({ request: () => { throw new Error("unexpected request") } })
   await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
-  expect(fixture.disposers).toHaveLength(1)
-  expect(requests).toHaveLength(1)
-  expect(requests[0].aborted).toBe(false)
-
-  // Invoke onDispose directly so lifecycle abort cannot mask a missing callback.
-  await fixture.disposers[0]()
-  expect(requests[0].aborted).toBe(true)
-  expect(fixture.api.lifecycle.signal.aborted).toBe(false)
+  expect(fixture.disposers).toHaveLength(0)
 })
 
 test("plugin lifecycle and disposal callbacks belong to each fixture instance", async () => {
@@ -29,6 +14,8 @@ test("plugin lifecycle and disposal callbacks belong to each fixture instance", 
   await using second = stubPluginApi()
   await plugin.tui(first.api, undefined, {} as TuiPluginMeta)
   await plugin.tui(second.api, undefined, {} as TuiPluginMeta)
+  first.api.lifecycle.onDispose(() => {})
+  second.api.lifecycle.onDispose(() => {})
   expect(first.api.lifecycle.signal).not.toBe(second.api.lifecycle.signal)
   expect(first.disposers).toHaveLength(1)
   expect(second.disposers).toHaveLength(1)

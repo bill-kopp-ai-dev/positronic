@@ -1,3 +1,95 @@
+diff --git c/packages/app/test-browser/solid-runtime.test.ts i/packages/app/test-browser/solid-runtime.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d1069aec0095576320a9da2bd7b113fccf9069f
+--- /dev/null
++++ i/packages/app/test-browser/solid-runtime.test.ts
+@@ -0,0 +1,86 @@
++import { expect, test } from "bun:test"
++import {
++  createComputed,
++  createMemo,
++  createResource,
++  createRoot,
++  createSignal,
++  onCleanup,
++  startTransition,
++  Suspense,
++  type Accessor,
++  type JSX,
++} from "solid-js"
++import { createComponent, render } from "solid-js/web"
++
++test("a memo created during a paused transition has a committed value", async () => {
++  const host = document.createElement("div")
++  const loaded = Promise.withResolvers<string>()
++  const started = Promise.withResolvers<void>()
++  const memos: Accessor<string>[] = []
++  const [session, setSession] = createSignal(false)
++  const dispose = render(
++    () =>
++      createComponent(Suspense, {
++        fallback: "Loading",
++        get children() {
++          return createMemo(() => {
++            if (!session()) return "Home"
++            memos.push(createMemo(() => "Session"))
++            const [data] = createResource(() => loaded.promise)
++            started.resolve()
++            return createMemo(() => data() ?? "")
++          }) as unknown as JSX.Element
++        },
++      }),
++    host,
++  )
++
++  try {
++    expect(host.textContent).toBe("Home")
++    const pending = startTransition(() => setSession(true))
++    await started.promise
++    expect(host.textContent).toBe("Home")
++    expect(memos).toHaveLength(1)
++    expect(memos[0]()).toBe("Session")
++
++    loaded.resolve("Session loaded")
++    await pending
++    expect(host.textContent).toBe("Session loaded")
++    expect(memos[0]()).toBe("Session")
++  } finally {
++    loaded.resolve("Session loaded")
++    dispose()
++  }
++})
++
++test.each(["solid.js", "solid.cjs", "dev.js", "dev.cjs", "server.js", "server.cjs"])(
++  "%s reentrant disposal cleans owned computations and callbacks exactly once",
++  async (file) => {
++    const runtime: {
++      createRoot: typeof createRoot
++      createComputed: typeof createComputed
++      onCleanup: typeof onCleanup
++    } = await import(`solid-js/dist/${file}`)
++    const cleaned: string[] = []
++    const dispose = runtime.createRoot((dispose) => {
++      runtime.onCleanup(() => cleaned.push("root"))
++      runtime.createComputed(() => {
++        runtime.onCleanup(() => cleaned.push("first"))
++      })
++      runtime.createComputed(() => {
++        runtime.onCleanup(() => cleaned.push("second"))
++        runtime.onCleanup(() => {
++          cleaned.push("reentrant")
++          if (cleaned.filter((item) => item === "reentrant").length === 1) dispose()
++        })
++      })
++      return dispose
++    })
++
++    expect(dispose).not.toThrow()
++    expect(cleaned.toSorted()).toEqual(["first", "reentrant", "root", "second"])
++    dispose()
++    expect(cleaned).toHaveLength(4)
++  },
++)
 diff --git c/packages/opencode/script/stage2-mcp-smoke.ts i/packages/opencode/script/stage2-mcp-smoke.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a12635297463b85417405287167b9c3dd036e0bc
@@ -3377,6 +3469,20 @@ index 0000000000000000000000000000000000000000..7e3ed5ffb71ba26be4363e19b65ce574
 +             return true;
 +         }
 +     }
+diff --git c/patches/opentui-spinner@0.0.7.patch i/patches/opentui-spinner@0.0.7.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..11371aa5959873f4a99e3ff762ed33f259f3da9a
+--- /dev/null
++++ i/patches/opentui-spinner@0.0.7.patch
+@@ -0,0 +1,8 @@
++diff --git a/dist/src-DjeqLSfu.mjs b/dist/src-DjeqLSfu.mjs
++index 195500e41e4e0818887a2bcfe7cc1733b1b1edbf..bae1d00d4af44bca14475594d1e3f57b965e27df 100644
++--- a/dist/src-DjeqLSfu.mjs
+++++ b/dist/src-DjeqLSfu.mjs
++@@ -1 +1 @@
++-import{Renderable as e,parseColor as t,resolveRenderLib as n}from"@opentui/core";import r from"cli-spinners";const i=1e3/60,a=1e3;function o(e){if(!Number.isFinite(e)||e<i||e>a)throw RangeError(`Spinner interval must be a finite number between ${i}ms and ${a}ms`);return e}const s={now:()=>performance.now(),setInterval:(e,t)=>{let n=setInterval(e,t);return n.unref(),n},clearInterval:e=>clearInterval(e)},c=new class{active=new Map;heap=[];timer=null;timerDueAt=0;generation=0;lastWakeAt=-1/0;clock;constructor(e=s,t=16){this.denseTickThreshold=t,this.clock=e}setClock(e){if(this.active.size>0||this.timer!==null)throw Error(`Cannot replace the spinner scheduler clock while active`);this.clock=e}start(e,t,n){if(this.active.has(e))return;let r={spinner:e,interval:t,nextDueAt:this.clock.now()+t,advance:n};this.active.set(e,r),this.push(r),this.armNext()}reschedule(e,t){let n=this.active.get(e);if(!n)return;let r={spinner:e,interval:t,nextDueAt:this.clock.now()+t,advance:n.advance};this.active.set(e,r),this.push(r),this.compactIfNeeded(),this.armNext()}stop(e){this.active.delete(e)&&(this.compactIfNeeded(),this.armNext())}armNext(){this.discardStaleRoots();let e=this.heap[0];if(!e){this.cancelTimer(),this.lastWakeAt=-1/0;return}let t=this.clock.now(),n=Math.max(e.nextDueAt,this.lastWakeAt+i);if(this.timer!==null&&this.timerDueAt===n)return;this.cancelTimer();let r=this.generation,a=Math.max(n-t,0);this.timerDueAt=n,this.timer=this.clock.setInterval(()=>this.tick(r),a)}cancelTimer(){this.timer!==null&&(this.generation++,this.clock.clearInterval(this.timer),this.timer=null)}tick(e){if(e!==this.generation||this.timer===null)return;let t=this.timer;this.generation++,this.timer=null,this.clock.clearInterval(t);let n=this.clock.now();this.discardStaleRoots();let r=!1,i=0,a=[];for(;this.heap[0]&&this.heap[0].nextDueAt<=n;){let e=this.pop();if(!(!e||!this.isCurrent(e))){try{e.advance()}catch(e){a.push(e)}if(r=!0,this.isCurrent(e)&&(e.nextDueAt=n+e.interval,this.push(e),i++,i===this.denseTickThreshold)){let e=this.heap;this.heap=[];for(let t of e)if(this.isCurrent(t)){if(t.nextDueAt<=n){try{t.advance()}catch(e){a.push(e)}if(r=!0,!this.isCurrent(t))continue;t.nextDueAt=n+t.interval}this.heap.push(t)}this.heapify();break}}}if(r&&(this.lastWakeAt=n),this.compactIfNeeded(),this.armNext(),a.length===1)throw a[0];if(a.length>1)throw AggregateError(a,`Multiple spinner callbacks failed`)}isCurrent(e){return this.active.get(e.spinner)===e}discardStaleRoots(){for(;this.heap[0]&&!this.isCurrent(this.heap[0]);)this.pop()}compactIfNeeded(){this.heap.length<=this.active.size*2+16||(this.heap=Array.from(this.active.values()),this.heapify())}heapify(){for(let e=Math.floor(this.heap.length/2)-1;e>=0;e--)this.siftDown(e)}push(e){this.heap.push(e);let t=this.heap.length-1;for(;t>0;){let n=Math.floor((t-1)/2);if(this.heap[n].nextDueAt<=e.nextDueAt)break;this.heap[t]=this.heap[n],t=n}this.heap[t]=e}pop(){let e=this.heap[0],t=this.heap.pop();return!e||!t||this.heap.length===0?e:(this.heap[0]=t,this.siftDown(0),e)}siftDown(e){let t=this.heap[e],n=e;for(;;){let e=n*2+1;if(e>=this.heap.length)break;let r=e+1,i=r<this.heap.length&&this.heap[r].nextDueAt<this.heap[e].nextDueAt?r:e;if(this.heap[i].nextDueAt>=t.nextDueAt)break;this.heap[n]=this.heap[i],n=i}this.heap[n]=t}};function l(e,t=1){if(e.length===0)throw RangeError(`createPulse requires at least one color`);return n=>e[Math.floor(n*t)%e.length]}function u(e){if(e.length===0)throw RangeError(`createWave requires at least one color`);return(t,n,r,i)=>{let a=(n+t)%i;return e[Math.floor(a/i*e.length)]??e[0]}}function d(e,t){return e.length===t.length&&e.every((e,n)=>e===t[n])}var f=class extends e{_name;_frames;_interval;_autoplay;_backgroundColor;_parsedBackgroundColor;_color;_parsedColor;_currentFrameIndex=0;_encodedFrames={};_lib=n();_isRunning=!1;_advanceFrame=()=>{!this._isRunning||this.isDestroyed||(this._currentFrameIndex=(this._currentFrameIndex+1)%this._frames.length,this.requestRender())};_defaultOptions={name:`dots`,frames:r.dots.frames,interval:r.dots.interval,autoplay:!0,backgroundColor:`transparent`,color:`white`};constructor(e,n){super(e,n),this._name=n.name,this._frames=n.frames?.length?n.frames:this._name?r[this._name].frames:this._defaultOptions.frames,this._interval=o(n.interval??(this._name?r[this._name].interval:this._defaultOptions.interval)),this._autoplay=n.autoplay??this._defaultOptions.autoplay,this._backgroundColor=n.backgroundColor??this._defaultOptions.backgroundColor,this._parsedBackgroundColor=t(this._backgroundColor),this._color=n.color??this._defaultOptions.color,this._parsedColor=typeof this._color==`function`?t(this._defaultOptions.color):t(this._color),this.height=1,this._encodeFrames(),this._autoplay&&this.start()}_encodeFrames(){let e=0;for(let t of this._frames){if(this._encodedFrames[t])continue;let n=this._lib.encodeUnicode(t,this.ctx.widthMethod);n&&(this._encodedFrames[t]=n,e=Math.max(e,n.data.reduce((e,t)=>e+t.width,0)))}this.width=e}_freeFrames(){for(let e in this._encodedFrames)this._encodedFrames[e]&&this._lib.freeUnicode(this._encodedFrames[e]);this._encodedFrames={}}get interval(){return this._interval}set interval(e){this._interval=o(e),this._isRunning&&c.reschedule(this,this._interval)}get name(){return this._name}set name(e){let t=e?r[e].frames:this._defaultOptions.frames,n=o(e?r[e].interval:this._defaultOptions.interval),i=!d(this._frames,t),a=this._interval!==n;this._name=e,this._interval=n,i&&(this._freeFrames(),this._frames=t,this._currentFrameIndex=0,this._encodeFrames(),this.visible&&this.requestRender()),this._isRunning&&a&&c.reschedule(this,n)}get frames(){return this._frames}set frames(e){let t=e.length===0?this._defaultOptions.frames:e;if(d(this._frames,t)){this._frames=t;return}this._freeFrames(),this._frames=t,this._currentFrameIndex=0,this._encodeFrames(),this.visible&&this.requestRender()}get color(){return this._color}set color(e){this._color=e,typeof e!=`function`&&(this._parsedColor=t(e)),this.visible&&this.requestRender()}get backgroundColor(){return this._backgroundColor}set backgroundColor(e){this._backgroundColor=e,this._parsedBackgroundColor=t(e),this.visible&&this.requestRender()}get visible(){return super.visible}set visible(e){e!==super.visible&&(super.visible=e,this._isRunning&&(e?c.start(this,this._interval,this._advanceFrame):c.stop(this)))}get autoplay(){return this._autoplay}set autoplay(e){this._autoplay=e,e?this.start():this.stop()}start(){this._isRunning||this.isDestroyed||(this._isRunning=!0,this.visible&&c.start(this,this._interval,this._advanceFrame))}stop(){this._isRunning&&(this._isRunning=!1,c.stop(this))}renderSelf(e){if(!this.visible)return;let n=this._frames[this._currentFrameIndex];if(!n)return;let r=this._encodedFrames[n];if(!r)return;let i=this.x;for(let n=0;n<r.data.length;n++){let a=typeof this._color==`function`?t(this._color(this._currentFrameIndex,n,this._frames.length,r.data.length)):this._parsedColor;e.drawChar(r.data[n].char,i,this.y,a,this._parsedBackgroundColor),i+=r.data[n].width}}destroySelf(){this.stop(),this._freeFrames(),super.destroySelf()}};export{l as n,u as r,f as t};
++\ No newline at end of file
+++import{Renderable as e,parseColor as t,OptimizedBuffer as n}from"@opentui/core";import r from"cli-spinners";const i=1e3/60,a=1e3;function o(e){if(!Number.isFinite(e)||e<i||e>a)throw RangeError(`Spinner interval must be a finite number between ${i}ms and ${a}ms`);return e}const s={now:()=>performance.now(),setInterval:(e,t)=>{let n=setInterval(e,t);return n.unref(),n},clearInterval:e=>clearInterval(e)},c=new class{active=new Map;heap=[];timer=null;timerDueAt=0;generation=0;lastWakeAt=-1/0;clock;constructor(e=s,t=16){this.denseTickThreshold=t,this.clock=e}setClock(e){if(this.active.size>0||this.timer!==null)throw Error(`Cannot replace the spinner scheduler clock while active`);this.clock=e}start(e,t,n){if(this.active.has(e))return;let r={spinner:e,interval:t,nextDueAt:this.clock.now()+t,advance:n};this.active.set(e,r),this.push(r),this.armNext()}reschedule(e,t){let n=this.active.get(e);if(!n)return;let r={spinner:e,interval:t,nextDueAt:this.clock.now()+t,advance:n.advance};this.active.set(e,r),this.push(r),this.compactIfNeeded(),this.armNext()}stop(e){this.active.delete(e)&&(this.compactIfNeeded(),this.armNext())}armNext(){this.discardStaleRoots();let e=this.heap[0];if(!e){this.cancelTimer(),this.lastWakeAt=-1/0;return}let t=this.clock.now(),n=Math.max(e.nextDueAt,this.lastWakeAt+i);if(this.timer!==null&&this.timerDueAt===n)return;this.cancelTimer();let r=this.generation,a=Math.max(n-t,0);this.timerDueAt=n,this.timer=this.clock.setInterval(()=>this.tick(r),a)}cancelTimer(){this.timer!==null&&(this.generation++,this.clock.clearInterval(this.timer),this.timer=null)}tick(e){if(e!==this.generation||this.timer===null)return;let t=this.timer;this.generation++,this.timer=null,this.clock.clearInterval(t);let n=this.clock.now();this.discardStaleRoots();let r=!1,i=0,a=[];for(;this.heap[0]&&this.heap[0].nextDueAt<=n;){let e=this.pop();if(!(!e||!this.isCurrent(e))){try{e.advance()}catch(e){a.push(e)}if(r=!0,this.isCurrent(e)&&(e.nextDueAt=n+e.interval,this.push(e),i++,i===this.denseTickThreshold)){let e=this.heap;this.heap=[];for(let t of e)if(this.isCurrent(t)){if(t.nextDueAt<=n){try{t.advance()}catch(e){a.push(e)}if(r=!0,!this.isCurrent(t))continue;t.nextDueAt=n+t.interval}this.heap.push(t)}this.heapify();break}}}if(r&&(this.lastWakeAt=n),this.compactIfNeeded(),this.armNext(),a.length===1)throw a[0];if(a.length>1)throw AggregateError(a,`Multiple spinner callbacks failed`)}isCurrent(e){return this.active.get(e.spinner)===e}discardStaleRoots(){for(;this.heap[0]&&!this.isCurrent(this.heap[0]);)this.pop()}compactIfNeeded(){this.heap.length<=this.active.size*2+16||(this.heap=Array.from(this.active.values()),this.heapify())}heapify(){for(let e=Math.floor(this.heap.length/2)-1;e>=0;e--)this.siftDown(e)}push(e){this.heap.push(e);let t=this.heap.length-1;for(;t>0;){let n=Math.floor((t-1)/2);if(this.heap[n].nextDueAt<=e.nextDueAt)break;this.heap[t]=this.heap[n],t=n}this.heap[t]=e}pop(){let e=this.heap[0],t=this.heap.pop();return!e||!t||this.heap.length===0?e:(this.heap[0]=t,this.siftDown(0),e)}siftDown(e){let t=this.heap[e],n=e;for(;;){let e=n*2+1;if(e>=this.heap.length)break;let r=e+1,i=r<this.heap.length&&this.heap[r].nextDueAt<this.heap[e].nextDueAt?r:e;if(this.heap[i].nextDueAt>=t.nextDueAt)break;this.heap[n]=this.heap[i],n=i}this.heap[n]=t}};function l(e,t=1){if(e.length===0)throw RangeError(`createPulse requires at least one color`);return n=>e[Math.floor(n*t)%e.length]}function u(e){if(e.length===0)throw RangeError(`createWave requires at least one color`);return(t,n,r,i)=>{let a=(n+t)%i;return e[Math.floor(a/i*e.length)]??e[0]}}function d(e,t){return e.length===t.length&&e.every((e,n)=>e===t[n])}var f=class extends e{_name;_frames;_interval;_autoplay;_backgroundColor;_parsedBackgroundColor;_color;_parsedColor;_currentFrameIndex=0;_encodedFrames={};_lib=n.create(1,1,this.ctx.widthMethod,{owner:this.ctx.nativeScene});_isRunning=!1;_advanceFrame=()=>{!this._isRunning||this.isDestroyed||(this._currentFrameIndex=(this._currentFrameIndex+1)%this._frames.length,this.requestRender())};_defaultOptions={name:`dots`,frames:r.dots.frames,interval:r.dots.interval,autoplay:!0,backgroundColor:`transparent`,color:`white`};constructor(e,n){super(e,n),this._name=n.name,this._frames=n.frames?.length?n.frames:this._name?r[this._name].frames:this._defaultOptions.frames,this._interval=o(n.interval??(this._name?r[this._name].interval:this._defaultOptions.interval)),this._autoplay=n.autoplay??this._defaultOptions.autoplay,this._backgroundColor=n.backgroundColor??this._defaultOptions.backgroundColor,this._parsedBackgroundColor=t(this._backgroundColor),this._color=n.color??this._defaultOptions.color,this._parsedColor=typeof this._color==`function`?t(this._defaultOptions.color):t(this._color),this.height=1,this._encodeFrames(),this._autoplay&&this.start()}_encodeFrames(){let e=0;for(let t of this._frames){if(this._encodedFrames[t])continue;let n=this._lib.encodeUnicode(t,this.ctx.widthMethod);n&&(this._encodedFrames[t]=n,e=Math.max(e,n.data.reduce((e,t)=>e+t.width,0)))}this.width=e}_freeFrames(){for(let e in this._encodedFrames)this._encodedFrames[e]&&this._lib.freeUnicode(this._encodedFrames[e]);this._encodedFrames={}}get interval(){return this._interval}set interval(e){this._interval=o(e),this._isRunning&&c.reschedule(this,this._interval)}get name(){return this._name}set name(e){let t=e?r[e].frames:this._defaultOptions.frames,n=o(e?r[e].interval:this._defaultOptions.interval),i=!d(this._frames,t),a=this._interval!==n;this._name=e,this._interval=n,i&&(this._freeFrames(),this._frames=t,this._currentFrameIndex=0,this._encodeFrames(),this.visible&&this.requestRender()),this._isRunning&&a&&c.reschedule(this,n)}get frames(){return this._frames}set frames(e){let t=e.length===0?this._defaultOptions.frames:e;if(d(this._frames,t)){this._frames=t;return}this._freeFrames(),this._frames=t,this._currentFrameIndex=0,this._encodeFrames(),this.visible&&this.requestRender()}get color(){return this._color}set color(e){this._color=e,typeof e!=`function`&&(this._parsedColor=t(e)),this.visible&&this.requestRender()}get backgroundColor(){return this._backgroundColor}set backgroundColor(e){this._backgroundColor=e,this._parsedBackgroundColor=t(e),this.visible&&this.requestRender()}get visible(){return super.visible}set visible(e){e!==super.visible&&(super.visible=e,this._isRunning&&(e?c.start(this,this._interval,this._advanceFrame):c.stop(this)))}get autoplay(){return this._autoplay}set autoplay(e){this._autoplay=e,e?this.start():this.stop()}start(){this._isRunning||this.isDestroyed||(this._isRunning=!0,this.visible&&c.start(this,this._interval,this._advanceFrame))}stop(){this._isRunning&&(this._isRunning=!1,c.stop(this))}renderSelf(e){if(!this.visible)return;let n=this._frames[this._currentFrameIndex];if(!n)return;let r=this._encodedFrames[n];if(!r)return;let i=this.x;for(let n=0;n<r.data.length;n++){let a=typeof this._color==`function`?t(this._color(this._currentFrameIndex,n,this._frames.length,r.data.length)):this._parsedColor;e.drawChar(r.data[n].char,i,this.y,a,this._parsedBackgroundColor),i+=r.data[n].width}}destroySelf(){this.stop(),this._freeFrames(),this._lib.destroy(),super.destroySelf()}};export{l as n,u as r,f as t};
 diff --git c/patches/pacote@21.5.1.patch i/patches/pacote@21.5.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..a681e1c2a938452a5de0baffc9809d641fbf0e55
@@ -3419,6 +3525,170 @@ index 0000000000000000000000000000000000000000..afbf13ecfd63aad3b3d8b0ea11767b1f
 +   })
 + 
 +   function next (er) {
+diff --git c/patches/solid-js@1.9.16.patch i/patches/solid-js@1.9.16.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e82a747a073e1eba87346fb2b1bf14a4637ee86
+--- /dev/null
++++ i/patches/solid-js@1.9.16.patch
+@@ -0,0 +1,158 @@
++diff --git a/dist/dev.cjs b/dist/dev.cjs
++index 11f3095f53b18183fe4b18230593cb8c7324a2d9..d4fbb2bb706b41b1b19eabe8cb3d9d61aa979028 100644
++--- a/dist/dev.cjs
+++++ b/dist/dev.cjs
++@@ -1009,18 +1009,21 @@ function cleanNode(node) {
++     }
++   }
++   if (node.tOwned) {
++-    for (i = node.tOwned.length - 1; i >= 0; i--) cleanNode(node.tOwned[i]);
+++    const tOwned = node.tOwned;
++     delete node.tOwned;
+++    for (i = tOwned.length - 1; i >= 0; i--) cleanNode(tOwned[i]);
++   }
++   if (Transition && Transition.running && node.pure) {
++     reset(node, true);
++   } else if (node.owned) {
++-    for (i = node.owned.length - 1; i >= 0; i--) cleanNode(node.owned[i]);
+++    const owned = node.owned;
++     node.owned = null;
+++    for (i = owned.length - 1; i >= 0; i--) cleanNode(owned[i]);
++   }
++   if (node.cleanups) {
++-    for (i = node.cleanups.length - 1; i >= 0; i--) node.cleanups[i]();
+++    const cleanups = node.cleanups;
++     node.cleanups = null;
+++    for (i = cleanups.length - 1; i >= 0; i--) cleanups[i]();
++   }
++   if (Transition && Transition.running) node.tState = 0;else node.state = 0;
++   delete node.sourceMap;
++diff --git a/dist/dev.js b/dist/dev.js
++index ea05c500b9dc9e64dd40f9cdfbd056e0c8c00be2..093bb7c1f11be903363c97a3d917ee128d6636ad 100644
++--- a/dist/dev.js
+++++ b/dist/dev.js
++@@ -1007,18 +1007,21 @@ function cleanNode(node) {
++     }
++   }
++   if (node.tOwned) {
++-    for (i = node.tOwned.length - 1; i >= 0; i--) cleanNode(node.tOwned[i]);
+++    const tOwned = node.tOwned;
++     delete node.tOwned;
+++    for (i = tOwned.length - 1; i >= 0; i--) cleanNode(tOwned[i]);
++   }
++   if (Transition && Transition.running && node.pure) {
++     reset(node, true);
++   } else if (node.owned) {
++-    for (i = node.owned.length - 1; i >= 0; i--) cleanNode(node.owned[i]);
+++    const owned = node.owned;
++     node.owned = null;
+++    for (i = owned.length - 1; i >= 0; i--) cleanNode(owned[i]);
++   }
++   if (node.cleanups) {
++-    for (i = node.cleanups.length - 1; i >= 0; i--) node.cleanups[i]();
+++    const cleanups = node.cleanups;
++     node.cleanups = null;
+++    for (i = cleanups.length - 1; i >= 0; i--) cleanups[i]();
++   }
++   if (Transition && Transition.running) node.tState = 0;else node.state = 0;
++   delete node.sourceMap;
++diff --git a/dist/server.cjs b/dist/server.cjs
++index 8eb5c474860a00ebb729d51456bb0dc2e8250d3d..8726f689967646f926999121b42b4ad2e42fdf88 100644
++--- a/dist/server.cjs
+++++ b/dist/server.cjs
++@@ -127,12 +127,14 @@ function onCleanup(fn) {
++ }
++ function cleanNode(node) {
++   if (node.owned) {
++-    for (let i = 0; i < node.owned.length; i++) cleanNode(node.owned[i]);
+++    const owned = node.owned;
++     node.owned = null;
+++    for (let i = 0; i < owned.length; i++) cleanNode(owned[i]);
++   }
++   if (node.cleanups) {
++-    for (let i = 0; i < node.cleanups.length; i++) node.cleanups[i]();
+++    const cleanups = node.cleanups;
++     node.cleanups = null;
+++    for (let i = 0; i < cleanups.length; i++) cleanups[i]();
++   }
++ }
++ function catchError(fn, handler) {
++diff --git a/dist/server.js b/dist/server.js
++index 27049c0603a71cddabc1ec179687d70aa44d4618..3635b083081e5f18da6485dd8d71d5eb63ac74e9 100644
++--- a/dist/server.js
+++++ b/dist/server.js
++@@ -125,12 +125,14 @@ function onCleanup(fn) {
++ }
++ function cleanNode(node) {
++   if (node.owned) {
++-    for (let i = 0; i < node.owned.length; i++) cleanNode(node.owned[i]);
+++    const owned = node.owned;
++     node.owned = null;
+++    for (let i = 0; i < owned.length; i++) cleanNode(owned[i]);
++   }
++   if (node.cleanups) {
++-    for (let i = 0; i < node.cleanups.length; i++) node.cleanups[i]();
+++    const cleanups = node.cleanups;
++     node.cleanups = null;
+++    for (let i = 0; i < cleanups.length; i++) cleanups[i]();
++   }
++ }
++ function catchError(fn, handler) {
++diff --git a/dist/solid.cjs b/dist/solid.cjs
++index 5fcf6a71996e852a2db79d97835a3e93da563a08..e1b375f323f485e53a94f0273fd01cc9992f5518 100644
++--- a/dist/solid.cjs
+++++ b/dist/solid.cjs
++@@ -964,18 +964,21 @@ function cleanNode(node) {
++     }
++   }
++   if (node.tOwned) {
++-    for (i = node.tOwned.length - 1; i >= 0; i--) cleanNode(node.tOwned[i]);
+++    const tOwned = node.tOwned;
++     delete node.tOwned;
+++    for (i = tOwned.length - 1; i >= 0; i--) cleanNode(tOwned[i]);
++   }
++   if (Transition && Transition.running && node.pure) {
++     reset(node, true);
++   } else if (node.owned) {
++-    for (i = node.owned.length - 1; i >= 0; i--) cleanNode(node.owned[i]);
+++    const owned = node.owned;
++     node.owned = null;
+++    for (i = owned.length - 1; i >= 0; i--) cleanNode(owned[i]);
++   }
++   if (node.cleanups) {
++-    for (i = node.cleanups.length - 1; i >= 0; i--) node.cleanups[i]();
+++    const cleanups = node.cleanups;
++     node.cleanups = null;
+++    for (i = cleanups.length - 1; i >= 0; i--) cleanups[i]();
++   }
++   if (Transition && Transition.running) node.tState = 0;else node.state = 0;
++ }
++diff --git a/dist/solid.js b/dist/solid.js
++index 7bf60d44650787f3afcd4242f53207d1087a962a..5f25cc7c8e559285afc57bc47de5cd7b47b8b6eb 100644
++--- a/dist/solid.js
+++++ b/dist/solid.js
++@@ -962,18 +962,21 @@ function cleanNode(node) {
++     }
++   }
++   if (node.tOwned) {
++-    for (i = node.tOwned.length - 1; i >= 0; i--) cleanNode(node.tOwned[i]);
+++    const tOwned = node.tOwned;
++     delete node.tOwned;
+++    for (i = tOwned.length - 1; i >= 0; i--) cleanNode(tOwned[i]);
++   }
++   if (Transition && Transition.running && node.pure) {
++     reset(node, true);
++   } else if (node.owned) {
++-    for (i = node.owned.length - 1; i >= 0; i--) cleanNode(node.owned[i]);
+++    const owned = node.owned;
++     node.owned = null;
+++    for (i = owned.length - 1; i >= 0; i--) cleanNode(owned[i]);
++   }
++   if (node.cleanups) {
++-    for (i = node.cleanups.length - 1; i >= 0; i--) node.cleanups[i]();
+++    const cleanups = node.cleanups;
++     node.cleanups = null;
+++    for (i = cleanups.length - 1; i >= 0; i--) cleanups[i]();
++   }
++   if (Transition && Transition.running) node.tState = 0;else node.state = 0;
++ }
 diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..20aa34cc12d285afb308a1cdce8b4fc340e44889

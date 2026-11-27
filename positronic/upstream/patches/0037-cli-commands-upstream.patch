@@ -173,10 +173,18 @@ index 70cc2064fc06535c027f3ea60cec24e9842f337f..78e83d5f23ff0f3df6880a2a5fc13f85
            </Match>
          </Switch>
 diff --git c/packages/opencode/src/cli/cmd/run/footer.prompt.tsx i/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
-index 0280982d50746a76419b63ad48064fdc1143726a..20b5c0d9cbebb3150f815109f29d2ac59799e640 100644
+index 0280982d50746a76419b63ad48064fdc1143726a..2c151e8232e9394d6f6856de419ffdde2fa0eb43 100644
 --- c/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
 +++ i/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
-@@ -417,7 +417,7 @@ export function createPromptState(input: PromptInput): PromptState {
+@@ -223,7 +223,6 @@ export function RunPromptBody(props: {
+       }
+ 
+       // Paste can leave the textarea layout stale until the next edit.
+-      area.getLayoutNode().markDirty()
+       renderer.requestRender()
+       void renderer
+         .idle()
+@@ -417,7 +416,7 @@ export function createPromptState(input: PromptInput): PromptState {
          description: "compose in your external editor",
        } satisfies SlashOption,
        { kind: "slash", name: "new", display: "/new", description: "start a new session" } satisfies SlashOption,
@@ -223,6 +231,133 @@ index 4644d3d036fa4994997d0209614f7ea6fcf77d90..4e23261c33070dd07c765dfd09dfa7fb
          } finally {
            process.off("SIGINT", ignore)
            attachSigint()
+diff --git c/packages/opencode/src/cli/cmd/run/scrollback.shared.ts i/packages/opencode/src/cli/cmd/run/scrollback.shared.ts
+index fc040536e9a147a62c2b617597c8ddaf24fb1d3c..fab37580e9d58e66f8a083354e1dec86d2f82227 100644
+--- c/packages/opencode/src/cli/cmd/run/scrollback.shared.ts
++++ i/packages/opencode/src/cli/cmd/run/scrollback.shared.ts
+@@ -2,16 +2,16 @@ import { SyntaxStyle, TextAttributes, type ColorInput } from "@opentui/core"
+ import { type RunEntryTheme, type RunTheme } from "./theme"
+ import type { StreamCommit } from "./types"
+ 
+-function syntax(style?: SyntaxStyle): SyntaxStyle {
+-  return style ?? SyntaxStyle.fromTheme([])
+-}
++const fallbackSyntax = new WeakMap<Parameters<typeof SyntaxStyle.create>[0], SyntaxStyle>()
+ 
+-export function entrySyntax(commit: StreamCommit, theme: RunTheme): SyntaxStyle {
+-  if (commit.kind === "reasoning") {
+-    return syntax(theme.block.subtleSyntax ?? theme.block.syntax)
+-  }
+-
+-  return syntax(theme.block.syntax)
++export function entrySyntax(commit: StreamCommit, theme: RunTheme, owner: Parameters<typeof SyntaxStyle.create>[0]): SyntaxStyle {
++  const style = commit.kind === "reasoning" ? theme.block.subtleSyntax ?? theme.block.syntax : theme.block.syntax
++  if (style) return style
++  const cached = fallbackSyntax.get(owner)
++  if (cached) return cached
++  const fallback = SyntaxStyle.create(owner)
++  fallbackSyntax.set(owner, fallback)
++  return fallback
+ }
+ 
+ export function entryFailed(commit: StreamCommit): boolean {
+diff --git c/packages/opencode/src/cli/cmd/run/scrollback.surface.ts i/packages/opencode/src/cli/cmd/run/scrollback.surface.ts
+index f8516a054cc273600211620a0bad10a339e34c12..15d6bca9aff7a5c9fdd32b927d4fcf37619eb99d 100644
+--- c/packages/opencode/src/cli/cmd/run/scrollback.surface.ts
++++ i/packages/opencode/src/cli/cmd/run/scrollback.surface.ts
+@@ -46,15 +46,16 @@ function commitMarkdownBlocks(input: {
+     return false
+   }
+ 
+-  const first = input.renderable._blockStates[input.startBlock]
+-  const last = input.renderable._blockStates[input.endBlockExclusive - 1]
++  const blocks = input.renderable.getChildren()
++  const first = blocks[input.startBlock]
++  const last = blocks[input.endBlockExclusive - 1]
+   if (!first || !last) {
+     return false
+   }
+ 
+-  const next = input.renderable._blockStates[input.endBlockExclusive]
+-  const start = first.renderable.y
+-  const end = next ? next.renderable.y : last.renderable.y + last.renderable.height
++  const next = blocks[input.endBlockExclusive]
++  const start = first.y
++  const end = next ? next.y : last.y + last.height
+ 
+   input.beforeCommit?.()
+   input.surface.commitRows(start, end, {
+@@ -143,7 +144,7 @@ export class RunScrollbackStream {
+     }
+ 
+     active.renderable.fg = entryColor(active.commit, theme)
+-    active.renderable.syntaxStyle = entrySyntax(active.commit, theme)
++    active.renderable.syntaxStyle = entrySyntax(active.commit, theme, this.renderer.nativeScene)
+   }
+ 
+   private createEntry(commit: StreamCommit, body: ActiveBody): ActiveEntry {
+@@ -164,7 +165,7 @@ export class RunScrollbackStream {
+           ? new CodeRenderable(surface.renderContext, {
+               content: "",
+               filetype: body.filetype,
+-              syntaxStyle: entrySyntax(commit, this.theme),
++              syntaxStyle: entrySyntax(commit, this.theme, this.renderer.nativeScene),
+               width: "100%",
+               wrapMode: "word",
+               drawUnstyledText: false,
+@@ -174,10 +175,9 @@ export class RunScrollbackStream {
+             })
+           : new MarkdownRenderable(surface.renderContext, {
+               content: "",
+-              syntaxStyle: entrySyntax(commit, this.theme),
++              syntaxStyle: entrySyntax(commit, this.theme, this.renderer.nativeScene),
+               width: "100%",
+               streaming: true,
+-              internalBlockMode: "top-level",
+               tableOptions: { widthMode: "content" },
+               fg: entryColor(commit, this.theme),
+               treeSitterClient: this.treeSitterClient,
+@@ -284,7 +284,7 @@ export class RunScrollbackStream {
+     renderable.streaming = !done
+     await active.surface.settle()
+     this.releasePendingThemes()
+-    const targetBlockCount = done ? renderable._blockStates.length : renderable._stableBlockCount
++    const targetBlockCount = done ? renderable.getChildren().length : renderable.committedBlockCount
+     if (targetBlockCount <= active.committedBlocks) {
+       return false
+     }
+@@ -295,7 +295,7 @@ export class RunScrollbackStream {
+         renderable,
+         startBlock: active.committedBlocks,
+         endBlockExclusive: targetBlockCount,
+-        trailingNewline: done && targetBlockCount === renderable._blockStates.length ? trailingNewline : false,
++        trailingNewline: done && targetBlockCount === renderable.getChildren().length ? trailingNewline : false,
+         beforeCommit: () => this.flushPendingSpacer(active),
+       })
+     ) {
+diff --git c/packages/opencode/src/cli/cmd/run/scrollback.writer.tsx i/packages/opencode/src/cli/cmd/run/scrollback.writer.tsx
+index 43176ded79bb74c8d71fc485fed5b848f782ea5b..901b3cf6ccf4b318d2f9e37bf9f7d2a9a1c4a234 100644
+--- c/packages/opencode/src/cli/cmd/run/scrollback.writer.tsx
++++ i/packages/opencode/src/cli/cmd/run/scrollback.writer.tsx
+@@ -1,4 +1,4 @@
+-import { createScrollbackWriter } from "@opentui/solid"
++import { createScrollbackWriter, useRenderer } from "@opentui/solid"
+ import { TextRenderable, type ColorInput, type ScrollbackRenderContext, type ScrollbackWriter } from "@opentui/core"
+ import { Match, Switch, createMemo } from "solid-js"
+ import { entryBody, entryFlags } from "./entry.body"
+@@ -101,10 +101,11 @@ export function RunEntryContent(props: {
+   opts?: ScrollbackOptions
+   width?: number
+ }) {
++  const renderer = useRenderer()
+   const theme = createMemo(() => props.theme ?? RUN_THEME_FALLBACK)
+   const body = createMemo(() => props.body ?? entryBody(props.commit))
+   const style = createMemo(() => entryLook(props.commit, theme().entry))
+-  const syntax = createMemo(() => entrySyntax(props.commit, theme()))
++  const syntax = createMemo(() => entrySyntax(props.commit, theme(), renderer.nativeScene))
+   const color = createMemo(() => entryColor(props.commit, theme()))
+   const suppressBackgrounds = createMemo(() => props.opts?.suppressBackgrounds === true)
+   const diffBg = (color: ColorInput) => (suppressBackgrounds() ? transparent : color)
 diff --git c/packages/opencode/src/cli/cmd/run/session-data.ts i/packages/opencode/src/cli/cmd/run/session-data.ts
 index 03951ec4c9e1ab8bc869091cf73b61cfcd2846ac..d457ba8e34833e8b6087221526e0b334dd869798 100644
 --- c/packages/opencode/src/cli/cmd/run/session-data.ts
@@ -418,6 +553,57 @@ index e4817f514dca80a4bded030f4187cc3226aa5d03..36660affa048eb03d5718ad461bb67f1
    }
  
    return isEvent(payload) ? payload : undefined
+diff --git c/packages/opencode/src/cli/cmd/run/theme.ts i/packages/opencode/src/cli/cmd/run/theme.ts
+index e4fb315426fa8a560c2071a979b1e70bb6e68196..8f90efec1b26df1c53d8d2ce2b3a0cdb94861bc3 100644
+--- c/packages/opencode/src/cli/cmd/run/theme.ts
++++ i/packages/opencode/src/cli/cmd/run/theme.ts
+@@ -189,7 +189,7 @@ function chroma(color: RGBA) {
+   return Math.max(color.r, color.g, color.b) - Math.min(color.r, color.g, color.b)
+ }
+ 
+-function opaqueSyntaxStyle(style: SyntaxStyle | undefined, bg: RGBA): SyntaxStyle | undefined {
++function opaqueSyntaxStyle(style: SyntaxStyle | undefined, bg: RGBA, owner: Parameters<typeof SyntaxStyle.create>[0]): SyntaxStyle | undefined {
+   if (!style) {
+     return undefined
+   }
+@@ -205,6 +205,7 @@ function opaqueSyntaxStyle(style: SyntaxStyle | undefined, bg: RGBA): SyntaxStyl
+         },
+       ]),
+     ),
++    owner,
+   )
+ }
+ 
+@@ -501,10 +502,11 @@ function map(
+   footerTheme: TuiThemeCurrent,
+   scrollbackTheme: TuiThemeCurrent,
+   splash: RunSplashTheme,
++  owner: Parameters<typeof SyntaxStyle.create>[0],
+   syntax?: SyntaxStyle,
+   subtleSyntax?: SyntaxStyle,
+ ): RunTheme {
+-  const opaqueSubtleSyntax = opaqueSyntaxStyle(subtleSyntax, scrollbackTheme.background)
++  const opaqueSubtleSyntax = opaqueSyntaxStyle(subtleSyntax, scrollbackTheme.background, owner)
+   subtleSyntax?.destroy()
+   const footerBackground = alpha(footerTheme.background, 1)
+   const footerMode = mode(footerBackground)
+@@ -676,13 +678,14 @@ export async function resolveRunTheme(renderer: CliRenderer): Promise<RunTheme>
+       ...scrollbackTheme,
+       _hasSelectedListItemText: true,
+     }
+-    const syntax = shared.generateSyntax(syntaxTheme)
++    const syntax = shared.generateSyntax(syntaxTheme, renderer.nativeScene)
+     return map(
+       footerTheme,
+       scrollbackTheme,
+       splashTheme(scrollbackTheme, indexed),
++      renderer.nativeScene,
+       syntax,
+-      shared.generateSubtleSyntax(syntaxTheme),
++      shared.generateSubtleSyntax(syntaxTheme, renderer.nativeScene),
+     )
+   } catch {
+     return RUN_THEME_FALLBACK
 diff --git c/packages/opencode/src/cli/cmd/serve.ts i/packages/opencode/src/cli/cmd/serve.ts
 index c0f62b3ca0714a74b6280f0f0197621ece8d9312..2fd2b3c6c25ebd6aeb123e55220a361770cae224 100644
 --- c/packages/opencode/src/cli/cmd/serve.ts
@@ -1180,6 +1366,47 @@ index 03be4220f210332b978f3d0f4999b95349b5b272..8270fe6917df3321314e97049dacf403
        "- src/**/*.ts",
        "- src/**/*.tsx",
      ])
+diff --git c/packages/opencode/test/cli/run/scrollback.surface.test.ts i/packages/opencode/test/cli/run/scrollback.surface.test.ts
+index 52ff5a354d58df0d09a1d85f231beabd3dabca79..a62f68d910ba6a002039d7a5b54fe4a059050b6a 100644
+--- c/packages/opencode/test/cli/run/scrollback.surface.test.ts
++++ i/packages/opencode/test/cli/run/scrollback.surface.test.ts
+@@ -1,6 +1,6 @@
+ import { afterEach, expect, test } from "bun:test"
+ import type { ToolPart } from "@opencode-ai/sdk/v2"
+-import { RGBA, SyntaxStyle } from "@opentui/core"
++import { ResourceContext, RGBA, SyntaxStyle } from "@opentui/core"
+ import { MockTreeSitterClient, createTestRenderer, type TestRenderer } from "@opentui/core/testing"
+ import { RunScrollbackStream } from "@/cli/cmd/run/scrollback.surface"
+ import { RUN_THEME_FALLBACK, type RunTheme } from "@/cli/cmd/run/theme"
+@@ -47,7 +47,7 @@ function render(commits: ClaimedCommit[]) {
+ }
+ 
+ function renderRows(commit: ClaimedCommit, width = 80) {
+-  const raw = decoder.decode(commit.snapshot.getRealCharBytes(true))
++  const raw = decoder.decode(commit.snapshot.getRealCharBytes(false))
+   return Array.from({ length: commit.snapshot.height }, (_, index) =>
+     raw.slice(index * width, (index + 1) * width).trimEnd(),
+   )
+@@ -129,8 +129,9 @@ test("turn summary starts at the left edge", async () => {
+ })
+ 
+ test("theme swaps restyle active reasoning without resetting the stream", async () => {
+-  const previousSyntax = SyntaxStyle.fromStyles({ default: { fg: "#123456" } })
+-  const nextSyntax = SyntaxStyle.fromStyles({ default: { fg: "#abcdef" } })
++  const owner = new ResourceContext({ objectCapacity: 1024, renderCellsMax: 100000 })
++  const previousSyntax = SyntaxStyle.fromStyles({ default: { fg: "#123456" } }, owner)
++  const nextSyntax = SyntaxStyle.fromStyles({ default: { fg: "#abcdef" } }, owner)
+   const released: RunTheme[] = []
+   const previous = {
+     ...RUN_THEME_FALLBACK,
+@@ -164,6 +165,7 @@ test("theme swaps restyle active reasoning without resetting the stream", async
+     destroy(claim(out.renderer))
+     previousSyntax.destroy()
+     nextSyntax.destroy()
++    owner.destroy()
+   }
+ })
+ 
 diff --git c/packages/opencode/test/cli/run/stream.transport.test.ts i/packages/opencode/test/cli/run/stream.transport.test.ts
 index 5bb578447f1c5009e1964098ab5d1e361fb5b3bd..1c82b919c32a6a20dfe689d6a0b5580e1f08fee8 100644
 --- c/packages/opencode/test/cli/run/stream.transport.test.ts
@@ -1251,6 +1478,45 @@ index 5bb578447f1c5009e1964098ab5d1e361fb5b3bd..1c82b919c32a6a20dfe689d6a0b5580e
    test("does not replay persisted main-session history during bootstrap by default", async () => {
      const src = eventFeed()
      const ui = footer()
+diff --git c/packages/opencode/test/cli/run/theme.test.ts i/packages/opencode/test/cli/run/theme.test.ts
+index 4102dea1c9a55ce6d9cb08500baf8d0352971555..e3b0850c5c0d963b61b3925814ddd1ed702d2fcf 100644
+--- c/packages/opencode/test/cli/run/theme.test.ts
++++ i/packages/opencode/test/cli/run/theme.test.ts
+@@ -1,9 +1,12 @@
+-import { expect, test } from "bun:test"
+-import { RGBA, type CliRenderer, type TerminalColors } from "@opentui/core"
++import { afterEach, expect, test } from "bun:test"
++import { ResourceContext, RGBA, type CliRenderer, type TerminalColors } from "@opentui/core"
+ import { RUN_THEME_FALLBACK, generateSystem, resolveRunTheme, resolveTheme } from "@/cli/cmd/run/theme"
+ 
+ const palette = ["#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5"] as const
+ 
++const owners: ResourceContext[] = []
++afterEach(() => owners.splice(0).forEach((owner) => owner.destroy()))
++
+ function terminalColors(input: Partial<TerminalColors> = {}): TerminalColors {
+   return {
+     palette: Array.from({ length: 256 }, (_, index) => input.palette?.[index] ?? palette[index % palette.length]!),
+@@ -26,7 +29,10 @@ function renderer(
+     fail?: boolean
+   } = {},
+ ) {
++  const owner = new ResourceContext({ objectCapacity: 1024, renderCellsMax: 100000 })
++  owners.push(owner)
+   return {
++    nativeScene: owner,
+     themeMode: input.themeMode,
+     getPalette: async () => {
+       if (input.fail) {
+@@ -35,7 +41,7 @@ function renderer(
+ 
+       return input.colors ?? terminalColors()
+     },
+-  } as CliRenderer
++  } as unknown as CliRenderer
+ }
+ 
+ function expectRgba(color: unknown) {
 diff --git c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts i/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
 index 3b6adeb30232495b242b70ba126b71cf37f110d4..4f154beac4bfa2f116c47c7c7bb128d7b4308aaf 100644
 --- c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts

@@ -21,7 +21,7 @@ index 2b465e5852fdb7dbaf013fc419e96a2c4ac43655..027a6247851e0abcf56e0fd20f425d7a
      "semver": "^7.6.3",
      "turndown": "7.2.0",
 diff --git c/packages/core/schema.json i/packages/core/schema.json
-index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639e8cee884 100644
+index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ea3bf615f00d04300ea3c71ef6db40d284d2e3ac 100644
 --- c/packages/core/schema.json
 +++ i/packages/core/schema.json
 @@ -1,8 +1,10 @@
@@ -30,14 +30,25 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
    "dialect": "sqlite",
 -  "id": "f14a9b18-8207-487e-a3d3-227e629ba9ad",
 -  "prevIds": ["169a0f0f-d58f-479f-b024-fa1c7b9a09db"],
-+  "id": "033c12d2-7ec0-4a65-9c1e-88888f42432b",
++  "id": "1258a74f-cefe-44b3-a56c-83c67e0f51dc",
 +  "prevIds": [
-+    "f14a9b18-8207-487e-a3d3-227e629ba9ad"
++    "b3c71ac0-537c-4ba7-85db-6dc0ebd88e93"
 +  ],
    "ddl": [
      {
        "name": "workspace",
-@@ -68,6 +70,10 @@
+@@ -60,6 +62,10 @@
+       "name": "session_context_epoch",
+       "entityType": "tables"
+     },
++    {
++      "name": "session_delegation",
++      "entityType": "tables"
++    },
+     {
+       "name": "session_input",
+       "entityType": "tables"
+@@ -68,6 +74,10 @@
        "name": "session_message",
        "entityType": "tables"
      },
@@ -48,7 +59,334 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
      {
        "name": "session",
        "entityType": "tables"
-@@ -960,6 +966,26 @@
+@@ -920,6 +930,326 @@
+       "entityType": "columns",
+       "table": "session_context_epoch"
+     },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "origin",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "parent_session_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "assistant_message_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "tool_call_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "schedule_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "run_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "child_session_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "message_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "project_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "directory",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "workspace_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "placement_kind",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "placement_key",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "integer",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "placement_revision",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "agent",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "model",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "mode",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "integer",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "deadline",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "payload_hash",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "authority",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "state",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "outcome",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "result_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "result_reason",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "result_output",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "text",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "result_message_id",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "integer",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "cancel_requested_at",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "integer",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "finished_at",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "integer",
++      "notNull": false,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "delivered_at",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "integer",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "time_created",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
++    {
++      "type": "integer",
++      "notNull": true,
++      "autoincrement": false,
++      "default": null,
++      "generated": null,
++      "name": "time_updated",
++      "entityType": "columns",
++      "table": "session_delegation"
++    },
+     {
+       "type": "text",
+       "notNull": false,
+@@ -960,6 +1290,26 @@
        "entityType": "columns",
        "table": "session_input"
      },
@@ -75,7 +413,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
      {
        "type": "integer",
        "notNull": true,
-@@ -1060,6 +1086,66 @@
+@@ -1060,6 +1410,66 @@
        "entityType": "columns",
        "table": "session_message"
      },
@@ -142,7 +480,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
      {
        "type": "text",
        "notNull": false,
-@@ -1080,6 +1166,36 @@
+@@ -1080,6 +1490,36 @@
        "entityType": "columns",
        "table": "session"
      },
@@ -179,7 +517,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
      {
        "type": "text",
        "notNull": false,
-@@ -1481,9 +1597,13 @@
+@@ -1481,9 +1921,13 @@
        "table": "session_share"
      },
      {
@@ -195,7 +533,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1492,9 +1612,13 @@
+@@ -1492,9 +1936,13 @@
        "table": "workspace"
      },
      {
@@ -211,7 +549,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "SET NULL",
        "nameExplicit": false,
-@@ -1503,9 +1627,13 @@
+@@ -1503,9 +1951,13 @@
        "table": "account_state"
      },
      {
@@ -227,7 +565,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1514,9 +1642,13 @@
+@@ -1514,9 +1966,13 @@
        "table": "event"
      },
      {
@@ -243,7 +581,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1525,9 +1657,13 @@
+@@ -1525,9 +1981,13 @@
        "table": "permission"
      },
      {
@@ -259,7 +597,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1536,9 +1672,13 @@
+@@ -1536,9 +1996,13 @@
        "table": "project_directory"
      },
      {
@@ -275,7 +613,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1547,9 +1687,13 @@
+@@ -1547,9 +2011,13 @@
        "table": "message"
      },
      {
@@ -291,7 +629,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1558,9 +1702,13 @@
+@@ -1558,9 +2026,13 @@
        "table": "part"
      },
      {
@@ -307,7 +645,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1569,9 +1717,13 @@
+@@ -1569,9 +2041,13 @@
        "table": "session_context_epoch"
      },
      {
@@ -323,7 +661,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1580,9 +1732,13 @@
+@@ -1580,9 +2056,13 @@
        "table": "session_input"
      },
      {
@@ -339,7 +677,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1591,9 +1747,28 @@
+@@ -1591,9 +2071,28 @@
        "table": "session_message"
      },
      {
@@ -370,7 +708,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1602,9 +1777,13 @@
+@@ -1602,9 +2101,13 @@
        "table": "session"
      },
      {
@@ -386,7 +724,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1613,9 +1792,13 @@
+@@ -1613,9 +2116,13 @@
        "table": "todo"
      },
      {
@@ -402,7 +740,7 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "onUpdate": "NO ACTION",
        "onDelete": "CASCADE",
        "nameExplicit": false,
-@@ -1624,133 +1807,184 @@
+@@ -1624,133 +2131,193 @@
        "table": "session_share"
      },
      {
@@ -573,6 +911,15 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
 +      "columns": [
 +        "id"
 +      ],
++      "nameExplicit": false,
++      "name": "session_delegation_pk",
++      "table": "session_delegation",
++      "entityType": "pks"
++    },
++    {
++      "columns": [
++        "id"
++      ],
        "nameExplicit": false,
        "name": "session_input_pk",
        "table": "session_input",
@@ -606,7 +953,96 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
        "nameExplicit": false,
        "name": "session_share_pk",
        "table": "session_share",
-@@ -2068,4 +2302,4 @@
+@@ -1872,6 +2439,88 @@
+       "entityType": "indexes",
+       "table": "part"
+     },
++    {
++      "columns": [
++        {
++          "value": "child_session_id",
++          "isExpression": false
++        }
++      ],
++      "isUnique": true,
++      "where": null,
++      "origin": "manual",
++      "name": "session_delegation_child_idx",
++      "entityType": "indexes",
++      "table": "session_delegation"
++    },
++    {
++      "columns": [
++        {
++          "value": "message_id",
++          "isExpression": false
++        }
++      ],
++      "isUnique": true,
++      "where": null,
++      "origin": "manual",
++      "name": "session_delegation_message_idx",
++      "entityType": "indexes",
++      "table": "session_delegation"
++    },
++    {
++      "columns": [
++        {
++          "value": "parent_session_id",
++          "isExpression": false
++        },
++        {
++          "value": "assistant_message_id",
++          "isExpression": false
++        },
++        {
++          "value": "tool_call_id",
++          "isExpression": false
++        }
++      ],
++      "isUnique": true,
++      "where": "\"session_delegation\".\"origin\" = 'tool'",
++      "origin": "manual",
++      "name": "session_delegation_tool_idx",
++      "entityType": "indexes",
++      "table": "session_delegation"
++    },
++    {
++      "columns": [
++        {
++          "value": "schedule_id",
++          "isExpression": false
++        },
++        {
++          "value": "run_id",
++          "isExpression": false
++        }
++      ],
++      "isUnique": true,
++      "where": "\"session_delegation\".\"origin\" = 'schedule'",
++      "origin": "manual",
++      "name": "session_delegation_schedule_idx",
++      "entityType": "indexes",
++      "table": "session_delegation"
++    },
++    {
++      "columns": [
++        {
++          "value": "parent_session_id",
++          "isExpression": false
++        }
++      ],
++      "isUnique": false,
++      "where": null,
++      "origin": "manual",
++      "name": "session_delegation_parent_idx",
++      "entityType": "indexes",
++      "table": "session_delegation"
++    },
+     {
+       "columns": [
+         {
+@@ -2068,4 +2717,4 @@
      }
    ],
    "renames": []
@@ -614,22 +1050,67 @@ index d0eeeebd5c419b02287413e8e521fefcbc3c4f27..ddf5275006b26028d4bdd493a5e36639
 +}
 \ No newline at end of file
 diff --git c/packages/core/src/database/migration.gen.ts i/packages/core/src/database/migration.gen.ts
-index e6ea4eaa1477e80397c8cc5c6808f2ac1214891a..a6d5de9b1c4c2285597bc4128ee946f249c6a23f 100644
+index e6ea4eaa1477e80397c8cc5c6808f2ac1214891a..5c6aa1f480416377002b21ff9e4e44a2f04f8617 100644
 --- c/packages/core/src/database/migration.gen.ts
 +++ i/packages/core/src/database/migration.gen.ts
-@@ -40,5 +40,7 @@ export const migrations = (
+@@ -40,5 +40,10 @@ export const migrations = (
      import("./migration/20260622142730_simplify_session_context_epoch"),
      import("./migration/20260622170816_reset_v2_session_state"),
      import("./migration/20260622202450_simplify_session_input"),
 +    import("./migration/20261114000000_session_placement"),
 +    import("./migration/20261125230333_session_input_origin_disposition"),
++    import("./migration/20261126193445_session_delegation"),
++    import("./migration/20261126195159_session_delegation_authority"),
++    import("./migration/20261126201546_session_delegation_result"),
    ])
  ).map((module) => module.default) satisfies DatabaseMigration.Migration[]
 diff --git c/packages/core/src/database/schema.gen.ts i/packages/core/src/database/schema.gen.ts
-index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..fe6d3affaa6c7fa9352133fb5f1f55fb883533db 100644
+index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..46f3d6a049a40548acdab8a90150e9a04cd6d833 100644
 --- c/packages/core/src/database/schema.gen.ts
 +++ i/packages/core/src/database/schema.gen.ts
-@@ -160,6 +160,8 @@ export default {
+@@ -154,12 +154,50 @@ export default {
+           CONSTRAINT \`fk_session_context_epoch_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
+         );
+       `)
++      yield* tx.run(`
++        CREATE TABLE \`session_delegation\` (
++          \`id\` text PRIMARY KEY,
++          \`origin\` text NOT NULL,
++          \`parent_session_id\` text NOT NULL,
++          \`assistant_message_id\` text,
++          \`tool_call_id\` text,
++          \`schedule_id\` text,
++          \`run_id\` text,
++          \`child_session_id\` text NOT NULL,
++          \`message_id\` text NOT NULL,
++          \`project_id\` text NOT NULL,
++          \`directory\` text NOT NULL,
++          \`workspace_id\` text,
++          \`placement_kind\` text,
++          \`placement_key\` text,
++          \`placement_revision\` integer NOT NULL,
++          \`agent\` text,
++          \`model\` text,
++          \`mode\` text NOT NULL,
++          \`deadline\` integer NOT NULL,
++          \`payload_hash\` text NOT NULL,
++          \`authority\` text,
++          \`state\` text NOT NULL,
++          \`outcome\` text,
++          \`result_id\` text,
++          \`result_reason\` text,
++          \`result_output\` text,
++          \`result_message_id\` text,
++          \`cancel_requested_at\` integer,
++          \`finished_at\` integer,
++          \`delivered_at\` integer,
++          \`time_created\` integer NOT NULL,
++          \`time_updated\` integer NOT NULL
++        );
++      `)
+       yield* tx.run(`
+         CREATE TABLE \`session_input\` (
+           \`id\` text PRIMARY KEY,
            \`session_id\` text NOT NULL,
            \`prompt\` text NOT NULL,
            \`delivery\` text NOT NULL,
@@ -638,7 +1119,7 @@ index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..fe6d3affaa6c7fa9352133fb5f1f55fb
            \`admitted_seq\` integer NOT NULL,
            \`promoted_seq\` integer,
            \`time_created\` integer NOT NULL,
-@@ -178,10 +180,25 @@ export default {
+@@ -178,10 +216,25 @@ export default {
            CONSTRAINT \`fk_session_message_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
          );
        `)
@@ -664,6 +1145,26 @@ index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..fe6d3affaa6c7fa9352133fb5f1f55fb
            \`workspace_id\` text,
            \`parent_id\` text,
            \`slug\` text NOT NULL,
+@@ -246,6 +299,19 @@ export default {
+       )
+       yield* tx.run(`CREATE INDEX \`part_message_id_id_idx\` ON \`part\` (\`message_id\`,\`id\`);`)
+       yield* tx.run(`CREATE INDEX \`part_session_idx\` ON \`part\` (\`session_id\`);`)
++      yield* tx.run(
++        `CREATE UNIQUE INDEX \`session_delegation_child_idx\` ON \`session_delegation\` (\`child_session_id\`);`,
++      )
++      yield* tx.run(
++        `CREATE UNIQUE INDEX \`session_delegation_message_idx\` ON \`session_delegation\` (\`message_id\`);`,
++      )
++      yield* tx.run(
++        `CREATE UNIQUE INDEX \`session_delegation_tool_idx\` ON \`session_delegation\` (\`parent_session_id\`,\`assistant_message_id\`,\`tool_call_id\`) WHERE "session_delegation"."origin" = 'tool';`,
++      )
++      yield* tx.run(
++        `CREATE UNIQUE INDEX \`session_delegation_schedule_idx\` ON \`session_delegation\` (\`schedule_id\`,\`run_id\`) WHERE "session_delegation"."origin" = 'schedule';`,
++      )
++      yield* tx.run(`CREATE INDEX \`session_delegation_parent_idx\` ON \`session_delegation\` (\`parent_session_id\`);`)
+       yield* tx.run(
+         `CREATE INDEX \`session_input_session_pending_delivery_seq_idx\` ON \`session_input\` (\`session_id\`,\`promoted_seq\`,\`delivery\`,\`admitted_seq\`);`,
+       )
 diff --git c/packages/core/src/event.ts i/packages/core/src/event.ts
 index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..30937b7276f31b9e6561cc8993638f4d53f93e71 100644
 --- c/packages/core/src/event.ts
@@ -2693,40 +3194,108 @@ index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32f
    }),
  )
 diff --git c/packages/core/src/tool/bash.ts i/packages/core/src/tool/bash.ts
-index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279581633f2 100644
+index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8ffd531a6 100644
 --- c/packages/core/src/tool/bash.ts
 +++ i/packages/core/src/tool/bash.ts
-@@ -11,6 +11,7 @@ import { LocationMutation } from "../location-mutation"
+@@ -7,18 +7,30 @@ import { ChildProcess } from "effect/unstable/process"
+ import { Config } from "../config"
+ import { makeLocationNode } from "../effect/app-node"
+ import { FSUtil } from "../fs-util"
++import { Global } from "../global"
+ import { LocationMutation } from "../location-mutation"
  import { AppProcess } from "../process"
  import { PermissionV2 } from "../permission"
++import { BackgroundJob } from "../background-job"
  import { PositiveInt } from "../schema"
++import { ShellBackground } from "../shell-background"
++import { ShellJobDelivery } from "../shell-job-delivery"
++import { ShellJobQuery } from "../shell-job-query"
++import { ShellJobReceipt } from "../shell-job-receipt"
++import { ShellSupervisor } from "../shell-supervisor"
 +import { ToolOutputStore } from "../tool-output-store"
  import { ToolRegistry } from "./registry"
  import { Tool } from "./tool"
  import { Tools } from "./tools"
-@@ -18,7 +19,6 @@ import { Tools } from "./tools"
+ 
  export const name = "bash"
++export const queryName = "shell_job"
++export const cancelName = "shell_job_cancel"
  export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
  export const MAX_TIMEOUT_MS = 10 * 60 * 1_000
 -export const MAX_CAPTURE_BYTES = 1024 * 1024
++export const MAX_DEADLINE_MS = 30 * 60 * 1_000
++
++export const receiptDirectory = () => path.join(Global.Path.tmp, "shell-jobs")
  
  export const Input = Schema.Struct({
    command: Schema.String.annotate({ description: "Shell command string to execute" }),
-@@ -36,6 +36,8 @@ const StructuredOutput = Schema.Struct({
+@@ -28,7 +40,18 @@ export const Input = Schema.Struct({
+   timeout: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_TIMEOUT_MS))
+     .pipe(Schema.optional)
+     .annotate({
+-      description: `Timeout in milliseconds. Defaults to ${DEFAULT_TIMEOUT_MS} and may not exceed ${MAX_TIMEOUT_MS}.`,
++      description: `Timeout in milliseconds. Defaults to ${DEFAULT_TIMEOUT_MS} and may not exceed ${MAX_TIMEOUT_MS}. On a background request this is the interactive wait, not a kill.`,
++    }),
++  background: Schema.Literal(true)
++    .pipe(Schema.optional)
++    .annotate({
++      description:
++        "Ask for a limited interactive wait. The command continues under the supervisor until the absolute deadline. Omit this field to keep the timeout as the execution limit.",
++    }),
++  deadline: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_DEADLINE_MS))
++    .pipe(Schema.optional)
++    .annotate({
++      description: `Absolute deadline in milliseconds from the start of a background request. Required with background, and may not exceed ${MAX_DEADLINE_MS}.`,
+     }),
+ })
+ 
+@@ -36,6 +59,11 @@ const StructuredOutput = Schema.Struct({
    exit: Schema.Number.pipe(Schema.optional),
    truncated: Schema.Boolean,
    timeout: Schema.Boolean.pipe(Schema.optional),
 +  bytes: Schema.Number.pipe(Schema.optional),
 +  limit: Schema.Number.pipe(Schema.optional),
++  id: Schema.String.pipe(Schema.optional),
++  state: Schema.Literal("running").pipe(Schema.optional),
++  deadlineAt: Schema.Number.pipe(Schema.optional),
  })
  
  const Output = Schema.Struct({
-@@ -52,13 +54,14 @@ const modelOutput = (output: Output) => {
+@@ -46,19 +74,43 @@ const Output = Schema.Struct({
+ 
+ type Output = typeof Output.Type
+ 
++const JobInput = Schema.Struct({
++  id: Schema.String.annotate({ description: "Shell job id returned by a background bash call from this session." }),
++})
++
++const JobOutput = Schema.Struct({
++  id: Schema.String,
++  state: Schema.Literals(["reserved", "running", "completed", "error", "cancelled", "uncertain"]),
++  output: Schema.String,
++  reason: Schema.String.pipe(Schema.optional),
++  phrase: Schema.String.pipe(Schema.optional),
++  cancelRequested: Schema.Boolean,
++})
++
++type JobOutput = typeof JobOutput.Type
++
++const jobModel = (output: JobOutput) => {
++  const phrase = output.phrase ? `\n${output.phrase}` : ""
++  const reason = output.reason ? ` (${output.reason})` : ""
++  return `Shell job ${output.id} is ${output.state}${reason}.${phrase}\n${output.output}`
++}
++
+ const defaultShell = () => (process.platform === "win32" ? (process.env.COMSPEC ?? "cmd.exe") : "/bin/sh")
+ 
+ const modelOutput = (output: Output) => {
    const warnings = output.warnings?.length
      ? `\n\nWarnings:\n${output.warnings.map((warning) => `- ${warning}`).join("\n")}`
      : ""
 -  if (output.timeout) return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command timed out before completion.`
 -  return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command exited with code ${output.exit}.`
++  if (output.state === "running")
++    return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command is still running as ${output.id} until ${output.deadlineAt}.`
 +  if (output.timeout)
 +    return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command timed out before completion. Output was captured up to the timeout.`
 +  const truncated = output.truncated
@@ -2741,7 +3310,12 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279
  /**
   * Minimal V2 core shell boundary. Keep parity debt visible without pulling the
   * legacy shell runtime into core.
-@@ -74,7 +77,6 @@ const isTimeout = (error: AppProcess.AppProcessError) =>
+@@ -70,11 +122,10 @@ const isTimeout = (error: AppProcess.AppProcessError) =>
+ // TODO: Add plugin shell.env environment augmentation once V2 plugin hooks exist.
+ // TODO: Add durable/live progress metadata streaming for long-running commands once V2 tool invocation progress context is wired.
+ // TODO: Persist background job status and define restart recovery before exposing remote observation.
+-// TODO: Re-add model-facing background launch only with owner-bound get/wait/cancel tools and completion delivery.
++// TODO: Add a model-facing wait tool only after the owner-bound get and cancel tools have a product consumer.
  // TODO: Add HTTP background-job observation only after durable status, restart recovery, and authorization are defined.
  // TODO: Revisit process-group cleanup and platform coverage with shell-specific tests if current AppProcess semantics do not fully cover it.
  // TODO: Revisit binary output handling if stdout/stderr decoding is text-only.
@@ -2749,36 +3323,65 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279
  
  const shellTokens = (command: string) => command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
  const unquote = (value: string) => value.replace(/^(['"])(.*)\1$/, "$2")
-@@ -102,6 +104,7 @@ const layer = Layer.effectDiscard(
+@@ -102,11 +153,39 @@ const layer = Layer.effectDiscard(
      const appProcess = yield* AppProcess.Service
      const config = yield* Config.Service
      const permission = yield* PermissionV2.Service
 +    const store = yield* ToolOutputStore.Service
++    const supervisor = yield* ShellSupervisor.make()
++    const background = yield* ShellBackground.Service
++    yield* supervisor.recover(receiptDirectory())
++
++    const jobTool = (cancel: boolean) =>
++      Tool.make({
++        description: cancel
++          ? "Cancel one background shell job owned by this session and Location. A refused id returns no output and no command."
++          : "Read one background shell job owned by this session and Location. A refused id returns no output and no command.",
++        input: JobInput,
++        output: JobOutput,
++        toModelOutput: ({ output }) => [{ type: "text", text: jobModel(output) }],
++        execute: (input, context) =>
++          Effect.gen(function* () {
++            const target = yield* mutation.resolve({ path: ".", kind: "directory" })
++            const directory = receiptDirectory()
++            if (cancel)
++              return yield* ShellJobQuery.cancel(directory, input.id, context.sessionID, target.canonical, supervisor.cancel)
++            return yield* ShellJobQuery.read(directory, input.id, context.sessionID, target.canonical)
++          }).pipe(
++            Effect.mapError((error) =>
++              error instanceof ToolFailure ? error : new ToolFailure({ message: ShellJobDelivery.REFUSAL }),
++            ),
++          ),
++      })
  
      yield* tools
        .register({
-@@ -114,6 +117,8 @@ const layer = Layer.effectDiscard(
++        [queryName]: Tool.withPermission(jobTool(false), name),
++        [cancelName]: Tool.withPermission(jobTool(true), name),
+         [name]: Tool.make({
+-          description: `Execute one shell command string with the host user's filesystem, process, and network authority. The active Location is the default working directory. Relative workdir values resolve from that Location. External workdir values require external_directory approval; best-effort command-argument path warnings are advisory only. Timeout values are milliseconds (default: ${DEFAULT_TIMEOUT_MS}; maximum: ${MAX_TIMEOUT_MS}). Uses the configured shell when set; otherwise uses /bin/sh on POSIX and COMSPEC or cmd.exe on Windows.`,
++          description: `Execute one shell command string with the host user's filesystem, process, and network authority. The active Location is the default working directory. Relative workdir values resolve from that Location. External workdir values require external_directory approval; best-effort command-argument path warnings are advisory only. Timeout values are milliseconds (default: ${DEFAULT_TIMEOUT_MS}; maximum: ${MAX_TIMEOUT_MS}) and end the process unless background is true. background true requires deadline, an absolute cap up to ${MAX_DEADLINE_MS} ms, and then timeout is only the wait. Uses the configured shell when set; otherwise uses /bin/sh on POSIX and COMSPEC or cmd.exe on Windows.`,
+           input: Input,
+           output: Output,
+           structured: StructuredOutput,
+@@ -114,6 +193,11 @@ const layer = Layer.effectDiscard(
              truncated: output.truncated,
              ...(output.exit === undefined ? {} : { exit: output.exit }),
              ...(output.timeout === undefined ? {} : { timeout: output.timeout }),
 +            ...(output.bytes === undefined ? {} : { bytes: output.bytes }),
 +            ...(output.limit === undefined ? {} : { limit: output.limit }),
++            ...(output.id === undefined ? {} : { id: output.id }),
++            ...(output.state === undefined ? {} : { state: output.state }),
++            ...(output.deadlineAt === undefined ? {} : { deadlineAt: output.deadlineAt }),
            }),
            toModelOutput: ({ output }) => [
              { type: "text", text: output.output },
-@@ -163,37 +168,56 @@ const layer = Layer.effectDiscard(
+@@ -162,38 +246,108 @@ const layer = Layer.effectDiscard(
+                 detached: process.platform !== "win32",
                  forceKillAfter: Duration.seconds(3),
                })
-               const timeout = input.timeout ?? DEFAULT_TIMEOUT_MS
-+              const outputLimits = yield* store.limits()
-+              // The command output is written into managed storage as it arrives, so the
-+              // full capture never has to fit in memory. Only the bounded preview does.
-+              const writer = yield* store.open({
-+                sessionID: context.sessionID,
-+                toolCallID: context.toolCallID,
-+                reserve: { bytes: 256, lines: 4 },
-+              })
-               const result = yield* appProcess
+-              const timeout = input.timeout ?? DEFAULT_TIMEOUT_MS
+-              const result = yield* appProcess
 -                .run(command, {
 -                  combineOutput: true,
 -                  timeout: Duration.millis(timeout),
@@ -2788,6 +3391,68 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279
 -                  Effect.catchTag("AppProcessError", (error) =>
 -                    isTimeout(error) ? Effect.succeed(undefined) : Effect.fail(error),
 -                  ),
++              const backgroundEnabled = yield* background.enabled
++              const optedIn = backgroundEnabled && input.background === true && input.deadline !== undefined
++              if (!optedIn && backgroundEnabled && (input.background === true || input.deadline !== undefined))
++                return yield* Effect.fail(
++                  new ToolFailure({
++                    message: "A background shell requires both background true and a deadline, and then timeout is only the wait.",
++                  }),
+                 )
+-              if (!result) {
++              if (optedIn && input.deadline !== undefined) {
++                const wait = input.timeout ?? DEFAULT_TIMEOUT_MS
++                const deadlineAt = Date.now() + input.deadline
++                const launched = yield* supervisor.launch({
++                  directory: receiptDirectory(),
++                  id: context.toolCallID,
++                  owner: { type: "session", sessionID: context.sessionID },
++                  location: target.canonical,
++                  toolCallID: context.toolCallID,
++                  commandText: input.command,
++                  command,
++                  wait: Duration.millis(wait),
++                  deadline: Duration.millis(input.deadline),
++                })
++                if (launched.outcome === "running")
++                  return {
++                    output: `Command is still running as ${launched.receipt.id} until ${deadlineAt}.`,
++                    truncated: false,
++                    id: launched.receipt.id,
++                    state: "running" as const,
++                    deadlineAt,
++                    ...(warnings.length ? { warnings } : {}),
++                  }
++                const captured = yield* ShellJobReceipt.readOutput(receiptDirectory(), launched.receipt.id)
++                const writer = yield* store.open({
++                  sessionID: context.sessionID,
++                  toolCallID: context.toolCallID,
++                  reserve: { bytes: 256, lines: 4 },
++                })
++                yield* writer.append(captured).pipe(Effect.onError(() => writer.discard()))
++                const stored = yield* writer.finish()
++                const limits = yield* store.limits()
+                 return {
+-                  output: `Command exceeded timeout of ${timeout} ms. Retry with a larger timeout if the command is expected to take longer.`,
+-                  truncated: false,
++                  exit: launched.exitCode,
++                  output: stored.preview.length > 0 ? stored.preview : "(no output)",
++                  truncated: stored.truncated,
++                  ...(stored.bytes === 0 ? {} : { bytes: stored.bytes }),
++                  limit: limits.maxStoredBytes,
++                  ...(warnings.length ? { warnings } : {}),
++                }
++              }
++              const timeout = input.timeout ?? DEFAULT_TIMEOUT_MS
++              const outputLimits = yield* store.limits()
++              // The command output is written into managed storage as it arrives, so the
++              // full capture never has to fit in memory. Only the bounded preview does.
++              const writer = yield* store.open({
++                sessionID: context.sessionID,
++                toolCallID: context.toolCallID,
++                reserve: { bytes: 256, lines: 4 },
++              })
++              const result = yield* appProcess
 +                .runToSink(
 +                  command,
 +                  (chunk) => writer.append(chunk),
@@ -2795,8 +3460,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279
 +                    timeout: Duration.millis(timeout),
 +                    maxBytes: outputLimits.maxStoredBytes,
 +                  },
-                 )
--              if (!result) {
++                )
 +                .pipe(
 +                  Effect.onError(() => writer.discard()),
 +                  Effect.onInterrupt(() => writer.discard()),
@@ -2805,9 +3469,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279
 +
 +              if (result.timedOut) {
 +                const partial = stored.preview.length > 0 ? `${stored.preview}\n\n` : ""
-                 return {
--                  output: `Command exceeded timeout of ${timeout} ms. Retry with a larger timeout if the command is expected to take longer.`,
--                  truncated: false,
++                return {
 +                  output: `${partial}Command exceeded timeout of ${timeout} ms. Retry with a larger timeout if the command is expected to take longer.`,
 +                  truncated: result.truncated,
                    timeout: true,
@@ -2834,15 +3496,17 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279
 -            }).pipe(Effect.mapError(() => new ToolFailure({ message: `Unable to execute command: ${input.command}` }))),
 +            }).pipe(
 +              Effect.mapError((error) =>
-+                error instanceof ToolOutputStore.StorageError
-+                  ? new ToolFailure({ message: `Unable to store the command output: ${error.message}` })
-+                  : new ToolFailure({ message: `Unable to execute command: ${input.command}` }),
++                error instanceof ToolFailure
++                  ? error
++                  : error instanceof ToolOutputStore.StorageError
++                    ? new ToolFailure({ message: `Unable to store the command output: ${error.message}` })
++                    : new ToolFailure({ message: `Unable to execute command: ${input.command}` }),
 +              ),
 +            ),
          }),
        })
        .pipe(Effect.orDie)
-@@ -203,5 +227,13 @@ const layer = Layer.effectDiscard(
+@@ -203,5 +357,15 @@ const layer = Layer.effectDiscard(
  export const node = makeLocationNode({
    name: "tool/bash",
    layer,
@@ -2855,26 +3519,70 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279
 +    Config.node,
 +    PermissionV2.node,
 +    ToolOutputStore.node,
++    BackgroundJob.node,
++    ShellBackground.node,
 +  ],
  })
+diff --git c/packages/core/src/tool/builtins.ts i/packages/core/src/tool/builtins.ts
+index a558124378dfaffbd3673d63715ecf2e47b3d879..3d55083fb875b34b7a02e4ad71af27e8ceff7e3a 100644
+--- c/packages/core/src/tool/builtins.ts
++++ i/packages/core/src/tool/builtins.ts
+@@ -14,6 +14,7 @@ import { TodoWriteTool } from "./todowrite"
+ import { WebFetchTool } from "./webfetch"
+ import { WebSearchTool } from "./websearch"
+ import { WriteTool } from "./write"
++import { DelegationTool } from "./delegation"
+ 
+ /**
+  * Composes only the shipped Location-scoped built-in tool transforms.
+@@ -24,7 +25,7 @@ import { WriteTool } from "./write"
+  * services once to this merged set.
+  *
+  * TODO: Port the remaining launch-follow-up leaves deliberately: edit fuzzy
+- * parity, task, LSP,
++ * parity, LSP,
+  * repo_clone, repo_overview, plan_exit, and Rune/code mode. Keep MCP and plugin
+  * transforms separate from this static built-in list.
+  */
+@@ -34,6 +35,7 @@ export const node = makeLocationNode({
+   deps: [
+     ApplyPatchTool.node,
+     BashTool.node,
++    DelegationTool.node,
+     EditTool.node,
+     GlobTool.node,
+     GrepTool.node,
 diff --git c/packages/core/src/tool/registry.ts i/packages/core/src/tool/registry.ts
-index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..00306f94d25d7ceb087cc4b277caba2e7c3a53a6 100644
+index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..fddbafb16bdf0ff0116dcf2a19c3f246f7d23125 100644
 --- c/packages/core/src/tool/registry.ts
 +++ i/packages/core/src/tool/registry.ts
-@@ -10,8 +10,10 @@ import { ToolOutputStore } from "../tool-output-store"
+@@ -6,12 +6,16 @@ import { AgentV2 } from "../agent"
+ import { PermissionV2 } from "../permission"
+ import { SessionMessage } from "../session/message"
+ import { SessionSchema } from "../session/schema"
++import { SessionStore } from "../session/store"
+ import { ToolOutputStore } from "../tool-output-store"
  import { Wildcard } from "../util/wildcard"
  import { ApplicationTools } from "./application-tools"
- import { definition, permission, settle, validateName, type AnyTool, type RegistrationError } from "./tool"
+-import { definition, permission, settle, validateName, type AnyTool, type RegistrationError } from "./tool"
++import { declaredPermission, definition, permission, settle, validateName, type AnyTool, type RegistrationError } from "./tool"
 +import { ToolRegistrationExtension } from "./registration-extension"
  import { Tools } from "./tools"
  import { makeLocationNode } from "../effect/app-node"
 +import { SessionExecutionOrigin } from "../session/execution-origin"
++import { DelegationGate } from "../session/delegation-gate"
  
  export type ExecuteInput = {
    readonly sessionID: SessionSchema.ID
-@@ -23,7 +25,10 @@ export type ExecuteInput = {
+@@ -21,9 +25,15 @@ export type ExecuteInput = {
+ }
+ 
  export interface Interface {
-   readonly materialize: (permissions?: PermissionV2.Ruleset) => Effect.Effect<Materialization>
+-  readonly materialize: (permissions?: PermissionV2.Ruleset) => Effect.Effect<Materialization>
++  readonly materialize: (
++    permissions?: PermissionV2.Ruleset,
++    options?: { readonly verifiableOnly?: boolean },
++  ) => Effect.Effect<Materialization>
    /** Internal registration capability exposed publicly only through Tools.Service. */
 -  readonly register: (tools: Readonly<Record<string, AnyTool>>) => Effect.Effect<void, RegistrationError, Scope.Scope>
 +  readonly register: (
@@ -2884,10 +3592,46 @@ index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..00306f94d25d7ceb087cc4b277caba2e
  }
  
  export interface Materialization {
-@@ -59,6 +64,16 @@ const registryLayer = Layer.effect(
+@@ -44,6 +54,8 @@ const registryLayer = Layer.effect(
+   Effect.gen(function* () {
+     const applications = yield* ApplicationTools.Service
+     const resources = yield* ToolOutputStore.Service
++    const sessions = yield* SessionStore.Service
++    const agents = yield* AgentV2.Service
+     type Registration = { readonly identity: object; readonly tool: AnyTool }
+     const local = new Map<string, Array<{ readonly token: object; readonly registration: Registration }>>()
+ 
+@@ -59,6 +71,43 @@ const registryLayer = Layer.effect(
          }
        if (advertised && registration.identity !== advertised)
          return { result: { type: "error" as const, value: `Stale tool call: ${input.call.name}` } }
++      const action = permission(registration.tool, input.call.name)
++      const resource =
++        input.call.input && typeof input.call.input === "object" && "path" in input.call.input
++          ? String(input.call.input.path)
++          : "*"
++      const child = yield* agents.get(input.agent).pipe(Effect.option)
++      const session = yield* sessions.get(input.sessionID)
++      const parent = session?.parentID
++        ? yield* sessions.get(session.parentID)
++        : undefined
++      const parentAgent = parent?.agent
++        ? yield* agents.get(parent.agent).pipe(Effect.option)
++        : undefined
++      const permitted = yield* DelegationGate.tool({
++        sessionID: input.sessionID,
++        name: input.call.name,
++        action,
++        resource,
++        declared: declaredPermission(registration.tool) !== undefined,
++        rules: {
++          parent: parentAgent?._tag === "Some" && parentAgent.value ? parentAgent.value.permissions : [],
++          child: child._tag === "Some" && child.value ? child.value.permissions : [],
++          location: [],
++        },
++      })
++      if (!permitted)
++        return { result: { type: "error" as const, value: `Tool is outside delegated authority: ${input.call.name}` } }
 +      const origin = yield* SessionExecutionOrigin.Current
 +      if (origin?.ambiguous) return { result: { type: "error" as const, value: "Ambiguous execution origin" } }
 +      if (origin)
@@ -2901,7 +3645,7 @@ index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..00306f94d25d7ceb087cc4b277caba2e
        const pending = yield* settle(registration.tool, input.call, {
          sessionID: input.sessionID,
          agent: input.agent,
-@@ -69,41 +84,62 @@ const registryLayer = Layer.effect(
+@@ -69,48 +118,74 @@ const registryLayer = Layer.effect(
          Effect.catchTag("LLM.ToolFailure", (failure) =>
            Effect.succeed({ result: { type: "error" as const, value: failure.message } }),
          ),
@@ -2985,28 +3729,42 @@ index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..00306f94d25d7ceb087cc4b277caba2e
 -          }),
 -        )
 -      }),
+-      materialize: Effect.fn("ToolRegistry.materialize")(function* (permissions = []) {
 +      register,
-       materialize: Effect.fn("ToolRegistry.materialize")(function* (permissions = []) {
++      materialize: Effect.fn("ToolRegistry.materialize")(function* (permissions = [], options) {
 +        yield* refresh
          const registrations = new Map(applications.entries())
          for (const [name, entries] of local) {
            const registration = entries.at(-1)?.registration
-@@ -137,11 +173,11 @@ function whollyDisabled(action: string, rules: PermissionV2.Ruleset) {
+           if (registration) registrations.set(name, registration)
+         }
+-        for (const [name, registration] of registrations)
++        for (const [name, registration] of registrations) {
++          if (options?.verifiableOnly && declaredPermission(registration.tool) === undefined) {
++            registrations.delete(name)
++            continue
++          }
+           if (whollyDisabled(permission(registration.tool, name), permissions)) registrations.delete(name)
++        }
+         return {
+           definitions: Array.from(registrations, ([name, registration]) => definition(name, registration.tool)),
+           settle: (input) => {
+@@ -137,11 +212,11 @@ function whollyDisabled(action: string, rules: PermissionV2.Ruleset) {
  export const node = makeLocationNode({
    service: Service,
    layer,
 -  deps: [ApplicationTools.node, ToolOutputStore.node],
-+  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
++  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node, SessionStore.node, AgentV2.node],
  })
  
  export const toolsNode = makeLocationNode({
    service: Tools.Service,
    layer,
 -  deps: [ApplicationTools.node, ToolOutputStore.node],
-+  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
++  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node, SessionStore.node, AgentV2.node],
  })
 diff --git c/packages/core/src/tool/tool.ts i/packages/core/src/tool/tool.ts
-index 1d9a82e9522deb2198a6e27af50ee35f682f76ec..5fd04b177e0814e70e3754aa0785e2958c445824 100644
+index 1d9a82e9522deb2198a6e27af50ee35f682f76ec..9198f57ea33f52d75ebed44d9af4189f80e84112 100644
 --- c/packages/core/src/tool/tool.ts
 +++ i/packages/core/src/tool/tool.ts
 @@ -43,6 +43,9 @@ type Config<
@@ -3050,6 +3808,14 @@ index 1d9a82e9522deb2198a6e27af50ee35f682f76ec..5fd04b177e0814e70e3754aa0785e295
                content:
                  config.toModelOutput?.({ input, output }).map((part) =>
                    part.type === "text"
+@@ -146,6 +153,7 @@ export const withPermission = <Input extends SchemaType<any>, Output extends Sch
+ }
+ 
+ export const permission = (tool: AnyTool, name: string) => runtimeOf(tool).permission ?? name
++export const declaredPermission = (tool: AnyTool) => runtimeOf(tool).permission
+ export const definition = (name: string, tool: AnyTool) => runtimeOf(tool).definition(name)
+ export const settle = (tool: AnyTool, call: ToolCall, context: Context) => runtimeOf(tool).settle(call, context)
+ 
 diff --git c/packages/core/src/tool/tools.ts i/packages/core/src/tool/tools.ts
 index 0939ce957b45909896c24eb09389346922d85bf2..12f28458e3525158ab7256873a21c82e585e273e 100644
 --- c/packages/core/src/tool/tools.ts
@@ -3113,6 +3879,73 @@ index d3d4a8de29bb5d101e967433cbc389bd5d7dcfd3..81699e43f59e373ae8409701f5ca6fc2
 +export const estimateLength = (length: number) => Math.max(0, Math.round(length / CHARS_PER_TOKEN))
 +
 +export const estimate = (input: string) => estimateLength(input.length)
+diff --git c/packages/core/test/background-job.test.ts i/packages/core/test/background-job.test.ts
+index 5ad1e061a5bc3d7780a7f005c39d0b2a6a872b5d..f88870e81c63174db6cdcfc137574a116fca497a 100644
+--- c/packages/core/test/background-job.test.ts
++++ i/packages/core/test/background-job.test.ts
+@@ -86,6 +86,30 @@ describe("BackgroundJob", () => {
+     }).pipe(Effect.provide(jobsLayer)),
+   )
+ 
++  it.live("cancel interrupts the child effect and a new registry does not keep the job", () =>
++    Effect.gen(function* () {
++      const jobs = yield* BackgroundJob.Service
++      const interrupted = yield* Deferred.make<void>()
++      const job = yield* jobs.start({
++        id: "job_cancel_child",
++        type: "test",
++        metadata: { durable: false },
++        run: Effect.never.pipe(Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined).pipe(Effect.asVoid))),
++      })
++
++      const cancelled = yield* jobs.cancel(job.id)
++      expect(cancelled).toMatchObject({ id: job.id, status: "cancelled" })
++      expect(cancelled && "pid" in cancelled).toBe(false)
++      yield* Deferred.await(interrupted).pipe(Effect.timeout("1 second"))
++      expect((yield* jobs.get(job.id))?.status).toBe("cancelled")
++
++      const scope = yield* Scope.make()
++      const restarted = yield* BackgroundJob.make.pipe(Scope.provide(scope))
++      expect(yield* restarted.get(job.id)).toBeUndefined()
++      expect(yield* restarted.list()).toEqual([])
++    }).pipe(Effect.provide(jobsLayer)),
++  )
++
+   it.live("interrupts live work without promising settlement after the owning process-local scope closes", () =>
+     Effect.gen(function* () {
+       const scope = yield* Scope.make()
+diff --git c/packages/core/test/database-migration.test.ts i/packages/core/test/database-migration.test.ts
+index 464ce2695a7661be005f1d9c9a3284c7fd3403a3..0f526c102a5cc922e7bdb237bdc0f29236385474 100644
+--- c/packages/core/test/database-migration.test.ts
++++ i/packages/core/test/database-migration.test.ts
+@@ -123,6 +123,27 @@ describe("DatabaseMigration", () => {
+     }, 30_000)
+   }
+ 
++  test("adds delegation storage without rewriting session rows", async () => {
++    await run(
++      Effect.gen(function* () {
++        const db = yield* makeDb
++        yield* db.run(sql`CREATE TABLE session (id text PRIMARY KEY, parent_id text)`)
++        yield* db.run(sql`INSERT INTO session (id, parent_id) VALUES ('ses_old_child', 'ses_old_parent')`)
++        yield* db.run(sql`CREATE TABLE migration (id text PRIMARY KEY, time_completed integer NOT NULL)`)
++        const pending = migrations.filter((migration) => migration.id.includes("session_delegation"))
++        yield* Effect.forEach(
++          migrations.filter((migration) => !pending.includes(migration)),
++          (migration) => db.run(sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`),
++        )
++        const before = yield* db.get(sql`SELECT id, parent_id FROM session WHERE id = 'ses_old_child'`)
++        yield* DatabaseMigration.applyOnly(db, migrations)
++        expect(pending.length).toBeGreaterThan(0)
++        expect(yield* db.get(sql`SELECT id, parent_id FROM session WHERE id = 'ses_old_child'`)).toEqual(before)
++        expect(yield* db.get(sql`SELECT count(*) AS count FROM session_delegation`)).toEqual({ count: 0 })
++      }),
++    )
++  })
++
+   test("applies tracked migrations to an empty database", async () => {
+     await run(
+       Effect.gen(function* () {
 diff --git c/packages/core/test/effect/layer-node/node-build.test.ts i/packages/core/test/effect/layer-node/node-build.test.ts
 index e9ff2fc149e77654f6e9c54bf233057f1600168f..8a39c4c6158c3eb65036cf14f4b9fd16c7ca1efa 100644
 --- c/packages/core/test/effect/layer-node/node-build.test.ts
@@ -3611,6 +4444,100 @@ index 0a287ea010d97b0c702394a97f4de4ac4d22f625..4f535d48abffd6a9ed8fa0cd73458ab9
          provide(tmp.path, { type: "git", store: AbsolutePath.make(path.join(tmp.path, ".git")) }),
          Effect.scoped,
        )
+diff --git c/packages/core/test/process/process.test.ts i/packages/core/test/process/process.test.ts
+index 82b6dc4717a3d2c1117a19d82a4d07376562a83e..aa0ad478b23c0efa524bafa15d2ab42a2e25362c 100644
+--- c/packages/core/test/process/process.test.ts
++++ i/packages/core/test/process/process.test.ts
+@@ -26,6 +26,18 @@ const waitForFile = (file: string) =>
+     }
+   })
+ 
++const markerSize = (file: string) =>
++  Effect.promise(() => fs.stat(file).then((stat) => stat.size).catch(() => 0))
++
++const processAlive = (pid: number) => {
++  try {
++    process.kill(pid, 0)
++    return true
++  } catch {
++    return false
++  }
++}
++
+ describe("AppProcess", () => {
+   describe("run", () => {
+     it.effect(
+@@ -173,6 +185,39 @@ describe("AppProcess", () => {
+         5_000,
+       )
+ 
++      it.live(
++        "runToSink timeout ends the posix process group and the marker stops growing",
++        Effect.acquireUseRelease(
++          Effect.promise(() => fs.mkdtemp(path.join(tmpdir(), "opencode-process-group-"))),
++          (directory) => {
++            const marker = path.join(directory, "marker")
++            const childPid = path.join(directory, "child.pid")
++            const child = `const fs=require('fs');const marker=process.argv[1];const write=()=>fs.appendFileSync(marker,'c');write();setInterval(write,30)`
++            const parent = `const fs=require('fs');const {spawn}=require('child_process');const marker=process.argv[1];const child=spawn(process.execPath,['-e',${JSON.stringify(child)},marker],{stdio:'ignore'});fs.writeFileSync(${JSON.stringify(childPid)},String(child.pid));const write=()=>fs.appendFileSync(marker,'p');write();setInterval(write,30)`
++            return Effect.gen(function* () {
++              const svc = yield* AppProcess.Service
++              const result = yield* svc.runToSink(
++                cmd("-e", parent, marker),
++                () => Effect.void,
++                { timeout: "700 millis" },
++              )
++              expect(result.timedOut).toBe(true)
++              expect(result.exitCode).toBeUndefined()
++              const pid = Number(yield* waitForFile(childPid))
++              expect(Number.isInteger(pid)).toBe(true)
++              const grown = yield* markerSize(marker)
++              expect(grown).toBeGreaterThan(1)
++              expect((yield* Effect.promise(() => fs.readFile(marker, "utf8"))).includes("c")).toBe(true)
++              yield* Effect.sleep("400 millis")
++              expect(yield* markerSize(marker)).toBe(grown)
++              expect(processAlive(pid)).toBe(false)
++            })
++          },
++          (directory) => Effect.promise(() => fs.rm(directory, { recursive: true, force: true })),
++        ),
++        10_000,
++      )
++
+       it.live(
+         "fiber interruption cleans up the scoped child process after readiness",
+         Effect.acquireUseRelease(
+@@ -196,6 +241,30 @@ describe("AppProcess", () => {
+     }
+   })
+ 
++  describe("runToSink", () => {
++    it.live("returns one exit code when the process finishes inside the timeout", () =>
++      Effect.gen(function* () {
++        const svc = yield* AppProcess.Service
++        const result = yield* svc.runToSink(cmd("-e", "process.stdout.write('ok'); process.exit(7)"), () => Effect.void, {
++          timeout: "2 seconds",
++        })
++        expect(result).toEqual({ exitCode: 7, bytes: 2, truncated: false, timedOut: false })
++      }),
++    )
++
++    it.live("returns one timedOut result when the deadline wins", () =>
++      Effect.gen(function* () {
++        const svc = yield* AppProcess.Service
++        const result = yield* svc.runToSink(cmd("-e", "setInterval(() => {}, 1000)"), () => Effect.void, {
++          timeout: "200 millis",
++        })
++        expect(result.timedOut).toBe(true)
++        expect(result.exitCode).toBeUndefined()
++        expect(result.truncated).toBe(false)
++      }),
++    )
++  })
++
+   describe("inherited platform methods", () => {
+     it.effect(
+       "string returns stdout as string",
 diff --git c/packages/core/test/shared-schema.test.ts i/packages/core/test/shared-schema.test.ts
 index 959024cd4a943766e4db476a75358862fe7e7f14..5dcfa1170bea72dd66e75183a7ff6dc94d7cfed7 100644
 --- c/packages/core/test/shared-schema.test.ts
@@ -3655,10 +4582,34 @@ index 3e684930786aef4dea26f998828e018f7e6d215a..7f1b3aaba6755d4219458ec73b83efca
 +  }),
 +)
 diff --git c/packages/core/test/tool-bash.test.ts i/packages/core/test/tool-bash.test.ts
-index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41f7354d8b 100644
+index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..c2ca1c972c8391931d1ad07f7f00b686f5178979 100644
 --- c/packages/core/test/tool-bash.test.ts
 +++ i/packages/core/test/tool-bash.test.ts
-@@ -28,19 +28,13 @@ const runs: Array<{
+@@ -15,6 +15,9 @@ import { AppProcess } from "@opencode-ai/core/process"
+ import { AbsolutePath } from "@opencode-ai/core/schema"
+ import { SessionV2 } from "@opencode-ai/core/session"
+ import { BashTool } from "@opencode-ai/core/tool/bash"
++import { ShellBackground } from "@opencode-ai/core/shell-background"
++import { ShellJobDelivery } from "@opencode-ai/core/shell-job-delivery"
++import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
+ import { ToolRegistry } from "@opencode-ai/core/tool/registry"
+ import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
+ import { location } from "./fixture/location"
+@@ -23,24 +26,27 @@ import { testEffect } from "./lib/effect"
+ import { toolIdentity, executeTool, settleTool, toolDefinitions } from "./lib/tool"
+ 
+ const sessionID = SessionV2.ID.make("ses_bash_tool_test")
++
++const pidAlive = (pid: number) => {
++  try {
++    process.kill(pid, 0)
++    return true
++  } catch {
++    return false
++  }
++}
+ const assertions: PermissionV2.AssertInput[] = []
+ const runs: Array<{
    readonly command: string
    readonly cwd?: string
    readonly shell?: string | boolean
@@ -3683,7 +4634,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
  let runFailure: AppProcess.AppProcessError | undefined
  let afterPermission = (_input: PermissionV2.AssertInput): Effect.Effect<void> => Effect.void
  
-@@ -64,11 +58,24 @@ const permission = Layer.succeed(
+@@ -64,11 +70,24 @@ const permission = Layer.succeed(
  const appProcess = Layer.succeed(
    AppProcess.Service,
    AppProcess.Service.of({
@@ -3710,7 +4661,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
        }),
    } as unknown as AppProcess.Interface),
  )
-@@ -85,16 +92,10 @@ const reset = () => {
+@@ -85,16 +104,10 @@ const reset = () => {
    denyAction = undefined
    runFailure = undefined
    afterPermission = () => Effect.void
@@ -3731,7 +4682,43 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
  }
  
  const withTool = <A, E, R>(
-@@ -160,6 +161,8 @@ describe("BashTool", () => {
+@@ -111,7 +124,13 @@ const withTool = <A, E, R>(
+   }).pipe(
+     Effect.provide(
+       AppNodeBuilder.build(
+-        LayerNode.group([ToolRegistry.node, ToolRegistry.toolsNode, LocationMutation.node, BashTool.node]),
++        LayerNode.group([
++          ToolRegistry.node,
++          ToolRegistry.toolsNode,
++          LocationMutation.node,
++          BashTool.node,
++          ShellBackground.node,
++        ]),
+         [
+           [Location.node, activeLocation],
+           [PermissionV2.node, permission],
+@@ -141,12 +160,14 @@ describe("BashTool", () => {
+         return withTool(tmp.path, (registry) =>
+           Effect.gen(function* () {
+             const definitions = yield* toolDefinitions(registry)
+-            expect(definitions.map((tool) => tool.name)).toEqual(["bash"])
+-            expect(definitions[0]?.inputSchema).not.toHaveProperty("properties.background")
+-            expect(definitions[0]?.inputSchema).not.toHaveProperty("properties.description")
+-            expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.output")
+-            expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.command")
+-            expect(definitions[0]?.outputSchema).not.toHaveProperty("properties.cwd")
++            expect(definitions.map((tool) => tool.name).sort()).toEqual(["bash", "shell_job", "shell_job_cancel"])
++            const bash = definitions.find((tool) => tool.name === "bash")
++            expect(bash?.inputSchema).toHaveProperty("properties.background")
++            expect(bash?.inputSchema).toHaveProperty("properties.deadline")
++            expect(bash?.inputSchema).not.toHaveProperty("properties.description")
++            expect(bash?.outputSchema).not.toHaveProperty("properties.output")
++            expect(bash?.outputSchema).not.toHaveProperty("properties.command")
++            expect(bash?.outputSchema).not.toHaveProperty("properties.cwd")
+             expect(yield* toolDefinitions(registry, [{ action: "bash", resource: "*", effect: "deny" }])).toEqual([])
+             expect(yield* settleTool(registry, call({ command: "pwd" }))).toEqual({
+               result: {
+@@ -160,6 +181,8 @@ describe("BashTool", () => {
                  structured: {
                    exit: 0,
                    truncated: false,
@@ -3740,7 +4727,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
                  },
                  content: [
                    { type: "text", text: "hello\n" },
-@@ -169,8 +172,7 @@ describe("BashTool", () => {
+@@ -169,8 +192,7 @@ describe("BashTool", () => {
              })
              expect(runs).toMatchObject([{ command: "pwd", cwd: realpathSync(tmp.path) }])
              expect(runs[0]?.options).toMatchObject({
@@ -3750,7 +4737,58 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
              })
              expect(assertions).toMatchObject([{ sessionID, action: "bash", resources: ["pwd"], save: ["pwd"] }])
            }),
-@@ -348,7 +350,8 @@ describe("BashTool", () => {
+@@ -286,6 +308,50 @@ describe("BashTool", () => {
+     ),
+   )
+ 
++  it.live("does not reserve a background job when bash is denied", () =>
++    Effect.acquireUseRelease(
++      Effect.promise(() => tmpdir()),
++      (tmp) => {
++        reset()
++        denyAction = "bash"
++        return withTool(tmp.path, (registry) =>
++          executeTool(registry, call({ command: "sleep 30", background: true, deadline: 5_000 }, "call-deny-bg")),
++        ).pipe(
++          Effect.andThen(() =>
++            Effect.gen(function* () {
++              expect(runs).toEqual([])
++              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), "call-deny-bg", Date.now())).toBeUndefined()
++            }),
++          ),
++        )
++      },
++      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++    ),
++  )
++
++  it.live("rejects a deadline without the background request", () =>
++    Effect.acquireUseRelease(
++      Effect.promise(() => tmpdir()),
++      (tmp) => {
++        reset()
++        return withTool(tmp.path, (registry) =>
++          settleTool(registry, call({ command: "pwd", deadline: 5_000 }, "call-deadline-only")),
++        ).pipe(
++          Effect.andThen((settled) =>
++            Effect.sync(() => {
++              expect(runs).toEqual([])
++              expect(settled.result).toMatchObject({
++                type: "error",
++                value: expect.stringContaining("background true and a deadline"),
++              })
++            }),
++          ),
++        )
++      },
++      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++    ),
++  )
++
+   it.live("does not execute after external-directory or bash denial", () =>
+     Effect.acquireUseRelease(
+       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
+@@ -348,7 +414,8 @@ describe("BashTool", () => {
        Effect.promise(() => tmpdir()),
        (tmp) => {
          reset()
@@ -3760,7 +4798,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
          return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "false" }, "call-overflow"))).pipe(
            Effect.andThen((settled) =>
              Effect.sync(() => {
-@@ -374,14 +377,14 @@ describe("BashTool", () => {
+@@ -374,14 +441,14 @@ describe("BashTool", () => {
        Effect.promise(() => tmpdir()),
        (tmp) => {
          reset()
@@ -3778,7 +4816,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
                })
                expect(settled.output?.structured).not.toHaveProperty("resource")
              }),
-@@ -397,7 +400,7 @@ describe("BashTool", () => {
+@@ -397,7 +464,7 @@ describe("BashTool", () => {
        Effect.promise(() => tmpdir()),
        (tmp) => {
          reset()
@@ -3787,12 +4825,267 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
          return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "sleep 60", timeout: 10 }))).pipe(
            Effect.andThen((settled) =>
              Effect.sync(() => {
-@@ -416,6 +419,34 @@ describe("BashTool", () => {
+@@ -416,6 +483,289 @@ describe("BashTool", () => {
        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
      ),
    )
 +
 +  if (process.platform !== "win32") {
++    it.live("returns an inline exit when a background command finishes during the wait", () =>
++      Effect.acquireUseRelease(
++        Effect.promise(() => tmpdir()),
++        (tmp) => {
++          reset()
++          return withTool(
++            tmp.path,
++            (registry) =>
++              settleTool(
++                registry,
++                call(
++                  { command: "printf core-bg", background: true, deadline: 5_000, timeout: 2_000 },
++                  `call-bg-inline-${Date.now()}`,
++                ),
++              ),
++            LayerNode.compile(AppProcess.node),
++          ).pipe(
++            Effect.andThen((settled) =>
++              Effect.sync(() => {
++                expect(settled.output?.structured).toMatchObject({ exit: 0, truncated: false })
++                expect(settled.output?.structured).not.toHaveProperty("state")
++                expect(settled.output?.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("core-bg") })
++              }),
++            ),
++          )
++        },
++        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++      ),
++    )
++
++    it.live(
++      "returns a running handle when the background wait ends first",
++      () =>
++        Effect.acquireUseRelease(
++          Effect.promise(() => tmpdir()),
++          (tmp) => {
++            reset()
++            const marker = path.join(tmp.path, "marker")
++            const id = `call-bg-handle-${Date.now()}`
++            const command = `while true; do printf c >> ${JSON.stringify(marker)}; sleep 0.05; done`
++            return withTool(
++              tmp.path,
++              (registry) =>
++                settleTool(registry, call({ command, background: true, timeout: 300, deadline: 15_000 }, id)),
++              LayerNode.compile(AppProcess.node),
++            ).pipe(
++              Effect.andThen((settled) =>
++                Effect.gen(function* () {
++                  expect(settled.output?.structured).toMatchObject({
++                    id,
++                    state: "running",
++                  })
++                  expect(settled.output?.structured).not.toHaveProperty("exit")
++                  expect(settled.output?.structured).not.toHaveProperty("timeout")
++                  expect(settled.output?.structured).toHaveProperty("deadlineAt")
++                  yield* Effect.sleep("200 millis")
++                  const grown = (yield* Effect.promise(() => fs.stat(marker))).size
++                  expect(grown).toBeGreaterThan(0)
++                  const receipt = yield* ShellJobReceipt.get(BashTool.receiptDirectory(), id, Date.now())
++                  if (receipt?.pid) {
++                    try {
++                      process.kill(-receipt.pid, "SIGKILL")
++                    } catch {
++                      // The supervisor already collected the group.
++                    }
++                  }
++                }),
++              ),
++            )
++          },
++          (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++        ),
++      15_000,
++    )
++
++    it.live("lets the owner read a delivered result and refuses another owner", () =>
++      Effect.acquireUseRelease(
++        Effect.promise(() => tmpdir()),
++        (tmp) => {
++          reset()
++          const id = `call-bg-read-${Date.now()}`
++          const secret = `owner-secret-${id}`
++          const read = (directory: string, reader: typeof sessionID) =>
++            withTool(
++              directory,
++              (registry) =>
++                settleTool(registry, {
++                  sessionID: reader,
++                  ...toolIdentity,
++                  call: { type: "tool-call" as const, id: `read-${reader}`, name: "shell_job", input: { id } },
++                }),
++              LayerNode.compile(AppProcess.node),
++            )
++          return withTool(
++            tmp.path,
++            (registry) =>
++              settleTool(
++                registry,
++                call({ command: `printf ${secret}`, background: true, deadline: 5_000, timeout: 2_000 }, id),
++              ),
++            LayerNode.compile(AppProcess.node),
++          ).pipe(
++            Effect.andThen(() => read(tmp.path, sessionID)),
++            Effect.andThen((settled) =>
++              Effect.gen(function* () {
++                expect(settled.output?.structured).toMatchObject({ id, state: "completed" })
++                expect(settled.result).toMatchObject({ type: "text", value: expect.stringContaining(secret) })
++                const delivered = path.join(BashTool.receiptDirectory(), `${id}.delivered`)
++                const first = yield* Effect.promise(() => fs.readFile(delivered, "utf8"))
++                expect(first).toContain(secret)
++                expect(first).not.toContain("printf")
++                const again = yield* read(tmp.path, sessionID)
++                expect(yield* Effect.promise(() => fs.readFile(delivered, "utf8"))).toBe(first)
++                expect(again.output?.structured).toMatchObject({ state: "completed" })
++                const other = yield* read(tmp.path, SessionV2.ID.make("ses_bash_other_owner"))
++                expect(other.result).toEqual({ type: "error", value: ShellJobDelivery.REFUSAL })
++                const elsewhere = yield* Effect.promise(() => tmpdir())
++                const moved = yield* read(elsewhere.path, sessionID)
++                expect(moved.result).toEqual({ type: "error", value: ShellJobDelivery.REFUSAL })
++                expect(JSON.stringify(other.result)).not.toContain(secret)
++                expect(JSON.stringify(moved.result)).not.toContain(secret)
++                yield* Effect.promise(() => elsewhere[Symbol.asyncDispose]())
++              }),
++            ),
++          )
++        },
++        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++      ),
++    )
++
++    it.live("cancels a running job for the owning session", () =>
++      Effect.acquireUseRelease(
++        Effect.promise(() => tmpdir()),
++        (tmp) => {
++          reset()
++          const id = `call-bg-cancel-${Date.now()}`
++          const marker = path.join(tmp.path, "marker")
++          const command = `while true; do printf c >> ${JSON.stringify(marker)}; sleep 0.05; done`
++          return withTool(
++            tmp.path,
++            (registry) =>
++              settleTool(registry, call({ command, background: true, timeout: 200, deadline: 20_000 }, id)).pipe(
++                Effect.andThen(() =>
++                  settleTool(registry, {
++                    sessionID,
++                    ...toolIdentity,
++                    call: { type: "tool-call" as const, id: `cancel-${id}`, name: "shell_job_cancel", input: { id } },
++                  }),
++                ),
++              ),
++            LayerNode.compile(AppProcess.node),
++          ).pipe(
++            Effect.andThen((settled) =>
++              Effect.gen(function* () {
++                expect(settled.output?.structured).toMatchObject({ id, state: "cancelled", cancelRequested: true })
++                const size = (yield* Effect.promise(() => fs.stat(marker))).size
++                yield* Effect.sleep("300 millis")
++                expect((yield* Effect.promise(() => fs.stat(marker))).size).toBe(size)
++              }),
++            ),
++          )
++        },
++        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++      ),
++      15_000,
++    )
++
++    it.live("disabling the opt-in path kills new calls and still cancels a job already running", () =>
++      Effect.acquireUseRelease(
++        Effect.promise(() => tmpdir()),
++        (tmp) => {
++          reset()
++          const runningId = `call-bg-keep-${Date.now()}`
++          const killedId = `call-bg-off-${Date.now()}`
++          const keep = path.join(tmp.path, "keep")
++          const killed = path.join(tmp.path, "killed")
++          const keepCommand = `while true; do printf c >> ${JSON.stringify(keep)}; sleep 0.05; done`
++          const killedCommand = `while true; do printf c >> ${JSON.stringify(killed)}; sleep 0.05; done`
++          return withTool(tmp.path, (registry) =>
++            Effect.gen(function* () {
++              const background = yield* ShellBackground.Service
++              yield* settleTool(
++                registry,
++                call({ command: keepCommand, background: true, timeout: 200, deadline: 20_000 }, runningId),
++              )
++              yield* background.set(false)
++              const settled = yield* settleTool(
++                registry,
++                call({ command: killedCommand, background: true, timeout: 400, deadline: 20_000 }, killedId),
++              )
++              expect(settled.output?.structured).toMatchObject({ timeout: true })
++              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), killedId, Date.now())).toBeUndefined()
++              const killedSize = (yield* Effect.promise(() => fs.stat(killed))).size
++              yield* Effect.sleep("250 millis")
++              expect((yield* Effect.promise(() => fs.stat(killed))).size).toBe(killedSize)
++              const still = yield* settleTool(registry, {
++                sessionID,
++                ...toolIdentity,
++                call: { type: "tool-call" as const, id: `read-${runningId}`, name: "shell_job", input: { id: runningId } },
++              })
++              expect(still.output?.structured).toMatchObject({ id: runningId, state: "running" })
++              const cancelled = yield* settleTool(registry, {
++                sessionID,
++                ...toolIdentity,
++                call: {
++                  type: "tool-call" as const,
++                  id: `cancel-${runningId}`,
++                  name: "shell_job_cancel",
++                  input: { id: runningId },
++                },
++              })
++              expect(cancelled.output?.structured).toMatchObject({ id: runningId, state: "cancelled" })
++            }),
++            LayerNode.compile(AppProcess.node),
++          )
++        },
++        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++      ),
++      15_000,
++    )
++
++    it.live(
++      "timeout of a shell that spawned a child stops the marker",
++      () =>
++        Effect.acquireUseRelease(
++          Effect.promise(() => tmpdir()),
++          (tmp) => {
++            reset()
++            const marker = path.join(tmp.path, "marker")
++            const childPid = path.join(tmp.path, "child.pid")
++            const command = "(while true; do printf c >> marker; sleep 0.05; done) & printf '%s' \"$!\" > child.pid; while true; do printf p >> marker; sleep 0.05; done"
++            return withTool(
++              tmp.path,
++              (registry) => settleTool(registry, call({ command, timeout: 800 }, "call-group")),
++              LayerNode.compile(AppProcess.node),
++            ).pipe(
++              Effect.andThen((settled) =>
++                Effect.gen(function* () {
++                  expect(settled.output?.structured).toMatchObject({ timeout: true })
++                  const pid = Number(yield* Effect.promise(() => fs.readFile(childPid, "utf8")))
++                  const grown = yield* Effect.promise(() => fs.stat(marker).then((stat) => stat.size))
++                  expect(grown).toBeGreaterThan(0)
++                  expect((yield* Effect.promise(() => fs.readFile(marker, "utf8"))).includes("c")).toBe(true)
++                  yield* Effect.sleep("400 millis")
++                  expect(yield* Effect.promise(() => fs.stat(marker).then((stat) => stat.size))).toBe(grown)
++                  expect(pidAlive(pid)).toBe(false)
++                }),
++              ),
++            )
++          },
++          (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++        ),
++      15_000,
++    )
++
 +    it.live("streams a large shell output into managed storage and keeps only a bounded preview", () =>
 +      Effect.acquireUseRelease(
 +        Effect.promise(() => tmpdir()),
@@ -3822,7 +5115,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41
  })
  
  test("keeps locked deferred parity TODOs visible", async () => {
-@@ -430,7 +461,6 @@ test("keeps locked deferred parity TODOs visible", async () => {
+@@ -430,7 +780,6 @@ test("keeps locked deferred parity TODOs visible", async () => {
      "Persist background job status and define restart recovery before exposing remote observation.",
      "Revisit process-group cleanup and platform coverage with shell-specific tests if current AppProcess semantics do not fully cover it.",
      "Revisit binary output handling if stdout/stderr decoding is text-only.",

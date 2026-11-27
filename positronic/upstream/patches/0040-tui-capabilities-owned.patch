@@ -1154,7 +1154,7 @@ index 0000000000000000000000000000000000000000..48c1e4ccc9cc82f1fae529c9aca4fdb4
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx i/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..13c0dead943f40c56bb9228c819f86b7164c855f
+index 0000000000000000000000000000000000000000..80385e6474296cd04a1a9489ed03c7e088d4724c
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx
 @@ -0,0 +1,225 @@
@@ -1213,6 +1213,7 @@ index 0000000000000000000000000000000000000000..13c0dead943f40c56bb9228c819f86b7
 +  loading?: boolean
 +  error?: string
 +}) {
++  const renderer = useRenderer()
 +  const style = createMemo(() => {
 +    const result = SyntaxStyle.fromStyles({
 +      default: { fg: props.api.theme.current.text },
@@ -1224,7 +1225,7 @@ index 0000000000000000000000000000000000000000..13c0dead943f40c56bb9228c819f86b7
 +      "markup.list": { fg: props.api.theme.current.primary },
 +      "markup.quote": { fg: props.api.theme.current.textMuted },
 +      conceal: { fg: props.api.theme.current.textMuted },
-+    })
++    }, renderer.nativeScene)
 +    onCleanup(() => result.destroy())
 +    return result
 +  })
@@ -1344,8 +1345,7 @@ index 0000000000000000000000000000000000000000..13c0dead943f40c56bb9228c819f86b7
 +            width: "100%",
 +            conceal: true,
 +            streaming: true,
-+            internalBlockMode: "top-level",
-+            renderNode: (_, context) => {
++            renderBlock: (_, context) => {
 +              const node = context.defaultRender()
 +              if (!node) return node
 +              freezeMarkdown(node)
@@ -2557,7 +2557,7 @@ index 0000000000000000000000000000000000000000..a852da4ea90ece69c115b1438ac5ae64
 +export type ProjectStatsController = ReturnType<typeof createProjectStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..da9a2aebff5a21df0d2cfd804966b1862bcbfadd
+index 0000000000000000000000000000000000000000..89da3983b96f7810ba393c33d26c031a7dc1b7b1
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 @@ -0,0 +1,543 @@
@@ -3086,7 +3086,7 @@ index 0000000000000000000000000000000000000000..da9a2aebff5a21df0d2cfd804966b186
 +  ]
 +  return (
 +    <box flexDirection="column" width="100%" maxWidth={96}>
-+      <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
++      <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD} flexShrink={0}>
 +        Help · Agent Stats
 +      </text>
 +      <For each={sections}>
@@ -3512,25 +3512,33 @@ index 0000000000000000000000000000000000000000..976bfafc27ed35c3e210649831119912
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/goals/detail.tsx i/packages/tui/src/feature-plugins/positronic/goals/detail.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8cbd44d0eb3f4f04f202a8cb2daf555e4baedfec
+index 0000000000000000000000000000000000000000..41f13c2bf256365061d40fca9c44e865ce531dd4
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/goals/detail.tsx
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,162 @@
 +/** @jsxImportSource @opentui/solid */
 +import { For, Match, Show, Switch } from "solid-js"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Card, KeyChip, StatusBadge } from "../projects/chrome"
-+import { actionHint, ageLabel, durationLabel, statusKind, statusLabel, timestamp } from "./presentation"
++import { actionHint, ageLabel, continuationView, durationLabel, statusKind, statusLabel, timestamp } from "./presentation"
 +import type { DetailTab, GoalRecord } from "./types"
 +import { formatMillionTokens, GoalLimitsPanel } from "./limits"
 +
 +function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
++  const view = continuationView(props.goal)
 +  return (
 +    <box flexDirection="column" width="100%">
 +      <box flexDirection="row" gap={2} paddingBottom={1}>
 +        <StatusBadge api={props.api} kind={statusKind(props.goal.status)} label={statusLabel(props.goal.status)} />
 +        <text fg={props.api.theme.current.textMuted}>{`Updated ${ageLabel(props.goal.updatedAt)}`}</text>
 +      </box>
++      <Card api={props.api} title="continuation">
++        <box flexDirection="column">
++          <text>{`Opt-in               ${view.optIn}`}</text>
++          <text>{`State                ${view.label}`}</text>
++          <Show when={view.reason}>{(reason) => <text>{`Reason               ${reason()}`}</text>}</Show>
++        </box>
++      </Card>
 +      <Card api={props.api} title="objective">
 +        <text>{props.goal.objective}</text>
 +      </Card>
@@ -4340,13 +4348,25 @@ index 0000000000000000000000000000000000000000..c39257527d1ac8488e52ef1e7dc4a135
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/goals/presentation.ts i/packages/tui/src/feature-plugins/positronic/goals/presentation.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b97860b3c93a1ca44e6d99c1f49f6eb8d0d617bc
+index 0000000000000000000000000000000000000000..5a4bff209bfe94c5ad7f7ab5504a0a333690fbf5
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/goals/presentation.ts
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,52 @@
 +import { evaluate } from "./actions"
 +import type { GoalRecord, GoalStatus } from "./types"
 +import type { StatusKind } from "../projects/chrome"
++
++/** Visible continuation state. Opening the workshop only reads this. */
++export function continuationView(goal: GoalRecord): { readonly optIn: "off" | "on"; readonly label: string; readonly reason?: string } {
++  const optIn = goal.continuation === "on" ? "on" : "off"
++  if (goal.status === "paused") return { optIn, label: "paused", reason: goal.reason }
++  if (goal.status === "budget_limited") return { optIn, label: "limited", reason: goal.reason }
++  if (goal.status === "complete") return { optIn, label: "complete", reason: goal.reason }
++  if (goal.status === "blocked") return { optIn, label: statusLabel(goal.status), reason: goal.reason }
++  if (goal.review?.state === "started") return { optIn, label: "reviewing", reason: goal.review.reason }
++  if (goal.review?.reason === "waiting-human") return { optIn, label: "waiting for a person", reason: goal.review.reason }
++  return { optIn, label: statusLabel(goal.status), reason: goal.reason ?? goal.review?.reason }
++}
 +
 +export function statusLabel(status: GoalStatus): string {
 +  return status === "budget_limited" ? "Budget limited" : status[0]!.toUpperCase() + status.slice(1)
@@ -4443,10 +4463,10 @@ index 0000000000000000000000000000000000000000..e177e50b4a467cc412e61818a2f7d2db
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/goals/types.ts i/packages/tui/src/feature-plugins/positronic/goals/types.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6c87bbe37d61b846014f193cc3c4caf5efc40b47
+index 0000000000000000000000000000000000000000..8f77e3a6c7b979a93b0fe743558420818a3a4e96
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/goals/types.ts
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,91 @@
 +/**
 + * Goal Workshop — pure types.
 + *
@@ -4496,6 +4516,13 @@ index 0000000000000000000000000000000000000000..6c87bbe37d61b846014f193cc3c4caf5
 +  }
 +  readonly reason?: string
 +  readonly evidence?: GoalEvidence
++  readonly revision?: number
++  readonly continuation?: "off" | "on"
++  readonly review?: {
++    readonly state: string
++    readonly decision?: string
++    readonly reason?: string
++  }
 +}
 +
 +export type GoalReadResponse = { readonly goal?: GoalRecord }
@@ -6778,10 +6805,10 @@ index 0000000000000000000000000000000000000000..1000dbb66f698f9225e00a8cfed7a3b7
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/journal/reading.tsx i/packages/tui/src/feature-plugins/positronic/journal/reading.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..511a8d189c4e1fd9bbc84c320ac1cd89fd8e9edf
+index 0000000000000000000000000000000000000000..8d1ca7f0b72db5492641d46c0adf999336cb05d4
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/journal/reading.tsx
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,158 @@
 +/** @jsxImportSource @opentui/solid */
 +import { useRenderer } from "@opentui/solid"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -6812,7 +6839,7 @@ index 0000000000000000000000000000000000000000..511a8d189c4e1fd9bbc84c320ac1cd89
 +      "markup.quote": { fg: props.api.theme.current.textMuted },
 +      "punctuation.special": { fg: props.api.theme.current.textMuted },
 +      conceal: { fg: props.api.theme.current.textMuted },
-+    })
++    }, renderer.nativeScene)
 +    onCleanup(() => style.destroy())
 +    return style
 +  })
@@ -6833,7 +6860,8 @@ index 0000000000000000000000000000000000000000..511a8d189c4e1fd9bbc84c320ac1cd89
 +                  content: sanitize(props.content),
 +                  conceal: true,
 +                  width: "100%",
-+                  renderNode: (_, context) => {
++                  inlineHook: (spans) => spans.map((span) => ({ ...span, link: undefined })),
++                  renderBlock: (_, context) => {
 +                    const node = context.defaultRender()
 +                    if (!node) return node
 +                    inertMarkdown(node)
@@ -7670,17 +7698,17 @@ index 0000000000000000000000000000000000000000..f63dec8ad6af947b948903ac94aae1fe
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d2f29425b
+index 0000000000000000000000000000000000000000..72468a6ccdb72b8acbf05fc0cda6c08500ef0d39
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
-@@ -0,0 +1,1029 @@
+@@ -0,0 +1,1031 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 +import { Paths } from "@positronic/projects"
 +import stripAnsi from "strip-ansi"
 +import { TextAttributes, type InputRenderable, type Renderable, type ScrollBoxRenderable } from "@opentui/core"
-+import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
++import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
 +import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js"
 +import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 +import { Frame, navigateToReturnRoute } from "../projects/frame"
@@ -7805,6 +7833,7 @@ index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d
 +  onDone: (value?: SetupDraft) => void
 +}) {
 +  const dialog = useDialog()
++  const renderer = useRenderer()
 +  const dimensions = useTerminalDimensions()
 +  const home = Paths.resolvePositronicPaths().home
 +  const notesVault = join(home, "mcp", "data", "notes-vault")
@@ -7927,7 +7956,7 @@ index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d
 +    const key = controls()[next]!.key
 +    fields.get(key)?.focus()
 +    if (!fields.has(key)) for (const input of fields.values()) input.blur()
-+    requestAnimationFrame(() => {
++    renderer.requestAnimationFrame(() => {
 +      if (!setupScroll) return
 +      if (next < 3) {
 +        setupScroll.scrollTo(0)
@@ -8029,6 +8058,7 @@ index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d
 +}
 +
 +export function McpManagedLayout(props: { api: TuiPluginApi }) {
++  const renderer = useRenderer()
 +  let serverList: ScrollBoxRenderable | undefined
 +  let detailScroll: ScrollBoxRenderable | undefined
 +  const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
@@ -8617,11 +8647,11 @@ index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d
 +  createEffect(() => {
 +    section()
 +    const id = selected()?.id
-+    if (id) requestAnimationFrame(() => serverList?.scrollChildIntoView(`mcp-server-${id}`))
++    if (id) renderer.requestAnimationFrame(() => serverList?.scrollChildIntoView(`mcp-server-${id}`))
 +  })
 +  createEffect(() => {
 +    detail()
-+    requestAnimationFrame(() => detailScroll?.scrollTo(0))
++    renderer.requestAnimationFrame(() => detailScroll?.scrollTo(0))
 +  })
 +
 +  return (
@@ -11285,12 +11315,13 @@ index 0000000000000000000000000000000000000000..4b253403d9b159345bb0dc2a90fa824b
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/browse.tsx i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..fef5c6829a83b0fcc82b91242a8674f585868615
+index 0000000000000000000000000000000000000000..d91f8e1b60ecf105ea2d7c6473e08f8e5b4133c3
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,289 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { useRenderer } from "@opentui/solid"
 +import { TextAttributes, type BoxRenderable, type ScrollBoxRenderable } from "@opentui/core"
 +import { createEffect, createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
 +import { safeStats, type ProjectListItem } from "./types"
@@ -11408,18 +11439,19 @@ index 0000000000000000000000000000000000000000..fef5c6829a83b0fcc82b91242a8674f5
 +  focused: boolean
 +}) {
 +  let scroll: ScrollBoxRenderable | undefined
++  const renderer = useRenderer()
 +  const rows = new Map<string, BoxRenderable>()
 +  createEffect(() => {
 +    const selected = props.selectedProjectRoot
 +    if (!selected) return
-+    const frame = requestAnimationFrame(() => {
++    const frame = renderer.requestAnimationFrame(() => {
 +      const row = rows.get(selected)
 +      if (!row || !scroll) return
 +      const top = row.y - scroll.viewport.y
 +      if (top < 0 || top + row.height > scroll.viewport.height)
 +        scroll.scrollTo(Math.max(0, scroll.scrollTop + top - 1))
 +    })
-+    onCleanup(() => cancelAnimationFrame(frame))
++    onCleanup(() => renderer.cancelAnimationFrame(frame))
 +  })
 +  const sections = createMemo(() => {
 +    const indexed = orderProjects(props.items, props.effectiveProjectKey).map((item, index) => ({ item, index }))
@@ -12657,13 +12689,14 @@ index 0000000000000000000000000000000000000000..184af961e0fbeb37284c90507c66d6c9
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/frame.tsx i/packages/tui/src/feature-plugins/positronic/projects/frame.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f6931e059b7f
+index 0000000000000000000000000000000000000000..a044e7ec6c87bcfbf137e2597838dcd1dca31e0a
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/frame.tsx
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,132 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi, TuiRouteCurrent } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
++import { useTerminalDimensions } from "@opentui/solid"
 +import type { JSX } from "solid-js"
 +import { useBindings } from "../../../keymap"
 +
@@ -12726,6 +12759,8 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +  footer?: JSX.Element
 +  children: JSX.Element
 +}): JSX.Element {
++  const dimensions = useTerminalDimensions()
++  const compact = () => props.compact ?? dimensions().height < 16
 +  return (
 +    <box
 +      data-testid="positronic-frame"
@@ -12741,10 +12776,10 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +        flexShrink={0}
 +        flexDirection="row"
 +        justifyContent="space-between"
-+        paddingTop={props.compact ? 0 : 1}
-+        paddingBottom={props.compact ? 0 : 1}
-+        paddingLeft={props.compact ? 1 : 3}
-+        paddingRight={props.compact ? 1 : 3}
++        paddingTop={compact() ? 0 : 1}
++        paddingBottom={compact() ? 0 : 1}
++        paddingLeft={compact() ? 1 : 3}
++        paddingRight={compact() ? 1 : 3}
 +        border={["bottom"]}
 +        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
 +        backgroundColor={props.api.theme.current.backgroundPanel}
@@ -12759,10 +12794,10 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +        flexGrow={1}
 +        minHeight={0}
 +        flexDirection="column"
-+        paddingTop={props.compact ? 0 : 1}
-+        paddingBottom={props.compact ? 0 : 1}
-+        paddingLeft={props.compact ? 1 : 2}
-+        paddingRight={props.compact ? 1 : 2}
++        paddingTop={compact() ? 0 : 1}
++        paddingBottom={compact() ? 0 : 1}
++        paddingLeft={compact() ? 1 : 2}
++        paddingRight={compact() ? 1 : 2}
 +      >
 +        {props.children}
 +      </box>
@@ -12771,10 +12806,10 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +        flexShrink={0}
 +        flexDirection="row"
 +        justifyContent="space-between"
-+        paddingTop={props.compact ? 0 : 1}
-+        paddingBottom={props.compact ? 0 : 1}
-+        paddingLeft={props.compact ? 1 : 3}
-+        paddingRight={props.compact ? 1 : 3}
++        paddingTop={compact() ? 0 : 1}
++        paddingBottom={compact() ? 0 : 1}
++        paddingLeft={compact() ? 1 : 3}
++        paddingRight={compact() ? 1 : 3}
 +        border={["top"]}
 +        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
 +        backgroundColor={props.api.theme.current.backgroundPanel}
@@ -12878,20 +12913,17 @@ index 0000000000000000000000000000000000000000..09aae214f574a6ae2ed77e712332d875
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx i/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed10a55790
+index 0000000000000000000000000000000000000000..c198f26b968fab35ad222532673ba3f23ad95180
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,328 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { SyntaxStyle, TextAttributes } from "@opentui/core"
-+import { For, Match, Show, Switch } from "solid-js"
++import { useRenderer } from "@opentui/solid"
++import { For, Match, onCleanup, Show, Switch } from "solid-js"
 +import type { JournalResponse, ProjectCapabilitiesResponse, ProjectSummary } from "./types"
 +import { Loading, ErrorView } from "./loading"
-+
-+// A neutral syntax style is enough for the right-pane previews; the
-+// markdown / code blocks never overlap with the editor buffer.
-+const NEUTRAL_SYNTAX = SyntaxStyle.create()
 +
 +export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json", "capabilities"] as const
 +export type ProjectTab = (typeof PROJECT_TABS)[number]
@@ -12929,6 +12961,7 @@ index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed
 + * obvious even on a busy right pane.
 + */
 +export function ProjectTabs(props: ProjectTabsProps) {
++  const syntax = useNeutralSyntax()
 +  return (
 +    <box data-testid="project-tabs" flexGrow={1} minHeight={0} flexDirection="column">
 +      <box
@@ -12995,7 +13028,7 @@ index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed
 +                <Loading api={props.api} label="project.json" />
 +              </Match>
 +              <Match when={props.metadataContent !== undefined}>
-+                <code syntaxStyle={NEUTRAL_SYNTAX} content={props.metadataContent!} filetype="json" />
++                <code syntaxStyle={syntax} content={props.metadataContent!} filetype="json" />
 +              </Match>
 +            </Switch>
 +          </Match>
@@ -13118,10 +13151,11 @@ index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed
 +  pending?: boolean
 +  error?: string
 +}) {
++  const syntax = useNeutralSyntax()
 +  if (props.error !== undefined) return <ErrorView api={props.api} error={props.error} label="PROJECT.md" />
 +  if (props.pending) return <Loading api={props.api} label="PROJECT.md" />
 +  if (props.content !== undefined) {
-+    return <markdown syntaxStyle={NEUTRAL_SYNTAX} conceal={false} content={props.content} />
++    return <markdown syntaxStyle={syntax} conceal={false} content={props.content} />
 +  }
 +  // The optional fallback keeps the presentation component usable in
 +  // isolation; the navigator always supplies the endpoint-backed content.
@@ -13132,7 +13166,7 @@ index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed
 +    >
 +      {(desc) => (
 +        <markdown
-+          syntaxStyle={NEUTRAL_SYNTAX}
++          syntaxStyle={syntax}
 +          conceal={false}
 +          content={`# ${props.summary.displayName}\n\n${desc()}\n`}
 +        />
@@ -13148,9 +13182,10 @@ index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed
 +  pending?: boolean
 +  error?: string
 +}) {
++  const syntax = useNeutralSyntax()
 +  if (props.error !== undefined) return <ErrorView api={props.api} error={props.error} label="policy.json" />
 +  if (props.pending) return <Loading api={props.api} label="policy.json" />
-+  if (props.content !== undefined) return <code syntaxStyle={NEUTRAL_SYNTAX} content={props.content} filetype="json" />
++  if (props.content !== undefined) return <code syntaxStyle={syntax} content={props.content} filetype="json" />
 +  const payload = JSON.stringify(
 +    {
 +      schemaVersion: 1,
@@ -13161,7 +13196,13 @@ index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed
 +    null,
 +    2,
 +  )
-+  return <code syntaxStyle={NEUTRAL_SYNTAX} content={payload} filetype="json" />
++  return <code syntaxStyle={syntax} content={payload} filetype="json" />
++}
++
++function useNeutralSyntax() {
++  const syntax = SyntaxStyle.create(useRenderer().nativeScene)
++  onCleanup(() => syntax.destroy())
++  return syntax
 +}
 +
 +function JournalTab(props: {
@@ -14255,10 +14296,10 @@ index 0000000000000000000000000000000000000000..e45bbcba4428fc51839e04284c72caa8
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx i/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..baf27cc8801d95a75cc0b74c35ded589b23a241e
+index 0000000000000000000000000000000000000000..248784cf1b9b03055fa4edf311c0d0b602f0ecb6
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,132 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -14312,7 +14353,9 @@ index 0000000000000000000000000000000000000000..baf27cc8801d95a75cc0b74c35ded589
 +                  <text>Authorization: {props.read?.authorization}</text>
 +                  <Show when={props.read?.authorization === "approval-stale"}>
 +                    <text fg={props.api.theme.current.textMuted}>
-+                      Approval is stale. Review the prompt and grants, then reauthorize in the CLI before future runs can pass policy.
++                      {item().schedule.action === "shell"
++                        ? "Approval is stale. The fixed command will not spawn until positronic schedule authorize approves it again."
++                        : "Approval is stale. Review the prompt and grants, then reauthorize in the CLI before future runs can pass policy."}
 +                    </text>
 +                    <text fg={props.api.theme.current.textMuted}>
 +                      A blocked run is not retried automatically; after reauthorization, press Shift+R to retry it.
@@ -14320,7 +14363,16 @@ index 0000000000000000000000000000000000000000..baf27cc8801d95a75cc0b74c35ded589
 +                  </Show>
 +                </Show>
 +                <text>Kind: {item().schedule.kind}</text>
++                <text>Action: {item().schedule.action ?? "prompt"}</text>
 +                <text>Trigger: {item().schedule.trigger}</text>
++                <Show when={item().schedule.action === "shell"}>
++                  <text>Command: {item().schedule.command}</text>
++                  <text>Shell: {item().schedule.shell}</text>
++                  <text>Location: {item().schedule.location}</text>
++                  <text>Directory: {item().schedule.directory}</text>
++                  <text>Deadline: {item().schedule.deadlineMs} ms</text>
++                  <text>Directory identity: {item().schedule.directoryIdentity ?? "not observed"}</text>
++                </Show>
 +                <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>
 +                <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
 +                <text>Destination: {scheduleDestination(item().schedule)}</text>
@@ -14361,6 +14413,11 @@ index 0000000000000000000000000000000000000000..baf27cc8801d95a75cc0b74c35ded589
 +                <text fg={props.api.theme.current.textMuted}>
 +                  Latest 50 runs. Runs remain stored after deletion, but are no longer available by name.
 +                </text>
++                <Show when={item().schedule.action === "shell"}>
++                  <text fg={props.api.theme.current.textMuted}>
++                    Cancel an active run with positronic schedule cancel {item().schedule.name} {"<runID>"} --server. The slot closes only after the supervisor accepts the job id.
++                  </text>
++                </Show>
 +              </Show>
 +            </>
 +          )}
@@ -15025,18 +15082,25 @@ index 0000000000000000000000000000000000000000..d2be799efe37ffccd6747bfd2ee56b84
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/schedules/types.ts i/packages/tui/src/feature-plugins/positronic/schedules/types.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d66c5ff8612566e7ebb1f93b506304812cd0a4b5
+index 0000000000000000000000000000000000000000..07a689b47291daf2239d7656f0701d470845c1e9
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/schedules/types.ts
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,54 @@
 +export type Schedule = {
 +  schemaVersion: 1
 +  id: string
 +  name: string
 +  enabled: boolean
 +  kind: "cron" | "interval" | "once"
-+  trigger: "wake_session" | "run_skill" | "notify_only"
++  trigger: "wake_session" | "run_skill" | "notify_only" | "fixed_shell"
 +  prompt: string
++  action?: "shell"
++  command?: string
++  shell?: string
++  location?: string
++  directory?: string
++  deadlineMs?: number
++  directoryIdentity?: string
 +  cron?: string
 +  intervalMs?: number
 +  runAt?: number
@@ -15880,20 +15944,19 @@ index 0000000000000000000000000000000000000000..5f672cefa9e0c8801802675b11b5e906
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/skills/detail.tsx i/packages/tui/src/feature-plugins/positronic/skills/detail.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7c8a2eee0
+index 0000000000000000000000000000000000000000..d9fc8bacce631dd39abb2df9874f55b31aff2c3e
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/skills/detail.tsx
-@@ -0,0 +1,376 @@
+@@ -0,0 +1,384 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { SyntaxStyle, TextAttributes } from "@opentui/core"
-+import { Show } from "solid-js"
++import { useRenderer } from "@opentui/solid"
++import { onCleanup, Show } from "solid-js"
 +import { Card, KeyChip } from "../projects/chrome"
 +import { ContentPanel, EmptyState, OperationBadge, ScopeBadge } from "./chrome"
 +import { Loading, ErrorView } from "./loading"
 +import type { DetailTab, ProposalInspectResponse, SkillFile } from "./types"
-+
-+const NEUTRAL_SYNTAX = SyntaxStyle.create()
 +
 +export type SkillDetailProps = {
 +  api: TuiPluginApi
@@ -15992,10 +16055,11 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +}
 +
 +function InstalledSkillBody(props: { api: TuiPluginApi; skill: SkillFile; detailTab: DetailTab }) {
++  const syntax = useNeutralSyntax()
 +  if (props.detailTab === "skill-md") {
 +    return (
 +      <ContentPanel api={props.api} title="CONTENT">
-+        <code syntaxStyle={NEUTRAL_SYNTAX} content={props.skill.content} filetype="markdown" />
++        <code syntaxStyle={syntax} content={props.skill.content} filetype="markdown" />
 +      </ContentPanel>
 +    )
 +  }
@@ -16120,6 +16184,7 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +  proposal: ProposalInspectResponse | undefined
 +  focused?: boolean
 +}) {
++  const syntax = useNeutralSyntax()
 +  // `proposal` can briefly be `undefined` while the parent clears the
 +  // detail (e.g. selection moved to a different item). Render nothing
 +  // in that window so we never read `.content` on `undefined`.
@@ -16184,7 +16249,7 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +            title="PROPOSED CONTENT"
 +            tone={proposal().operation === "delete" ? "danger" : "info"}
 +          >
-+            <code syntaxStyle={NEUTRAL_SYNTAX} content={proposal().content} filetype="markdown" />
++            <code syntaxStyle={syntax} content={proposal().content} filetype="markdown" />
 +          </ContentPanel>
 +          <box flexShrink={0} flexDirection="row" gap={1} paddingTop={1}>
 +            <KeyChip api={props.api} label="a approve" emphasis="primary" />
@@ -16198,13 +16263,14 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +}
 +
 +function FrontmatterView(props: { api: TuiPluginApi; content: string }) {
++  const syntax = useNeutralSyntax()
 +  const fm = (): FrontmatterSplit => splitFrontmatter(props.content)
 +  return (
 +    <ContentPanel api={props.api} title="YAML FRONTMATTER" tone={fm().kind === "malformed" ? "warn" : "muted"}>
 +      <Show when={fm().kind === "ok" ? fm() : null}>
 +        {(split) => (
 +          <code
-+            syntaxStyle={NEUTRAL_SYNTAX}
++            syntaxStyle={syntax}
 +            content={(split() as Extract<FrontmatterSplit, { kind: "ok" }>).yaml}
 +            filetype="markdown"
 +          />
@@ -16217,7 +16283,7 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +              frontmatter delimiters were found but the closing marker is missing — showing raw content.
 +            </text>
 +            <code
-+              syntaxStyle={NEUTRAL_SYNTAX}
++              syntaxStyle={syntax}
 +              content={(split() as Extract<FrontmatterSplit, { kind: "malformed" }>).raw}
 +              filetype="markdown"
 +            />
@@ -16229,6 +16295,12 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +      </Show>
 +    </ContentPanel>
 +  )
++}
++
++function useNeutralSyntax() {
++  const syntax = SyntaxStyle.create(useRenderer().nativeScene)
++  onCleanup(() => syntax.destroy())
++  return syntax
 +}
 +
 +function formatDate(timestamp: number): string {
@@ -16262,14 +16334,15 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/skills/edit.tsx i/packages/tui/src/feature-plugins/positronic/skills/edit.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea62c202bc
+index 0000000000000000000000000000000000000000..a9aa32f8c540ea3d533ec5e206a12abcebf10169
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/skills/edit.tsx
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,259 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { SyntaxStyle, TextAttributes } from "@opentui/core"
-+import { Match, Show, Switch } from "solid-js"
++import { useRenderer } from "@opentui/solid"
++import { Match, onCleanup, Show, Switch } from "solid-js"
 +import { openEditor, type OpenEditorResult } from "../../../editor"
 +import { Card, KeyChip, StatusBadge } from "../projects/chrome"
 +import { ScopeBadge } from "./chrome"
@@ -16435,8 +16508,6 @@ index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea
 +  return `editor exited ${status.code ?? "?"}${tail}, no changes`
 +}
 +
-+const NEUTRAL_SYNTAX = SyntaxStyle.create()
-+
 +/**
 + * Side-by-side conflict view (current · draft). The actual diff lives
 + * in the operator's `$EDITOR`; we just show both sides verbatim with
@@ -16448,6 +16519,7 @@ index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea
 +  draft?: string
 +  strategy: "reload" | "keep-draft" | "initial"
 +}) {
++  const syntax = useNeutralSyntax()
 +  return (
 +    <box data-testid="conflict-view" flexDirection="column">
 +      <box paddingTop={1}>
@@ -16462,7 +16534,7 @@ index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea
 +        {(current) => (
 +          <box flexDirection="column">
 +            <text fg={props.api.theme.current.textMuted}>{`current (server @ mtime ${current().mtime}):`}</text>
-+            <code syntaxStyle={NEUTRAL_SYNTAX} content={current().content} filetype="markdown" />
++            <code syntaxStyle={syntax} content={current().content} filetype="markdown" />
 +          </box>
 +        )}
 +      </Show>
@@ -16470,7 +16542,7 @@ index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea
 +        {(draft) => (
 +          <box flexDirection="column">
 +            <text fg={props.api.theme.current.textMuted}>draft (your $EDITOR exit):</text>
-+            <code syntaxStyle={NEUTRAL_SYNTAX} content={draft()} filetype="markdown" />
++            <code syntaxStyle={syntax} content={draft()} filetype="markdown" />
 +          </box>
 +        )}
 +      </Show>
@@ -16488,6 +16560,12 @@ index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea
 +  if (strategy === "initial") return "y reload · n keep my draft · esc cancel"
 +  if (strategy === "reload") return "(reload) y to keep the newest from server, n to keep your draft, esc to cancel"
 +  return "(keep-draft) y to retry with your draft and the newest mtime, esc to cancel"
++}
++
++function useNeutralSyntax() {
++  const syntax = SyntaxStyle.create(useRenderer().nativeScene)
++  onCleanup(() => syntax.destroy())
++  return syntax
 +}
 +
 +/**
@@ -19664,10 +19742,10 @@ index 0000000000000000000000000000000000000000..c268981d13df67f4e8c047ea0c798d40
 +}
 diff --git c/packages/tui/src/routes/session/streaming-part.tsx i/packages/tui/src/routes/session/streaming-part.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..727d94fcaa42838d8f713f4715cab573831f9666
+index 0000000000000000000000000000000000000000..48b7e7a465dd1233f9a99f791487528021c75f6a
 --- /dev/null
 +++ i/packages/tui/src/routes/session/streaming-part.tsx
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,73 @@
 +/** @jsxImportSource @opentui/solid */
 +import { Show } from "solid-js"
 +import type { RGBA, SyntaxStyle } from "@opentui/core"
@@ -19698,7 +19776,6 @@ index 0000000000000000000000000000000000000000..727d94fcaa42838d8f713f4715cab573
 +        <markdown
 +          syntaxStyle={props.syntaxStyle}
 +          streaming={false}
-+          internalBlockMode="top-level"
 +          content={props.content}
 +          tableOptions={{ style: "grid" }}
 +          conceal={props.conceal}
@@ -20240,17 +20317,48 @@ index 0000000000000000000000000000000000000000..1988b62f537ca73bf787bf8f7cb75057
 +    "alpha\nextra",
 +  ])
 +})
+diff --git c/packages/tui/test/component/spinner.test.tsx i/packages/tui/test/component/spinner.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce2d4a832159abe05ad66e832e76e93dd74a68a5
+--- /dev/null
++++ i/packages/tui/test/component/spinner.test.tsx
+@@ -0,0 +1,25 @@
++/** @jsxImportSource @opentui/solid */
++import { expect, test } from "bun:test"
++import { testRender } from "@opentui/solid"
++import { createSignal } from "solid-js"
++import { registerOpencodeSpinner } from "../../src/component/register-spinner"
++
++registerOpencodeSpinner()
++
++test("spinner encodes wide frames, changes frames and disposes native resources", async () => {
++  const [frames, setFrames] = createSignal(["漢字"])
++  const app = await testRender(
++    () => <spinner frames={frames()} autoplay={false} color={() => "#abcdef"} />,
++    { width: 12, height: 2 },
++  )
++  try {
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("漢字")
++    setFrames(["⠋"])
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("⠋")
++    expect(app.captureCharFrame()).not.toContain("漢字")
++  } finally {
++    await app.dispose()
++  }
++})
 diff --git c/packages/tui/test/component/streaming-part.test.tsx i/packages/tui/test/component/streaming-part.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..44af220c18c9c3d398a721ab97c9d9b76e1dcc47
+index 0000000000000000000000000000000000000000..ffd1f5ec8ca6426b9653bad12b5e60ff9ee240ad
 --- /dev/null
 +++ i/packages/tui/test/component/streaming-part.test.tsx
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,190 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
-+import { testRender } from "@opentui/solid"
-+import { createSignal, onMount, Show } from "solid-js"
-+import { CodeRenderable, MarkdownRenderable, TextRenderable, type Renderable } from "@opentui/core"
++import { testRender, useRenderer } from "@opentui/solid"
++import { createSignal, onCleanup, onMount, Show } from "solid-js"
++import { CodeRenderable, MarkdownRenderable, SyntaxStyle, TextRenderable, type Renderable } from "@opentui/core"
 +import { KVProvider } from "../../src/context/kv"
 +import { ThemeProvider, useTheme } from "../../src/context/theme"
 +import { TuiConfigProvider } from "../../src/config"
@@ -20363,7 +20471,40 @@ index 0000000000000000000000000000000000000000..44af220c18c9c3d398a721ab97c9d9b7
 +  const markdown = find(view.app.renderer.root, MarkdownRenderable)
 +  expect(markdown?.content).toBe("Positronic answers **cleanly**")
 +  expect(markdown?.streaming).toBe(false)
-+  expect(find(view.app.renderer.root, CodeRenderable)).toBeDefined()
++})
++
++test("nested lists and wide characters grow once and survive the final markdown render", async () => {
++  const view = await renderPart()
++  for (const content of ["- Alpha", "- Alpha\n  - 漢字", "- Alpha\n  - 漢字\n- Omega\n\n1. First\n2. Last"]) {
++    view.setContent(content)
++    await view.app.renderOnce()
++    expect(view.app.captureCharFrame()).toContain("Alpha")
++    expect(view.app.captureCharFrame().split("Alpha")).toHaveLength(2)
++  }
++  view.setStreaming(false)
++  await view.app.renderOnce()
++  const frame = view.app.captureCharFrame()
++  for (const item of ["Alpha", "漢字", "Omega", "First", "Last"]) expect(frame).toContain(item)
++  expect(frame.split("Alpha")).toHaveLength(2)
++})
++
++test("native markdown reconciles incomplete streaming lists without losing items", async () => {
++  const [content, setContent] = createSignal("- Alpha")
++  function View() {
++    const syntax = SyntaxStyle.create(useRenderer().nativeScene)
++    onCleanup(() => syntax.destroy())
++    return <markdown content={content()} syntaxStyle={syntax} streaming />
++  }
++  const app = await testRender(() => <View />, { width: 40, height: 12 })
++  renderers.push(app)
++  for (const value of ["- Alpha\n  -", "- Alpha\n  - 漢字\n-", "- Alpha\n  - 漢字\n- Omega\n\n1. First\n2. Last"]) {
++    setContent(value)
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Alpha")
++  }
++  const frame = app.captureCharFrame()
++  for (const item of ["Alpha", "漢字", "Omega", "First", "Last"]) expect(frame).toContain(item)
++  expect(frame.split("Alpha")).toHaveLength(2)
 +})
 +
 +test("a closed text part followed by a tool renders markdown while the message is open", async () => {
@@ -20658,7 +20799,7 @@ index 0000000000000000000000000000000000000000..3efef79a3c226ca68ff4df180d388aa3
 +export * as Fixtures from "./__fixtures__"
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616e93ad56f
+index 0000000000000000000000000000000000000000..a5740ef65555d1e7b9c300bb5ea089436470292e
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap
 @@ -0,0 +1,151 @@
@@ -20677,8 +20818,8 @@ index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616
 +│  Olá 🐱                                                █ │
 +│                                                        █ │
 +│  - instructions long line long line long line long     █ │
-+│    line long line long line long line long line long   ▀ │
-+│    line long line long line long line long line long     │
++│    line long line long line long line long line long   █ │
++│    line long line long line long line long line long   █ │
 +│    line long line long line long line long line long     │
 +│    line long line                                        │
 +│──────────────────────────────────────────────────────────│
@@ -20700,10 +20841,10 @@ index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616
 +│                                                                              │
 +│  Olá 🐱                                                                      │
 +│                                                                              │
-+│  - instructions long line long line long line long line long line long       │
-+│    line long line long line long line long line long line long line long     │
-+│    line long line long line long line long line long line long line long     │
-+│    line                                                                      │
++│  - instructions long line long line long line long line long line long line  │
++│    long line long line long line long line long line long line long line     │
++│    long line long line long line long line long line long line long line     │
++│                                                                              │
 +│                                                                              │
 +│                                                                              │
 +│                                                                              │
@@ -20728,9 +20869,9 @@ index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616
 +│                                                                                                                      │
 +│  SECTIONS · [ / ]              Olá 🐱                                                                                │
 +│                                                                                                                      │
-+│  ▸ Olá 🐱                      - instructions long line long line long line long line long line long line long       │
-+│                                  line long line long line long line long line long line long line long line long     │
-+│                                  line long line long line long line long line long line                              │
++│  ▸ Olá 🐱                      - instructions long line long line long line long line long line long line long line  │
++│                                  long line long line long line long line long line long line long line long line     │
++│                                  long line long line long line long line long line                                   │
 +│                                                                                                                      │
 +│                                                                                                                      │
 +│                                                                                                                      │
@@ -20773,8 +20914,8 @@ index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616
 +│  SECTIONS · [ / ]                                      Olá 🐱                                                                                                                    │
 +│                                                                                                                                                                                  │
 +│  ▸ Olá 🐱                                              - instructions long line long line long line long line long line long line long line long line                            │
-+│                                                          long line long line long line long line long line long line long line long line long line                               │
-+│                                                          long line long line long line                                                                                           │
++│                                                          long line long line long line long line long line long line long line long line long line long                          │
++│                                                          line long line long line                                                                                                │
 +│                                                                                                                                                                                  │
 +│                                                                                                                                                                                  │
 +│                                                                                                                                                                                  │
@@ -20815,7 +20956,7 @@ index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26daa2fb4963
+index 0000000000000000000000000000000000000000..5060e644441c1914dfddbd636b97020059b0529a
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap
 @@ -0,0 +1,921 @@
@@ -20840,8 +20981,8 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│                                                          │
 +│                                                          │
 +│──────────────────────────────────────────────────────────│
-+│  ↑↓ Select · Enter Read · / Search · m Move · s Health   │
-+│  · ? Help                                                │
++│   ↑↓ Select · Enter Read · / Search · m Move · s Health  │
++│   · ? Help                                               │
 +"
 +`;
 +
@@ -20853,10 +20994,10 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│  5 Archived                                              │
 +│ 1 results · Page 1 · Index current · Memory pending      │
 +│ [ Content ▶ ] Activity i Technical o OKF                 │
-+│ Note 0 · ação 日本語                                   ▀ │
-+│ Active · Generated 15 Oct 2026                           │
-+│ Sync: pending                                            │
-+│                                                          │
++│ Note 0 · ação 日本語                                   █ │
++│ Active · Generated 15 Oct 2026                         █ │
++│ Sync: pending                                          █ │
++│                                                        ▀ │
 +│ Lifecycle and protection                                 │
 +│ Operational priority: 30 / 100 (not a truth score)       │
 +│ Last factual confirmation: not recorded                  │
@@ -20864,8 +21005,8 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ Last significant use: 2026-10-14T12:00:00Z · uses 2      │
 +│ Reinforcements: 1 · policy journal-maintenance-v1        │
 +│──────────────────────────────────────────────────────────│
-+│  Tab list · ↑↓ scroll · m Move · s Health · ? Help ·     │
-+│  Esc back                                                │
++│   Tab list · ↑↓ scroll · m Move · s Health · ? Help ·    │
++│   Esc back                                               │
 +"
 +`;
 +
@@ -20876,9 +21017,9 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│                                                          │
 +│  5 Archived                                              │
 +│ 1 results · Page 1 · Index current · Memory pending      │
-+│ Journal health · s / Esc return · F5 refresh · n next  ▀ │
-+│ candidates                                               │
-+│ Notes                                                    │
++│ Journal health · s / Esc return · F5 refresh · n next  █ │
++│ candidates                                             █ │
++│ Notes                                                  █ │
 +│ Active 70 · Cold 30 · Archived 10                        │
 +│ Protected 8 · Pending review 4 (may overlap)             │
 +│                                                          │
@@ -20912,8 +21053,8 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ ▶ Reason (required):                                     │
 +│                                                          │
 +│──────────────────────────────────────────────────────────│
-+│  Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc  │
-+│  cancel · F5                                             │
++│   Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc │
++│   cancel · F5                                            │
 +"
 +`;
 +
@@ -20936,8 +21077,8 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ ▶ Typed confirmation:                                    │
 +│                                                          │
 +│──────────────────────────────────────────────────────────│
-+│  Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc  │
-+│  cancel · F5                                             │
++│   Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc │
++│   cancel · F5                                            │
 +"
 +`;
 +
@@ -20983,9 +21124,9 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ Operational priority: 30 / 100 (not a truth score)                         █ │
 +│ Last factual confirmation: not recorded                                    █ │
 +│ Last evidence reinforcement: 2026-10-13T12:00:00Z                          █ │
-+│ Last significant use: 2026-10-14T12:00:00Z · uses 2                        ▀ │
-+│ Reinforcements: 1 · policy journal-maintenance-v1                            │
-+│ Aging: cold                                                                  │
++│ Last significant use: 2026-10-14T12:00:00Z · uses 2                        █ │
++│ Reinforcements: 1 · policy journal-maintenance-v1                          █ │
++│ Aging: cold                                                                █ │
 +│ Allowed: cool, flag, resolve, protect, archive                               │
 +│                                                                              │
 +│ Reviews · confidence is the flag author's estimate                           │
@@ -21011,7 +21152,7 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ Graph: 3 pending · 100 synced · 7 unavailable                              █ │
 +│ Graph coverage: partial · Index coverage: 90%                              █ │
 +│                                                                            █ │
-+│                                                                              │
++│                                                                            ▀ │
 +│ Storage                                                                      │
 +│ Scope: 97.7 KiB / 107.4 KiB                                                  │
 +│ [███████████████░] 91%                                                       │
@@ -21123,9 +21264,9 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ Operational priority: 30 / 100 (not a truth score)                                             █ │
 +│ Last factual confirmation: not recorded                                                        █ │
 +│ Last evidence reinforcement: 2026-10-13T12:00:00Z                                              █ │
-+│ Last significant use: 2026-10-14T12:00:00Z · uses 2                                            ▀ │
-+│ Reinforcements: 1 · policy journal-maintenance-v1                                                │
-+│ Aging: cold                                                                                      │
++│ Last significant use: 2026-10-14T12:00:00Z · uses 2                                            █ │
++│ Reinforcements: 1 · policy journal-maintenance-v1                                              █ │
++│ Aging: cold                                                                                    █ │
 +│ Allowed: cool, flag, resolve, protect, archive                                                   │
 +│                                                                                                  │
 +│ Reviews · confidence is the flag author's estimate                                               │
@@ -21151,8 +21292,8 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ Graph: 3 pending · 100 synced · 7 unavailable                                                  █ │
 +│ Graph coverage: partial · Index coverage: 90%                                                  █ │
 +│                                                                                                █ │
-+│                                                                                                  │
-+│ Storage                                                                                          │
++│                                                                                                █ │
++│ Storage                                                                                        ▀ │
 +│ Scope: 97.7 KiB / 107.4 KiB                                                                      │
 +│ [███████████████░] 91%                                                                           │
 +│ Available 78.1 KiB · Pressure: critical                                                          │
@@ -21232,8 +21373,8 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ 1–1 visible · 1 loaded                 │ Sync: pending                                                               │
 +│ 1 results · Page 1                     │                                                                             │
 +│                                        │ Journal body · conteúdo 日本語                                              │
-+│                                        │ [Reference](https://example.com)                                            │
 +│                                        │                                                                             │
++│                                        │ Reference (https://example.com)                                             │
 +│                                        │                                                                             │
 +│                                        │                                                                             │
 +│                                        │                                                                             │
@@ -21432,8 +21573,8 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│ 1–1 visible · 1 loaded                        │ Sync: pending                                                                            │
 +│ 1 results · Page 1                            │                                                                                          │
 +│                                               │ Journal body · conteúdo 日本語                                                           │
-+│                                               │ [Reference](https://example.com)                                                         │
 +│                                               │                                                                                          │
++│                                               │ Reference (https://example.com)                                                          │
 +│                                               │                                                                                          │
 +│                                               │                                                                                          │
 +│                                               │                                                                                          │
@@ -21742,7 +21883,7 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0dc00834e1
+index 0000000000000000000000000000000000000000..b708d8822deaf296952b8b82b2df087245b84ce9
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap
 @@ -0,0 +1,463 @@
@@ -21761,16 +21902,16 @@ index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0d
 +│                                                                            █ │
 +│ Reading first                                                              █ │
 +│                                                                            █ │
-+│                                                                            █ │
 +│ A bold statement and plain text.                                           █ │
-+│ Reference (https://example.com)                                            ▀ │
-+│                                                                              │
-+│ │ An authorized quotation                                                    │
-+│                                                                              │
-+│ ┌────────────────────────────────────────────────────┬────────────────────┐  │
-+│ │Source                                              │Value               │  │
-+│ ├────────────────────────────────────────────────────┼────────────────────┤  │
-+│ │Table link (https://example.com/table)              │Example             │  │
++│                                                                            █ │
++│ Reference (https://example.com)                                            █ │
++│                                                                            █ │
++│ │ An authorized quotation                                                  █ │
++│                                                                            █ │
++│ ┌───────────────────────────────────────────────────┬────────────────────┐ █ │
++│ │Source                                             │Value               │   │
++│ ├───────────────────────────────────────────────────┼────────────────────┤   │
++│ │Table link (https://example.com/table)             │Example             │   │
 +│──────────────────────────────────────────────────────────────────────────────│
 +│                 Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
 +"
@@ -21790,7 +21931,7 @@ index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0d
 +│ Graph: 3 pending · 100 synced · 7 unavailable                              █ │
 +│ Graph coverage: partial · Index coverage: 90%                              █ │
 +│                                                                            █ │
-+│                                                                              │
++│                                                                            ▀ │
 +│ Storage                                                                      │
 +│ Scope: 97.7 KiB / 107.4 KiB                                                  │
 +│ [███████████████░] 91%                                                       │
@@ -21845,16 +21986,16 @@ index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0d
 +│                                        │                                                                           █ │
 +│                                        │ Reading first                                                             █ │
 +│                                        │                                                                           █ │
-+│                                        │                                                                           █ │
 +│                                        │ A bold statement and plain text.                                          █ │
-+│                                        │ Reference (https://example.com)                                           ▀ │
-+│                                        │                                                                             │
-+│                                        │ │ An authorized quotation                                                   │
-+│                                        │                                                                             │
-+│                                        │ ┌───────────────────────────────────────────────────┬────────────────────┐  │
-+│                                        │ │Source                                             │Value               │  │
-+│                                        │ ├───────────────────────────────────────────────────┼────────────────────┤  │
-+│                                        │ │Table link (https://example.com/table)             │Example             │  │
++│                                        │                                                                           █ │
++│                                        │ Reference (https://example.com)                                           █ │
++│                                        │                                                                           █ │
++│                                        │ │ An authorized quotation                                                 █ │
++│                                        │                                                                           █ │
++│                                        │ ┌───────────────────────────────────────────────────┬───────────────────┐ █ │
++│                                        │ │Source                                             │Value              │   │
++│                                        │ ├───────────────────────────────────────────────────┼───────────────────┤   │
++│                                        │ │Table link (https://example.com/table)             │Example            │   │
 +│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 +│                                                         Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
 +"
@@ -21875,11 +22016,11 @@ index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0d
 +│ Graph coverage: partial · Index coverage: 90%              Observed Memory/shared storage: 19.5 KiB · Memory quota █ │
 +│                                                            not enforced                                            █ │
 +│                                                                                                                    █ │
-+│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no    │
-+│ guaranteed capacity gain.                                                                                            │
-+│                                                                                                                      │
-+│ Sample, coverage and policy                                                                                          │
-+│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                      │
++│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no  █ │
++│ guaranteed capacity gain.                                                                                          █ │
++│                                                                                                                    █ │
++│ Sample, coverage and policy                                                                                        █ │
++│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                    ▀ │
 +│ Disk coverage partial · reserved 1000 B                                                                              │
 +│ notes: 87.9 KiB · journal                                                                                            │
 +│ Retention: retain-all-until-policy. This view performs no cleanup.                                                   │
@@ -21922,15 +22063,15 @@ index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0d
 +│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
 +│ 1 results · Page 1 · Index current · Memory pending                                                                  │
 +│ NOTES · Tab to focus                   │ ▶ [ Content ] Activity i Technical o OKF                                    │
-+│ ▶ Percival Notes MCP · ação 日本語 👩🏽‍💻… │ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough          │
-+│ Generated 15 Oct 2026                  │ context to distinguish similar notes                                        │
++│ ▶ Percival Notes MCP · ação 日本語 👩🏽‍💻… │ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context  │
++│ Generated 15 Oct 2026                  │ to distinguish similar notes                                                │
 +│ 1–1 visible · 1 loaded                 │ Active · Generated 15 Oct 2026                                              │
 +│ 1 results · Page 1                     │ Sync: pending                                                               │
 +│                                        │                                                                             │
 +│                                        │ Reading first                                                               │
 +│                                        │                                                                             │
-+│                                        │                                                                             │
 +│                                        │ A bold statement and plain text.                                            │
++│                                        │                                                                             │
 +│                                        │ Reference (https://example.com)                                             │
 +│                                        │                                                                             │
 +│                                        │ │ An authorized quotation                                                   │
@@ -22061,8 +22202,8 @@ index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0d
 +│                                                      │                                                                                                       │
 +│                                                      │ Reading first                                                                                         │
 +│                                                      │                                                                                                       │
-+│                                                      │                                                                                                       │
 +│                                                      │ A bold statement and plain text.                                                                      │
++│                                                      │                                                                                                       │
 +│                                                      │ Reference (https://example.com)                                                                       │
 +│                                                      │                                                                                                       │
 +│                                                      │ │ An authorized quotation                                                                             │
@@ -22401,27 +22542,27 @@ index 0000000000000000000000000000000000000000..6322cce518025503b4036ff9062c6953
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..112de9a74f94bb56537c35131a421749cd1bac01
+index 0000000000000000000000000000000000000000..6b960522ede284d33f54db3ed6d9da72da77116e
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap
 @@ -0,0 +1,14 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
 +exports[`Frame renders a top-level chrome with title + footer zones 1`] = `
-+"│                                                          │
-+│   ❮ Projects                      [? help · esc close]   │
++"│ ❮ Projects                          [? help · esc close] │
++│──────────────────────────────────────────────────────────│
++│ Project content                                          │
++│                                                          │
++│                                                          │
++│                                                          │
++│                                                          │
 +│                                                          │
 +│──────────────────────────────────────────────────────────│
-+│                                                          │
-+│  Project content                                         │
-+│──────────────────────────────────────────────────────────│
-+│                                                          │
-+│   hint-zone          status-zone           keymap-zone   │
-+│                                                          │"
++│ hint-zone             status-zone            keymap-zone │"
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..dd01f26d99bca17c0ae016923844731d9747e723
+index 0000000000000000000000000000000000000000..3d415e580d53f942ee4d12291f3a7aca4fb4ece3
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap
 @@ -0,0 +1,29 @@
@@ -22432,8 +22573,8 @@ index 0000000000000000000000000000000000000000..dd01f26d99bca17c0ae016923844731d
 +                                                                                
 +                                                                                
 +                                                                                
-+                                loading tree...                                 
 +                                                                                
++                                 loading tree...                                
 +                                                                                
 +                                                                                
 +                                                                                
@@ -22446,8 +22587,8 @@ index 0000000000000000000000000000000000000000..dd01f26d99bca17c0ae016923844731d
 +                                                                                
 +                                                                                
 +                                                                                
-+                         unable to load tree: io error                          
-+                                   [r retry]                                    
++                          unable to load tree: io error                         
++                                    [r retry]                                   
 +                                                                                
 +                                                                                
 +                                                                                
@@ -22456,10 +22597,10 @@ index 0000000000000000000000000000000000000000..dd01f26d99bca17c0ae016923844731d
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..76cfc9da65ac5c89f8e0e787423b6f69d5be9406
+index 0000000000000000000000000000000000000000..ff9259bdc84467e786ede6dcd11fcf9eb2bdee0a
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,82 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
 +exports[`ProjectTabs renders the active PROJECT.md tab with a markdown preview 1`] = `
@@ -22468,8 +22609,9 @@ index 0000000000000000000000000000000000000000..76cfc9da65ac5c89f8e0e787423b6f69
 +
 +────────────────────────────────────────────────────────────────────────────────
 +
++# Alternative Positronic
 +
-+
++Fork focused on Positronic agent workflows.
 +
 +
 +
@@ -22510,6 +22652,7 @@ index 0000000000000000000000000000000000000000..76cfc9da65ac5c89f8e0e787423b6f69
 +
 +
 +
++
 +e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata · 5 capabilities
 +· r refresh"
 +`;
@@ -22536,12 +22679,13 @@ index 0000000000000000000000000000000000000000..76cfc9da65ac5c89f8e0e787423b6f69
 +
 +
 +
++
 +e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata · 5 capabilities
 +· r refresh"
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..1dd2c6db1c0400f28605f82f3a200c7f3c5c7085
+index 0000000000000000000000000000000000000000..485359766875c5e818c22752170182c015aa2ba0
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap
 @@ -0,0 +1,82 @@
@@ -22571,7 +22715,7 @@ index 0000000000000000000000000000000000000000..1dd2c6db1c0400f28605f82f3a200c7f
 +
 +
 +
-+e edit"
++ e edit"
 +`;
 +
 +exports[`ProjectTree marks rows whose snapshot changed 1`] = `
@@ -22598,7 +22742,7 @@ index 0000000000000000000000000000000000000000..1dd2c6db1c0400f28605f82f3a200c7f
 +
 +
 +
-+e edit"
++ e edit"
 +`;
 +
 +exports[`ProjectTree renders the truncation hint when truncated is true 1`] = `
@@ -22625,11 +22769,11 @@ index 0000000000000000000000000000000000000000..1dd2c6db1c0400f28605f82f3a200c7f
 +
 +
 +
-+e edit"
++ e edit"
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..00c1ec66a39f83233b2018db82d1df558e0b3212
+index 0000000000000000000000000000000000000000..3e024253caddf7f50bf90ef4235b5c652d046951
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap
 @@ -0,0 +1,85 @@
@@ -22646,14 +22790,14 @@ index 0000000000000000000000000000000000000000..00c1ec66a39f83233b2018db82d1df55
 +  ▼ OTHER PROJECTS (1)
 + ───────────────────────────────────────────────
 +   ○ Demo Capsule                                       · README.md
-+     no git ·  operator not selected · 1043d ago        ▾ src
-+                                                     ┃   ·· main.ts
++     no git  ·  operator not selected · 1043d           ▾ src
++           ago                                       ┃   ·· main.ts
 +                                                        · .env ⚠ sense
 +
 +
 +
 +
-+                                                   e edit
++                                                    e edit
 +
 +                                                   │                                          │
 +                                                   │  IDENTITY                                │  META
@@ -22688,14 +22832,14 @@ index 0000000000000000000000000000000000000000..00c1ec66a39f83233b2018db82d1df55
 +  ▼ OTHER PROJECTS (1)
 + ───────────────────────────────────────────────
 +   ○ Demo Capsule                                       · README.md
-+     no git ·  operator not selected · 1043d ago        ▾ src
-+                                                     ┃   ·· main.ts
++     no git  ·  operator not selected · 1043d           ▾ src
++           ago                                       ┃   ·· main.ts
 +                                                        · .env ⚠ sense
 +
 +
 +
 +
-+                                                   e edit
++                                                    e edit
 +
 +                                                   │                                          │
 +                                                   │  IDENTITY                                │  META
@@ -22720,10 +22864,10 @@ index 0000000000000000000000000000000000000000..00c1ec66a39f83233b2018db82d1df55
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..2075a15558b61e470aec6f40869bf36e0a076b08
+index 0000000000000000000000000000000000000000..54cc64b86673535c9e61260c40ff5cda50d62530
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,214 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
 +exports[`projects wireframes (80x24) 1. browse — list of registered projects 1`] = `
@@ -22830,7 +22974,7 @@ index 0000000000000000000000000000000000000000..2075a15558b61e470aec6f40869bf36e
 +
 +
 +
-+e edit"
++ e edit"
 +`;
 +
 +exports[`projects wireframes (80x24) 7. journal — sub-tab entries 1`] = `
@@ -22855,6 +22999,7 @@ index 0000000000000000000000000000000000000000..2075a15558b61e470aec6f40869bf36e
 +
 +
 +
++
 +e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata · 5 capabilities
 +· r refresh"
 +`;
@@ -22864,6 +23009,7 @@ index 0000000000000000000000000000000000000000..2075a15558b61e470aec6f40869bf36e
 +    PROJECT.md     policy.json   ▸ journal     project.json     capabilities
 +
 +────────────────────────────────────────────────────────────────────────────────
++
 +
 +
 +
@@ -22898,7 +23044,7 @@ index 0000000000000000000000000000000000000000..2075a15558b61e470aec6f40869bf36e
 +
 +
 +                  unable to load projects: backend unreachable
-+                                   [r retry]"
++                                    [r retry]"
 +`;
 +
 +exports[`projects wireframes (80x24) detail — falls back to loading state when summary is missing 1`] = `
@@ -22908,19 +23054,19 @@ index 0000000000000000000000000000000000000000..2075a15558b61e470aec6f40869bf36e
 +│  Alternative Positronic       │  trust [full]  ⎇ git repo
 +│  /home/bill/Projects/         │  Positronic-capable opencode fork for the
 +│  alternative-positronic       │  alternative-positronic project.
-+│  [alt-posoperator             │
-+│          selection ●
-+│          persisted
++│  [alt-pos]operator            │
++│           selection ●
++│           persisted
 +│
 +
 +│                                         │
 +│  FILES                                  │  JOURNAL
-+│  file12 ·    3  ·  ⚠ 1       ·  ⎇       │  journal: 3 entries, last 1043d
-+│        dirs   sensitive    main         │  ago
++│  files1 ·    3  ·  ⚠ 1        ·  ⎇      │  journal: 3 entries, last 1043d
++│       2dirs   sensitive     main        │  ago
 +│                                         │  ↳ 10:13:20 PM agent: scaffolded
 +                                          │  project
-+                                          │  ↳ 10:13:25 PM operator: set
-+                                          │  trust to full
++                                          │  ↳ 10:13:25 PM operator: set trust
++                                          │  to full
 +                                          │  ↳ 10:13:30 PM agent: ran /
 +                                          │  project-bootstrap
 +                                          │
@@ -22938,10 +23084,10 @@ index 0000000000000000000000000000000000000000..2075a15558b61e470aec6f40869bf36e
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..f4ada751f2d65313e3411d7edc10cec31f6ecf12
+index 0000000000000000000000000000000000000000..df7a65f9025d6033adc653cf197de129a430640a
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,291 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
 +exports[`Skills TUI wireframes (80x24) browse empty 1`] = `
@@ -22956,8 +23102,8 @@ index 0000000000000000000000000000000000000000..f4ada751f2d65313e3411d7edc10cec3
 +
 +
 +
-+                                   No skills
-+                      Nothing to show in this collection."
++                                    No skills
++                       Nothing to show in this collection."
 +`;
 +
 +exports[`Skills TUI wireframes (80x24) browse global+local skills 1`] = `
@@ -23041,6 +23187,8 @@ index 0000000000000000000000000000000000000000..f4ada751f2d65313e3411d7edc10cec3
 +│  LOCATION
 +│  /home/bill/Projects/alternative-positronic/.positronic/skills/project-
 +│  guide/SKILL.md
++│
++
 +│"
 +`;
 +
@@ -23173,7 +23321,8 @@ index 0000000000000000000000000000000000000000..f4ada751f2d65313e3411d7edc10cec3
 +
 +
 +
-+                               loading skills..."
++
++                                loading skills..."
 +`;
 +
 +exports[`Skills TUI wireframes (80x24) error view 1`] = `
@@ -23189,7 +23338,7 @@ index 0000000000000000000000000000000000000000..f4ada751f2d65313e3411d7edc10cec3
 +
 +
 +                   unable to load skills: network unreachable
-+                                   [r retry]"
++                                    [r retry]"
 +`;
 +
 +exports[`Skills TUI wireframes (80x24) wide staging layout uses a compact navigation rail and structured proposal detail 1`] = `
@@ -26358,10 +26507,10 @@ index 0000000000000000000000000000000000000000..6cdd99999e7a105eefd6b9b7e2f82951
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx i/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f1554593cc9b97c
+index 0000000000000000000000000000000000000000..4ad21b7f2b50e6563f1e9140358f2afd08403110
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,225 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { testRender } from "@opentui/solid"
@@ -26371,6 +26520,7 @@ index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f155459
 +import { parsePositiveInteger, parsePositiveMillionTokens } from "../../../src/feature-plugins/positronic/goals/limits"
 +import { ConfirmGoal } from "../../../src/feature-plugins/positronic/goals/confirm"
 +import type { GoalRecord } from "../../../src/feature-plugins/positronic/goals/types"
++import { continuationView } from "../../../src/feature-plugins/positronic/goals/presentation"
 +import { api } from "./__fixtures__"
 +
 +const goal: GoalRecord = {
@@ -26387,6 +26537,18 @@ index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f155459
 +  progress: { turns: 3, tokens: 1500, noProgressTurns: 0 },
 +  limits: { maxTurns: 25, maxDurationSeconds: 3600, maxTokens: 20_000, maxNoProgressTurns: 2, minProgressTokens: 100 },
 +}
++
++test("continuation view names the visible review state", () => {
++  expect(continuationView({ ...goal, continuation: "on", review: { state: "started" } }).label).toBe("reviewing")
++  expect(continuationView({ ...goal, review: { state: "decided", reason: "waiting-human" } })).toMatchObject({
++    optIn: "off",
++    label: "waiting for a person",
++    reason: "waiting-human",
++  })
++  expect(continuationView({ ...goal, status: "paused", reason: "hold", review: { state: "decided", reason: "waiting-human" } }).label).toBe("paused")
++  expect(continuationView({ ...goal, status: "budget_limited", reason: "maximum turns reached" }).label).toBe("limited")
++  expect(continuationView({ ...goal, status: "complete" }).label).toBe("complete")
++})
 +
 +test("wide Goal Workshop shows one objective, status, limits, and only valid actions", async () => {
 +  const app = await testRender(
@@ -26411,6 +26573,8 @@ index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f155459
 +    expect(frame).toContain("OBJECTIVE")
 +    expect(frame).toContain(goal.objective)
 +    expect(frame.split(goal.objective).length - 1).toBe(1)
++    expect(frame).toContain("CONTINUATION")
++    expect(frame).toContain("Opt-in               off")
 +    expect(frame).toContain("LIMITS USED")
 +    expect(frame).not.toContain("No-progress turns")
 +    expect(frame).toContain("p pause · c clear")
@@ -26528,7 +26692,7 @@ index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f155459
 +    expect(frame).toContain("TOKEN CEILING")
 +    expect(frame).toContain("TURN CEILING")
 +    expect(frame).toContain("Token limits use millions: 1 = 1M tokens")
-+    expect(frame).toContain("is kept.")
++    expect(frame.replace(/[│\s]+/g, " ")).toContain("is kept.")
 +    expect(frame).toContain("↵ save")
 +    expect(frame).toContain("tab next field")
 +  } finally {
@@ -28454,10 +28618,10 @@ index 0000000000000000000000000000000000000000..abcd07ed2f03a69cd76d76c489fc4753
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4c13729a42507d8adea9305f642076d20b8289e2
+index 0000000000000000000000000000000000000000..374f704dfa9f0b9b2d8d9490b1a04193ef2cf14b
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,158 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
@@ -28603,7 +28767,6 @@ index 0000000000000000000000000000000000000000..4c13729a42507d8adea9305f642076d2
 +    setView(() => journal.render)
 +    expect(await loadedFrame()).toContain("Journal body")
 +    expect(requests).toEqual([
-+      "/experimental/positronic/projects/opened",
 +      "/experimental/positronic/journal/demo/notes?limit=50&lifecycle=active&archive=false",
 +      "/experimental/positronic/journal/demo/notes/note-0",
 +    ])
@@ -29430,10 +29593,10 @@ index 0000000000000000000000000000000000000000..07495c632814c2f7f093b510dd17a98f
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx i/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda2dadd083
+index 0000000000000000000000000000000000000000..bc5319fbb71bdd8eb3dbba8b499cb09985bf87b3
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,193 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -29461,9 +29624,14 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +  eligibility: { state: "none", pending: 0, recent: 0, active: 0, limited: false },
 +  budget: { maxBatches: 2, maxAnalysisCalls: 2, maxDurationMs: 1000, maxInputChars: 1000, maxOutputTokens: 1000 },
 +}
-+async function until(predicate: () => boolean) {
++async function captureFrame(app: Awaited<ReturnType<typeof testRender>>) {
++  await app.renderOnce()
++  return app.captureCharFrame()
++}
++
++async function until(predicate: () => boolean | Promise<boolean>) {
 +  for (let i = 0; i < 200; i++) {
-+    if (predicate()) return
++    if (await predicate()) return
 +    await Bun.sleep(1)
 +  }
 +  throw new Error("observable condition not reached")
@@ -29537,7 +29705,7 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +    return (
 +      <OpencodeKeymapProvider keymap={createDefaultOpenTuiKeymap(renderer)}>
 +        <MemoryWorkspace api={api} />
-+        <Show when={dialog()}>{(render) => render()()}</Show>
++        <Show when={dialog()}>{(render) => <box position="absolute" top={0} left={0} width="100%">{render()()}</box>}</Show>
 +      </OpencodeKeymapProvider>
 +    )
 +  }
@@ -29560,7 +29728,7 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +    calls,
 +    async filter(key: string) {
 +      app.mockInput.pressKey("p")
-+      await until(() => app.captureCharFrame().includes("Filter global memory"))
++      await until(async () => (await captureFrame(app)).includes("Filter global memory"))
 +      if (key === "A") {
 +        app.mockInput.pressKey("j")
 +        app.mockInput.pressKey("j")
@@ -29574,7 +29742,7 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +}
 +test("Navigator opens globally with an empty registry and retains SDK headers without discovering projects", async () => {
 +  const view = await setup()
-+  await until(() => view.app.captureCharFrame().includes("All authorized origins"))
++  await until(async () => (await captureFrame(view.app)).includes("All authorized origins"))
 +  expect(view.calls.some((call) => call.url.pathname.endsWith("/projects"))).toBeFalse()
 +  expect(view.calls.find((call) => call.url.pathname.endsWith("/explorer"))?.body?.context).toEqual({ scope: "global" })
 +  expect(view.calls.every((call) => new Headers(call.init?.headers).get("authorization") === "Bearer test")).toBeTrue()
@@ -29588,13 +29756,13 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +    const body = init?.body ? JSON.parse(String(init.body)) : undefined
 +    if (url.pathname.endsWith("/explorer") && body?.filter?.projectKeys?.[0] === "A") return previous.promise
 +  })
-+  await until(() => view.app.captureCharFrame().includes("All authorized origins"))
++  await until(async () => (await captureFrame(view.app)).includes("All authorized origins"))
 +  await view.filter("A")
-+  await until(() =>
++  await until(async () =>
 +    view.calls.some((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["A"] })),
 +  )
 +  await view.filter("B")
-+  await until(() =>
++  await until(async () =>
 +    view.calls.some((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["B"] })),
 +  )
 +  previous.resolve(
@@ -29606,7 +29774,7 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +    }),
 +  )
 +  await view.app.renderOnce()
-+  expect(view.app.captureCharFrame()).not.toContain("STALE A")
++  expect((await captureFrame(view.app))).not.toContain("STALE A")
 +  expect(
 +    view.calls.filter((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["A"] }))[0]?.init
 +      ?.signal?.aborted,
@@ -29617,7 +29785,7 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +test("closing the global Navigator aborts an outstanding status read", async () => {
 +  const response = deferred()
 +  const view = await setup((url) => (url.pathname.endsWith("/status") ? response.promise : undefined))
-+  await until(() => view.calls.some((call) => call.url.pathname.endsWith("/status")))
++  await until(async () => view.calls.some((call) => call.url.pathname.endsWith("/status")))
 +  view.app.renderer.destroy()
 +  expect(view.calls.every((call) => call.init?.signal?.aborted)).toBeTrue()
 +  response.resolve(Response.json(navigator))
@@ -29676,10 +29844,10 @@ index 0000000000000000000000000000000000000000..b52d0447d5ebc6ea0a425e037bc2f10c
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx i/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093572bfb3c
+index 0000000000000000000000000000000000000000..83d4c9ead9f51668ec85cfe890822fc58192aa0c
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx
-@@ -0,0 +1,988 @@
+@@ -0,0 +1,991 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -29747,6 +29915,11 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  authorizedTotal: 3,
 +  filteredTotal: 3,
 +  truncated: false,
++}
++
++async function captureFrame(app: Awaited<ReturnType<typeof testRender>>) {
++  await app.renderOnce()
++  return app.captureCharFrame()
 +}
 +
 +async function until(predicate: () => boolean | Promise<boolean>) {
@@ -29956,7 +30129,7 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +                {render()()}
 +              </box>
 +            ) : (
-+              render()()
++              <box position="absolute" top={0} left={0} width="100%">{render()()}</box>
 +            )
 +          }
 +        </Show>
@@ -29967,10 +30140,9 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +    () => <Harness />,
 +    options.size ?? (options.narrow ? { width: 80, height: 24 } : { width: 120, height: 40 }),
 +  )
-+  await until(() => calls.some((call) => call.path.endsWith("memory/navigator/status")))
-+  await until(() =>
-+    app
-+      .captureCharFrame()
++  await until(async () => calls.some((call) => call.path.endsWith("memory/navigator/status")))
++  await until(async () =>
++    (await captureFrame(app))
 +      .includes(
 +        options.unavailable
 +          ? "storage unavailable/incompatible"
@@ -29986,10 +30158,10 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +    navigations,
 +    async filter(index: number) {
 +      app.mockInput.pressKey("p")
-+      await until(() => app.captureCharFrame().includes("Filter global memory"))
++      await until(async () => (await captureFrame(app)).includes("Filter global memory"))
 +      for (let i = 0; i < index; i++) app.mockInput.pressKey("j")
 +      app.mockInput.pressEnter()
-+      await until(() => !app.captureCharFrame().includes("Filter global memory"))
++      await until(async () => !(await captureFrame(app)).includes("Filter global memory"))
 +      await Bun.sleep(5)
 +    },
 +    setOperationState(value: typeof operationState) {
@@ -30006,7 +30178,7 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +      return confirmProps
 +    },
 +    async answer(value: string | boolean) {
-+      await until(() => !!promptProps || !!confirmProps)
++      await until(async () => !!promptProps || !!confirmProps)
 +      if (typeof value === "string") promptProps?.onConfirm?.(value)
 +      else if (value) confirmProps?.onConfirm?.()
 +      else {
@@ -30025,8 +30197,8 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  expect(paths).toContain("/experimental/positronic/memory/explorer")
 +  expect(paths.some((path) => path.endsWith("memory/graph/operate"))).toBeFalse()
 +  expect(paths.some((path) => path.includes("dream/run") || path.includes("suggestions"))).toBeFalse()
-+  expect(view.app.captureCharFrame()).toContain("[List]")
-+  expect(view.app.captureCharFrame()).toContain("Isolated")
++  expect((await captureFrame(view.app))).toContain("[List]")
++  expect((await captureFrame(view.app))).toContain("Isolated")
 +  expect(
 +    view.calls.filter((call) => !call.path.endsWith("/projects")).every((call) => call.directory === null),
 +  ).toBeTrue()
@@ -30037,9 +30209,9 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("absent graph stays read-only and Dream toggle uses settings revision CAS", async () => {
 +  const view = await setup({ absent: true })
 +  expect(view.calls.some((call) => call.path.endsWith("memory/explorer"))).toBeFalse()
-+  expect(view.app.captureCharFrame()).toContain("No published global graph")
++  expect((await captureFrame(view.app))).toContain("No published global graph")
 +  view.app.mockInput.pressKey(" ")
-+  await until(() => view.calls.some((call) => call.path.endsWith("dream/global/settings")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("dream/global/settings")))
 +  expect(view.calls.find((call) => call.path.endsWith("dream/global/settings"))?.body).toEqual({
 +    version: 3,
 +    target: "global",
@@ -30052,11 +30224,11 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("create action confirms project and budget then polls operation progress", async () => {
 +  const view = await setup()
 +  view.app.mockInput.pressKey("c")
-+  await until(() => !!view.confirm)
++  await until(async () => !!view.confirm)
 +  expect(view.confirm?.message).toContain("global agent memory")
 +  expect(view.confirm?.message).toContain("5 analysis calls")
 +  await view.answer(true)
-+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
 +  const request = view.calls.find((call) => call.path.endsWith("memory/graph/operate"))
 +  expect(request?.body).toMatchObject({
 +    action: "create",
@@ -30065,22 +30237,22 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +    sourceFingerprint: "sources-r1",
 +    expectedRevision: "graph-r1",
 +  })
-+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operations/operation-1")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("memory/graph/operations/operation-1")))
 +  view.app.renderer.destroy()
 +})
 +
 +test("create without sources refreshes the absent graph to a published empty graph", async () => {
 +  const view = await setup({ absent: true, emptyCreate: true })
-+  expect(view.app.captureCharFrame()).toContain("graph absent")
-+  expect(view.app.captureCharFrame()).toContain("[c] Create memory")
++  expect((await captureFrame(view.app))).toContain("graph absent")
++  expect((await captureFrame(view.app))).toContain("[c] Create memory")
 +  view.app.mockInput.pressKey("c")
 +  await view.answer(true)
-+  await until(() => view.calls.some((call) => call.path.endsWith("memory/explorer")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("memory/explorer")))
 +  await until(async () => {
 +    await view.app.renderOnce()
-+    return view.app.captureCharFrame().includes("Graph initialized, no authorized evidence")
++    return (await captureFrame(view.app)).includes("Graph initialized, no authorized evidence")
 +  })
-+  const frame = view.app.captureCharFrame()
++  const frame = (await captureFrame(view.app))
 +  expect(frame).toContain("graph published")
 +  expect(frame).not.toContain("[c] Create memory")
 +  expect(frame).toContain("Graph initialized, no authorized evidence")
@@ -30105,18 +30277,18 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +      return undefined
 +    },
 +  })
-+  expect(view.app.captureCharFrame()).toContain("Shift+A archive legacy storage")
++  expect((await captureFrame(view.app))).toContain("Shift+A archive legacy storage")
 +  view.app.mockInput.pressKey("A", { shift: true })
-+  await until(() => !!view.confirm)
++  await until(async () => !!view.confirm)
 +  expect(view.confirm?.message).toContain("does not create a graph")
 +  await view.answer(true)
-+  await until(() => view.app.captureCharFrame().includes("No published global graph"))
++  await until(async () => (await captureFrame(view.app)).includes("No published global graph"))
 +  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +  // Archive banner must not be pinned to the footer once status recovers.
-+  expect(view.app.captureCharFrame()).not.toContain("Archived 1 entries")
++  expect((await captureFrame(view.app))).not.toContain("Archived 1 entries")
 +  view.app.mockInput.pressKey("c")
 +  await view.answer(true)
-+  await until(() => view.app.captureCharFrame().includes("graph published"))
++  await until(async () => (await captureFrame(view.app)).includes("graph published"))
 +  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body?.action).toBe("create")
 +  view.app.renderer.destroy()
 +})
@@ -30124,7 +30296,7 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("Enter without a visible selection explains the gap instead of silently failing", async () => {
 +  const view = await setup({ graph: { ...graph, nodes: [], edges: [], authorizedTotal: 0, filteredTotal: 0 } })
 +  view.app.mockInput.pressEnter()
-+  await until(() => view.app.captureCharFrame().includes("Nothing selected to inspect"))
++  await until(async () => (await captureFrame(view.app)).includes("Nothing selected to inspect"))
 +  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +  view.app.renderer.destroy()
 +})
@@ -30137,8 +30309,8 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +        : undefined,
 +  })
 +  view.app.mockInput.pressKey("p")
-+  await until(() => view.app.captureCharFrame().includes("Authorized origin list unavailable"))
-+  expect(view.app.captureCharFrame()).not.toContain("Filter global memory")
++  await until(async () => (await captureFrame(view.app)).includes("Authorized origin list unavailable"))
++  expect((await captureFrame(view.app))).not.toContain("Filter global memory")
 +  view.app.renderer.destroy()
 +})
 +
@@ -30151,20 +30323,20 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  view.app.mockInput.pressKey("[")
 +  await Bun.sleep(20)
 +  expect(view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length).toBe(statusBefore)
-+  expect(view.app.captureCharFrame()).not.toContain("page 2")
++  expect((await captureFrame(view.app))).not.toContain("page 2")
 +  view.app.renderer.destroy()
 +})
 +
 +test("r manually forces a full reconstruction with confirmation even without pending changes", async () => {
 +  const view = await setup({ narrow: true })
 +  view.swapStatus({ ...status(), eligibility: { state: "none", pending: 0, recent: 0, active: 0, limited: false } })
-+  expect(view.app.captureCharFrame()).toContain("r rebuild")
++  expect((await captureFrame(view.app))).toContain("r rebuild")
 +  view.app.mockInput.pressKey("r")
-+  await until(() => !!view.prompt)
++  await until(async () => !!view.prompt)
 +  expect(view.prompt?.title).toBe("Rebuild global memory")
 +  expect(view.prompt?.description).toBeDefined()
 +  await view.answer("RECREATE GLOBAL MEMORY")
-+  await until(() => view.calls.some((call) => call.path.endsWith("/operate")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("/operate")))
 +  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body).toMatchObject({
 +    action: "recreate",
 +    target: "global",
@@ -30177,13 +30349,13 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("delete requires the exact global acknowledgement and sends a graph revision confirmation", async () => {
 +  const view = await setup()
 +  view.app.mockInput.pressKey("d")
-+  await until(() => !!view.prompt)
++  await until(async () => !!view.prompt)
 +  await view.answer("wrong-project")
 +  expect(view.calls.some((call) => call.path.endsWith("memory/graph/operate"))).toBeFalse()
 +  view.app.mockInput.pressKey("d")
-+  await until(() => !!view.prompt)
++  await until(async () => !!view.prompt)
 +  await view.answer("DELETE GLOBAL MEMORY")
-+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
 +  expect(view.calls.find((call) => call.path.endsWith("memory/graph/operate"))?.body).toMatchObject({
 +    action: "delete",
 +    confirmation: { action: "delete", acknowledgement: "DELETE GLOBAL MEMORY", revision: "graph-r1" },
@@ -30194,12 +30366,12 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("recreate offers contextual continuation of a resumable partial operation", async () => {
 +  const view = await setup({ resumable: true })
 +  view.app.mockInput.pressKey("r")
-+  await until(() => !!view.prompt)
++  await until(async () => !!view.prompt)
 +  expect(view.prompt?.title).toContain("recreate was interrupted")
 +  await view.answer("continue")
-+  await until(() => !!view.prompt)
++  await until(async () => !!view.prompt)
 +  await view.answer("RECREATE GLOBAL MEMORY")
-+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
 +  expect(view.calls.find((call) => call.path.endsWith("memory/graph/operate"))?.body).toMatchObject({
 +    action: "recreate",
 +    resumeOperationID: "previous-operation",
@@ -30210,12 +30382,12 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("a changed global snapshot after confirmation rejects submission", async () => {
 +  const view = await setup()
 +  view.app.mockInput.pressKey("c")
-+  await until(() => !!view.confirm)
++  await until(async () => !!view.confirm)
 +  view.swapStatus({ ...status(), graphRevision: "graph-r2" })
 +  await view.answer(true)
 +  await until(async () => {
 +    await view.app.renderOnce()
-+    return view.app.captureCharFrame().includes("snapshot changed")
++    return (await captureFrame(view.app)).includes("snapshot changed")
 +  })
 +  expect(view.calls.some((call) => call.path.endsWith("memory/graph/operate"))).toBeFalse()
 +  view.app.renderer.destroy()
@@ -30226,27 +30398,27 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  // Inicia um c que ficara aguardando o polling terminar; enquanto isso
 +  // o operador pressiona R para inspecionar o status mais recente.
 +  view.app.mockInput.pressKey("c")
-+  await until(() => !!view.confirm)
++  await until(async () => !!view.confirm)
 +  await view.answer(true)
-+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
 +  const beforeRefresh = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
 +  view.app.mockInput.pressKey("R", { shift: true })
 +  // O R precisa disparar um novo fetch em /status, sem esperar a operacao terminar.
-+  await until(() => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeRefresh)
++  await until(async () => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeRefresh)
 +  view.app.renderer.destroy()
 +})
 +
 +test("operation polling keeps status in sync after the operation reaches a terminal state", async () => {
 +  const view = await setup({ deferredOperation: true })
 +  view.app.mockInput.pressKey("c")
-+  await until(() => !!view.confirm)
++  await until(async () => !!view.confirm)
 +  await view.answer(true)
-+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
 +  const beforeTerminal = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
 +  // O polling ainda esta em "running"; forca o termino com sucesso e garante
 +  // que o /status foi lido pelo menos mais uma vez apos o termino.
 +  view.setOperationState("success")
-+  await until(() => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeTerminal)
++  await until(async () => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeTerminal)
 +  view.app.renderer.destroy()
 +})
 +
@@ -30258,9 +30430,9 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("published graph stays navigable on a narrow terminal", async () => {
 +  const view = await setup({ narrow: true })
 +  view.app.mockInput.pressKey("v")
-+  await until(() => view.app.captureCharFrame().includes("Compact view"))
-+  expect(view.app.captureCharFrame()).toContain("Compact view")
-+  expect(view.app.captureCharFrame()).toContain("Alpha")
++  await until(async () => (await captureFrame(view.app)).includes("Compact view"))
++  expect((await captureFrame(view.app))).toContain("Compact view")
++  expect((await captureFrame(view.app))).toContain("Alpha")
 +  view.app.renderer.destroy()
 +})
 +
@@ -30275,20 +30447,20 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("authorized origin picker filters reads while destructive actions keep a global target", async () => {
 +  const view = await setup()
 +  await view.filter(2)
-+  await until(() =>
++  await until(async () =>
 +    view.calls.some(
 +      (call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["server-project"] }),
 +    ),
 +  )
 +  expect(view.calls.some((call) => call.path.endsWith("/projects") || call.path.endsWith("/open"))).toBeFalse()
 +  view.app.mockInput.pressKey("d")
-+  await until(() => !!view.prompt)
++  await until(async () => !!view.prompt)
 +  expect(view.prompt?.title).toContain("global agent memory")
 +  view.app.mockInput.pressKey("r")
 +  view.app.mockInput.pressKey(" ")
 +  expect(view.calls.some((call) => call.path.endsWith("/settings"))).toBeFalse()
 +  await view.answer("DELETE GLOBAL MEMORY")
-+  await until(() => view.calls.some((call) => call.path.endsWith("/operate")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("/operate")))
 +  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body).toMatchObject({
 +    target: "global",
 +    action: "delete",
@@ -30300,16 +30472,16 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("Escape closes the dialog before the route and releases a cancelled action", async () => {
 +  const view = await setup()
 +  view.app.mockInput.pressKey("d")
-+  await until(() => !!view.prompt)
++  await until(async () => !!view.prompt)
 +  view.app.mockInput.pressEscape()
-+  await until(() => !view.prompt)
++  await until(async () => !view.prompt)
 +  expect(view.navigations).toEqual([])
 +  view.app.mockInput.pressKey("c")
-+  await until(() => !!view.confirm)
++  await until(async () => !!view.confirm)
 +  await view.answer(false)
 +  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +  view.app.mockInput.pressEscape()
-+  await until(() => view.navigations.length === 1)
++  await until(async () => view.navigations.length === 1)
 +  expect(view.navigations).toEqual(["home"])
 +  view.app.renderer.destroy()
 +})
@@ -30331,21 +30503,21 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +          )
 +        : undefined,
 +  })
-+  await until(() => view.app.captureCharFrame().includes("1 nodes · 0 relations"))
-+  expect(view.app.captureCharFrame()).toContain("limited")
++  await until(async () => (await captureFrame(view.app)).includes("1 nodes · 0 relations"))
++  expect((await captureFrame(view.app))).toContain("limited")
 +  view.app.mockInput.pressKey("i")
-+  await until(() => view.app.captureCharFrame().includes("filtered: 24"))
-+  expect(view.app.captureCharFrame()).toContain("1 visible nodes · 0 relations")
-+  expect(view.app.captureCharFrame()).toContain("7 sources")
-+  expect(view.app.captureCharFrame()).toContain("Partial page: yes")
++  await until(async () => (await captureFrame(view.app)).includes("filtered: 24"))
++  expect((await captureFrame(view.app))).toContain("1 visible nodes · 0 relations")
++  expect((await captureFrame(view.app))).toContain("7 sources")
++  expect((await captureFrame(view.app))).toContain("Partial page: yes")
 +  view.app.mockInput.pressEscape()
-+  await until(() => view.app.captureCharFrame().includes("[List]"))
++  await until(async () => (await captureFrame(view.app)).includes("[List]"))
 +  view.app.mockInput.pressKey("]")
-+  await until(() => view.app.captureCharFrame().includes("second"))
++  await until(async () => (await captureFrame(view.app)).includes("second"))
 +  const next = view.calls.find((call) => call.body?.cursor === "page-two")
 +  expect(next?.body).toMatchObject({ context: { scope: "global" }, filter: {}, nodeLimit: 15, edgeLimit: 20 })
 +  view.app.mockInput.pressKey("[")
-+  await until(() => view.app.captureCharFrame().includes("Selection: first"))
++  await until(async () => (await captureFrame(view.app)).includes("Selection: first"))
 +  view.app.renderer.destroy()
 +})
 +
@@ -30353,18 +30525,18 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  const view = await setup()
 +  const before = view.calls.filter((call) => call.path.endsWith("/explorer")).length
 +  view.app.mockInput.pressKey("/")
-+  await until(() => view.app.captureCharFrame().includes("Search:"))
++  await until(async () => (await captureFrame(view.app)).includes("Search:"))
 +  for (const key of "deploy") view.app.mockInput.pressKey(key)
 +  await Bun.sleep(100)
 +  expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before)
-+  await until(() => view.calls.some((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ text: "deploy" })))
++  await until(async () => view.calls.some((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ text: "deploy" })))
 +  expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before + 1)
 +  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +  view.app.mockInput.pressEnter()
-+  await until(() => !view.app.captureCharFrame().includes("Search:"))
-+  expect(view.app.captureCharFrame()).toContain("search: deploy")
++  await until(async () => !(await captureFrame(view.app)).includes("Search:"))
++  expect((await captureFrame(view.app))).toContain("search: deploy")
 +  await view.filter(1)
-+  await until(() =>
++  await until(async () =>
 +    view.calls.some(
 +      (call) => JSON.stringify(call.body?.filter) === JSON.stringify({ text: "deploy", withoutProject: true }),
 +    ),
@@ -30377,7 +30549,7 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  const view = await setup({ request: (path) => (path.includes("/operations/") ? response.promise : undefined) })
 +  view.app.mockInput.pressKey("c")
 +  await view.answer(true)
-+  await until(() => view.calls.some((call) => call.path.includes("/operations/")))
++  await until(async () => view.calls.some((call) => call.path.includes("/operations/")))
 +  await view.filter(2)
 +  await Bun.sleep(1100)
 +  const polls = view.calls.filter((call) => call.path.includes("/operations/"))
@@ -30399,7 +30571,7 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  slow = true
 +  const before = view.calls.filter((call) => call.path.endsWith("/status")).length
 +  for (let i = 0; i < 3; i++) view.app.mockInput.pressKey("R", { shift: true })
-+  await until(() => view.calls.filter((call) => call.path.endsWith("/status")).length > before)
++  await until(async () => view.calls.filter((call) => call.path.endsWith("/status")).length > before)
 +  await Bun.sleep(10)
 +  expect(view.calls.filter((call) => call.path.endsWith("/status"))).toHaveLength(before + 1)
 +  response.resolve(Response.json(status()))
@@ -30410,8 +30582,8 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("filtered empty, initialized empty and incompatible storage have distinct explanations", async () => {
 +  const view = await setup({ graph: { ...graph, nodes: [], edges: [], authorizedTotal: 8, filteredTotal: 0 } })
 +  await view.filter(1)
-+  await until(() => view.app.captureCharFrame().includes("No results in this filter"))
-+  expect(view.app.captureCharFrame()).not.toContain("Graph initialized, no authorized evidence")
++  await until(async () => (await captureFrame(view.app)).includes("No results in this filter"))
++  expect((await captureFrame(view.app))).not.toContain("Graph initialized, no authorized evidence")
 +  view.app.renderer.destroy()
 +  const incompatible = await setup({
 +    request: (path) =>
@@ -30421,8 +30593,8 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +          )
 +        : undefined,
 +  })
-+  await until(() => incompatible.app.captureCharFrame().includes("storage unavailable/incompatible"))
-+  expect(incompatible.app.captureCharFrame()).not.toContain("Alpha")
++  await until(async () => (await captureFrame(incompatible.app)).includes("storage unavailable/incompatible"))
++  expect((await captureFrame(incompatible.app))).not.toContain("Alpha")
 +  incompatible.app.renderer.destroy()
 +})
 +
@@ -30456,21 +30628,21 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +    ],
 +  }
 +  const view = await setup({ graph: { ...graph, nodes: [supported], edges: [] }, size: { width: 140, height: 60 } })
-+  expect(view.app.captureCharFrame()).not.toContain("transcript-r1")
++  expect((await captureFrame(view.app))).not.toContain("transcript-r1")
 +  view.app.mockInput.pressEnter()
-+  await until(() => view.app.captureCharFrame().includes("[Content]"))
++  await until(async () => (await captureFrame(view.app)).includes("[Content]"))
 +  view.app.mockInput.pressTab()
-+  await until(() => view.app.captureCharFrame().includes("[Sources]"))
-+  expect(view.app.captureCharFrame()).toContain("Authorized source statement")
-+  expect(view.app.captureCharFrame()).not.toContain("transcript-r1")
++  await until(async () => (await captureFrame(view.app)).includes("[Sources]"))
++  expect((await captureFrame(view.app))).toContain("Authorized source statement")
++  expect((await captureFrame(view.app))).not.toContain("transcript-r1")
 +  if (process.env.MEMORY_UX_CAPTURE_DIR)
-+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/sources-140x60.txt`, view.app.captureCharFrame())
++    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/sources-140x60.txt`, (await captureFrame(view.app)))
 +  view.app.mockInput.pressTab()
-+  await until(() => view.app.captureCharFrame().includes("Session: session-a"))
-+  expect(view.app.captureCharFrame()).toContain("Origin: project-a")
-+  expect(view.app.captureCharFrame()).toContain("transcript-r1")
++  await until(async () => (await captureFrame(view.app)).includes("Session: session-a"))
++  expect((await captureFrame(view.app))).toContain("Origin: project-a")
++  expect((await captureFrame(view.app))).toContain("transcript-r1")
 +  if (process.env.MEMORY_UX_CAPTURE_DIR)
-+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/technical-140x60.txt`, view.app.captureCharFrame())
++    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/technical-140x60.txt`, (await captureFrame(view.app)))
 +  view.app.renderer.destroy()
 +})
 +
@@ -30479,16 +30651,16 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  let slow = false
 +  const view = await setup({ request: (path) => (slow && path.endsWith("/explorer") ? response.promise : undefined) })
 +  view.app.mockInput.pressKey("j")
-+  await until(() => view.app.captureCharFrame().includes("Selection: Beta"))
++  await until(async () => (await captureFrame(view.app)).includes("Selection: Beta"))
 +  slow = true
 +  const before = view.calls.filter((call) => call.path.endsWith("/explorer")).length
 +  view.app.mockInput.pressKey("R", { shift: true })
-+  await until(() => view.calls.filter((call) => call.path.endsWith("/explorer")).length > before)
++  await until(async () => view.calls.filter((call) => call.path.endsWith("/explorer")).length > before)
 +  for (let i = 0; i < 3; i++) view.app.mockInput.pressKey("R", { shift: true })
 +  await Bun.sleep(10)
 +  expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before + 1)
 +  response.resolve(Response.json(graph))
-+  await until(() => view.app.captureCharFrame().includes("Selection: Beta"))
++  await until(async () => (await captureFrame(view.app)).includes("Selection: Beta"))
 +  view.app.renderer.destroy()
 +})
 +
@@ -30500,12 +30672,12 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  ]) {
 +    const view = await setup()
 +    view.app.mockInput.pressKey("c")
-+    await until(() => !!view.confirm)
++    await until(async () => !!view.confirm)
 +    expect(view.confirm?.message).toContain("Global source selection")
 +    expect(view.confirm?.message).toContain("1000 input chars")
 +    view.swapStatus(changed)
 +    await view.answer(true)
-+    await until(() => view.app.captureCharFrame().includes("snapshot changed"))
++    await until(async () => (await captureFrame(view.app)).includes("snapshot changed"))
 +    expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +    view.app.renderer.destroy()
 +  }
@@ -30514,22 +30686,22 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("List, Graph and inspection preserve selection and Escape returns before closing the route", async () => {
 +  const view = await setup()
 +  view.app.mockInput.pressKey("j")
-+  await until(() => view.app.captureCharFrame().includes("Selection: Beta"))
++  await until(async () => (await captureFrame(view.app)).includes("Selection: Beta"))
 +  view.app.mockInput.pressKey("v")
-+  await until(() => view.app.captureCharFrame().includes("[Graph]"))
-+  expect(view.app.captureCharFrame()).toContain("Selection: Beta")
-+  expect(view.app.captureCharFrame()).toContain("▶ Beta")
-+  expect(view.app.captureCharFrame()).not.toContain("fact        Isolated")
++  await until(async () => (await captureFrame(view.app)).includes("[Graph]"))
++  expect((await captureFrame(view.app))).toContain("Selection: Beta")
++  expect((await captureFrame(view.app))).toContain("▶ Beta")
++  expect((await captureFrame(view.app))).not.toContain("fact        Isolated")
 +  view.app.mockInput.pressEnter()
-+  await until(() => view.app.captureCharFrame().includes("[Content]"))
-+  expect(view.app.captureCharFrame()).toContain("Alpha —mentions→ Beta")
-+  expect(view.app.captureCharFrame()).not.toContain("Projection revision")
++  await until(async () => (await captureFrame(view.app)).includes("[Content]"))
++  expect((await captureFrame(view.app))).toContain("Alpha —mentions→ Beta")
++  expect((await captureFrame(view.app))).not.toContain("Projection revision")
 +  view.app.mockInput.pressEscape()
-+  await until(() => view.app.captureCharFrame().includes("[Graph]"))
++  await until(async () => (await captureFrame(view.app)).includes("[Graph]"))
 +  expect(view.navigations).toEqual([])
-+  expect(view.app.captureCharFrame()).toContain("Selection: Beta")
++  expect((await captureFrame(view.app))).toContain("Selection: Beta")
 +  view.app.mockInput.pressEscape()
-+  await until(() => view.navigations.length === 1)
++  await until(async () => view.navigations.length === 1)
 +  view.app.renderer.destroy()
 +})
 +
@@ -30537,25 +30709,25 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  const view = await setup()
 +  const before = view.calls.length
 +  view.app.mockInput.pressKey("?")
-+  await until(() => view.app.captureCharFrame().includes("Memory Navigator help"))
++  await until(async () => (await captureFrame(view.app)).includes("Memory Navigator help"))
 +  if (process.env.MEMORY_UX_CAPTURE_DIR)
-+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/help-120x40.txt`, view.app.captureCharFrame())
++    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/help-120x40.txt`, (await captureFrame(view.app)))
 +  view.app.mockInput.pressKey("d")
 +  view.app.mockInput.pressKey("c")
 +  expect(view.prompt).toBeUndefined()
 +  expect(view.confirm).toBeUndefined()
 +  expect(view.calls).toHaveLength(before)
 +  view.app.mockInput.pressKey("i")
-+  await until(() => view.app.captureCharFrame().includes("Memory status and limits"))
++  await until(async () => (await captureFrame(view.app)).includes("Memory status and limits"))
 +  if (process.env.MEMORY_UX_CAPTURE_DIR)
-+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/info-120x40.txt`, view.app.captureCharFrame())
++    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/info-120x40.txt`, (await captureFrame(view.app)))
 +  view.app.mockInput.pressKey(" ")
-+  await until(() => view.calls.some((call) => call.path.endsWith("dream/global/settings")))
++  await until(async () => view.calls.some((call) => call.path.endsWith("dream/global/settings")))
 +  expect(view.calls.find((call) => call.path.endsWith("dream/global/settings"))?.body?.dreamEnabled).toBeFalse()
-+  await until(() => view.app.captureCharFrame().includes("Dream off"))
++  await until(async () => (await captureFrame(view.app)).includes("Dream off"))
 +  const beforeRefresh = view.calls.filter((call) => call.path.endsWith("/status")).length
 +  view.app.mockInput.pressKey("R", { shift: true })
-+  await until(() => view.calls.filter((call) => call.path.endsWith("/status")).length > beforeRefresh)
++  await until(async () => view.calls.filter((call) => call.path.endsWith("/status")).length > beforeRefresh)
 +  view.app.renderer.destroy()
 +})
 +
@@ -30563,15 +30735,15 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +  const view = await setup()
 +  await view.filter(2)
 +  view.app.mockInput.pressKey("/")
-+  await until(() => view.app.captureCharFrame().includes("Search:"))
++  await until(async () => (await captureFrame(view.app)).includes("Search:"))
 +  view.app.mockInput.pressKey("a")
-+  await until(() =>
++  await until(async () =>
 +    view.calls.some((call) => call.body?.filter && JSON.stringify(call.body.filter).includes('"text":"a"')),
 +  )
 +  view.app.mockInput.pressEnter()
-+  await until(() => !view.app.captureCharFrame().includes("Search:"))
++  await until(async () => !(await captureFrame(view.app)).includes("Search:"))
 +  view.app.mockInput.pressKey("x")
-+  await until(() => view.app.captureCharFrame().includes("Filter: All projects · search: none"))
++  await until(async () => (await captureFrame(view.app)).includes("Filter: All projects · search: none"))
 +  expect(view.calls.at(-1)?.body?.filter).toEqual({})
 +  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +  view.app.renderer.destroy()
@@ -30580,26 +30752,26 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +test("confirmation remains scrollable in 80x24 and keeps fingerprints out of the review", async () => {
 +  const view = await setup({ absent: true, renderDialogs: true, size: { width: 80, height: 24 } })
 +  view.app.mockInput.pressKey("c")
-+  await until(() => !!view.confirm)
++  await until(async () => !!view.confirm)
 +  expect(view.confirm?.message).toContain("1 min")
 +  expect(view.confirm?.message).not.toContain("sources-r1")
-+  await until(() => view.app.captureCharFrame().includes("PgUp/PgDn scroll"))
++  await until(async () => (await captureFrame(view.app)).includes("PgUp/PgDn scroll"))
 +  if (process.env.MEMORY_UX_CAPTURE_DIR)
-+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/create-review-80x24.txt`, view.app.captureCharFrame())
++    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/create-review-80x24.txt`, (await captureFrame(view.app)))
 +  view.app.mockInput.pressKey("\u001b[6~")
 +  await view.app.renderOnce()
-+  expect(view.app.captureCharFrame()).toContain("Cancel · Confirm")
++  expect((await captureFrame(view.app))).toContain("Cancel · Confirm")
 +  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +  await view.answer(false)
 +  view.app.mockInput.pressKey("r")
-+  await until(() => !!view.prompt)
-+  await until(() => view.app.captureCharFrame().includes("Confirmation input"))
++  await until(async () => !!view.prompt)
++  await until(async () => (await captureFrame(view.app)).includes("Confirmation input"))
 +  for (let i = 0; i < 6; i++) view.app.mockInput.pressKey("\u001b[6~")
 +  await view.app.renderOnce()
-+  expect(view.app.captureCharFrame()).toContain("Type RECREATE GLOBAL MEMORY")
-+  expect(view.app.captureCharFrame()).toContain("Confirmation input")
++  expect((await captureFrame(view.app))).toContain("Type RECREATE GLOBAL MEMORY")
++  expect((await captureFrame(view.app))).toContain("Confirmation input")
 +  if (process.env.MEMORY_UX_CAPTURE_DIR)
-+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/rebuild-review-80x24.txt`, view.app.captureCharFrame())
++    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/rebuild-review-80x24.txt`, (await captureFrame(view.app)))
 +  await view.answer("cancel")
 +  view.app.renderer.destroy()
 +})
@@ -30630,39 +30802,38 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +      if (process.env.MEMORY_UX_CAPTURE_DIR)
 +        await Bun.write(
 +          `${process.env.MEMORY_UX_CAPTURE_DIR}/${name}-${size.width}x${size.height}.txt`,
-+          view.app.captureCharFrame(),
++          (await captureFrame(view.app)),
 +        )
 +    }
-+    expect(view.app.captureCharFrame()).toContain("…")
++    expect((await captureFrame(view.app))).toContain("…")
 +    expect(
-+      view.app
-+        .captureCharFrame()
++      (await captureFrame(view.app))
 +        .split("\n")
 +        .find((line) => line.includes("▶ fact")),
 +    ).toContain("…")
-+    expect(view.app.captureCharFrame()).not.toContain("Projection revision")
++    expect((await captureFrame(view.app))).not.toContain("Projection revision")
 +    await save("list")
 +    view.app.mockInput.pressEnter()
-+    await until(() => view.app.captureCharFrame().includes("[Content]"))
-+    expect(view.app.captureCharFrame()).toContain("漢字 about an authorized observation")
++    await until(async () => (await captureFrame(view.app)).includes("[Content]"))
++    expect((await captureFrame(view.app))).toContain("漢字 about an authorized observation")
 +    await save("content")
 +    view.app.mockInput.pressEscape()
-+    await until(() => view.app.captureCharFrame().includes("[List]"))
++    await until(async () => (await captureFrame(view.app)).includes("[List]"))
 +    view.app.mockInput.pressKey("j")
-+    await until(() => view.app.captureCharFrame().includes("Selection: Alpha"))
++    await until(async () => (await captureFrame(view.app)).includes("Selection: Alpha"))
 +    view.app.mockInput.pressKey("v")
-+    await until(() => view.app.captureCharFrame().includes("[Graph]"))
-+    expect(view.app.captureCharFrame()).toContain("Alpha")
-+    expect(view.app.captureCharFrame().includes("Compact view")).toBe(size.width < 100 || size.height < 30)
++    await until(async () => (await captureFrame(view.app)).includes("[Graph]"))
++    expect((await captureFrame(view.app))).toContain("Alpha")
++    expect((await captureFrame(view.app)).includes("Compact view")).toBe(size.width < 100 || size.height < 30)
 +    await save("graph")
 +    expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +    view.app.renderer.destroy()
 +    const empty = await setup({ absent: true, size })
-+    expect(empty.app.captureCharFrame()).toContain("[c] Create memory")
++    expect((await captureFrame(empty.app))).toContain("[c] Create memory")
 +    if (process.env.MEMORY_UX_CAPTURE_DIR)
 +      await Bun.write(
 +        `${process.env.MEMORY_UX_CAPTURE_DIR}/absent-${size.width}x${size.height}.txt`,
-+        empty.app.captureCharFrame(),
++        (await captureFrame(empty.app)),
 +      )
 +    expect(empty.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +    empty.app.renderer.destroy()
@@ -30670,34 +30841,19 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +}
 diff --git c/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1224c2fe10d49b32221972159c9669b6f6d169ea
+index 0000000000000000000000000000000000000000..1c60609d12ea6c8eaa24225e11eb89135af54096
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,47 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +import { stubPluginApi } from "./plugin-api-fixtures"
 +
-+test("routes register indicator disposal that aborts an in-flight project request", async () => {
-+  const requests: AbortSignal[] = []
-+  await using fixture = stubPluginApi({
-+    request: (_path: string, init?: RequestInit) => {
-+      if (!init?.signal) throw new Error("Project request is missing its abort signal")
-+      requests.push(init.signal)
-+      return new Promise<Response>(() => {})
-+    },
-+  })
-+  expect(fixture.disposers).toHaveLength(0)
++test("routes do not start the core-owned project indicator", async () => {
++  await using fixture = stubPluginApi({ request: () => { throw new Error("unexpected request") } })
 +  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
-+  expect(fixture.disposers).toHaveLength(1)
-+  expect(requests).toHaveLength(1)
-+  expect(requests[0].aborted).toBe(false)
-+
-+  // Invoke onDispose directly so lifecycle abort cannot mask a missing callback.
-+  await fixture.disposers[0]()
-+  expect(requests[0].aborted).toBe(true)
-+  expect(fixture.api.lifecycle.signal.aborted).toBe(false)
++  expect(fixture.disposers).toHaveLength(0)
 +})
 +
 +test("plugin lifecycle and disposal callbacks belong to each fixture instance", async () => {
@@ -30705,6 +30861,8 @@ index 0000000000000000000000000000000000000000..1224c2fe10d49b32221972159c9669b6
 +  await using second = stubPluginApi()
 +  await plugin.tui(first.api, undefined, {} as TuiPluginMeta)
 +  await plugin.tui(second.api, undefined, {} as TuiPluginMeta)
++  first.api.lifecycle.onDispose(() => {})
++  second.api.lifecycle.onDispose(() => {})
 +  expect(first.api.lifecycle.signal).not.toBe(second.api.lifecycle.signal)
 +  expect(first.disposers).toHaveLength(1)
 +  expect(second.disposers).toHaveLength(1)
@@ -32659,10 +32817,10 @@ index 0000000000000000000000000000000000000000..3e1301fee88d31e96d24047f7c1d01e9
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4380e9f6662bfd99b3b13f7ee03dad0d7c0cb4ff
+index 0000000000000000000000000000000000000000..979cb32145696d2e667ff2b07eef2a6a87af0edb
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,402 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { testRender, useRenderer } from "@opentui/solid"
@@ -33003,6 +33161,7 @@ index 0000000000000000000000000000000000000000..4380e9f6662bfd99b3b13f7ee03dad0d
 +  }
 +
 +  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
++  await app.renderer.setupTerminal()
 +  try {
 +    for (let index = 0; index < 3; index++) {
 +      await Bun.sleep(10)
@@ -35314,10 +35473,10 @@ index 0000000000000000000000000000000000000000..e0c9cd726a92851769f1aaf143f41f55
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..944082c7699b8439556655eb6ba67a6177178bb4
+index 0000000000000000000000000000000000000000..badf41bb5a818e3de4ba2ed3356bca4ac5cebe6c
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
-@@ -0,0 +1,568 @@
+@@ -0,0 +1,633 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -35533,6 +35692,71 @@ index 0000000000000000000000000000000000000000..944082c7699b8439556655eb6ba67a61
 +    expect(app.captureCharFrame()).toContain("reauthorize in the CLI")
 +  } finally {
 +    app.renderer.destroy()
++  }
++})
++
++test("schedule detail shows a stale fixed shell and its run history", async () => {
++  const schedule = {
++    schemaVersion: 1 as const,
++    id: "id",
++    name: "fixture-report",
++    enabled: true,
++    kind: "once" as const,
++    trigger: "fixed_shell" as const,
++    action: "shell" as const,
++    prompt: "",
++    command: "printf ready",
++    shell: "/bin/sh",
++    projectKey: "fixture",
++    projectPath: "/projects/fixture",
++    location: "local",
++    directory: "/tmp/fixture",
++    deadlineMs: 60_000,
++    directoryIdentity: "1:2",
++    runAt: 1_800_000_000_000,
++    approvalFingerprint: "old",
++    createdAt: 1,
++    updatedAt: 2,
++  }
++  const definition = await testRender(() => <ScheduleDetail
++    api={themeApi}
++    selected={{ schedule }}
++    read={{ schedule, authorization: "approval-stale" }}
++    tab="definition"
++    onTab={() => {}}
++    runsLoading={false}
++  />, { width: 120, height: 40 })
++  try {
++    await definition.renderOnce()
++    const frame = definition.captureCharFrame()
++    expect(frame).toContain("will not spawn")
++    expect(frame).toContain("printf ready")
++    expect(frame).toContain("Authorization: approval-stale")
++  } finally {
++    definition.renderer.destroy()
++  }
++  const runs = await testRender(() => <ScheduleDetail
++    api={themeApi}
++    selected={{ schedule }}
++    read={{ schedule, authorization: "approval-stale" }}
++    tab="runs"
++    onTab={() => {}}
++    runsLoading={false}
++    runs={{ runs: [
++      { id: "run-overlap", scheduleID: "id", startedAt: 10, status: "skipped", attempts: 1, detail: "overlap: run-active" },
++      { id: "run-exit", scheduleID: "id", startedAt: 20, status: "failed", attempts: 1, detail: "shell error exit 3 reason exit\nhi" },
++      { id: "run-uncertain", scheduleID: "id", startedAt: 30, status: "uncertain", attempts: 1, detail: "shell uncertain reason restart\nA execução pode ter tido efeito e não será relançada." },
++    ] }}
++  />, { width: 120, height: 40 })
++  try {
++    await runs.renderOnce()
++    const frame = runs.captureCharFrame()
++    expect(frame).toContain("overlap: run-active")
++    expect(frame).toContain("exit 3")
++    expect(frame).toContain("não será relançada")
++    expect(frame).toContain("positronic schedule cancel fixture-report")
++  } finally {
++    runs.renderer.destroy()
 +  }
 +})
 +
