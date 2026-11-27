@@ -351,6 +351,7 @@ export function DialogSessionList() {
         {
           command: "session.delete",
           title: "delete",
+          danger: true,
           onTrigger: async (option) => {
             if (toDelete() === option.value) {
               const session = sessions().find((item) => item.id === option.value)

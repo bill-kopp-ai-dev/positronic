@@ -40,6 +40,7 @@ export interface DialogSelectProps<T> {
     command: string
     title: string
     side?: "left" | "right"
+    danger?: boolean
     hidden?: boolean
     disabled?: boolean | ((option: DialogSelectOption<T> | undefined) => boolean)
     onTrigger: (option: DialogSelectOption<T>) => void
@@ -538,6 +539,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
     const active = createMemo(() => isActionFocused(item))
     const disabled = createMemo(() => isActionDisabled(item))
     const fg = selectedForeground(theme)
+    const color = item.danger ? theme.error : theme.text
     return (
       <box
         flexDirection="row"
@@ -545,7 +547,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
         onMouseUp={() => triggerAction(item)}
       >
         <text
-          fg={disabled() ? theme.textMuted : active() ? fg : theme.text}
+          fg={disabled() ? theme.textMuted : active() ? fg : color}
           attributes={active() ? TextAttributes.BOLD : undefined}
         >
           {item.title}

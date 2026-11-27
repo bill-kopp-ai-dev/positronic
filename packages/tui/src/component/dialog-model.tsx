@@ -6,27 +6,37 @@ import { useDialog } from "../ui/dialog"
 import { createDialogProviderOptions, DialogProvider } from "./dialog-provider"
 import { DialogVariant } from "./dialog-variant"
 import * as fuzzysort from "fuzzysort"
-import { useConnected } from "./use-connected"
 import { useRoute } from "../context/route"
 import { useData } from "../context/data"
+import { eligibleLocationModels } from "../context/local"
+import { useTheme } from "../context/theme"
 
 export function DialogModel(props: { providerID?: string }) {
   const local = useLocal()
   const dialog = useDialog()
   const route = useRoute()
   const data = useData()
+  const { theme } = useTheme()
   const providerList = () => data.location.provider.list(local.model.location()) ?? []
   const [query, setQuery] = createSignal("")
 
-  const connected = useConnected()
   const providers = createDialogProviderOptions()
+  const locationModels = createMemo(() => {
+    const location = local.model.location()
+    return location ? eligibleLocationModels(data.location.model.list(location) ?? []) : []
+  })
+  const catalogLoaded = createMemo(() => {
+    const location = local.model.location()
+    return location !== undefined && data.location.model.list(location) !== undefined
+  })
+  const hasEligibleModels = createMemo(() => locationModels().length > 0)
 
-  const showExtra = createMemo(() => connected() && !props.providerID)
+  const showExtra = createMemo(() => catalogLoaded() && hasEligibleModels() && !props.providerID)
 
   const options = createMemo(() => {
     const needle = query().trim()
     const showSections = showExtra() && needle.length === 0
-    const favorites = connected() ? local.model.favorite() : []
+    const favorites = local.model.favorite().filter(local.model.isValid)
     const recents = local.model.recent()
 
     function toOptions(items: typeof favorites, category: string) {
@@ -70,7 +80,7 @@ export function DialogModel(props: { providerID?: string }) {
             description: favorites.some((item) => item.providerID === model.providerID && item.modelID === model.id)
               ? "(Favorite)"
               : undefined,
-            category: connected() ? (providerList().find((item) => item.id === model.providerID)?.name ?? model.providerID) : undefined,
+            category: providerList().find((item) => item.id === model.providerID)?.name ?? model.providerID,
             footer: model.cost[0]?.input === 0 && model.providerID === "opencode" ? "Free" : undefined,
             onSelect() {
               onSelect(model.providerID, model.id)
@@ -79,7 +89,7 @@ export function DialogModel(props: { providerID?: string }) {
       props.providerID !== undefined,
     )
 
-    const popularProviders = !connected()
+    const popularProviders = !catalogLoaded() || !hasEligibleModels()
       ? pipe(
           providers(),
           map((option) => ({
@@ -132,10 +142,17 @@ export function DialogModel(props: { providerID?: string }) {
   return (
     <DialogSelect<ReturnType<typeof options>[number]["value"]>
       options={options()}
+      emptyView={
+        <box paddingLeft={4} paddingRight={4} paddingTop={1}>
+          <text fg={theme.textMuted}>
+            {catalogLoaded() ? "No eligible models for this location" : "Loading models for this location…"}
+          </text>
+        </box>
+      }
       actions={[
         {
           command: "model.dialog.provider",
-          title: connected() ? "Connect provider" : "View all providers",
+          title: hasEligibleModels() ? "Change provider" : "Connect provider",
           onTrigger() {
             dialog.replace(() => <DialogProvider />)
           },
@@ -143,7 +160,7 @@ export function DialogModel(props: { providerID?: string }) {
         {
           command: "model.dialog.favorite",
           title: "Favorite",
-          hidden: !connected(),
+          hidden: !hasEligibleModels(),
           onTrigger: (option) => {
             local.model.toggleFavorite(option.value as { providerID: string; modelID: string })
           },

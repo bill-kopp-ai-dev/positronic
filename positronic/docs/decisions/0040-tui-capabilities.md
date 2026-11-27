@@ -290,3 +290,17 @@ entrega não instala clique em spans. O clique no conteúdo apenas abre o menu
 quando não há seleção; portanto o Markdown, a cópia, a seleção e o texto de
 código continuam sem semântica extra de clique. A evidência e os limites estão
 no Plano 21.
+
+## Adendo — diálogos e seletor de modelos
+
+`DialogPrompt` expõe uma ação `Submit` visível e clicável que compartilha o
+mesmo callback do atalho configurável; enquanto ocupado, o editor fica
+suspenso e a ação não é renderizada. `DialogSelect` mantém o rodapé fora da
+área rolável e permite marcar ações destrutivas com a cor de erro.
+
+O seletor de modelos usa o catálogo V2 elegível da Location como autoridade,
+filtrando API incompatível, modelos desativados e deprecated. Favoritos,
+recentes, agrupamento e a ação de provider são derivados desse catálogo, não
+do indicador legado de conexão. A distinção entre catálogo carregando, vazio e
+elegível permanece explícita no texto e nas ações do diálogo. A evidência e os
+limites estão no Plano 21.

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { sortModelOptions } from "../../../../src/component/dialog-model"
+import { eligibleLocationModels } from "../../../../src/context/local"
 
 describe("sortModelOptions", () => {
   test("orders provider-scoped model choices by newest release first", () => {
@@ -29,4 +30,16 @@ describe("sortModelOptions", () => {
 
     expect(sorted.map((model) => model.title)).toEqual(["Free new", "Free old", "GLM 5.2", "GLM 5.1", "GLM 5"])
   })
+})
+
+test("location eligibility excludes disabled, deprecated and incompatible models", () => {
+  const api = { type: "aisdk", package: "@ai-sdk/openai" }
+  expect(
+    eligibleLocationModels([
+      { id: "ok", enabled: true, status: "active", api },
+      { id: "disabled", enabled: false, status: "active", api },
+      { id: "deprecated", enabled: true, status: "deprecated", api },
+      { id: "incompatible", enabled: true, status: "active", api: { type: "native" } },
+    ]),
+  ).toEqual([{ id: "ok", enabled: true, status: "active", api }])
 })

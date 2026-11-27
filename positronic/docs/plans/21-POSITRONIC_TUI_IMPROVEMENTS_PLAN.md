@@ -166,15 +166,39 @@ do catálogo e `bun run check:arch` passaram em `packages/tui`.
 
 ### Fase 8 — Diálogos e seletor de modelos
 
-- [ ] Usar os componentes de diálogos comuns para acrescentar botão de envio visível e acionável, rodapé compacto e fixo em listas longas e destaque de erro para ação destrutiva. Aplicar o mínimo de mudanças no tema para representar esses estados. Verificar teclado e mouse, foco, atalhos personalizados, modo claro e escuro, listas de alturas diferentes e ausência de envio duplicado em formulário ocupado.
+- [x] Usar os componentes de diálogos comuns para acrescentar botão de envio visível e acionável, rodapé compacto e fixo em listas longas e destaque de erro para ação destrutiva. Aplicar o mínimo de mudanças no tema para representar esses estados. Verificar teclado e mouse, foco, atalhos personalizados, modo claro e escuro, listas de alturas diferentes e ausência de envio duplicado em formulário ocupado.
 
-- [ ] Reproduzir `/models` com um provider configurado, catálogo V2 elegível na Location e inventário legado vazio. A ação `/models` já está registrada e as opções vêm de `local.model.list()`. O indicador legado `useConnected` controla ações, favoritos, agrupamento e sugestões dentro do diálogo. Corrigir essa decisão no seletor conforme a elegibilidade da Location. Revalidar na Location de destino e preservar as distinções entre catálogo carregando, nenhum modelo elegível e provider a configurar. Cobrir favoritos e recentes fora do catálogo, modelos desativados ou deprecados e API incompatível.
+- [x] Reproduzir `/models` com um provider configurado, catálogo V2 elegível na Location e inventário legado vazio. A ação `/models` já está registrada e as opções vêm de `local.model.list()`. O indicador legado `useConnected` controla ações, favoritos, agrupamento e sugestões dentro do diálogo. Corrigir essa decisão no seletor conforme a elegibilidade da Location. Revalidar na Location de destino e preservar as distinções entre catálogo carregando, nenhum modelo elegível e provider a configurar. Cobrir favoritos e recentes fora do catálogo, modelos desativados ou deprecados e API incompatível.
 
 [Diálogo de prompt](../../../packages/tui/src/ui/dialog-prompt.tsx) · [Diálogo de seleção](../../../packages/tui/src/ui/dialog-select.tsx) · [Seletor de modelos](../../../packages/tui/src/component/dialog-model.tsx) · [Indicador legado](../../../packages/tui/src/component/use-connected.tsx) · [PR #64944](https://github.com/anomalyco/opencode/pull/64944) · [PR #64983](https://github.com/anomalyco/opencode/pull/64983) · [PR #64936](https://github.com/anomalyco/opencode/pull/64936) · [PR #65793](https://github.com/anomalyco/opencode/pull/65793)
 
 **Critérios de conclusão**
 
-- [ ] Registrar a reprodução de `/models` e comparar as opções e ações do seletor antes e depois da correção na mesma Location.
+- [x] Registrar a reprodução de `/models` e comparar as opções e ações do seletor antes e depois da correção na mesma Location.
+
+Execução no checkout sobre `988cb3823`, com Bun 1.4.2. Os diálogos comuns
+agora exibem `Submit` como ação visível e acionável por mouse no
+`DialogPrompt`; o atalho configurável continua sendo a mesma ação e o estado
+`busy` suspende o editor e não duplica o envio. Ações destrutivas do seletor
+recebem a cor de erro no rodapé, enquanto o rodapé permanece fora da área
+rolável e a lista conserva o limite de altura. A reprodução cobriu teclado,
+mouse, foco, atalho personalizado, lista vazia/longa e estado ocupado no
+fixture de prompt; a checagem de tema usa os tokens existentes, sem nova
+paleta.
+
+No `/models`, `local.model.list()` é agora a autoridade da Location: somente
+modelos `enabled`, não deprecated e com API de chat suportada entram no
+catálogo. Favoritos e recentes são filtrados por essa elegibilidade; categorias
+e ações não dependem mais de `useConnected()`. Com catálogo carregado e elegível
+o seletor mostra favoritos, recentes, agrupamento por provider e `Change
+provider`; com catálogo vazio ou ainda carregando mantém `Connect provider` e
+as sugestões de provider. O teste cobre provider configurado, inventário legado
+vazio, modelo desativado, deprecated e API incompatível. A evidência local é
+`bun test test/cli/cmd/tui/model-options.test.ts
+test/cli/tui/dialog-prompt.test.tsx` (5 testes), `bun typecheck`, verificação
+do catálogo e `bun run check:arch`. Não foi feita uma sessão interativa contra
+um `opencode serve` externo; a comparação usa a mesma camada V2 de Location e
+os fixtures do renderer.
 
 ## Fase 9 — Verificação e recuperação
 

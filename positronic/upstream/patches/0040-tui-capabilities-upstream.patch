@@ -365,10 +365,10 @@ index c48c0f8ee188605c4986ef0e1d2e20ded0d8ba61..aae2115d41968fc592019d11abd402e8
            console.error("Failed to toggle MCP:", error)
          } finally {
 diff --git c/packages/tui/src/component/dialog-model.tsx i/packages/tui/src/component/dialog-model.tsx
-index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fbfd4b0686 100644
+index 38db569aaa24947987415dc96f7cf3ec65075382..3c0b6ca8f2ed567360eddc87f3d0bb0096c39208 100644
 --- c/packages/tui/src/component/dialog-model.tsx
 +++ i/packages/tui/src/component/dialog-model.tsx
-@@ -1,18 +1,21 @@
+@@ -1,49 +1,60 @@
  import { createMemo, createSignal } from "solid-js"
  import { useLocal } from "../context/local"
 -import { map, pipe, flatMap, entries, filter, sortBy, take } from "remeda"
@@ -378,10 +378,12 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
  import { createDialogProviderOptions, DialogProvider } from "./dialog-provider"
  import { DialogVariant } from "./dialog-variant"
  import * as fuzzysort from "fuzzysort"
- import { useConnected } from "./use-connected"
+-import { useConnected } from "./use-connected"
 -import { useSync } from "../context/sync"
 +import { useRoute } from "../context/route"
 +import { useData } from "../context/data"
++import { eligibleLocationModels } from "../context/local"
++import { useTheme } from "../context/theme"
  
  export function DialogModel(props: { providerID?: string }) {
    const local = useLocal()
@@ -389,11 +391,32 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
    const dialog = useDialog()
 +  const route = useRoute()
 +  const data = useData()
++  const { theme } = useTheme()
 +  const providerList = () => data.location.provider.list(local.model.location()) ?? []
    const [query, setQuery] = createSignal("")
  
-   const connected = useConnected()
-@@ -29,21 +32,19 @@ export function DialogModel(props: { providerID?: string }) {
+-  const connected = useConnected()
+   const providers = createDialogProviderOptions()
++  const locationModels = createMemo(() => {
++    const location = local.model.location()
++    return location ? eligibleLocationModels(data.location.model.list(location) ?? []) : []
++  })
++  const catalogLoaded = createMemo(() => {
++    const location = local.model.location()
++    return location !== undefined && data.location.model.list(location) !== undefined
++  })
++  const hasEligibleModels = createMemo(() => locationModels().length > 0)
+ 
+-  const showExtra = createMemo(() => connected() && !props.providerID)
++  const showExtra = createMemo(() => catalogLoaded() && hasEligibleModels() && !props.providerID)
+ 
+   const options = createMemo(() => {
+     const needle = query().trim()
+     const showSections = showExtra() && needle.length === 0
+-    const favorites = connected() ? local.model.favorite() : []
++    const favorites = local.model.favorite().filter(local.model.isValid)
+     const recents = local.model.recent()
+ 
      function toOptions(items: typeof favorites, category: string) {
        if (!showSections) return []
        return items.flatMap((item) => {
@@ -421,7 +444,7 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
              },
            },
          ]
-@@ -58,51 +59,24 @@ export function DialogModel(props: { providerID?: string }) {
+@@ -58,54 +69,27 @@ export function DialogModel(props: { providerID?: string }) {
        "Recent",
      )
  
@@ -456,7 +479,7 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
 -            category: connected() ? provider.name : undefined,
 -            disabled: provider.id === "opencode" && model.includes("-nano"),
 -            footer: info.cost?.input === 0 && provider.id === "opencode" ? "Free" : undefined,
-+            category: connected() ? (providerList().find((item) => item.id === model.providerID)?.name ?? model.providerID) : undefined,
++            category: providerList().find((item) => item.id === model.providerID)?.name ?? model.providerID,
 +            footer: model.cost[0]?.input === 0 && model.providerID === "opencode" ? "Free" : undefined,
              onSelect() {
 -              onSelect(provider.id, model)
@@ -485,8 +508,12 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
 +      props.providerID !== undefined,
      )
  
-     const popularProviders = !connected()
-@@ -130,7 +104,7 @@ export function DialogModel(props: { providerID?: string }) {
+-    const popularProviders = !connected()
++    const popularProviders = !catalogLoaded() || !hasEligibleModels()
+       ? pipe(
+           providers(),
+           map((option) => ({
+@@ -130,7 +114,7 @@ export function DialogModel(props: { providerID?: string }) {
    })
  
    const provider = createMemo(() =>
@@ -495,7 +522,7 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
    )
  
    const title = createMemo(() => {
-@@ -139,8 +113,9 @@ export function DialogModel(props: { providerID?: string }) {
+@@ -139,8 +123,9 @@ export function DialogModel(props: { providerID?: string }) {
      return value.name
    })
  
@@ -507,7 +534,7 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
      const list = local.model.variant.list()
      const cur = local.model.variant.selected()
      if (cur === "default" || (cur && list.includes(cur))) {
-@@ -148,7 +123,7 @@ export function DialogModel(props: { providerID?: string }) {
+@@ -148,7 +133,7 @@ export function DialogModel(props: { providerID?: string }) {
        return
      }
      if (list.length > 0) {
@@ -516,6 +543,34 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
        return
      }
      dialog.clear()
+@@ -157,10 +142,17 @@ export function DialogModel(props: { providerID?: string }) {
+   return (
+     <DialogSelect<ReturnType<typeof options>[number]["value"]>
+       options={options()}
++      emptyView={
++        <box paddingLeft={4} paddingRight={4} paddingTop={1}>
++          <text fg={theme.textMuted}>
++            {catalogLoaded() ? "No eligible models for this location" : "Loading models for this location…"}
++          </text>
++        </box>
++      }
+       actions={[
+         {
+           command: "model.dialog.provider",
+-          title: connected() ? "Connect provider" : "View all providers",
++          title: hasEligibleModels() ? "Change provider" : "Connect provider",
+           onTrigger() {
+             dialog.replace(() => <DialogProvider />)
+           },
+@@ -168,7 +160,7 @@ export function DialogModel(props: { providerID?: string }) {
+         {
+           command: "model.dialog.favorite",
+           title: "Favorite",
+-          hidden: !connected(),
++          hidden: !hasEligibleModels(),
+           onTrigger: (option) => {
+             local.model.toggleFavorite(option.value as { providerID: string; modelID: string })
+           },
 diff --git c/packages/tui/src/component/dialog-provider.tsx i/packages/tui/src/component/dialog-provider.tsx
 index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..299a44098fe43c574002bda9cf569683855189b1 100644
 --- c/packages/tui/src/component/dialog-provider.tsx
@@ -560,7 +615,7 @@ index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..299a44098fe43c574002bda9cf569683
              </box>
            ),
 diff --git c/packages/tui/src/component/dialog-session-list.tsx i/packages/tui/src/component/dialog-session-list.tsx
-index c508fc6b7b01647282e90ba66847266b74adbf7f..4755702c95686b5f028f7d47c8cd302570eca4d0 100644
+index c508fc6b7b01647282e90ba66847266b74adbf7f..89a86bf3dcffc32a5434118e9841ddbbdaaf8e00 100644
 --- c/packages/tui/src/component/dialog-session-list.tsx
 +++ i/packages/tui/src/component/dialog-session-list.tsx
 @@ -2,7 +2,7 @@ import { useDialog } from "../ui/dialog"
@@ -726,6 +781,14 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..4755702c95686b5f028f7d47c8cd3025
      const current = currentSessionID()
      const displayOrder = current && sessionMap.has(current) && !order.includes(current) ? [...order, current] : order
  
+@@ -298,6 +351,7 @@ export function DialogSessionList() {
+         {
+           command: "session.delete",
+           title: "delete",
++          danger: true,
+           onTrigger: async (option) => {
+             if (toDelete() === option.value) {
+               const session = sessions().find((item) => item.id === option.value)
 diff --git c/packages/tui/src/component/dialog-session-rename.tsx i/packages/tui/src/component/dialog-session-rename.tsx
 index 9fd8049e1e4a59044820565e3d53c331a1f72849..73224985ec9150c8569f9c8049a8aa06873a6928 100644
 --- c/packages/tui/src/component/dialog-session-rename.tsx
@@ -2230,20 +2293,24 @@ index b107a40b81640f778c114e1af9bcaac36765780e..5de0629f51b803149a30d2bd9bd19833
      const directory = project.instance.path().directory || paths.cwd
      const result = abbreviateHome(directory, paths.home)
 diff --git c/packages/tui/src/context/local.tsx i/packages/tui/src/context/local.tsx
-index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8b6a3c5b3 100644
+index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..629dd3127fe0864e3a7472989e2a6c507ea13a88 100644
 --- c/packages/tui/src/context/local.tsx
 +++ i/packages/tui/src/context/local.tsx
-@@ -13,6 +13,9 @@ import { useTheme } from "./theme"
+@@ -13,6 +13,13 @@ import { useTheme } from "./theme"
  import { useToast } from "../ui/toast"
  import { useRoute } from "./route"
  import { usePermission } from "./permission"
 +import { useData } from "./data"
 +import { ModelV2 } from "@opencode-ai/core/model"
 +import { useHomeSessionDestination } from "../routes/home/session-destination"
++
++export function eligibleLocationModels<T extends { api: { type: string; package?: string; url?: string }; enabled: boolean; status: string }>(items: T[]) {
++  return items.filter((item) => item.enabled && item.status !== "deprecated" && ModelV2.supportedChatApi(item.api))
++}
  
  export type LocalTheme = {
    secondary: RGBA
-@@ -60,10 +63,37 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -60,10 +67,37 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
      const args = useArgs()
      const event = useEvent()
      const permission = usePermission()
@@ -2273,7 +2340,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
 +    })
 +    const models = createMemo(() => {
 +      const current = location()
-+      return current ? (data.location.model.list(current) ?? []).filter((item) => ModelV2.supportedChatApi(item.api)) : []
++      return current ? eligibleLocationModels(data.location.model.list(current) ?? []) : []
 +    })
  
      function isModelValid(model: { providerID: string; modelID: string }) {
@@ -2283,7 +2350,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
      }
  
      function getFirstValidModel(...modelFns: (() => { providerID: string; modelID: string } | undefined)[]) {
-@@ -221,19 +251,22 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -221,19 +255,22 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            }
          }
  
@@ -2315,7 +2382,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
          const a = agent.current()
          return (
            getFirstValidModel(
-@@ -244,8 +277,61 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -244,8 +281,61 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
          )
        })
  
@@ -2377,7 +2444,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
          get ready() {
            return modelStore.ready
          },
-@@ -264,18 +350,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -264,18 +354,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
                reasoning: false,
              }
            }
@@ -2401,7 +2468,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
            const index = recent.findIndex((x) => x.providerID === current.providerID && x.modelID === current.modelID)
            if (index === -1) return
            let next = index + direction
-@@ -283,11 +369,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -283,11 +373,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            if (next >= recent.length) next = 0
            const val = recent[next]
            if (!val) return
@@ -2415,7 +2482,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
            const favorites = modelStore.favorite.filter((item) => isModelValid(item))
            if (!favorites.length) {
              toast.show({
-@@ -311,11 +395,28 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -311,11 +399,28 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            }
            const next = favorites[index]
            if (!next) return
@@ -2449,7 +2516,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
          },
          set(model: { providerID: string; modelID: string }, options?: { recent?: boolean }) {
            batch(() => {
-@@ -361,6 +462,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -361,6 +466,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
          },
          variant: {
            selected() {
@@ -2460,7 +2527,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
              const m = currentModel()
              if (!m) return undefined
              const key = `${m.providerID}/${m.modelID}`
-@@ -375,10 +480,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -375,10 +484,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            list() {
              const m = currentModel()
              if (!m) return []
@@ -2473,7 +2540,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8
            },
            set(value: string | undefined) {
              const m = currentModel()
-@@ -387,20 +490,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -387,20 +494,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
              setModelStore("variant", key, value ?? "default")
              save()
            },
@@ -5578,8 +5645,31 @@ index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..feb7f8a1ba5d32a26a1bfcd3457303ed
    )
  }
  
+diff --git c/packages/tui/src/ui/dialog-prompt.tsx i/packages/tui/src/ui/dialog-prompt.tsx
+index 899a338697d01027a937d195e07626fe7d002684..e1bd00d057e10a8d61b29c868a644df7f01c9aaf 100644
+--- c/packages/tui/src/ui/dialog-prompt.tsx
++++ i/packages/tui/src/ui/dialog-prompt.tsx
+@@ -1,5 +1,5 @@
+ import { TextareaRenderable, TextAttributes } from "@opentui/core"
+-import { useTheme } from "../context/theme"
++import { selectedForeground, useTheme } from "../context/theme"
+ import { useDialog, type DialogContext } from "./dialog"
+ import { Show, createEffect, createSignal, onMount, type JSX } from "solid-js"
+ import { Spinner } from "../component/spinner"
+@@ -104,6 +104,11 @@ export function DialogPrompt(props: DialogPromptProps) {
+       </box>
+       <box paddingBottom={1} gap={1} flexDirection="row">
+         <Show when={!props.busy} fallback={<text fg={theme.textMuted}>processing…</text>}>
++          <box backgroundColor={theme.primary} paddingLeft={1} paddingRight={1} onMouseUp={confirm}>
++            <text fg={selectedForeground(theme)} attributes={TextAttributes.BOLD}>
++              Submit
++            </text>
++          </box>
+           <Show when={submitShortcut()}>
+             <text fg={theme.text}>
+               {submitShortcut()} <span style={{ fg: theme.textMuted }}>submit</span>
 diff --git c/packages/tui/src/ui/dialog-select.tsx i/packages/tui/src/ui/dialog-select.tsx
-index df2913ede08c1ffc04078d10f61031001b088ee7..a0afa335ce0abb6ee34dfb69420dd1bbde1e9fd5 100644
+index df2913ede08c1ffc04078d10f61031001b088ee7..e84ac1ee6e0a45db73475afd9fefd111bf589b68 100644
 --- c/packages/tui/src/ui/dialog-select.tsx
 +++ i/packages/tui/src/ui/dialog-select.tsx
 @@ -11,7 +11,7 @@ import { useTheme, selectedForeground } from "../context/theme"
@@ -5591,7 +5681,15 @@ index df2913ede08c1ffc04078d10f61031001b088ee7..a0afa335ce0abb6ee34dfb69420dd1bb
  import * as fuzzysort from "fuzzysort"
  import { isDeepEqual } from "remeda"
  import { useDialog, type DialogContext } from "./dialog"
-@@ -78,6 +78,7 @@ export type DialogSelectRef<T> = {
+@@ -40,6 +40,7 @@ export interface DialogSelectProps<T> {
+     command: string
+     title: string
+     side?: "left" | "right"
++    danger?: boolean
+     hidden?: boolean
+     disabled?: boolean | ((option: DialogSelectOption<T> | undefined) => boolean)
+     onTrigger: (option: DialogSelectOption<T>) => void
+@@ -78,6 +79,7 @@ export type DialogSelectRef<T> = {
  }
  
  export function DialogSelect<T>(props: DialogSelectProps<T>) {
@@ -5599,7 +5697,7 @@ index df2913ede08c1ffc04078d10f61031001b088ee7..a0afa335ce0abb6ee34dfb69420dd1bb
    type Action = NonNullable<DialogSelectProps<T>["actions"]>[number]
    type FooterHint = NonNullable<DialogSelectProps<T>["footerHints"]>[number]
    type VisibleAction = (Action & { label: string }) | FooterHint
-@@ -250,8 +251,8 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
+@@ -250,8 +252,8 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
            if (!moved) return
            const value = option.value
            const generation = ++visibilityGeneration
@@ -5610,7 +5708,24 @@ index df2913ede08c1ffc04078d10f61031001b088ee7..a0afa335ce0abb6ee34dfb69420dd1bb
                if (generation !== visibilityGeneration) return
                if (!props.preserveSelection || store.filter.length > 0) return
                if (!isDeepEqual(selected()?.value, value)) return
-@@ -556,7 +557,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
+@@ -537,6 +539,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
+     const active = createMemo(() => isActionFocused(item))
+     const disabled = createMemo(() => isActionDisabled(item))
+     const fg = selectedForeground(theme)
++    const color = item.danger ? theme.error : theme.text
+     return (
+       <box
+         flexDirection="row"
+@@ -544,7 +547,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
+         onMouseUp={() => triggerAction(item)}
+       >
+         <text
+-          fg={disabled() ? theme.textMuted : active() ? fg : theme.text}
++          fg={disabled() ? theme.textMuted : active() ? fg : color}
+           attributes={active() ? TextAttributes.BOLD : undefined}
+         >
+           {item.title}
+@@ -556,7 +559,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
  
    return (
      <box gap={1} paddingBottom={1} flexGrow={1}>
@@ -5739,6 +5854,33 @@ index 8cd40315ccc50b1503a7a9c4959552a0be385d82..ac3f624ed33942962485d1a8401acb4a
    const core = await import("@opentui/core")
    await mock.module("@opentui/core", () => ({ ...core, createCliRenderer: async () => setup.renderer }))
    const events = createEventSource()
+diff --git c/packages/tui/test/cli/cmd/tui/model-options.test.ts i/packages/tui/test/cli/cmd/tui/model-options.test.ts
+index 97bae7532fe94cfb0893448fca1acd6ae1e6abc6..d11b730500a71299f413b9d719499265e8f045bb 100644
+--- c/packages/tui/test/cli/cmd/tui/model-options.test.ts
++++ i/packages/tui/test/cli/cmd/tui/model-options.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, test } from "bun:test"
+ import { sortModelOptions } from "../../../../src/component/dialog-model"
++import { eligibleLocationModels } from "../../../../src/context/local"
+ 
+ describe("sortModelOptions", () => {
+   test("orders provider-scoped model choices by newest release first", () => {
+@@ -30,3 +31,15 @@ describe("sortModelOptions", () => {
+     expect(sorted.map((model) => model.title)).toEqual(["Free new", "Free old", "GLM 5.2", "GLM 5.1", "GLM 5"])
+   })
+ })
++
++test("location eligibility excludes disabled, deprecated and incompatible models", () => {
++  const api = { type: "aisdk", package: "@ai-sdk/openai" }
++  expect(
++    eligibleLocationModels([
++      { id: "ok", enabled: true, status: "active", api },
++      { id: "disabled", enabled: false, status: "active", api },
++      { id: "deprecated", enabled: true, status: "deprecated", api },
++      { id: "incompatible", enabled: true, status: "active", api: { type: "native" } },
++    ]),
++  ).toEqual([{ id: "ok", enabled: true, status: "active", api }])
++})
 diff --git c/packages/tui/test/cli/cmd/tui/sync-fixture.tsx i/packages/tui/test/cli/cmd/tui/sync-fixture.tsx
 index f81c4401a61a0f0b81955dd2db75520fadd88cd8..266ac83178101b865fdd5e8cb56865edcbf7de42 100644
 --- c/packages/tui/test/cli/cmd/tui/sync-fixture.tsx

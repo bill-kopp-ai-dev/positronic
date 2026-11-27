@@ -17,6 +17,10 @@ import { useData } from "./data"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { useHomeSessionDestination } from "../routes/home/session-destination"
 
+export function eligibleLocationModels<T extends { api: { type: string; package?: string; url?: string }; enabled: boolean; status: string }>(items: T[]) {
+  return items.filter((item) => item.enabled && item.status !== "deprecated" && ModelV2.supportedChatApi(item.api))
+}
+
 export type LocalTheme = {
   secondary: RGBA
   accent: RGBA
@@ -89,7 +93,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     })
     const models = createMemo(() => {
       const current = location()
-      return current ? (data.location.model.list(current) ?? []).filter((item) => ModelV2.supportedChatApi(item.api)) : []
+      return current ? eligibleLocationModels(data.location.model.list(current) ?? []) : []
     })
 
     function isModelValid(model: { providerID: string; modelID: string }) {
