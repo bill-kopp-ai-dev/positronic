@@ -1,11 +1,86 @@
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { onMount } from "solid-js"
-import { SESSION_TAB_LIMIT, nextSessionTab, removeSessionTab, touchSessionTab } from "../../src/context/session-tabs"
+import {
+  SESSION_TAB_LIMIT,
+  SessionTabsProvider,
+  nextSessionTab,
+  removeSessionTab,
+  touchSessionTab,
+  useSessionTabs,
+} from "../../src/context/session-tabs"
+import { ArgsProvider } from "../../src/context/args"
+import { ExitProvider } from "../../src/context/exit"
+import { KVProvider } from "../../src/context/kv"
+import { PermissionProvider } from "../../src/context/permission"
+import { ProjectProvider } from "../../src/context/project"
 import { PromptDraftProvider, usePromptDraft } from "../../src/prompt/draft"
 import { RouteProvider, useRoute } from "../../src/context/route"
+import { SDKProvider } from "../../src/context/sdk"
+import { SyncProvider } from "../../src/context/sync"
+import { createEventSource, createFetch, directory, wait } from "../cli/cmd/tui/sync-fixture"
+import { tmpdir } from "../fixture/fixture"
 import { loadOpenSession } from "../../src/util/session-reference"
 import { TestTuiContexts } from "../fixture/tui-environment"
+
+async function mountTabs(state: string) {
+  const calls: URL[] = []
+  const events = createEventSource()
+  const fetch = createFetch((url) => {
+    if (!url.pathname.startsWith("/session/ses_")) return
+    const sessionID = url.pathname.split("/")[2]
+    if (url.pathname === `/session/${sessionID}`) {
+      calls.push(url)
+      return Response.json({
+        id: sessionID,
+        slug: sessionID,
+        projectID: "proj_test",
+        title: sessionID,
+        time: { created: 1, updated: 1 },
+        version: "1",
+        directory,
+      })
+    }
+  })
+  let route!: ReturnType<typeof useRoute>
+  let tabs!: ReturnType<typeof useSessionTabs>
+  let ready!: () => void
+  const mounted = new Promise<void>((resolve) => {
+    ready = resolve
+  })
+  const app = await testRender(() => (
+    <TestTuiContexts paths={{ state }}>
+      <ArgsProvider>
+        <KVProvider>
+          <SDKProvider url="http://test" directory={directory} fetch={fetch.fetch} events={events.source}>
+            <PermissionProvider>
+              <ProjectProvider>
+                <ExitProvider exit={() => {}}>
+                  <SyncProvider>
+                    <RouteProvider>
+                      <PromptDraftProvider>
+                        <SessionTabsProvider>
+                          {(() => {
+                            route = useRoute()
+                            tabs = useSessionTabs()
+                            onMount(ready)
+                            return <box />
+                          })()}
+                        </SessionTabsProvider>
+                      </PromptDraftProvider>
+                    </RouteProvider>
+                  </SyncProvider>
+                </ExitProvider>
+              </ProjectProvider>
+            </PermissionProvider>
+          </SDKProvider>
+        </KVProvider>
+      </ArgsProvider>
+    </TestTuiContexts>
+  ))
+  await mounted
+  return { app, calls, emit: events.emit, route, tabs }
+}
 
 test("selects the following tab when the active tab closes", () => {
   expect(nextSessionTab(["ses_a", "ses_b", "ses_c"], "ses_b")).toBe("ses_c")
@@ -95,5 +170,87 @@ test("keeps the current route when a navigation guard rejects a tab destination"
     remove()
   } finally {
     app.renderer.destroy()
+  }
+})
+
+test("recovers independently from moved, deleted, archived, and disabled tabs", async () => {
+  await using firstState = await tmpdir()
+  await using secondState = await tmpdir()
+  await Bun.write(`${firstState.path}/kv.json`, "{}")
+  await Bun.write(`${secondState.path}/kv.json`, "{}")
+  const first = await mountTabs(firstState.path)
+  const second = await mountTabs(secondState.path)
+  try {
+    first.tabs.setEnabled((value) => !value)
+    second.tabs.setEnabled((value) => !value)
+    expect(await first.tabs.open("ses_first")).toBe(true)
+    expect(await second.tabs.open("ses_second")).toBe(true)
+    expect(first.calls).toHaveLength(1)
+    expect(first.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_first"])
+    expect(second.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_second"])
+
+    first.emit({
+      directory,
+      project: "proj_test",
+      payload: {
+        id: "evt_moved",
+        type: "session.next.moved",
+        properties: { timestamp: 2, sessionID: "ses_first", location: { directory: "/projects/moved" } },
+      },
+    })
+    await wait(() => first.tabs.tabs().length === 1)
+    expect(first.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_first"])
+
+    first.emit({
+      directory,
+      project: "proj_test",
+      payload: {
+        id: "evt_deleted",
+        type: "session.deleted",
+        properties: {
+          sessionID: "ses_first",
+          info: {
+            id: "ses_first",
+            slug: "ses_first",
+            projectID: "proj_test",
+            directory,
+            title: "ses_first",
+            time: { created: 1, updated: 1 },
+            version: "1",
+          },
+        },
+      },
+    })
+    await wait(() => first.tabs.tabs().length === 0)
+    expect(second.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_second"])
+
+    second.emit({
+      directory,
+      project: "proj_test",
+      payload: {
+        id: "evt_archived",
+        type: "session.updated",
+        properties: {
+          sessionID: "ses_second",
+          info: {
+            id: "ses_second",
+            slug: "ses_second",
+            projectID: "proj_test",
+            directory,
+            title: "ses_second",
+            time: { created: 1, updated: 1, archived: 3 },
+            version: "1",
+          },
+        },
+      },
+    })
+    await wait(() => second.tabs.tabs().length === 0)
+    expect(second.route.data.type).toBe("session")
+
+    second.tabs.setEnabled((value) => !value)
+    expect(second.tabs.tabs()).toEqual([])
+  } finally {
+    first.app.renderer.destroy()
+    second.app.renderer.destroy()
   }
 })

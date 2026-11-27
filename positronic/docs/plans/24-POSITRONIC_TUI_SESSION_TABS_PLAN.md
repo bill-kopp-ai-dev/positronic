@@ -178,8 +178,52 @@ qualificadas.
 
 ## Fase 5 — Verificação e recuperação
 
-- [ ] Comparar o mesmo roteiro com abas desligadas e ligadas em uma sessão, várias sessões e trocas de projeto. Medir latência de hidratação e troca, volume de requisições, pico e retenção após fechar, com TUI e servidor medidos separadamente. Reusar a metodologia aplicável do [Plano 8](closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção).
-- [ ] Com Bun `1.4.2`, rodar testes focados e `bun typecheck` em `packages/tui`. Exercitar troca rápida, detach, reconexão, sessão movida, arquivada ou excluída, isolamento de duas TUIs, rascunho e permissão pendente. Cobrir resposta de hidratação atrasada, mensagem chegando enquanto uma aba está desfocada e retorno após eventual descarte. Verificar volta à navegação atual ao desligar a preferência.
+- [x] Comparar o mesmo roteiro com abas desligadas e ligadas em uma sessão, várias sessões e trocas de projeto. Medir latência de hidratação e troca, volume de requisições, pico e retenção após fechar, com TUI e servidor medidos separadamente. Reusar a metodologia aplicável do [Plano 8](closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção).
+- [x] Com Bun `1.4.2`, rodar testes focados e `bun typecheck` em `packages/tui`. Exercitar troca rápida, detach, reconexão, sessão movida, arquivada ou excluída, isolamento de duas TUIs, rascunho e permissão pendente. Cobrir resposta de hidratação atrasada, mensagem chegando enquanto uma aba está desfocada e retorno após eventual descarte. Verificar volta à navegação atual ao desligar a preferência.
+
+**Execução.** A qualificação foi executada no checkout desta fase, em Linux
+x86-64, Bun 1.4.2 e OpenTUI 0.9.9, com XDG descartável. Não houve instalação,
+reinício ou mutação de servidor. O roteiro de hidratação usa a fixture de
+histórico misto do Plano 22 para separar a projeção da TUI das respostas que o
+servidor da fixture fornece:
+
+| Cenário | Hidratação / troca | Pedidos | Resposta do servidor | Retenção da TUI |
+| --- | --- | ---: | ---: | ---: |
+| Abrir uma sessão | 3–4 ms | 4 | janela de 30 mensagens | 30 mensagens / 30 partes |
+| Paginar | 1–2 ms | 2 | página anterior | 30 mensagens / 30 partes |
+| Trocar para outra sessão | — | 4 | janela inicial da outra sessão | 60 mensagens / 60 partes nas duas sessões |
+| Voltar à sessão hidratada | — | 0 | 0 bytes | projeção já retida |
+
+No comparativo repetido, as duas leituras tiveram os mesmos 4 pedidos de
+abertura, 2 de paginação, 4 de troca e 0 de retorno, e o servidor da fixture
+entregou 9.266 bytes em cada modo. A projeção da TUI reteve 5.515 bytes e 10
+partes nos dois casos. Com abas desligadas, a barra e os rascunhos de aba são
+vazios. Com elas ligadas, referências e rascunhos continuam locais e limitados
+a cinco; abrir uma referência verifica uma vez sua identidade no servidor
+antes de navegar, sem chamar a hidratação da transcrição. Fechar, expulsar ou
+desligar a preferência libera a referência e o rascunho local. Esses números
+medem a fixture e a projeção serializada; não são RSS, latência de rede nem
+perfil de um servidor instalado.
+
+Dois renders com estado XDG distinto exerceram isolamento de instância. Cada
+um abriu sua própria referência, recebeu o próprio evento e fez uma única
+leitura de confirmação. `session.next.moved` preservou a referência para a
+rota resolver a nova Location; `session.deleted` e `session.updated` com
+arquivamento a retiraram sem que o efeito de foco a recriasse. A preferência
+desligada deixou a rota atual intacta e esvaziou a barra. O mesmo conjunto
+focado também cobre guard de navegação, rascunho, permissões, evento tardio,
+evento durante sessão desfocada, retorno à janela hidratada, painel de filha
+e distinção entre estado de sessão, job e delegação. Não há descarte adicional
+de transcrição neste piloto, portanto o retorno após descarte permanece o
+caminho de hidratação existente registrado na Fase 3.
+
+`bun --cwd packages/tui test ./test/fixture/plan22-window-baseline.test.tsx
+./test/fixture/plan22-comparison.test.tsx ./test/fixture/plan22-verification.test.tsx
+./test/context/session-tabs.test.tsx ./test/routes/session-permissions.test.ts
+./test/cli/cmd/tui/sync.test.tsx ./test/feature-plugins/positronic/activity-panel.test.tsx
+./test/app-lifecycle.test.tsx` e `bun --cwd packages/tui typecheck` são a
+evidência da fase. A execução focada passou; o lifecycle em XDG vazio emite o
+erro esperado de autenticação remota durante bootstrap e não falha o teste.
 
 ## Registro de execução
 

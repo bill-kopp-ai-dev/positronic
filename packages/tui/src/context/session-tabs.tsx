@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, onCleanup } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createSimpleContext } from "./helper"
 import { useEvent } from "./event"
@@ -36,6 +36,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
     const drafts = usePromptDraft()
     const [store, setStore] = createStore({ ids: [] as string[] })
     const [enabled, setEnabled] = kv.signal("session_tabs_enabled", false)
+    const [inaccessible, setInaccessible] = createSignal<string>()
 
     createEffect(() => {
       if (enabled() || store.ids.length === 0) return
@@ -46,6 +47,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
     createEffect(() => {
       if (!enabled() || route.data.type !== "session") return
       const sessionID = route.data.sessionID
+      if (inaccessible() === sessionID) return
       const next = touchSessionTab(store.ids, sessionID)
       if (next.every((id, index) => id === store.ids[index]) && next.length === store.ids.length) return
       store.ids.filter((id) => !next.includes(id)).forEach((id) => drafts.clear(id))
@@ -64,11 +66,19 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
       })
     }
 
-    onCleanup(event.on("session.deleted", (event) => remove(event.properties.info.id)))
+    const invalidate = (sessionID: string) => {
+      setInaccessible(sessionID)
+      remove(sessionID)
+    }
+
+    onCleanup(event.on("session.deleted", (event) => invalidate(event.properties.info.id)))
     onCleanup(
       event.on("session.updated", (event) => {
-        if (event.properties.info.time.archived === undefined) return
-        remove(event.properties.info.id)
+        if (event.properties.info.time.archived !== undefined) {
+          invalidate(event.properties.info.id)
+          return
+        }
+        if (inaccessible() === event.properties.info.id) setInaccessible()
       }),
     )
 
@@ -85,9 +95,10 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
           },
         })
         if (!session) {
-          remove(sessionID)
+          invalidate(sessionID)
           return false
         }
+        if (inaccessible() === sessionID) setInaccessible()
         if (!route.navigate({ type: "session", sessionID })) return false
         if (enabled())
           setStore("ids", (ids) => {
