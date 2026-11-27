@@ -17,11 +17,22 @@ Executar as fases 1 a 9 em ordem, uma por vez. Primeiro estabilizar o rascunho e
 
 ### Fase 1 — Rascunho e histórico
 
-- [ ] A posição de navegação hoje é compartilhada no provider de histórico, a volta ao índice zero devolve um prompt vazio e `move` pode recusar texto fora do histórico. Dar ao compositor a posição e a captura do rascunho, mantendo o repositório JSONL compartilhado. No primeiro passo aceito a partir do rascunho, capturar texto, partes, cursor e modo normal ou shell. Restaurar a captura ao voltar à posição mais recente. Definir o retorno após editar uma entrada recuperada e reiniciar a navegação em envio bem-sucedido, limpeza explícita ou troca da identidade do compositor. Usar as regras de borda do editor e verificar também um rascunho não vazio que coincida com uma entrada do histórico.
+- [x] A posição de navegação hoje é compartilhada no provider de histórico, a volta ao índice zero devolve um prompt vazio e `move` pode recusar texto fora do histórico. Dar ao compositor a posição e a captura do rascunho, mantendo o repositório JSONL compartilhado. No primeiro passo aceito a partir do rascunho, capturar texto, partes, cursor e modo normal ou shell. Restaurar a captura ao voltar à posição mais recente. Definir o retorno após editar uma entrada recuperada e reiniciar a navegação em envio bem-sucedido, limpeza explícita ou troca da identidade do compositor. Usar as regras de borda do editor e verificar também um rascunho não vazio que coincida com uma entrada do histórico.
 
 **Critérios de conclusão**
 
-- [ ] Verificar a ida ao histórico e a volta ao rascunho em modo normal e shell, inclusive quando o texto coincide com uma entrada anterior.
+- [x] Verificar a ida ao histórico e a volta ao rascunho em modo normal e shell, inclusive quando o texto coincide com uma entrada anterior.
+
+Execução no checkout sobre `b2022acfc28f`, com Bun 1.4.2: navegação isolada
+por compositor, JSONL compartilhado e regras de borda existentes. Ao navegar
+após editar uma entrada, a edição é descartada e o rascunho inicial é
+restaurado ao retornar. Testes de histórico cobrem os dois modos, texto igual,
+anexo, cursor, limites, edição e isolamento; `bun test test/prompt` passou
+(26 testes) e `bun typecheck` passou em `packages/tui`. A verificação cobre a
+lógica de navegação e sua ligação inspecionada no compositor; não houve smoke
+interativo ou instalação da release. Undo, colagem e admissão permanecem nas
+fases seguintes. O catálogo da família `tui-capabilities` foi regenerado;
+`positronic-fork.py verify` e `bun run check:arch` passaram no checkout.
 
 ### Fase 2 — Colagem, undo e menções
 

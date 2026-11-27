@@ -31,7 +31,7 @@ import { normalizePromptContent, openEditor } from "../../editor"
 import { useExit } from "../../context/exit"
 import { promptOffsetWidth } from "../../prompt/display"
 import { createStore, produce, unwrap } from "solid-js/store"
-import { usePromptHistory, type PromptInfo } from "../../prompt/history"
+import { createHistoryNavigation, usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText, pastedTextPart, trackedPastedTextRanges } from "../../prompt/part"
 import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
@@ -182,6 +182,7 @@ export function Prompt(props: PromptProps) {
   const toast = useToast()
   const status = createMemo(() => sync.data.session_status?.[props.sessionID ?? ""] ?? { type: "idle" })
   const history = usePromptHistory()
+  const historyNavigation = createHistoryNavigation(history.entries)
   const stash = usePromptStash()
   const keymap = useOpencodeKeymap()
   const agentShortcut = useCommandShortcut("agent.cycle")
@@ -325,8 +326,9 @@ export function Prompt(props: PromptProps) {
 
   createEffect(
     on(
-      () => props.sessionID,
+      () => [props.sessionID, location()?.directory, location()?.workspaceID] as const,
       () => {
+        historyNavigation.reset()
         setStore("placeholder", randomIndex(list().length))
       },
       { defer: true },
@@ -622,6 +624,7 @@ export function Prompt(props: PromptProps) {
       input.gotoBufferEnd()
     },
     reset() {
+      historyNavigation.reset()
       input.clear()
       input.extmarks.clear()
       setStore("prompt", {
@@ -900,13 +903,16 @@ export function Prompt(props: PromptProps) {
               return false
             }
 
-            const item = history.move(-1, input.plainText)
+            const item = historyNavigation.move(-1, {
+              prompt: { ...structuredClone(unwrap(store.prompt)), input: input.plainText, mode: store.mode },
+              cursor: input.cursorOffset,
+            })
             if (!item) return false
-            input.setText(item.input)
-            setStore("prompt", item)
-            setStore("mode", item.mode ?? "normal")
-            restoreExtmarksFromParts(item.parts)
-            input.cursorOffset = 0
+            input.setText(item.prompt.input)
+            setStore("prompt", item.prompt)
+            setStore("mode", item.prompt.mode ?? "normal")
+            restoreExtmarksFromParts(item.prompt.parts)
+            input.cursorOffset = item.cursor
           },
         },
       ],
@@ -936,13 +942,16 @@ export function Prompt(props: PromptProps) {
               return false
             }
 
-            const item = history.move(1, input.plainText)
+            const item = historyNavigation.move(1, {
+              prompt: { ...structuredClone(unwrap(store.prompt)), input: input.plainText, mode: store.mode },
+              cursor: input.cursorOffset,
+            })
             if (!item) return false
-            input.setText(item.input)
-            setStore("prompt", item)
-            setStore("mode", item.mode ?? "normal")
-            restoreExtmarksFromParts(item.parts)
-            input.cursorOffset = input.plainText.length
+            input.setText(item.prompt.input)
+            setStore("prompt", item.prompt)
+            setStore("mode", item.prompt.mode ?? "normal")
+            restoreExtmarksFromParts(item.prompt.parts)
+            input.cursorOffset = item.cursor
           },
         },
       ],
@@ -985,6 +994,7 @@ export function Prompt(props: PromptProps) {
     // the colliding legacy server command to the agent.
     const slash = store.mode === "normal" ? matchCommandSlash(commandSlashes(), store.prompt.input) : undefined
     if (slash) {
+      historyNavigation.reset()
       input.extmarks.clear()
       input.clear()
       setStore("prompt", { input: "", parts: [] })
@@ -1030,6 +1040,7 @@ export function Prompt(props: PromptProps) {
           }
           return { message: `Opened ${opened}`, variant: "success" as const }
         })()
+        historyNavigation.reset()
         input.extmarks.clear()
         input.clear()
         setStore("prompt", { input: "", parts: [] })
@@ -1052,6 +1063,7 @@ export function Prompt(props: PromptProps) {
         } else {
           homeDestination?.clear()
         }
+        historyNavigation.reset()
         input.extmarks.clear()
         input.clear()
         setStore("prompt", { input: "", parts: [] })
@@ -1283,6 +1295,7 @@ export function Prompt(props: PromptProps) {
       ...store.prompt,
       mode: currentMode,
     })
+    historyNavigation.reset()
     input.extmarks.clear()
     setStore("prompt", {
       input: "",
@@ -1422,6 +1435,7 @@ export function Prompt(props: PromptProps) {
   }
 
   function clearPrompt() {
+    historyNavigation.reset()
     if (store.prompt.input.trim().length >= DRAFT_RETENTION_MIN_CHARS || store.prompt.parts.length > 0) {
       history.append({
         ...store.prompt,

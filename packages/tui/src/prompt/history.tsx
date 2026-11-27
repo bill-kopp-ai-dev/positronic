@@ -46,6 +46,27 @@ export function isDuplicateEntry(previous: PromptInfo | undefined, next: PromptI
   return JSON.stringify(previous) === JSON.stringify(next)
 }
 
+export function createHistoryNavigation(entries: () => readonly PromptInfo[]) {
+  let index = 0
+  let draft: { prompt: PromptInfo; cursor: number } | undefined
+  return {
+    reset() {
+      index = 0
+      draft = undefined
+    },
+    move(direction: 1 | -1, current: { prompt: PromptInfo; cursor: number }) {
+      const next = index + direction
+      if (next > 0 || -next > entries().length) return undefined
+      if (index === 0) draft = structuredClone(current)
+      index = next
+      if (index === 0) return draft
+      const prompt = entries().at(index)
+      if (!prompt) return undefined
+      return { prompt: structuredClone(unwrap(prompt)), cursor: direction < 0 ? 0 : prompt.input.length }
+    },
+  }
+}
+
 export const { use: usePromptHistory, provider: PromptHistoryProvider } = createSimpleContext({
   name: "PromptHistory",
   init: () => {
@@ -61,31 +82,14 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
     })
 
     const [store, setStore] = createStore({
-      index: 0,
       history: [] as PromptInfo[],
     })
 
     return {
-      move(direction: 1 | -1, input: string) {
-        if (!store.history.length) return undefined
-        const current = store.history.at(store.index)
-        if (!current) return undefined
-        if (current.input !== input && input.length) return
-        setStore(
-          produce((draft) => {
-            const next = store.index + direction
-            if (Math.abs(next) > store.history.length) return
-            if (next > 0) return
-            draft.index = next
-          }),
-        )
-        if (store.index === 0) return { input: "", parts: [] }
-        return store.history.at(store.index)
-      },
+      entries: () => store.history,
       append(item: PromptInfo) {
         const entry = structuredClone(unwrap(item))
         if (isDuplicateEntry(store.history.at(-1), entry)) {
-          setStore("index", 0)
           return
         }
         let trimmed = false
@@ -96,7 +100,6 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
               draft.history = draft.history.slice(-MAX_HISTORY_ENTRIES)
               trimmed = true
             }
-            draft.index = 0
           }),
         )
 

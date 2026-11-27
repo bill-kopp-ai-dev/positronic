@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { isDuplicateEntry, MAX_HISTORY_ENTRIES, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
+import { createHistoryNavigation, isDuplicateEntry, MAX_HISTORY_ENTRIES, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
 
 const entry = (input: string, parts: PromptInfo["parts"] = []): PromptInfo => ({ input, parts })
 
@@ -35,5 +35,35 @@ describe("prompt history", () => {
       { type: "file", mime: "image/png", filename: "b.png", url: "data:image/png;base64,BBB" },
     ])
     expect(isDuplicateEntry(a, b)).toBe(false)
+  })
+
+  for (const mode of ["normal", "shell"] as const) {
+    test(`restores a ${mode} draft, including parts, when it matches history`, () => {
+      const history = [{ ...entry("same"), mode }, entry("older")]
+      const navigation = createHistoryNavigation(() => history)
+      const draft = {
+        prompt: { ...entry("older", [{ type: "file", mime: "image/png", filename: "a.png", url: "data:image/png;base64,AAA" }]), mode },
+        cursor: 0,
+      }
+      expect(navigation.move(-1, draft)).toEqual({ prompt: history[1], cursor: 0 })
+      expect(navigation.move(-1, { prompt: entry("edited"), cursor: 0 })).toEqual({ prompt: history[0], cursor: 0 })
+      expect(navigation.move(-1, draft)).toBeUndefined()
+      expect(navigation.move(1, draft)).toEqual({ prompt: history[1], cursor: 5 })
+      expect(navigation.move(1, draft)).toEqual(draft)
+      expect(navigation.move(1, draft)).toBeUndefined()
+    })
+  }
+
+  test("isolates navigators and resets captured drafts", () => {
+    const history = [entry("previous")]
+    const first = createHistoryNavigation(() => history)
+    const second = createHistoryNavigation(() => history)
+    const draft = { prompt: entry("draft"), cursor: 3 }
+    expect(first.move(-1, draft)?.prompt.input).toBe("previous")
+    expect(second.move(1, draft)).toBeUndefined()
+    first.reset()
+    expect(first.move(1, draft)).toBeUndefined()
+    expect(first.move(-1, draft)?.prompt.input).toBe("previous")
+    expect(first.move(1, draft)).toEqual(draft)
   })
 })

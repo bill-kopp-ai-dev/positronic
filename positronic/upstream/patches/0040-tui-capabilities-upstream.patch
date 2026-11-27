@@ -863,10 +863,10 @@ index 099fa9d83eb71edda0af9907a783233216affdab..e809eda7a2d68d5226485e99f4daae3d
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246d298754d 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..d22efc8c3b51d0e8a691182c4534e020c07b8083 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
-@@ -24,6 +24,7 @@ import { useSDK } from "../../context/sdk"
+@@ -24,15 +24,18 @@ import { useSDK } from "../../context/sdk"
  import { useRoute } from "../../context/route"
  import { useProject } from "../../context/project"
  import { useSync } from "../../context/sync"
@@ -874,9 +874,11 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
  import { useEvent } from "../../context/event"
  import { editorSelectionKey, useEditorContext, type EditorSelection } from "../../context/editor"
  import { normalizePromptContent, openEditor } from "../../editor"
-@@ -32,7 +33,9 @@ import { promptOffsetWidth } from "../../prompt/display"
+ import { useExit } from "../../context/exit"
+ import { promptOffsetWidth } from "../../prompt/display"
  import { createStore, produce, unwrap } from "solid-js/store"
- import { usePromptHistory, type PromptInfo } from "../../prompt/history"
+-import { usePromptHistory, type PromptInfo } from "../../prompt/history"
++import { createHistoryNavigation, usePromptHistory, type PromptInfo } from "../../prompt/history"
  import { computePromptTraits } from "../../prompt/traits"
 -import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
 +import { expandPastedTextPlaceholders, expandTrackedPastedText, pastedTextPart, trackedPastedTextRanges } from "../../prompt/part"
@@ -924,7 +926,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -153,10 +171,12 @@ export function Prompt(props: PromptProps) {
+@@ -153,15 +171,18 @@ export function Prompt(props: PromptProps) {
    const terminalEnvironment = useTuiTerminalEnvironment()
    const clipboard = useClipboard()
    const sdk = useSDK()
@@ -937,7 +939,13 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
    const tuiConfig = useTuiConfig()
    const dialog = useDialog()
    const toast = useToast()
-@@ -209,6 +229,12 @@ export function Prompt(props: PromptProps) {
+   const status = createMemo(() => sync.data.session_status?.[props.sessionID ?? ""] ?? { type: "idle" })
+   const history = usePromptHistory()
++  const historyNavigation = createHistoryNavigation(history.entries)
+   const stash = usePromptStash()
+   const keymap = useOpencodeKeymap()
+   const agentShortcut = useCommandShortcut("agent.cycle")
+@@ -209,6 +230,12 @@ export function Prompt(props: PromptProps) {
    const [auto, setAuto] = createSignal<AutocompleteRef>()
    const workspace = usePromptWorkspace(props.sessionID)
    const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
@@ -950,7 +958,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -241,7 +267,6 @@ export function Prompt(props: PromptProps) {
+@@ -241,7 +268,6 @@ export function Prompt(props: PromptProps) {
      setTimeout(() => {
        // setTimeout is a workaround and needs to be addressed properly
        if (!input || input.isDestroyed) return
@@ -958,7 +966,18 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
        input.gotoBufferEnd()
        renderer.requestRender()
      }, 0)
-@@ -315,7 +340,7 @@ export function Prompt(props: PromptProps) {
+@@ -300,8 +326,9 @@ export function Prompt(props: PromptProps) {
+ 
+   createEffect(
+     on(
+-      () => props.sessionID,
++      () => [props.sessionID, location()?.directory, location()?.workspaceID] as const,
+       () => {
++        historyNavigation.reset()
+         setStore("placeholder", randomIndex(list().length))
+       },
+       { defer: true },
+@@ -315,7 +342,7 @@ export function Prompt(props: PromptProps) {
      const msg = lastUserMessage()
  
      if (sessionID !== syncedSessionID) {
@@ -967,7 +986,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
  
        syncedSessionID = sessionID
  
-@@ -324,10 +349,6 @@ export function Prompt(props: PromptProps) {
+@@ -324,10 +351,6 @@ export function Prompt(props: PromptProps) {
        if (msg.agent && isPrimaryAgent) {
          // Keep command line --agent if specified.
          if (!args.agent) local.agent.set(msg.agent)
@@ -978,7 +997,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
        }
      }
    })
-@@ -439,7 +460,7 @@ export function Prompt(props: PromptProps) {
+@@ -439,7 +462,7 @@ export function Prompt(props: PromptProps) {
            const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
  
            const value = text
@@ -987,7 +1006,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
              renderer,
              value,
              cwd:
-@@ -447,7 +468,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,7 +470,9 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -998,7 +1017,61 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +981,87 @@ export function Prompt(props: PromptProps) {
+@@ -599,6 +624,7 @@ export function Prompt(props: PromptProps) {
+       input.gotoBufferEnd()
+     },
+     reset() {
++      historyNavigation.reset()
+       input.clear()
+       input.extmarks.clear()
+       setStore("prompt", {
+@@ -877,13 +903,16 @@ export function Prompt(props: PromptProps) {
+               return false
+             }
+ 
+-            const item = history.move(-1, input.plainText)
++            const item = historyNavigation.move(-1, {
++              prompt: { ...structuredClone(unwrap(store.prompt)), input: input.plainText, mode: store.mode },
++              cursor: input.cursorOffset,
++            })
+             if (!item) return false
+-            input.setText(item.input)
+-            setStore("prompt", item)
+-            setStore("mode", item.mode ?? "normal")
+-            restoreExtmarksFromParts(item.parts)
+-            input.cursorOffset = 0
++            input.setText(item.prompt.input)
++            setStore("prompt", item.prompt)
++            setStore("mode", item.prompt.mode ?? "normal")
++            restoreExtmarksFromParts(item.prompt.parts)
++            input.cursorOffset = item.cursor
+           },
+         },
+       ],
+@@ -913,13 +942,16 @@ export function Prompt(props: PromptProps) {
+               return false
+             }
+ 
+-            const item = history.move(1, input.plainText)
++            const item = historyNavigation.move(1, {
++              prompt: { ...structuredClone(unwrap(store.prompt)), input: input.plainText, mode: store.mode },
++              cursor: input.cursorOffset,
++            })
+             if (!item) return false
+-            input.setText(item.input)
+-            setStore("prompt", item)
+-            setStore("mode", item.mode ?? "normal")
+-            restoreExtmarksFromParts(item.parts)
+-            input.cursorOffset = input.plainText.length
++            input.setText(item.prompt.input)
++            setStore("prompt", item.prompt)
++            setStore("mode", item.prompt.mode ?? "normal")
++            restoreExtmarksFromParts(item.prompt.parts)
++            input.cursorOffset = item.cursor
+           },
+         },
+       ],
+@@ -958,6 +990,90 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -1006,6 +1079,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
 +    // the colliding legacy server command to the agent.
 +    const slash = store.mode === "normal" ? matchCommandSlash(commandSlashes(), store.prompt.input) : undefined
 +    if (slash) {
++      historyNavigation.reset()
 +      input.extmarks.clear()
 +      input.clear()
 +      setStore("prompt", { input: "", parts: [] })
@@ -1051,6 +1125,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
 +          }
 +          return { message: `Opened ${opened}`, variant: "success" as const }
 +        })()
++        historyNavigation.reset()
 +        input.extmarks.clear()
 +        input.clear()
 +        setStore("prompt", { input: "", parts: [] })
@@ -1073,6 +1148,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
 +        } else {
 +          homeDestination?.clear()
 +        }
++        historyNavigation.reset()
 +        input.extmarks.clear()
 +        input.clear()
 +        setStore("prompt", { input: "", parts: [] })
@@ -1086,7 +1162,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -965,8 +1069,12 @@ export function Prompt(props: PromptProps) {
+@@ -965,8 +1081,12 @@ export function Prompt(props: PromptProps) {
        void exit()
        return true
      }
@@ -1100,7 +1176,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
        void promptModelWarning()
        return false
      }
-@@ -987,76 +1095,126 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1107,126 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
@@ -1275,7 +1351,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1068,17 +1226,15 @@ export function Prompt(props: PromptProps) {
+@@ -1068,17 +1238,15 @@ export function Prompt(props: PromptProps) {
          command: inputText,
        })
        setStore("mode", "normal")
@@ -1298,7 +1374,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,32 +1247,36 @@ export function Prompt(props: PromptProps) {
+@@ -1091,38 +1259,43 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -1360,7 +1436,14 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
        if (editorParts.length > 0) editor.markSelectionSent()
      }
      history.append({
-@@ -1134,10 +1294,13 @@ export function Prompt(props: PromptProps) {
+       ...store.prompt,
+       mode: currentMode,
+     })
++    historyNavigation.reset()
+     input.extmarks.clear()
+     setStore("prompt", {
+       input: "",
+@@ -1134,10 +1307,13 @@ export function Prompt(props: PromptProps) {
      // temporary hack to make sure the message is sent
      if (!props.sessionID) {
        if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
@@ -1375,7 +1458,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
          })
        }, 50)
      }
-@@ -1164,17 +1327,7 @@ export function Prompt(props: PromptProps) {
+@@ -1164,17 +1340,7 @@ export function Prompt(props: PromptProps) {
      setStore(
        produce((draft) => {
          const partIndex = draft.prompt.parts.length
@@ -1394,7 +1477,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
          draft.extmarkToPartIndex.set(extmarkId, partIndex)
        }),
      )
-@@ -1216,7 +1369,6 @@ export function Prompt(props: PromptProps) {
+@@ -1216,7 +1382,6 @@ export function Prompt(props: PromptProps) {
  
      setTimeout(() => {
        if (!input || input.isDestroyed) return
@@ -1402,7 +1485,15 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..2712191d5b9f17398e0af45bb6630246
        renderer.requestRender()
      }, 0)
    }
-@@ -1714,3 +1866,11 @@ export function Prompt(props: PromptProps) {
+@@ -1270,6 +1435,7 @@ export function Prompt(props: PromptProps) {
+   }
+ 
+   function clearPrompt() {
++    historyNavigation.reset()
+     if (store.prompt.input.trim().length >= DRAFT_RETENTION_MIN_CHARS || store.prompt.parts.length > 0) {
+       history.append({
+         ...store.prompt,
+@@ -1714,3 +1880,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -4279,6 +4370,79 @@ index 4130ac9be7ce7f7568f82c33835c7fbebd4cd488..41a36bfe0ab62ffae36439c78250b9f1
      },
    }
  }
+diff --git c/packages/tui/src/prompt/history.tsx i/packages/tui/src/prompt/history.tsx
+index e795d11da48bd767705391db8bb93f08cbc780b0..22dcd6e3c310503bd6c167ac7cbb809d6e326ab8 100644
+--- c/packages/tui/src/prompt/history.tsx
++++ i/packages/tui/src/prompt/history.tsx
+@@ -46,6 +46,27 @@ export function isDuplicateEntry(previous: PromptInfo | undefined, next: PromptI
+   return JSON.stringify(previous) === JSON.stringify(next)
+ }
+ 
++export function createHistoryNavigation(entries: () => readonly PromptInfo[]) {
++  let index = 0
++  let draft: { prompt: PromptInfo; cursor: number } | undefined
++  return {
++    reset() {
++      index = 0
++      draft = undefined
++    },
++    move(direction: 1 | -1, current: { prompt: PromptInfo; cursor: number }) {
++      const next = index + direction
++      if (next > 0 || -next > entries().length) return undefined
++      if (index === 0) draft = structuredClone(current)
++      index = next
++      if (index === 0) return draft
++      const prompt = entries().at(index)
++      if (!prompt) return undefined
++      return { prompt: structuredClone(unwrap(prompt)), cursor: direction < 0 ? 0 : prompt.input.length }
++    },
++  }
++}
++
+ export const { use: usePromptHistory, provider: PromptHistoryProvider } = createSimpleContext({
+   name: "PromptHistory",
+   init: () => {
+@@ -61,31 +82,14 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
+     })
+ 
+     const [store, setStore] = createStore({
+-      index: 0,
+       history: [] as PromptInfo[],
+     })
+ 
+     return {
+-      move(direction: 1 | -1, input: string) {
+-        if (!store.history.length) return undefined
+-        const current = store.history.at(store.index)
+-        if (!current) return undefined
+-        if (current.input !== input && input.length) return
+-        setStore(
+-          produce((draft) => {
+-            const next = store.index + direction
+-            if (Math.abs(next) > store.history.length) return
+-            if (next > 0) return
+-            draft.index = next
+-          }),
+-        )
+-        if (store.index === 0) return { input: "", parts: [] }
+-        return store.history.at(store.index)
+-      },
++      entries: () => store.history,
+       append(item: PromptInfo) {
+         const entry = structuredClone(unwrap(item))
+         if (isDuplicateEntry(store.history.at(-1), entry)) {
+-          setStore("index", 0)
+           return
+         }
+         let trimmed = false
+@@ -96,7 +100,6 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
+               draft.history = draft.history.slice(-MAX_HISTORY_ENTRIES)
+               trimmed = true
+             }
+-            draft.index = 0
+           }),
+         )
+ 
 diff --git c/packages/tui/src/prompt/part.ts i/packages/tui/src/prompt/part.ts
 index 0027b9aaed778d46aa34b77a20c096299289534e..180bb490a51664a7f8f057c9b284cf3f5224b24c 100644
 --- c/packages/tui/src/prompt/part.ts
@@ -6669,6 +6833,52 @@ index d1cf3c7dfc2af1c548598bd6c9fc8bdf6f6a3c04..267b8b85a05e72a4a701356c3b9b9371
      if (url.pathname === "/provider") return json({ all: [], default: {}, connected: [] })
      if (url.pathname === "/session") return json([])
      if (url.pathname === "/vcs") return json({ branch: "main" })
+diff --git c/packages/tui/test/prompt/history.test.ts i/packages/tui/test/prompt/history.test.ts
+index ebd3660d405570dfb052cb6871a8d9cb959a0156..fa6ba13de09b5e96ae0769fb76201f0e5df2fe26 100644
+--- c/packages/tui/test/prompt/history.test.ts
++++ i/packages/tui/test/prompt/history.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test"
+-import { isDuplicateEntry, MAX_HISTORY_ENTRIES, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
++import { createHistoryNavigation, isDuplicateEntry, MAX_HISTORY_ENTRIES, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
+ 
+ const entry = (input: string, parts: PromptInfo["parts"] = []): PromptInfo => ({ input, parts })
+ 
+@@ -36,4 +36,34 @@ describe("prompt history", () => {
+     ])
+     expect(isDuplicateEntry(a, b)).toBe(false)
+   })
++
++  for (const mode of ["normal", "shell"] as const) {
++    test(`restores a ${mode} draft, including parts, when it matches history`, () => {
++      const history = [{ ...entry("same"), mode }, entry("older")]
++      const navigation = createHistoryNavigation(() => history)
++      const draft = {
++        prompt: { ...entry("older", [{ type: "file", mime: "image/png", filename: "a.png", url: "data:image/png;base64,AAA" }]), mode },
++        cursor: 0,
++      }
++      expect(navigation.move(-1, draft)).toEqual({ prompt: history[1], cursor: 0 })
++      expect(navigation.move(-1, { prompt: entry("edited"), cursor: 0 })).toEqual({ prompt: history[0], cursor: 0 })
++      expect(navigation.move(-1, draft)).toBeUndefined()
++      expect(navigation.move(1, draft)).toEqual({ prompt: history[1], cursor: 5 })
++      expect(navigation.move(1, draft)).toEqual(draft)
++      expect(navigation.move(1, draft)).toBeUndefined()
++    })
++  }
++
++  test("isolates navigators and resets captured drafts", () => {
++    const history = [entry("previous")]
++    const first = createHistoryNavigation(() => history)
++    const second = createHistoryNavigation(() => history)
++    const draft = { prompt: entry("draft"), cursor: 3 }
++    expect(first.move(-1, draft)?.prompt.input).toBe("previous")
++    expect(second.move(1, draft)).toBeUndefined()
++    first.reset()
++    expect(first.move(1, draft)).toBeUndefined()
++    expect(first.move(-1, draft)?.prompt.input).toBe("previous")
++    expect(first.move(1, draft)).toEqual(draft)
++  })
+ })
 diff --git c/packages/tui/test/prompt/part.test.ts i/packages/tui/test/prompt/part.test.ts
 index 2d5605ac0c49a7772566f825cbd81e1cf97f0e2e..90dbf0dd514bdd517cb3e8ae19c00f28d78f2f02 100644
 --- c/packages/tui/test/prompt/part.test.ts

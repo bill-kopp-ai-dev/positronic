@@ -215,3 +215,13 @@ existe no compositor. Apagar ou editar o marcador remove o conteúdo do prompt.
 Mensagens históricas sem `time.completed` são renderizadas como Markdown quando
 o status da sessão é `idle`; estado desconhecido ou ocupado preserva a proteção
 de streaming em texto simples.
+
+## Adendo — rascunho e navegação do histórico
+
+O JSONL de histórico continua compartilhado; cada compositor mantém sua
+própria posição e captura texto, partes, cursor e modo ao entrar no histórico.
+Voltar à posição mais recente restaura a captura, mesmo quando seu texto é
+idêntico ao de uma entrada. Edições de uma entrada recuperada não alteram o
+histórico nem substituem o rascunho capturado ao navegar novamente. Envio,
+limpeza e troca de sessão ou Location reiniciam a navegação. O Plano 21 registra
+as verificações e seus limites.
