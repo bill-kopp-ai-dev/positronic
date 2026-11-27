@@ -202,12 +202,25 @@ os fixtures do renderer.
 
 ## Fase 9 — Verificação e recuperação
 
-- [ ] Consolidar os resultados dos testes focados e do `bun typecheck` executados em `packages/tui` com Bun `1.4.2` a cada fase. Reusar as regressões de colagem, histórico, preparação de prompt, diálogos, escopo da sessão, streaming, catálogo por Location, tema e plugins.
-- [ ] Exercitar troca de projeto, respostas atrasadas, filho e neto quando o vínculo existir e duas TUIs tentando responder ao mesmo pedido. Verificar foco, seleção e comportamento de rolagem em terminal estreito e largo. Aplicar o [procedimento de instalação e verificação da TUI nativa](../../../AGENTS.md#native-release-build-and-installation) quando a release instalada fizer parte do escopo.
-- [ ] Aplicar os [contratos de procedência e geração de cliente](README.md#contratos-e-verificações-em-comum) aos deltas correspondentes.
+- [x] Consolidar os resultados dos testes focados e do `bun typecheck` executados em `packages/tui` com Bun `1.4.2` a cada fase. Reusar as regressões de colagem, histórico, preparação de prompt, diálogos, escopo da sessão, streaming, catálogo por Location, tema e plugins.
+- [x] Exercitar troca de projeto, respostas atrasadas, filho e neto quando o vínculo existir e duas TUIs tentando responder ao mesmo pedido. Verificar foco, seleção e comportamento de rolagem em terminal estreito e largo. Aplicar o [procedimento de instalação e verificação da TUI nativa](../../../AGENTS.md#native-release-build-and-installation) quando a release instalada fizer parte do escopo.
+- [x] Aplicar os [contratos de procedência e geração de cliente](README.md#contratos-e-verificações-em-comum) aos deltas correspondentes.
+
+Execução final sobre `760135786`, com Bun 1.4.2 em `packages/tui`:
+
+- `bun test --timeout 30000`: 877 passaram, 1 foi pulado e 0 falharam; 878 testes, 93 snapshots e 3710 expectativas. O skip é `DiffViewerFileTree > renders sorted hierarchical file rows`, que depende do backend opcional do renderer. A suíte emite avisos não fatais de KV ausente no HOME de teste.
+- A rodada consolidou colagem/undo e menções, histórico e admissão, diálogo e envio ocupado, permissões raiz/filha, hidratação atrasada e resposta concorrente de outra TUI, troca de projeto/Location, catálogo de modelos, streaming, caracteres largos, rolagem sticky, foco/seleção, temas e plugins Positronic. As fixtures responsivas cobrem terminais estreitos e largos; `routes/session-submit-scroll` cobre a âncora acima do fim e o seguimento no fim.
+- A fixture de ciclo de vida passou a responder explicitamente `/permission` legado e `/api/session/:id/permission` V2, refletindo as leituras de recuperação que a rota agora faz durante `app.exit`.
+- `bun typecheck`, `python3 positronic/scripts/positronic-fork.py verify` (28 patches) e `bun run check:arch` passaram. Não houve geração de cliente neste lote porque nenhum contrato Protocol/Server/HttpApi foi alterado. A instalação de release nativa não foi executada: a Fase 9 qualifica o checkout e não inclui cutover de uma release instalada.
+- Limites: não foi feita uma prova interativa contra dois processos TUI reais nem um rollback de release instalada; a concorrência é coberta pela fixture de refresh atrasado e pelos testes de lifecycle, e a recuperação de release permanece no procedimento operacional da AGENTS.md.
 
 ## Registro de execução
 
-Pendente. Registrar por lote a origem, defaults, cenários verificados e limites. Reusar os 40 testes registrados na avaliação comparativa como evidência dos fluxos cobertos na base anterior e revalidar o que a migração ou o porte afetarem. Acompanhar os [planos complementares da TUI no índice](README.md#planos-da-tui).
+Concluído. As fases 1–9 foram executadas na branch `main`, com evidência por
+lote nos registros acima e nos commits correspondentes. Os 40 testes da
+avaliação comparativa continuam sendo referência histórica; a suíte final do
+checkout revalidou os fluxos afetados pela migração e pelo porte. Os limites
+operacionais permanecem explícitos e não qualificam uma release instalada nem
+uma prova multi-processo fora das fixtures.
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.

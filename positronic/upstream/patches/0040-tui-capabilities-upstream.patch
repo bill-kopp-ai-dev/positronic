@@ -7652,17 +7652,20 @@ index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..3372fda446d4523a7150b5152ec7183c
 +  await rm(dir, { recursive: true, force: true })
 +})
 diff --git c/packages/tui/test/fixture/tui-sdk.ts i/packages/tui/test/fixture/tui-sdk.ts
-index d1cf3c7dfc2af1c548598bd6c9fc8bdf6f6a3c04..267b8b85a05e72a4a701356c3b9b937153ef923b 100644
+index d1cf3c7dfc2af1c548598bd6c9fc8bdf6f6a3c04..13bb71bb7568e61b4d61cd960504601dbb9fc77d 100644
 --- c/packages/tui/test/fixture/tui-sdk.ts
 +++ i/packages/tui/test/fixture/tui-sdk.ts
-@@ -100,6 +100,7 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof
+@@ -100,7 +100,10 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof
      if (url.pathname === "/project/current") return json({ id: "proj_test" })
      if (url.pathname === "/api/reference")
        return json({ location: { directory, project: { id: "proj_test", directory } }, data: [] })
 +    if (/^\/api\/session\/[^/]+\/message$/.test(url.pathname)) return json({ data: [] })
++    if (/^\/api\/session\/[^/]+\/permission$/.test(url.pathname)) return json({ data: [] })
      if (url.pathname === "/provider") return json({ all: [], default: {}, connected: [] })
++    if (url.pathname === "/permission") return json([])
      if (url.pathname === "/session") return json([])
      if (url.pathname === "/vcs") return json({ branch: "main" })
+     throw new Error(`unexpected request: ${url.pathname}`)
 diff --git c/packages/tui/test/prompt/history.test.ts i/packages/tui/test/prompt/history.test.ts
 index ebd3660d405570dfb052cb6871a8d9cb959a0156..fa6ba13de09b5e96ae0769fb76201f0e5df2fe26 100644
 --- c/packages/tui/test/prompt/history.test.ts
