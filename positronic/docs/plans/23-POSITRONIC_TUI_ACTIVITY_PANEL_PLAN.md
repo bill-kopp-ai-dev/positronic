@@ -13,17 +13,46 @@
 | Shell da sessão | O Plano 17 fornece `shell_job` e `shell_job_cancel` ao modelo V2 da sessão dona, usando job ID e Location. Falta operação de observação para a TUI. Projetar leitura autorizada a partir do recibo e qualificar o cancelamento pelo mesmo dono antes de expor a ação. [Plano 17](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md#fase-5--consulta-cancelamento-e-entrega-à-sessão) · [Ferramentas](../../../packages/core/src/tool/bash.ts) |
 | Subagentes V2 | `SessionDelegation` e `task_wait` dão ao pai vínculo, recibo e resultado durável. Uma relação `parentID` permite navegação quando autorizada. A consulta de estado e o cancelamento da delegação geral ainda precisam de operação para o cliente e prova pela composição de `opencode serve`. A delegação emitida por agenda remete ao run dono. [Plano 19](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md#registro-de-execução) · [Serviço de delegação](../../../packages/core/src/session/delegation.ts) |
 
-## Implementação
+## Implementação por fases
 
-1. Prototipar o painel em fixture e ligar as leituras de agenda e goal que já têm consumidores. Mostrar o escopo de sessão ou projeto e distinguir lista vazia, fonte indisponível e estado desatualizado. Usar consultas limitadas no servidor, com autorização e Location verificadas. Evitar consultar o histórico de todas as agendas para abrir um painel de sessão.
-2. Apresentar admissão, promoção, execução e desfecho conforme a evidência de cada fonte. Evitar contar uma ocorrência, sua entrada e sua filha como trabalhos independentes. Correlacionar pelos IDs de origem e manter os links para os detalhes. Mostrar separadamente o estado do run, do processo ou da delegação quando puderem divergir. Um retorno de ferramenta, sessão ociosa ou cancelamento solicitado pode coexistir com trabalho pendente. Expor apenas os campos e recortes necessários ao operador. Abrir o painel e seus detalhes é uma operação de leitura.
-3. Habilitar ações por fonte após verificar a operação e reler o estado pela identidade original. A rota de cancelamento de agenda atual pode devolver `delegation cancelled` mesmo após ignorar uma falha de `SessionDelegation.cancel`. Corrigir e qualificar esse contrato no produtor antes de ligar o botão para uma filha da agenda. Usar o estado confirmado do run e da delegação para mostrar o desfecho, inclusive após resposta perdida. Para shell fixo, conservar a regra de fechamento do slot do Plano 18. [Handler de cancelamento](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+Preparar as fixtures durante o Plano 21. A primeira entrega cobre agenda e goal em leitura. Qualificar as demais fontes e ações individualmente com o servidor.
 
-## Verificação e recuperação
+### Fase 1 — Protótipo e leitura de agenda e goal
 
-- Demonstrar cada fonte pelo consumidor de produto contra `opencode serve`. Exercitar reconexão e resposta atrasada após troca de sessão ou projeto, falha de leitura, ausência de histórico suficiente, autorização em outro escopo e duas TUIs cancelando o mesmo item quando houver ação. Verificar que abrir, fechar e reconectar o painel preservam entradas, processos, contabilidade e slots, sem disparar revisão, promoção, wake ou spawn.
-- Rodar testes focados e `bun typecheck` nos packages afetados com Bun `1.4.2`. Registrar mudanças de contrato no plano que possui a fonte e aplicar a [geração de cliente correspondente](README.md#contratos-e-verificações-em-comum).
+- [ ] Prototipar o painel em fixture e ligar as leituras de agenda e goal que já têm consumidores. Mostrar o escopo de sessão ou projeto e distinguir lista vazia, fonte indisponível e estado desatualizado. Usar consultas limitadas no servidor, com autorização e Location verificadas. Evitar consultar o histórico de todas as agendas para abrir um painel de sessão.
+
+**Critérios de conclusão**
+
+- [ ] Preparar fixtures de lista vazia, erro de fonte e estado desatualizado, com navegação de teclado e indicação de escopo.
+- [ ] Qualificar a leitura de agenda e goal pelo servidor e usar o atalho para o Workshop enquanto faltar consulta de runs por sessão.
+
+### Fase 2 — Correlação e integração das fontes
+
+- [ ] Apresentar admissão, promoção, execução e desfecho conforme a evidência de cada fonte. Evitar contar uma ocorrência, sua entrada e sua filha como trabalhos independentes. Correlacionar pelos IDs de origem e manter os links para os detalhes. Mostrar separadamente o estado do run, do processo ou da delegação quando puderem divergir. Um retorno de ferramenta, sessão ociosa ou cancelamento solicitado pode coexistir com trabalho pendente. Expor apenas os campos e recortes necessários ao operador. Abrir o painel e seus detalhes é uma operação de leitura.
+
+**Critérios de conclusão**
+
+- [ ] Exercitar a identidade da ocorrência e de sua filha com estados divergentes e conferir a navegação autorizada para cada destino.
+- [ ] Qualificar a reconstrução do inbox após abertura tardia e reconexão. Integrar a consulta limitada se os eventos forem insuficientes.
+- [ ] Qualificar a leitura autorizada do shell pelo recibo e da delegação geral pelo vínculo e pela Location antes de habilitar cada fonte.
+
+### Fase 3 — Ações por fonte e confirmação de desfecho
+
+- [ ] Habilitar ações por fonte após verificar a operação e reler o estado pela identidade original. A rota de cancelamento de agenda atual pode devolver `delegation cancelled` mesmo após ignorar uma falha de `SessionDelegation.cancel`. Corrigir e qualificar esse contrato no produtor antes de ligar o botão para uma filha da agenda. Usar o estado confirmado do run e da delegação para mostrar o desfecho, inclusive após resposta perdida. Para shell fixo, conservar a regra de fechamento do slot do Plano 18. [Handler de cancelamento](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+
+**Critérios de conclusão**
+
+- [ ] Exercitar o cancelamento de shell fixo pela agenda e confirmar o fechamento do slot conforme o Plano 18.
+- [ ] Qualificar cancelamento de shell de sessão e de delegação geral na respectiva operação do servidor antes de expor cada ação.
+- [ ] Exercitar falha de cancelamento de filha da agenda e perda de resposta, confirmando o desfecho pela identidade original.
+
+## Fase 4 — Verificação e recuperação
+
+- [ ] Demonstrar cada fonte pelo consumidor de produto contra `opencode serve`. Exercitar reconexão e resposta atrasada após troca de sessão ou projeto, falha de leitura, ausência de histórico suficiente, autorização em outro escopo e duas TUIs cancelando o mesmo item quando houver ação. Verificar que abrir, fechar e reconectar o painel preservam entradas, processos, contabilidade e slots, sem disparar revisão, promoção, wake ou spawn.
+- [ ] Rodar testes focados e `bun typecheck` nos packages afetados com Bun `1.4.2`. Registrar mudanças de contrato no plano que possui a fonte e aplicar a [geração de cliente correspondente](README.md#contratos-e-verificações-em-comum).
 
 ## Registro de execução
 
 Pendente. Registrar por fonte a interface efetivamente usada, estados expostos, ações suportadas e evidência de fixture e servidor. O fechamento de um plano produtor, por si só, deixa a integração da TUI por verificar.
+
+Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.

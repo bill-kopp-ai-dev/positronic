@@ -6,18 +6,47 @@
 
 A migração pode começar independentemente da qualificação pendente dos Planos 15–19. Sua base qualificada serve ao compositor e à rolagem do Plano 20 e à integração visual dos pilotos 22–24. Fixar a comparação entre `0.4.5` e `0.9.9` no mesmo checkout e no mesmo servidor de fixture. Os resultados de agenda, goal, delegação e shell nos planos produtores continuam sendo a referência para as operações do servidor. Preservar a base OpenCode, a identidade Effect, Bun 1.4.2 e os contratos de sessão e dados do operador. [Ordem e dependências](README.md#ordem-de-execução-e-integração)
 
-## Implementação
+## Implementação por fases
 
-1. Em checkout isolado, confirmar Bun `1.4.2` e conferir os peers publicados para `0.9.9`. O catálogo fixa Solid em `1.9.10` com patch local. Se o peer da versão exigir `^1.9.12`, alinhar o pin e decidir sobre o patch antes de resolver o lockfile. Conferir os dois comportamentos do patch separadamente, a primeira computação durante transição e o descarte reentrante de owners e cleanups. Verificar os consumidores do Solid no catálogo compartilhado. [Catálogo](../../../package.json) · [Patch local do Solid](../../../patches/solid-js@1.9.10.patch) · [Requisitos documentados](https://opentui.com/docs/getting-started/runtime-support/#package-requirements)
-2. Rodar `bun run upgrade-opentui 0.9.9` para alinhar `@opentui/core`, `@opentui/keymap` e `@opentui/solid`. O script chama `bun install` e ajusta referências antigas do spinner no lockfile. Conferir a resolução única, compatibilidade real de `opentui-spinner`, os peers de `@opencode-ai/plugin` e a instalação congelada numa árvore limpa. [Script de atualização](../../../script/upgrade-opentui.ts) · [Manifest do plugin](../../../packages/plugin/package.json)
-3. Adaptar as chamadas afetadas do renderer, editor, keymap, ScrollBox e plugins. Remover `internalBlockMode` do streaming e do Agent Harness. Portar `renderNode` para `renderBlock` no Journal e no Agent Harness, verificando blocos nativos, seleção e estilo de links. Conferir `RenderContext`, slots e carregamento de plugins do Positronic. [Mudanças no Markdown](https://opentui.com/docs/releases/0.9.0/#breaking-changes) · [Streaming](../../../packages/tui/src/routes/session/streaming-part.tsx) · [Journal](../../../packages/tui/src/feature-plugins/positronic/journal/reading.tsx) · [Agent Harness](../../../packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx) · [ADR 0040](../decisions/0040-tui-capabilities.md)
+Usar a mesma fixture na comparação e liberar a base para os planos consumidores após a qualificação da candidata.
 
-## Verificação e recuperação
+### Fase 1 — Baseline e compatibilidade do Solid
 
-- Rodar testes e `bun typecheck` nos packages afetados a partir de seus diretórios. Reusar fixtures de colagem, histórico, carregamento e streaming V2, permissões, tema e plugins. Conferir as leituras do Schedule Workshop e do Goal Workshop com os contratos já entregues e exercitar teclado, mouse, seleção, caracteres largos, rolagem, listas em streaming, Journal e Agent Harness. Comparar falhas de servidor com a mesma fixture na base anterior para atribuir regressões ao delta correto. [Workshop de agenda](../../../packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx) · [Workshop de goal](../../../packages/tui/test/feature-plugins/positronic/goals-render.test.tsx)
-- Compilar uma candidata nativa de fontes limpas com o script do produto em diretório novo e abrir o executável gerado com HOME e servidor de fixture, fora da árvore de dependências. Confirmar resolução de `libopentui.so`, worker e assets de Tree-sitter no executável, inclusive com o diretório temporário do launcher. Verificar o caminho de empacotamento OCI se o delta afetar o executável ou seus assets compartilhados com a imagem. Registrar revisão, lockfile, artefato, ambiente e resultado. Tratar incompatibilidades de contrato nas ADRs aplicáveis. [Build do executável](../../../packages/opencode/script/build.ts) · [Build nativa](../../scripts/positronic-native-build.py) · [Dockerfile](../../Dockerfile)
-- Aplicar as verificações de [procedência e arquitetura](README.md#contratos-e-verificações-em-comum) ao delta. Quando a instalação estiver no escopo, verificar a TUI reaberta e a recuperação pela release anterior segundo o [procedimento nativo](../../../AGENTS.md#native-release-build-and-installation).
+- [ ] Em checkout isolado, confirmar Bun `1.4.2` e conferir os peers publicados para `0.9.9`. O catálogo fixa Solid em `1.9.10` com patch local. Se o peer da versão exigir `^1.9.12`, alinhar o pin e decidir sobre o patch antes de resolver o lockfile. Conferir os dois comportamentos do patch separadamente, a primeira computação durante transição e o descarte reentrante de owners e cleanups. Verificar os consumidores do Solid no catálogo compartilhado. [Catálogo](../../../package.json) · [Patch local do Solid](../../../patches/solid-js@1.9.10.patch) · [Requisitos documentados](https://opentui.com/docs/getting-started/runtime-support/#package-requirements)
+
+**Critérios de conclusão**
+
+- [ ] Registrar a revisão, o cenário de fixture e os resultados na base 0.4.5 antes de comparar com a candidata.
+- [ ] Registrar a decisão sobre o patch a partir dos dois comportamentos exercitados e do efeito sobre os consumidores.
+
+### Fase 2 — Dependências e lockfile
+
+- [ ] Rodar `bun run upgrade-opentui 0.9.9` para alinhar `@opentui/core`, `@opentui/keymap` e `@opentui/solid`. O script chama `bun install` e ajusta referências antigas do spinner no lockfile. Conferir a resolução única, compatibilidade real de `opentui-spinner`, os peers de `@opencode-ai/plugin` e a instalação congelada numa árvore limpa. [Script de atualização](../../../script/upgrade-opentui.ts) · [Manifest do plugin](../../../packages/plugin/package.json)
+
+**Critérios de conclusão**
+
+- [ ] Conferir o diff de manifesto e lockfile e registrar os resultados da instalação congelada, da resolução dos peers e do teste do spinner.
+
+### Fase 3 — Adaptação da TUI e dos plugins
+
+- [ ] Adaptar as chamadas afetadas do renderer, editor, keymap, ScrollBox e plugins. Remover `internalBlockMode` do streaming e do Agent Harness. Portar `renderNode` para `renderBlock` no Journal e no Agent Harness, verificando blocos nativos, seleção e estilo de links. Conferir `RenderContext`, slots e carregamento de plugins do Positronic. [Mudanças no Markdown](https://opentui.com/docs/releases/0.9.0/#breaking-changes) · [Streaming](../../../packages/tui/src/routes/session/streaming-part.tsx) · [Journal](../../../packages/tui/src/feature-plugins/positronic/journal/reading.tsx) · [Agent Harness](../../../packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx) · [ADR 0040](../decisions/0040-tui-capabilities.md)
+
+**Critérios de conclusão**
+
+- [ ] Verificar listas Markdown durante streaming, seleção e links também no Journal e Agent Harness, com os slots e plugins ativos.
+
+## Fase 4 — Paridade no checkout
+
+- [ ] Rodar testes e `bun typecheck` nos packages afetados a partir de seus diretórios. Reusar fixtures de colagem, histórico, carregamento e streaming V2, permissões, tema e plugins. Conferir as leituras do Schedule Workshop e do Goal Workshop com os contratos já entregues e exercitar teclado, mouse, seleção, caracteres largos, rolagem, listas em streaming, Journal e Agent Harness. Comparar falhas de servidor com a mesma fixture na base anterior para atribuir regressões ao delta correto. [Workshop de agenda](../../../packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx) · [Workshop de goal](../../../packages/tui/test/feature-plugins/positronic/goals-render.test.tsx)
+
+## Fase 5 — Qualificação da candidata e recuperação
+
+- [ ] Compilar uma candidata nativa de fontes limpas com o script do produto em diretório novo e abrir o executável gerado com HOME e servidor de fixture, fora da árvore de dependências. Confirmar resolução de `libopentui.so`, worker e assets de Tree-sitter no executável, inclusive com o diretório temporário do launcher. Verificar o caminho de empacotamento OCI se o delta afetar o executável ou seus assets compartilhados com a imagem.
+- [ ] Registrar revisão, lockfile, artefato, ambiente e resultado. Tratar incompatibilidades de contrato nas ADRs aplicáveis. [Build do executável](../../../packages/opencode/script/build.ts) · [Build nativa](../../scripts/positronic-native-build.py) · [Dockerfile](../../Dockerfile)
+- [ ] Aplicar as verificações de [procedência e arquitetura](README.md#contratos-e-verificações-em-comum) ao delta. Quando a instalação estiver no escopo, verificar a TUI reaberta e a recuperação pela release anterior segundo o [procedimento nativo](../../../AGENTS.md#native-release-build-and-installation).
 
 ## Registro de execução
 
 Decisão de planejamento: OpenTUI `0.9.9` é o alvo. Registrar a versão resolvida de Solid, a disposição do patch, as adaptações, os resultados de paridade e os limites do ensaio. Implementação e qualificação pendentes.
+
+Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.
