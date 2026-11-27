@@ -1,6 +1,6 @@
 # Plano 24 — Abas de sessão da TUI
 
-**Planejado.** Pilotar uma barra optante com referências leves por projeto e workspace, mantidas em memória por instância da TUI. Usar a base do Plano 20 e a mesma validação de destino do Plano 21. Navegar com os metadados existentes. Reservar os indicadores de atividade por fonte para as interfaces qualificadas no Plano 23 e a política de leitura para uma entrega posterior. [Controlador upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/context/session-tabs.tsx) · [ADR 0049](../decisions/0049-tui-project-indicator.md)
+**Em execução.** Pilotar uma barra optante com referências leves por projeto e workspace, mantidas em memória por instância da TUI. Usar a base do Plano 20 e a mesma validação de destino do Plano 21. Navegar com os metadados existentes. Reservar os indicadores de atividade por fonte para as interfaces qualificadas no Plano 23 e a política de leitura para uma entrega posterior. [Controlador upstream](https://github.com/anomalyco/opencode/blob/6f0514052a3c859894ad01bb14cc14dda1e44b96/packages/tui/src/context/session-tabs.tsx) · [ADR 0049](../decisions/0049-tui-project-indicator.md)
 
 ## Implementação por fases
 
@@ -8,11 +8,72 @@ Medir sobre a base do Plano 20 e integrar navegação, compositor e permissões 
 
 ### Fase 1 — Baseline de hidratação e retenção
 
-- [ ] Medir o sync atual ao alternar entre sessões. A primeira hidratação tem janela de até 30 mensagens e a página anterior substitui seu conteúdo. A janela corrente, partes, diffs, cursores e `fullSyncedSessions` têm vida além do componente da rota. O cliente também tem um cache V2 em `DataProvider` e um feed de eventos compartilhado. Medir a retenção que já existe e a que o piloto acrescenta. [Sync](../../../packages/tui/src/context/sync.tsx) · [DataProvider](../../../packages/tui/src/context/data.tsx) · [Conexão do SDK](../../../packages/tui/src/context/sdk.tsx)
+- [x] Medir o sync atual ao alternar entre sessões. A primeira hidratação tem janela de até 30 mensagens e a página anterior substitui seu conteúdo. A janela corrente, partes, diffs, cursores e `fullSyncedSessions` têm vida além do componente da rota. O cliente também tem um cache V2 em `DataProvider` e um feed de eventos compartilhado. Medir a retenção que já existe e a que o piloto acrescenta. [Sync](../../../packages/tui/src/context/sync.tsx) · [DataProvider](../../../packages/tui/src/context/data.tsx) · [Conexão do SDK](../../../packages/tui/src/context/sdk.tsx)
 
 **Critérios de conclusão**
 
-- [ ] Registrar as medições sem a preferência, incluindo janela paginada, cache V2 e feed compartilhado.
+- [x] Registrar as medições sem a preferência, incluindo janela paginada, cache V2 e feed compartilhado.
+
+**Baseline sem abas.** Medida no checkout `8242cd87b1429ad22795b6525073ce497bb22686`
+sobre a base OpenTUI 0.9.9 do Plano 20, com Bun 1.4.2, Linux x86-64,
+`testRender` e diretórios XDG descartáveis. O [cenário do Plano 22](../../../packages/tui/test/fixture/plan22-window-baseline.test.tsx)
+forneceu duas sessões com 64 mensagens mistas cada (32 legadas e 32 V2).
+Uma sonda temporária montou os providers reais de SDK, Sync, Data e Route,
+com respostas HTTP simuladas e um componente de rota leve, desmontado a cada
+troca. Foram três execuções em processos novos. Os tempos cobrem navegação
+da sonda e chamadas de sync em memória. A projeção medida serializa as
+mensagens e suas partes por sessão em UTF-8. Esses bytes medem conteúdo
+retido, sem representar heap, RSS, servidor ou latência da instalação.
+
+| Passo | Pedidos de sync | Tempo (ms) | Mensagens por sessão A / B / C | Entradas de partes | Projeção (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Abrir A | 4 | 5,01–5,06 | 30 / 0 / 0 | 30 | 17.799 |
+| Paginar A | 2 | 1,16–1,23 | 30 / 0 / 0 | 30 | 18.034 |
+| Trocar para B | 4 | 1,88–2,05 | 30 / 30 / 0 | 60 | 35.832 |
+| Receber eventos em A e C com B em foco | 0 | — | 30 / 30 / 1 | 61 | 36.101 |
+| Voltar a A | 0 | 0,74–1,01 | 30 / 30 / 1 | 61 | 36.101 |
+| Paginar A até o fim | 2 | 0,67–0,68 | 4 / 30 / 1 | 35 | 20.512 |
+| Voltar à home | 0 | — | 4 / 30 / 1 | 35 | 20.512 |
+
+- A hidratação faz GET da sessão, dois GET de mensagens com limite 15 por
+  fonte e GET da lista de tarefas da sessão (`/todo`). A primeira paginação
+  troca a faixa 1034–1063 por 1004–1033 e remove as entradas de partes da
+  página substituída. Enquanto B está em foco, um prompt em A entra na
+  janela paginada e desloca a mensagem mais antiga. Ao voltar, a marca
+  `fullSyncedSessions` evita reidratação e os dois cursores ainda permitem
+  obter as quatro mensagens finais. Os diffs carregados sob demanda (um
+  GET por sessão, medido à parte) mantiveram uma entrada por sessão, 195
+  bytes serializados ao voltar à home.
+- O cache V2 do `DataProvider` conservou dois registros de sessão após
+  refresh de metadados e histórico de modelo (dois GET por sessão, medidos
+  à parte). As páginas V2 do sync preenchiam a projeção reconciliada. As
+  listas V2 do `DataProvider` ficaram vazias até o feed entregar um
+  `session.next.prompted` para A desfocada e outro para C, nunca aberta.
+  Os dois caches receberam os eventos. A lista V2 reteve uma mensagem de
+  cada sessão depois do retorno à home (270 bytes serializados em conjunto).
+  O limite de 30 pertence à projeção de sync. O redutor de mensagens do
+  `DataProvider` não aplica esse limite.
+- Houve uma assinatura no `SDKProvider` durante todo o roteiro, sem nova
+  assinatura nas três montagens de sessão ou no retorno à home. A fonte
+  injetada entregou os eventos aos dois providers, inclusive para C. Na
+  destruição do renderizador, a sonda da fonte injetada não observou a
+  chamada de cancelamento. Esse resultado se limita ao caminho
+  `EventSource` da fixture. O SSE de rede, o encerramento do transporte
+  e a reconexão ficam fora desta medição.
+- Os pedidos da tabela medem `sync.session.sync` e `previous`. Na TUI
+  completa, a rota também consulta os metadados legados ao entrar, inclusive
+  em retorno a uma sessão já hidratada. A lista de sessões, mudanças de
+  workspace e o carregamento do compositor também podem gerar pedidos.
+  [Entrada da rota](../../../packages/tui/src/routes/session/index.tsx) ·
+  [Metadados V2 do compositor](../../../packages/tui/src/context/local.tsx)
+
+Os 17 testes focados passaram, incluindo a sonda e os testes versionados
+`plan22-window-baseline`, `data.test.tsx` e `sdk-request.test.tsx`. As
+duas repetições adicionais da sonda também passaram. O custo incremental
+medido para a preferência nesta fase é zero, pois o piloto ainda não
+existe. Para as fases 2–3, contabilizar referências e rascunhos retidos por
+aba e repetir o roteiro sobre os caches já existentes. A comparação
+integrada de pedidos, latência e memória de TUI e servidor fica na fase 5.
 
 ### Fase 2 — Barra optante e rota em foco
 
@@ -47,6 +108,6 @@ Medir sobre a base do Plano 20 e integrar navegação, compositor e permissões 
 
 ## Registro de execução
 
-Pendente. Registrar origem, preferência, baseline, retenção e comportamento de reidratação, com os limites do ambiente de teste.
+A Fase 1 registra a origem, as medições sem abas e os limites da fixture. As fases seguintes registram a preferência, seu custo incremental e o comportamento de reidratação.
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.
