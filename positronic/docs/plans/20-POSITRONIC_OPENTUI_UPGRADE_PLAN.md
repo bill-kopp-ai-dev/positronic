@@ -131,10 +131,10 @@ contra servidor instalado ficam deliberadamente para a Fase 5.
 ## Fase 5 — Qualificação da candidata e recuperação
 
 - [x] Compilar uma candidata nativa de fontes limpas com o script do produto em diretório novo e abrir o executável gerado com HOME e servidor isolados, fora da árvore de dependências. Confirmar resolução de `libopentui.so`, worker e assets de Tree-sitter no executável, inclusive com o diretório temporário do launcher.
-- [ ] Executar a [reconciliação do catálogo e qualificação OCI](#reconciliação-do-catálogo-e-qualificação-oci) abaixo.
-- [ ] Verificar o caminho de empacotamento OCI para o executável e assets compartilhados com a imagem. A verificação de procedência obrigatória bloqueou o build da imagem nesta revisão.
+- [x] Executar a [reconciliação do catálogo e qualificação OCI](#reconciliação-do-catálogo-e-qualificação-oci) abaixo.
+- [x] Verificar o caminho de empacotamento OCI para o executável e assets compartilhados com a imagem.
 - [x] Registrar revisão, lockfile, artefato, ambiente e resultados. Tratar incompatibilidades de contrato nas ADRs aplicáveis. [Build do executável](../../../packages/opencode/script/build.ts) · [Build nativa](../../scripts/positronic-native-build.py) · [Dockerfile](../../Dockerfile)
-- [ ] Aplicar com sucesso as verificações de [procedência e arquitetura](README.md#contratos-e-verificações-em-comum) ao delta. Quando uma instalação estiver no escopo, verificar a TUI reaberta e a recuperação pela release anterior segundo o [procedimento nativo](../../../AGENTS.md#native-release-build-and-installation).
+- [x] Aplicar com sucesso as verificações de [procedência e arquitetura](README.md#contratos-e-verificações-em-comum) ao delta. Quando uma instalação estiver no escopo, verificar a TUI reaberta e a recuperação pela release anterior segundo o [procedimento nativo](../../../AGENTS.md#native-release-build-and-installation).
 
 ### Reconciliação do catálogo e qualificação OCI
 
@@ -162,7 +162,7 @@ pois a revisão e os arquivos locais podem mudar antes da execução.
    quando correções ou evidência ausente os exigirem, a partir dos packages.
    Reusar resultados válidos para fontes e ambientes equivalentes. Resolver
    falhas pertinentes e registrar falhas preexistentes e seus limites.
-4. [ ] Preparar uma revisão comprometida e limpa contendo os resultados
+4. [x] Preparar uma revisão comprometida e limpa contendo os resultados
    revisados; registrar o SHA e confirmar a identidade do Engine e builder
    pretendidos. Usar `python3 positronic/scripts/positronic-docker-build.py
    --output <diretório-novo>` sem `--allow-dirty`, em diretório vazio fora do
@@ -195,8 +195,26 @@ houve alteração de contrato por esta regeneração.
 `positronic-fork.py verify` e `bun run check:arch` passaram com Bun 1.4.2.
 O `replay` em `/tmp/positronic-f5-catalog-replay-20261127` reaplicou os 28
 patches e verificou as fontes, sem conflitos ou ajustes manuais. Isso comprova
-reprodução e consistência dos hashes. O build OCI de aceitação continua pendente de
-revisão limpa e comprometida.
+reprodução e consistência dos hashes.
+
+**Qualificação OCI — 2026-11-27.** O script de produto construiu a partir da
+revisão limpa `fde039de7d23302e106ee07b4f7e39530e3147ec`, Bun 1.4.2,
+Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, builder `default`, plataforma
+linux/amd64. `release.json` e `build-record.json` em
+`/tmp/positronic-opentui-f5-oci-fde039de7` vinculam a árvore
+`0dd20b8d01d7b70acd45f048195ec708f38a11707c3975c05263c90cdf2c8823`, versão
+`0.1.0-dev.fde039de7d23` e imagem
+`sha256:fc33cadcf49a504d8e659d3f7d7f5673d0f02d1c2d20342be6cd485baf944625`.
+O lockfile na imagem tem SHA-256
+`f19218e641776d1ba8b78d19626c4955a25a89493a73e643ee7d47b830da443a`;
+o executável, `654e0a4b9604e489fce3a81d13e4e8165a21f6ae4a00e27a9246cb5d97f32b3a`.
+O metafile incluído na imagem relaciona biblioteca Linux OpenTUI, worker,
+runtime WASM e gramáticas Markdown. Em container efêmero, usuário 10001, rede
+desativada, root somente leitura e HOME/TMP em tmpfs, o executável iniciou
+servidor local e desenhou Home e prompt em PTY 80×24; `Ctrl-C` saiu com zero.
+Esse smoke comprova a carga do renderer e abertura; o metafile comprova a
+inclusão dos assets, sem exercício funcional de syntax highlighting na imagem.
+A imagem não foi instalada nem publicada.
 
 **Execução — 2026-11-27.** Build nativo em fonte limpa, revisão
 `fcb3646558ee266b2baff5a194be77359514abbf`, Bun `1.4.2`, Linux x86_64,
@@ -239,15 +257,13 @@ contornar o gate. Assim, não há imagem OCI candidata qualificada nesta revisã
 Não houve instalação no serviço nativo nem substituição de release; portanto
 reabertura pós-instalação e rollback pela release anterior não se aplicaram.
 Não há incompatibilidade contratual OpenTUI identificada nem mudança que
-exija ADR nesta fase. A Fase 5 permanece aberta até reconciliar o catálogo de
-procedência e repetir o caminho OCI limpo; a recuperação instalada só será
-verificada quando uma instalação estiver explicitamente no escopo.
+exija ADR nesta fase. A recuperação instalada será verificada quando uma
+instalação estiver explicitamente no escopo.
 
 ## Registro de execução
 
 Decisão de planejamento: OpenTUI `0.9.9` é o alvo. Fases 1–4 concluídas; a
-candidata nativa da Fase 5 passou no smoke isolado, e permanecem pendentes a
-reconciliação de procedência que bloqueia a imagem OCI e, se houver instalação
-autorizada, a verificação da reabertura e da recuperação.
+candidata nativa e a imagem OCI da Fase 5 passaram nos smokes isolados; se
+houver instalação autorizada, verificar a reabertura e a recuperação.
 
 Marcar cada caixa após verificar o item. Registrar abaixo da fase a revisão avaliada, o ambiente, a evidência e as pendências observadas.
