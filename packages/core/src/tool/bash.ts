@@ -151,7 +151,7 @@ const layer = Layer.effectDiscard(
     const config = yield* Config.Service
     const permission = yield* PermissionV2.Service
     const store = yield* ToolOutputStore.Service
-    const supervisor = yield* ShellSupervisor.make()
+    const supervisor = yield* ShellSupervisor.Service
     const background = yield* ShellBackground.Service
     yield* supervisor.recover(ShellJobReceipt.directory())
 
@@ -364,5 +364,6 @@ export const node = makeLocationNode({
     ToolOutputStore.node,
     BackgroundJob.node,
     ShellBackground.node,
+    ShellSupervisor.node,
   ],
 })

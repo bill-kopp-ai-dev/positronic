@@ -18,7 +18,7 @@ import {
 } from "../../../src/feature-plugins/positronic/activity/api"
 import { lookupBindings } from "../../../src/feature-plugins/positronic/activity/bindings"
 import { scopeLabel, sourceState, workRow } from "../../../src/feature-plugins/positronic/activity/presentation"
-import { facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
+import { actionFor, confirmedOutcome, facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
 import type { ActivityEntry, SessionActivity } from "../../../src/feature-plugins/positronic/activity/types"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 import { stubPluginApi } from "./plugin-api-fixtures"
@@ -803,6 +803,268 @@ test("the panel opens the child session of the selected work", async () => {
     app.mockInput.pressEnter()
     await Bun.sleep(40)
     expect(navigations).toEqual([{ name: "session", params: { sessionID: "ses_child" } }])
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("the action belongs to the source that owns the work", () => {
+  const agenda = workItems({
+    occurrences: [entryFixture()],
+    activity: activityFixture({
+      delegations: [
+        {
+          id: "del_1",
+          childSessionID: "ses_child",
+          state: "started",
+          phase: "active",
+          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+          mode: "background",
+          cancelRequested: false,
+        },
+      ],
+      delegationsTotal: 1,
+    }),
+  })
+  expect(actionFor(agenda[0])).toMatchObject({
+    kind: "agenda",
+    workID: "sch-1:run-1",
+    scheduleName: "morning-report",
+    runID: "run-1",
+  })
+
+  const delegated = workItems({
+    occurrences: [],
+    activity: activityFixture({
+      delegations: [
+        {
+          id: "del_tool",
+          childSessionID: "ses_tool_child",
+          state: "started",
+          phase: "progress",
+          origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
+          mode: "background",
+          cancelRequested: false,
+        },
+      ],
+      delegationsTotal: 1,
+    }),
+  })
+  expect(actionFor(delegated[0])).toMatchObject({ kind: "delegation", delegationID: "del_tool" })
+
+  const process = workItems({
+    occurrences: [],
+    activity: activityFixture({
+      processes: [{ id: "call_1", toolCallID: "call_1", state: "running", cancelRequested: false }],
+      processesTotal: 1,
+    }),
+  })
+  expect(actionFor(process[0])).toMatchObject({ kind: "process", jobID: "call_1" })
+
+  const human = workItems({
+    occurrences: [],
+    activity: activityFixture({
+      inbox: {
+        pending: [
+          {
+            messageID: "msg_human",
+            delivery: "queue",
+            state: "admitted",
+            admittedAt: 1_700_000_000_000,
+            origin: { type: "human" },
+          },
+        ],
+        pendingTotal: 1,
+        settled: [],
+        settledTotal: 0,
+      },
+    }),
+  })
+  expect(actionFor(human[0])).toBeUndefined()
+  expect(actionFor(undefined)).toBeUndefined()
+})
+
+test("a fixed shell run is cancelled by the agenda", () => {
+  const [item] = workItems({ occurrences: [entryFixture({ fixedShell: true })] })
+  expect(actionFor(item)).toMatchObject({ kind: "agenda", scheduleName: "morning-report", runID: "run-1" })
+})
+
+test("the confirmed outcome comes from the state read back by the original identity", () => {
+  const items = workItems({
+    occurrences: [entryFixture({ status: "skipped" })],
+    activity: activityFixture({
+      delegations: [
+        {
+          id: "del_1",
+          childSessionID: "ses_child",
+          state: "terminal",
+          phase: "terminal",
+          outcome: "cancelled",
+          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+          mode: "background",
+          cancelRequested: true,
+        },
+      ],
+      delegationsTotal: 1,
+    }),
+  })
+  const action = actionFor(items[0])!
+  expect(confirmedOutcome(items, action)).toEqual({ label: "delegation", status: "cancelled" })
+  expect(confirmedOutcome([], action)).toBeUndefined()
+})
+
+test("the cancel of each source reaches the operation of that source", async () => {
+  const calls: { path: string; method?: string }[] = []
+  const api = {
+    request: async (path: string, init?: RequestInit) => {
+      calls.push({ path, method: init?.method })
+      return new Response(JSON.stringify({ confirmed: true, detail: "ok" }), { status: 200 })
+    },
+  } as unknown as TuiPluginApi
+  const scope = { kind: "session" as const, sessionID: SESSION, directory: "/projects/demo" }
+  await activityApi.cancelAgendaRun(api, { scheduleName: "morning-report", runID: "run-1" }, scope)
+  await activityApi.cancelDelegation(api, "del_1", scope)
+  await activityApi.cancelProcess(api, "call_1", scope)
+  expect(calls[0]).toEqual({
+    path: "/experimental/positronic/schedule/morning-report/runs/run-1/cancel?directory=%2Fprojects%2Fdemo",
+    method: "POST",
+  })
+  expect(calls[1]).toEqual({
+    path: `/experimental/positronic/session/${SESSION}/delegation/del_1/cancel`,
+    method: "POST",
+  })
+  expect(calls[2]).toEqual({
+    path: `/experimental/positronic/session/${SESSION}/process/call_1/cancel`,
+    method: "POST",
+  })
+})
+
+test("the panel cancels the selected work and reports the confirmed outcome", async () => {
+  const calls: { path: string; method?: string }[] = []
+  let cancelled = false
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    registerCommaBindings(keymap)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
+      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
+      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
+      request: async (path: string, init?: RequestInit) => {
+        calls.push({ path, method: init?.method })
+        if (init?.method === "POST") {
+          cancelled = true
+          return new Response(JSON.stringify({ confirmed: true, detail: "delegation cancelled" }), { status: 200 })
+        }
+        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
+        if (path.includes("/activity"))
+          return new Response(
+            JSON.stringify(
+              activityFixture({
+                delegations: [
+                  {
+                    id: "del_1",
+                    childSessionID: "ses_child",
+                    state: cancelled ? "terminal" : "started",
+                    phase: cancelled ? "terminal" : "active",
+                    ...(cancelled ? { outcome: "cancelled" as const } : {}),
+                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
+                    mode: "background",
+                    cancelRequested: cancelled,
+                  },
+                ],
+                delegationsTotal: 1,
+              }),
+            ),
+            { status: 200 },
+          )
+        if (path.startsWith("/experimental/positronic/schedule/"))
+          return new Response(JSON.stringify({ runs: [] }), { status: 200 })
+        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ActivityPanelLayout api={api} />
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
+  try {
+    await Bun.sleep(40)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("delegated child")
+
+    app.mockInput.pressKey("x")
+    await Bun.sleep(80)
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(calls.some((call) => call.method === "POST" && call.path.includes(`/delegation/del_1/cancel`))).toBeTrue()
+    expect(frame).toContain("The delegation is")
+    expect(frame).toContain("cancelled.")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("a lost answer still shows the state confirmed by the identity", async () => {
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    registerCommaBindings(keymap)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
+      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
+      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
+      request: async (path: string, init?: RequestInit) => {
+        if (init?.method === "POST") return new Response("lost", { status: 500 })
+        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
+        if (path.includes("/activity"))
+          return new Response(
+            JSON.stringify(
+              activityFixture({
+                delegations: [
+                  {
+                    id: "del_1",
+                    childSessionID: "ses_child",
+                    state: "terminal",
+                    phase: "terminal",
+                    outcome: "cancelled",
+                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
+                    mode: "background",
+                    cancelRequested: true,
+                  },
+                ],
+                delegationsTotal: 1,
+              }),
+            ),
+            { status: 200 },
+          )
+        if (path.startsWith("/experimental/positronic/schedule/"))
+          return new Response(JSON.stringify({ runs: [] }), { status: 200 })
+        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ActivityPanelLayout api={api} />
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
+  try {
+    await Bun.sleep(40)
+    await app.renderOnce()
+    app.mockInput.pressKey("x")
+    await Bun.sleep(80)
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("The answer was lost")
+    expect(frame).toContain("delegation is cancelled.")
   } finally {
     app.renderer.destroy()
   }

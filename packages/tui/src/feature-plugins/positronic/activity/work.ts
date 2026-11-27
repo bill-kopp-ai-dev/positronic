@@ -22,6 +22,7 @@
 
 import type { GoalRecord } from "../goals/types"
 import type {
+  ActivityAction,
   ActivityDelegation,
   ActivityEntry,
   ActivityInput,
@@ -135,6 +136,7 @@ function occurrenceItem(entry: ActivityEntry): WorkItem {
       ...(entry.at !== undefined ? { startedAt: entry.at } : {}),
       ...(entry.finishedAt !== undefined ? { finishedAt: entry.finishedAt } : {}),
       ...(entry.detail ? { detail: entry.detail } : {}),
+      ...(entry.fixedShell ? { fixedShell: true } : {}),
       ...(entry.events ? { events: entry.events } : {}),
     },
   }
@@ -196,6 +198,7 @@ function delegationItem(delegation: ActivityDelegation): WorkItem {
         ...(delegation.outcome ? { outcome: delegation.outcome } : {}),
         cancelRequested: delegation.cancelRequested,
         childSessionID: delegation.childSessionID,
+        origin: delegation.origin.type,
         ...(delegation.finishedAt !== undefined ? { finishedAt: delegation.finishedAt } : {}),
       },
     },
@@ -211,6 +214,7 @@ function processItem(process: ActivityProcess): WorkItem {
     status: process.cancelRequested ? `${process.state} · cancel requested` : process.state,
     facets: {
       process: {
+        id: process.id,
         state: process.state,
         cancelRequested: process.cancelRequested,
         ...(process.reason ? { reason: process.reason } : {}),
@@ -293,6 +297,7 @@ export function workItems(input: {
           ...(delegation.outcome ? { outcome: delegation.outcome } : {}),
           cancelRequested: delegation.cancelRequested,
           childSessionID: delegation.childSessionID,
+          origin: delegation.origin.type,
           ...(delegation.finishedAt !== undefined ? { finishedAt: delegation.finishedAt } : {}),
         },
       },
@@ -323,6 +328,75 @@ export function goalWork(goal: GoalRecord): WorkItem {
     facets: {},
     links: {},
   }
+}
+
+/**
+ * The action the selected work supports.
+ *
+ * The action belongs to the source that owns the evidence:
+ *
+ * - an occurrence of the agenda, and the child it opened, are cancelled by
+ *   the agenda, which knows the run and the delegation it owns;
+ * - a delegation the session opened itself is cancelled by the session;
+ * - a shell job the session owns is stopped by the session.
+ *
+ * A work with no owner of its own, such as a pending input of a human, has
+ * no action at all.
+ */
+export function actionFor(item: WorkItem | undefined): ActivityAction | undefined {
+  if (!item) return undefined
+  const delegation = item.facets.delegation
+  const occurrence = item.facets.occurrence
+  const links = item.links
+  if (delegation?.origin === "schedule" || occurrence?.fixedShell) {
+    if (!links.scheduleID || !links.scheduleName || !links.runID) return undefined
+    return {
+      kind: "agenda",
+      workID: occurrenceKey(links.scheduleID, links.runID),
+      scheduleID: links.scheduleID,
+      scheduleName: links.scheduleName,
+      runID: links.runID,
+      label: occurrence?.fixedShell ? "cancel the fixed shell run" : "cancel the agenda run and its child",
+    }
+  }
+  if (delegation) {
+    if (!links.delegationID) return undefined
+    return {
+      kind: "delegation",
+      workID: `delegation:${links.delegationID}`,
+      delegationID: links.delegationID,
+      label: "cancel the delegation",
+    }
+  }
+  if (item.facets.process) {
+    return {
+      kind: "process",
+      workID: `process:${item.facets.process.id}`,
+      jobID: item.facets.process.id,
+      label: "stop the shell job",
+    }
+  }
+  return undefined
+}
+
+/**
+ * The outcome confirmed by the state read back after the action.
+ *
+ * The answer of the operation is not the outcome: the outcome is what the
+ * source reports for the original identity after the action. A work that the
+ * re-read no longer knows has no confirmed outcome, and the panel says so.
+ */
+export function confirmedOutcome(
+  items: readonly WorkItem[],
+  action: ActivityAction,
+): { readonly label: string; readonly status: string } | undefined {
+  const item = items.find((entry) => entry.id === action.workID)
+  if (!item) return undefined
+  const delegation = item.facets.delegation
+  const process = item.facets.process
+  if (action.kind === "process") return { label: "process", status: process?.state ?? item.status }
+  if (delegation) return { label: "delegation", status: delegation.outcome ?? delegation.phase }
+  return { label: "run", status: item.facets.occurrence?.state ?? item.status }
 }
 
 /**

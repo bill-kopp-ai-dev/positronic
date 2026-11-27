@@ -417,3 +417,41 @@ não promove, não dispõe, não acorda e não gera nada.
 A navegação para a filha abre a sessão filha, que vive na mesma Location
 da sessão lida, e a leitura da filha fica no escopo autorizado do painel.
 A evidência e os limites estão no Plano 23.
+
+## Adendo — ações por fonte e confirmação de desfecho (2026-11-27)
+
+O painel deixou de ser apenas uma leitura. `x` cancela o trabalho
+selecionado, e a ação pertence à fonte que dona da evidência: a agenda
+cancela a ocorrência e a filha que ela abriu, a sessão cancela a delegação
+que ela abriu e para o processo de shell que ela possui. Um trabalho sem
+dono próprio, como uma entrada pendente de um humano, não tem ação e o
+painel diz isso.
+
+A resposta da operação não é o desfecho. Depois da ação o painel relê as
+fontes e relata o estado da **identidade original** — o run, a delegação
+ou o job. Um cancelamento que o dono não honrou é relatado como pedido,
+nunca como feito, e uma resposta perdida continua mostrando o estado
+confirmado, com a falha nomeada. O texto do desfecho é contrato: é ele
+que o operador lê.
+
+O contrato do produtor mudou. A rota de cancelamento da agenda devolvia
+`delegation cancelled` mesmo depois de ignorar uma falha de
+`SessionDelegation.cancel`; agora ela cancela a delegação e **relê o
+estado pela identidade original**, e só afirma o cancelamento quando a
+delegação está terminal e diz `cancelled`. Uma falha que não é "não
+encontrado" vira erro interno, e uma delegação ausente vira 404. O mesmo
+vale para as novas rotas `POST
+/experimental/positronic/session/:sessionID/delegation/:delegationID/cancel`
+e `POST /experimental/positronic/session/:sessionID/process/:jobID/cancel`,
+que autorizam pelo vínculo do pai e pela Location da sessão e devolvem o
+estado lido de volta.
+
+Para que o cancelamento do shell de sessão alcance o processo, o
+supervisor de shell passou a ser um serviço do processo: o registro dos
+processos vivos é do servidor inteiro, e não de uma instância de grafo.
+Assim a ferramenta que lança o processo e a operação que o para alcançam
+o mesmo processo, mesmo em grafos de serviço diferentes. O shell fixo da
+agenda conserva a regra do Plano 18: o slot só fecha depois que o
+supervisor confirma o estado terminal.
+
+A evidência e os limites estão no Plano 23.

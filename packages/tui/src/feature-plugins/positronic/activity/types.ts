@@ -29,6 +29,8 @@ export type ActivityEntry = {
   readonly scheduleName?: string
   readonly scheduleID?: string
   readonly runID?: string
+  /** The schedule runs a fixed command instead of a prompt. */
+  readonly fixedShell?: boolean
   /** Session named by the receipt, when the run produced one. */
   readonly sessionID?: string
   readonly messageID?: string
@@ -128,6 +130,64 @@ export type SessionActivity = {
 /** The kind of work a row stands for. */
 export type WorkKind = "occurrence" | "input" | "delegation" | "process" | "goal"
 
+/**
+ * The action one source supports for a work.
+ *
+ * The panel offers the action of the source that owns the evidence: the
+ * agenda cancels a run and the child it opened, a delegation of the session
+ * cancels that delegation, and a shell job of the session stops that
+ * process. A work with no owner of its own has no action.
+ */
+export type ActivityAction =
+  | {
+      readonly kind: "agenda"
+      readonly workID: string
+      readonly scheduleID: string
+      readonly scheduleName: string
+      readonly runID: string
+      readonly label: string
+    }
+  | {
+      readonly kind: "delegation"
+      readonly workID: string
+      readonly delegationID: string
+      readonly label: string
+    }
+  | {
+      readonly kind: "process"
+      readonly workID: string
+      readonly jobID: string
+      readonly label: string
+    }
+
+/** The answer of the agenda cancel, with the state it confirmed. */
+export type ScheduleCancelAnswer = {
+  readonly scheduleID: string
+  readonly scheduleName: string
+  readonly status: string
+  readonly runID?: string
+  readonly detail?: string
+  readonly reasonCode?: string
+}
+
+/** The answer of a cancel, with the state read back by the original identity. */
+export type ActivityCancelAnswer = {
+  readonly confirmed: boolean
+  readonly detail: string
+  readonly delegation?: {
+    readonly id: string
+    readonly state: string
+    readonly phase: string
+    readonly outcome?: string
+    readonly cancelRequested: boolean
+  }
+  readonly process?: {
+    readonly id: string
+    readonly state: string
+    readonly cancelRequested: boolean
+  }
+}
+
 /** The coarse state used to tell a divergence from a normal progression. */
 export type WorkState = "pending" | "running" | "done" | "failed" | "unknown"
 
@@ -139,6 +199,8 @@ export type WorkFacets = {
     readonly startedAt?: number
     readonly finishedAt?: number
     readonly detail?: string
+    /** The occurrence runs a fixed command; the agenda owns its cancel. */
+    readonly fixedShell?: boolean
     readonly events?: ActivityEntry["events"]
   }
   readonly input?: {
@@ -153,9 +215,12 @@ export type WorkFacets = {
     readonly outcome?: string
     readonly cancelRequested: boolean
     readonly childSessionID: string
+    /** The origin of the delegation decides which operation cancels it. */
+    readonly origin: "tool" | "schedule"
     readonly finishedAt?: number
   }
   readonly process?: {
+    readonly id: string
     readonly state: string
     readonly cancelRequested: boolean
     readonly reason?: string

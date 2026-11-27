@@ -41,6 +41,8 @@ export const PositronicPaths = {
   journalReconcile: "/experimental/positronic/journal/:keyOrName/reconcile",
   goal: "/experimental/positronic/goal/:sessionID",
   sessionActivity: "/experimental/positronic/session/:sessionID/activity",
+  sessionDelegationCancel: "/experimental/positronic/session/:sessionID/delegation/:delegationID/cancel",
+  sessionProcessCancel: "/experimental/positronic/session/:sessionID/process/:jobID/cancel",
   goalCreate: "/experimental/positronic/goal/:sessionID/create",
   goalEdit: "/experimental/positronic/goal/:sessionID/edit",
   goalLimits: "/experimental/positronic/goal/:sessionID/limits",
@@ -449,6 +451,29 @@ const ActivityResponse = Schema.Struct({
 const ActivityQuery = Schema.Struct({
   limit: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(50))),
 })
+
+/**
+ * The confirmed state of one delegation or one shell process, read by its
+ * original identity after the cancel. The client shows this state, not the
+ * answer it received.
+ */
+const SessionDelegationPath = Schema.Struct({
+  sessionID: Schema.String,
+  delegationID: Schema.String,
+})
+
+const SessionProcessPath = Schema.Struct({
+  sessionID: Schema.String,
+  jobID: Schema.String,
+})
+
+const ActivityCancelResponse = Schema.Struct({
+  delegation: Schema.optional(ActivityDelegationSchema),
+  process: Schema.optional(ActivityProcessSchema),
+  /** True when the state was read back as terminal for the identity asked. */
+  confirmed: Schema.Boolean,
+  detail: Schema.String,
+}).annotate({ identifier: "PositronicActivityCancel" })
 
 const GoalCreateRequest = Schema.Struct({
   projectKeyOrName: Schema.optional(Schema.String),
@@ -1332,6 +1357,40 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "Read the activity of a session",
             description:
               "Return the bounded evidence of one session: the inputs it still owes, the inputs it already settled, the delegations it owns and the shell jobs it owns. Every list is capped by `limit`, the delegations are read by the parent link and the Location of the session, and the shell jobs are read from their receipt. The read never promotes, disposes, wakes or spawns.",
+          }),
+        ),
+        HttpApiEndpoint.post("cancelSessionDelegation", PositronicPaths.sessionDelegationCancel, {
+          params: SessionDelegationPath,
+          success: described(ActivityCancelResponse, "Confirmed state of the delegation after the cancel"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.session.delegation.cancel",
+            summary: "Cancel one delegation owned by a session",
+            description:
+              "Cancel a delegation of the session. The delegation is authorized by the parent link and by the Location of the session, and the answer carries the state read back by the original identity, so a lost answer still shows the confirmed outcome. The cancel never touches another session or another Location.",
+          }),
+        ),
+        HttpApiEndpoint.post("cancelSessionProcess", PositronicPaths.sessionProcessCancel, {
+          params: SessionProcessPath,
+          success: described(ActivityCancelResponse, "Confirmed state of the shell job after the cancel"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.session.process.cancel",
+            summary: "Cancel one shell job owned by a session",
+            description:
+              "Cancel a shell job owned by the session and located in its Location. The supervisor that launched the process stops it, and the answer carries the state read back from the receipt, so a lost answer still shows the confirmed outcome.",
           }),
         ),
         HttpApiEndpoint.post("goalCreate", PositronicPaths.goalCreate, {

@@ -129,6 +129,41 @@ describe("ShellSupervisor", () => {
   )
 
   it.live(
+    "a cancel from another supervisor of the same process reaches the launched process",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+        const marker = path.join(dir, "marker")
+        const childPid = path.join(dir, "child.pid")
+        const launcher = yield* ShellSupervisor.make({ killGrace: "2 seconds", shutdownWait: "1 second" })
+        const launched = yield* launcher.launch({
+          directory: dir,
+          id: "job_shared",
+          owner,
+          location: dir,
+          toolCallID: "call_shared",
+          commandText: "marker",
+          command: markerCommand(marker, childPid, false),
+          wait: "150 millis",
+          deadline: "20 seconds",
+        })
+        expect(launched.outcome).toBe("running")
+        const pid = Number(yield* Effect.promise(() => fs.readFile(childPid, "utf8")))
+        // The operator side lives in another service graph of the same
+        // process. It must still reach the process the launcher started.
+        const operator = yield* ShellSupervisor.make({ killGrace: "2 seconds", shutdownWait: "1 second" })
+        const cancelled = yield* operator.cancel(dir, "job_shared")
+        expect(cancelled?.state).toBe("cancelled")
+        expect(cancelled?.reason).toBe("cancel")
+        yield* Effect.sleep("200 millis")
+        expect(alive(pid)).toBe(false)
+        reap(launched.receipt.pid)
+        yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+      }),
+    15_000,
+  )
+
+  it.live(
     "ends the group once when the absolute deadline wins",
     () =>
       Effect.gen(function* () {

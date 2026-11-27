@@ -23,7 +23,13 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { schedulesApi } from "../schedules/api"
 import type { ScheduleRun, ScheduleSummary } from "../schedules/types"
 import type { GoalReadResponse, GoalRecord } from "../goals/types"
-import type { ActivityEntry, ActivityScope, SessionActivity } from "./types"
+import type {
+  ActivityCancelAnswer,
+  ActivityEntry,
+  ActivityScope,
+  ScheduleCancelAnswer,
+  SessionActivity,
+} from "./types"
 
 /** How many schedules of one session get their history read. */
 export const MAX_SCHEDULES = 5
@@ -86,6 +92,7 @@ export function runEntry(schedule: ScheduleSummary, run: ScheduleRun): ActivityE
     scheduleName: schedule.schedule.name,
     scheduleID: schedule.schedule.id,
     runID: run.id,
+    ...(schedule.schedule.action === "shell" ? { fixedShell: true } : {}),
     ...(run.receipt?.sessionID ? { sessionID: run.receipt.sessionID } : {}),
     ...(run.receipt?.messageID ? { messageID: run.receipt.messageID } : {}),
     ...(run.events ? { events: run.events } : {}),
@@ -125,5 +132,34 @@ export const activityApi = {
         api,
         `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/activity?limit=${limit}`,
       ),
+    ),
+
+  /**
+   * Cancel a run of the agenda. The agenda owns the run and the child it
+   * opened, so this is the operation that cancels both.
+   */
+  cancelAgendaRun: (api: TuiPluginApi, input: { scheduleName: string; runID: string }, scope: ActivityScope) =>
+    request<ScheduleCancelAnswer>(
+      api,
+      `/experimental/positronic/schedule/${encodeURIComponent(input.scheduleName)}/runs/${encodeURIComponent(input.runID)}/cancel${
+        scope.directory ? `?directory=${encodeURIComponent(scope.directory)}` : ""
+      }`,
+      { method: "POST" },
+    ),
+
+  /** Cancel one delegation the session owns. */
+  cancelDelegation: (api: TuiPluginApi, delegationID: string, scope: ActivityScope) =>
+    request<ActivityCancelAnswer>(
+      api,
+      `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/delegation/${encodeURIComponent(delegationID)}/cancel`,
+      { method: "POST" },
+    ),
+
+  /** Stop one shell job the session owns. */
+  cancelProcess: (api: TuiPluginApi, jobID: string, scope: ActivityScope) =>
+    request<ActivityCancelAnswer>(
+      api,
+      `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/process/${encodeURIComponent(jobID)}/cancel`,
+      { method: "POST" },
     ),
 }

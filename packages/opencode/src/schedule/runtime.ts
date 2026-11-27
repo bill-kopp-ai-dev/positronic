@@ -2,9 +2,6 @@ import { isAbsolute, relative, sep } from "node:path"
 import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
 import { ChildProcess } from "effect/unstable/process"
 import { Duration, Effect, Layer, Option, Scope } from "effect"
-import { LayerNode } from "@opencode-ai/core/effect/layer-node"
-import { AppProcess } from "@opencode-ai/core/process"
-import { BackgroundJob } from "@opencode-ai/core/background-job"
 import { ShellSupervisor } from "@opencode-ai/core/shell-supervisor"
 import { Schedule } from "@positronic/schedule"
 import { Paths } from "@positronic/projects"
@@ -56,9 +53,7 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
   const fs = yield* FSUtil.Service
   const scope = yield* Scope.Scope
   const owner = crypto.randomUUID()
-  const supervisor = yield* ShellSupervisor.make().pipe(
-    Effect.provide(Layer.mergeAll(LayerNode.compile(AppProcess.node), LayerNode.compile(BackgroundJob.node))),
-  )
+  const supervisor = yield* ShellSupervisor.Service
 
   const dispatcher = Schedule.Dispatcher.makeDispatcher({
     home,

@@ -155,13 +155,91 @@ continuam para as fases seguintes.
 
 ### Fase 3 — Ações por fonte e confirmação de desfecho
 
-- [ ] Habilitar ações por fonte após verificar a operação e reler o estado pela identidade original. A rota de cancelamento de agenda atual pode devolver `delegation cancelled` mesmo após ignorar uma falha de `SessionDelegation.cancel`. Corrigir e qualificar esse contrato no produtor antes de ligar o botão para uma filha da agenda. Usar o estado confirmado do run e da delegação para mostrar o desfecho, inclusive após resposta perdida. Para shell fixo, conservar a regra de fechamento do slot do Plano 18. [Handler de cancelamento](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+- [x] Habilitar ações por fonte após verificar a operação e reler o estado pela identidade original. A rota de cancelamento de agenda atual pode devolver `delegation cancelled` mesmo após ignorar uma falha de `SessionDelegation.cancel`. Corrigir e qualificar esse contrato no produtor antes de ligar o botão para uma filha da agenda. Usar o estado confirmado do run e da delegação para mostrar o desfecho, inclusive após resposta perdida. Para shell fixo, conservar a regra de fechamento do slot do Plano 18. [Handler de cancelamento](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
 
 **Critérios de conclusão**
 
-- [ ] Exercitar o cancelamento de shell fixo pela agenda e confirmar o fechamento do slot conforme o Plano 18.
-- [ ] Qualificar cancelamento de shell de sessão e de delegação geral na respectiva operação do servidor antes de expor cada ação.
-- [ ] Exercitar falha de cancelamento de filha da agenda e perda de resposta, confirmando o desfecho pela identidade original.
+- [x] Exercitar o cancelamento de shell fixo pela agenda e confirmar o fechamento do slot conforme o Plano 18.
+- [x] Qualificar cancelamento de shell de sessão e de delegação geral na respectiva operação do servidor antes de expor cada ação.
+- [x] Exercitar falha de cancelamento de filha da agenda e perda de resposta, confirmando o desfecho pela identidade original.
+
+Execução no checkout sobre `4bd954e312`, com Bun 1.4.2 e OpenTUI 0.9.9: o
+painel deixou de ser apenas uma leitura. `x` cancela o trabalho selecionado,
+e a ação pertence à fonte que dona da evidência.
+
+A ação segue o dono. A ocorrência da agenda e a filha que ela abriu são
+canceladas pela agenda, que conhece o run e a delegação que posee; a
+delegação que a sessão abriu por conta própria é cancelada pela sessão; o
+processo de shell que a sessão possui é parado pela sessão. Um trabalho sem
+dono próprio, como uma entrada pendente de um humano, não tem ação, e o
+detalhe diz isso em vez de oferecer um botão inerte.
+
+O desfecho não é a resposta da operação. Depois da ação o painel relê as
+fontes e relata o estado da **identidade original** — o run, a delegação ou
+o job. Um cancelamento que o dono não honrou é relatado como pedido, nunca
+como feito, e uma resposta perdida continua mostrando o estado confirmado,
+com a falha nomeada no rodapé.
+
+O contrato do produtor foi corrigido antes de ligar o botão. A rota de
+cancelamento da agenda devolvia `delegation cancelled` mesmo depois de
+ignorar uma falha de `SessionDelegation.cancel`; agora ela cancela a
+delegação, **relê o estado pela identidade original** e só afirma o
+cancelamento quando a delegação está terminal e diz `cancelled`. Uma falha
+que não é "não encontrado" vira erro interno, uma delegação ausente vira
+404, e o run só é finalizado depois da confirmação. As duas rotas novas
+`POST /experimental/positronic/session/:sessionID/delegation/:delegationID/cancel`
+e `POST /experimental/positronic/session/:sessionID/process/:jobID/cancel`
+autorizam pelo vínculo do pai e pela Location da sessão, e devolvem o estado
+lido de volta com a marca de confirmação.
+
+Para que o cancelamento do shell de sessão alcance o processo, o supervisor
+de shell passou a ser um serviço do processo: o registro dos processos vivos
+é do servidor inteiro, e não de uma instância de grafo. A ferramenta que
+lança o processo e a operação que o para alcançam o mesmo processo, mesmo
+em grafos de serviço diferentes. O shell fixo da agenda conserva a regra do
+Plano 18: o slot só fecha depois que o supervisor confirma o estado
+terminal.
+
+Evidência no checkout: `bun test
+test/feature-plugins/positronic/activity-panel.test.tsx` do TUI (28 testes)
+cobre a ação por fonte (agenda, delegação geral, processo e a ausência de
+ação), a rota de cada cancelamento, o desfecho confirmado lido pela
+identidade, o cancelamento pela tecla `x` e a resposta perdida; `bun test
+test/shell-supervisor.test.ts` do core (8 testes) cobre o cancelamento de
+um processo lançado por outra instância do supervisor do mesmo processo;
+`bun test test/positronic/activity-cancel.test.ts` do opencode (4 testes)
+cobre a regra de desfecho confirmado e o texto que o operador lê; `bun
+typecheck` nos três pacotes alterados passou. A suíte do core teve as
+mesmas 9 falhas da linha de base, e a suíte do opencode teve 179 falhas
+iguais à linha de base mais uma, o teste instável "running subtask
+preserves metadata after tool-call transition", que passa isolado. O
+catálogo foi regenerado e `bun run check:arch` passou.
+
+Qualificação pelo servidor no checkout, com HOME isolado: o cancelamento de
+shell fixo pela agenda respondeu 200 com `skipped` e `shell cancelled reason
+cancel`, o run ficou terminal com `finishedAt`, a ocorrência seguinte
+voltou a rodar e a seguinte foi pulada por sobreposição — o slot fechou
+depois do estado terminal, como o Plano 18 exige. Um run sem intenção de
+shell respondeu 404, e nenhum caminho devolve `delegation cancelled` sem a
+confirmação. As rotas novas responderam 404 para sessão inexistente, para
+delegação que a sessão não possui, para job de outra sessão e para job da
+mesma sessão em outra Location; o job da própria sessão respondeu 200 com
+`confirmed: false` e o texto `the cancel did not reach the process`, sem
+um cancelamento fictício.
+
+Limites: a filha da agenda viva não pôde ser observada neste checkout. A
+ocorrência V2 exige sessão de projeto registrado e a admissão V2 continua
+quebrada por `Unbound layer node: @opencode/v2/SessionExecution`, a
+pendência já registrada no Plano 22. O caminho de cancelamento da filha,
+a confirmação pela identidade original e o cancelamento que não foi honrado
+ficaram qualificados no core (`SessionDelegation.cancel` e `status` pela
+identidade) e na regra de desfecho testada no opencode, não ao vivo. O
+cancelamento de um job de shell vivo da sessão também não pôde ser
+exercitado: o modelo não roda no HOME isolado, e o registro de processo do
+servidor é o mesmo que a rota usa, provado pelo teste de núcleo e pelo
+cancelamento de shell fixo ao vivo. A consulta de runs por sessão, o escopo
+de projeto e a confirmação de desfecho para a agenda por projeto continuam
+para as fases seguintes.
 
 ## Fase 4 — Verificação e recuperação
 

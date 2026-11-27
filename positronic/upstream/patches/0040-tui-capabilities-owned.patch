@@ -90,10 +90,10 @@ index 0000000000000000000000000000000000000000..1bf4dae6f611da2eb072ed41afe465ac
 +})
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/api.ts i/packages/tui/src/feature-plugins/positronic/activity/api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..eeafa9506464619cb9e72a11d8dbc5a6d4a69e7c
+index 0000000000000000000000000000000000000000..a93e624541d68b6aa84de933871a36a04a59291c
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/api.ts
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,165 @@
 +/**
 + * Activity panel — server reads.
 + *
@@ -119,7 +119,13 @@ index 0000000000000000000000000000000000000000..eeafa9506464619cb9e72a11d8dbc5a6
 +import { schedulesApi } from "../schedules/api"
 +import type { ScheduleRun, ScheduleSummary } from "../schedules/types"
 +import type { GoalReadResponse, GoalRecord } from "../goals/types"
-+import type { ActivityEntry, ActivityScope, SessionActivity } from "./types"
++import type {
++  ActivityCancelAnswer,
++  ActivityEntry,
++  ActivityScope,
++  ScheduleCancelAnswer,
++  SessionActivity,
++} from "./types"
 +
 +/** How many schedules of one session get their history read. */
 +export const MAX_SCHEDULES = 5
@@ -182,6 +188,7 @@ index 0000000000000000000000000000000000000000..eeafa9506464619cb9e72a11d8dbc5a6
 +    scheduleName: schedule.schedule.name,
 +    scheduleID: schedule.schedule.id,
 +    runID: run.id,
++    ...(schedule.schedule.action === "shell" ? { fixedShell: true } : {}),
 +    ...(run.receipt?.sessionID ? { sessionID: run.receipt.sessionID } : {}),
 +    ...(run.receipt?.messageID ? { messageID: run.receipt.messageID } : {}),
 +    ...(run.events ? { events: run.events } : {}),
@@ -222,13 +229,42 @@ index 0000000000000000000000000000000000000000..eeafa9506464619cb9e72a11d8dbc5a6
 +        `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/activity?limit=${limit}`,
 +      ),
 +    ),
++
++  /**
++   * Cancel a run of the agenda. The agenda owns the run and the child it
++   * opened, so this is the operation that cancels both.
++   */
++  cancelAgendaRun: (api: TuiPluginApi, input: { scheduleName: string; runID: string }, scope: ActivityScope) =>
++    request<ScheduleCancelAnswer>(
++      api,
++      `/experimental/positronic/schedule/${encodeURIComponent(input.scheduleName)}/runs/${encodeURIComponent(input.runID)}/cancel${
++        scope.directory ? `?directory=${encodeURIComponent(scope.directory)}` : ""
++      }`,
++      { method: "POST" },
++    ),
++
++  /** Cancel one delegation the session owns. */
++  cancelDelegation: (api: TuiPluginApi, delegationID: string, scope: ActivityScope) =>
++    request<ActivityCancelAnswer>(
++      api,
++      `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/delegation/${encodeURIComponent(delegationID)}/cancel`,
++      { method: "POST" },
++    ),
++
++  /** Stop one shell job the session owns. */
++  cancelProcess: (api: TuiPluginApi, jobID: string, scope: ActivityScope) =>
++    request<ActivityCancelAnswer>(
++      api,
++      `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/process/${encodeURIComponent(jobID)}/cancel`,
++      { method: "POST" },
++    ),
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/bindings.ts i/packages/tui/src/feature-plugins/positronic/activity/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..454371862b8b5b1f7052906784cffec9dd7c0e56
+index 0000000000000000000000000000000000000000..f1d28ff93e0540c3d1a576449e13f4c2488caa54
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/bindings.ts
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,87 @@
 +/**
 + * Activity panel — key bindings.
 + *
@@ -251,6 +287,7 @@ index 0000000000000000000000000000000000000000..454371862b8b5b1f7052906784cffec9
 +  | "next"
 +  | "focus.toggle"
 +  | "open"
++  | "action.cancel"
 +  | "workshop.schedule"
 +  | "workshop.goal"
 +  | "refresh"
@@ -268,6 +305,7 @@ index 0000000000000000000000000000000000000000..454371862b8b5b1f7052906784cffec9
 +  { key: "down,j", action: "next", desc: "Next entry" },
 +  { key: "tab", action: "focus.toggle", desc: "Switch list and detail" },
 +  { key: "return", action: "open", desc: "Open the selected destination" },
++  { key: "x", action: "action.cancel", desc: "Cancel the selected work" },
 +  { key: "w", action: "workshop.schedule", desc: "Open the Schedule Workshop" },
 +  { key: "g", action: "workshop.goal", desc: "Open the Goal Workshop" },
 +  { key: "r,f5", action: "refresh", desc: "Refresh the sources" },
@@ -401,10 +439,10 @@ index 0000000000000000000000000000000000000000..310a30d151a879d0816fb3cbe587c49f
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/detail.tsx i/packages/tui/src/feature-plugins/positronic/activity/detail.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..754597efcfffe66a1ff5d500e7117020cd1c5a9d
+index 0000000000000000000000000000000000000000..5154d84e7963a2292355dc4023c07791457def26
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/detail.tsx
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,169 @@
 +/** @jsxImportSource @opentui/solid */
 +import { For, Show } from "solid-js"
 +import { TextAttributes } from "@opentui/core"
@@ -414,7 +452,7 @@ index 0000000000000000000000000000000000000000..754597efcfffe66a1ff5d500e7117020
 +import { formatMillionTokens } from "../goals/limits"
 +import type { GoalRecord } from "../goals/types"
 +import { entryTime, kindLabel } from "./presentation"
-+import { facetStates, isDivergent, lifecycle } from "./work"
++import { actionFor, facetStates, isDivergent, lifecycle } from "./work"
 +import type { WorkItem } from "./types"
 +
 +/**
@@ -438,6 +476,7 @@ index 0000000000000000000000000000000000000000..754597efcfffe66a1ff5d500e7117020
 +
 +function WorkDetail(props: { api: TuiPluginApi; item: WorkItem }) {
 +  const states = () => facetStates(props.item)
++  const action = () => actionFor(props.item)
 +  return (
 +    <box flexDirection="column" paddingTop={1} paddingLeft={2} paddingRight={2}>
 +      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
@@ -445,6 +484,18 @@ index 0000000000000000000000000000000000000000..754597efcfffe66a1ff5d500e7117020
 +      </text>
 +      <StatusBadge api={props.api} kind={runKind(props.item.status)} label={props.item.status} />
 +      <text fg={props.api.theme.current.textMuted}>{kindLabel(props.item.kind)}</text>
++      <box flexDirection="column" paddingTop={1}>
++        <text attributes={TextAttributes.BOLD}>ACTION</text>
++        <Show
++          when={action()}
++          fallback={<text fg={props.api.theme.current.textMuted}>This work has no action of its own.</text>}
++        >
++          {(current) => <text>{`x ${current().label}`}</text>}
++        </Show>
++        <Show when={props.item.facets.delegation?.cancelRequested}>
++          <text fg={props.api.theme.current.warning}>A cancel was requested. The work may still be running.</text>
++        </Show>
++      </box>
 +      <box flexDirection="column" paddingTop={1}>
 +        <text attributes={TextAttributes.BOLD}>LIFECYCLE</text>
 +        <For each={lifecycle(props.item)}>
@@ -473,9 +524,6 @@ index 0000000000000000000000000000000000000000..754597efcfffe66a1ff5d500e7117020
 +      </Show>
 +      <Show when={props.item.facets.process?.reason}>
 +        <text>{`Process reason: ${props.item.facets.process!.reason}`}</text>
-+      </Show>
-+      <Show when={props.item.facets.delegation?.cancelRequested}>
-+        <text fg={props.api.theme.current.warning}>A cancel was requested. The work may still be running.</text>
 +      </Show>
 +      <Show when={props.item.facets.occurrence?.events?.length}>
 +        <box flexDirection="column" paddingTop={1}>
@@ -597,10 +645,10 @@ index 0000000000000000000000000000000000000000..1efb9dd43f4407f7c8e54e3ddc2fa3e2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/layout.tsx i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..090e29d0b0ba5163fde8249a9be482d9ae6d5cfc
+index 0000000000000000000000000000000000000000..3fed039cde177946ba6d2444be33f586b95f9fee
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,397 @@
 +/** @jsxImportSource @opentui/solid */
 +import { useTerminalDimensions } from "@opentui/solid"
 +import { createEffect, createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js"
@@ -612,8 +660,18 @@ index 0000000000000000000000000000000000000000..090e29d0b0ba5163fde8249a9be482d9
 +import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } from "./api"
 +import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
 +import { scopeDetail, sourceState, workRow } from "./presentation"
-+import { goalWork, workItems } from "./work"
-+import type { ActivityEntry, ActivityRow, ActivityScope, ActivitySource, ActivitySourceID, Mode, SessionActivity, WorkItem } from "./types"
++import { actionFor, confirmedOutcome, goalWork, workItems } from "./work"
++import type {
++  ActivityAction,
++  ActivityEntry,
++  ActivityRow,
++  ActivityScope,
++  ActivitySource,
++  ActivitySourceID,
++  Mode,
++  SessionActivity,
++  WorkItem,
++} from "./types"
 +import type { GoalRecord } from "../goals/types"
 +
 +/** How often the panel rereads its sources while it is open. */
@@ -823,6 +881,56 @@ index 0000000000000000000000000000000000000000..090e29d0b0ba5163fde8249a9be482d9
 +    openWorkshop("positronic.schedule-workshop.open")
 +  }
 +
++  const sendAction = (action: ActivityAction, current: ActivityScope) => {
++    if (action.kind === "agenda")
++      return activityApi.cancelAgendaRun(
++        props.api,
++        { scheduleName: action.scheduleName, runID: action.runID },
++        current,
++      )
++    if (action.kind === "delegation") return activityApi.cancelDelegation(props.api, action.delegationID, current)
++    return activityApi.cancelProcess(props.api, action.jobID, current)
++  }
++
++  /**
++   * The action of the selected work, sent to the operation of its own
++   * source. The answer is not the outcome: the panel rereads the sources and
++   * reports what the original identity says afterwards. A lost answer leaves
++   * the same confirmed state on screen, with the failure named.
++   */
++  const runAction = async (): Promise<void> => {
++    const current = scope()
++    const item = selected()
++    const action = actionFor(item)
++    if (!current || !action) {
++      setNotice("This work has no action of its own.")
++      return
++    }
++    setNotice("Asking the owner of the work to stop it...")
++    let failure: string | undefined
++    try {
++      await sendAction(action, current)
++    } catch (cause) {
++      failure = errorMessage(cause)
++    }
++    await load()
++    const outcome = confirmedOutcome(work(), action)
++    if (!outcome) {
++      setNotice(
++        failure
++          ? `The answer was lost: ${failure}. The work is not in the sources anymore.`
++          : "The work is not in the sources anymore.",
++      )
++      return
++    }
++    setNotice(
++      failure
++        ? `The answer was lost: ${failure}. The ${outcome.label} is ${outcome.status}.`
++        : `The ${outcome.label} is ${outcome.status}.`,
++    )
++  }
++
++
 +  const actions: ActivityBindingActions = {
 +    "help.toggle": () => setMode((current) => (current === "help" ? "browse" : "help")),
 +    "help.close": () => setMode("browse"),
@@ -839,6 +947,9 @@ index 0000000000000000000000000000000000000000..090e29d0b0ba5163fde8249a9be482d9
 +    next: () => select(1),
 +    "focus.toggle": () => setFocus((current) => (current === "list" ? "detail" : "list")),
 +    open: openSelected,
++    "action.cancel": () => {
++      void runAction()
++    },
 +    "workshop.schedule": () => openWorkshop("positronic.schedule-workshop.open"),
 +    "workshop.goal": () => openWorkshop("positronic.goal-workshop.open"),
 +    refresh: () => {
@@ -856,7 +967,7 @@ index 0000000000000000000000000000000000000000..090e29d0b0ba5163fde8249a9be482d9
 +      ? "?/q/esc close help"
 +      : source() === "goal"
 +        ? "1 work · 2 goal · ↑/↓ select · ↵ open the Goal Workshop · r refresh · ? help"
-+        : "1 work · 2 goal · ↑/↓ select · ↵ open the destination · w workshop · r refresh · ? help",
++        : "1 work · 2 goal · ↑/↓ select · ↵ open · x cancel · w workshop · r refresh · ? help",
 +  )
 +
 +  return (
@@ -876,9 +987,12 @@ index 0000000000000000000000000000000000000000..090e29d0b0ba5163fde8249a9be482d9
 +        <Show when={mode() === "help"}>
 +          <Card api={props.api} title="Keyboard shortcuts">
 +            <text>1 work · 2 goal · Tab list/detail · ↑/↓ select · ↵ open the destination of the selected work</text>
-+            <text>w Schedule Workshop · g Goal Workshop · r refresh · ? help · esc close</text>
++            <text>x cancel the selected work · w Schedule Workshop · g Goal Workshop · r refresh · ? help · esc close</text>
 +            <text fg={props.api.theme.current.textMuted}>
-+              The panel only reads. Opening it, closing it and refreshing it never review, promote, wake or spawn.
++              The panel only reads until x is pressed. Opening, closing and refreshing never review, promote, wake or spawn.
++            </text>
++            <text fg={props.api.theme.current.textMuted}>
++              A cancel is sent to the owner of the work, and the panel rereads the sources to report the confirmed outcome.
 +            </text>
 +          </Card>
 +        </Show>
@@ -1027,10 +1141,10 @@ index 0000000000000000000000000000000000000000..9b9301dc50480e7bd60400c6f9c823e5
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/types.ts i/packages/tui/src/feature-plugins/positronic/activity/types.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b7bb3b23f820e8202691219c511c509886fd09c5
+index 0000000000000000000000000000000000000000..f23635bc24c3f018ebfa5f79b3ce074e63aa7629
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/types.ts
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,254 @@
 +/**
 + * Activity panel — pure types.
 + *
@@ -1062,6 +1176,8 @@ index 0000000000000000000000000000000000000000..b7bb3b23f820e8202691219c511c5098
 +  readonly scheduleName?: string
 +  readonly scheduleID?: string
 +  readonly runID?: string
++  /** The schedule runs a fixed command instead of a prompt. */
++  readonly fixedShell?: boolean
 +  /** Session named by the receipt, when the run produced one. */
 +  readonly sessionID?: string
 +  readonly messageID?: string
@@ -1161,6 +1277,64 @@ index 0000000000000000000000000000000000000000..b7bb3b23f820e8202691219c511c5098
 +/** The kind of work a row stands for. */
 +export type WorkKind = "occurrence" | "input" | "delegation" | "process" | "goal"
 +
++/**
++ * The action one source supports for a work.
++ *
++ * The panel offers the action of the source that owns the evidence: the
++ * agenda cancels a run and the child it opened, a delegation of the session
++ * cancels that delegation, and a shell job of the session stops that
++ * process. A work with no owner of its own has no action.
++ */
++export type ActivityAction =
++  | {
++      readonly kind: "agenda"
++      readonly workID: string
++      readonly scheduleID: string
++      readonly scheduleName: string
++      readonly runID: string
++      readonly label: string
++    }
++  | {
++      readonly kind: "delegation"
++      readonly workID: string
++      readonly delegationID: string
++      readonly label: string
++    }
++  | {
++      readonly kind: "process"
++      readonly workID: string
++      readonly jobID: string
++      readonly label: string
++    }
++
++/** The answer of the agenda cancel, with the state it confirmed. */
++export type ScheduleCancelAnswer = {
++  readonly scheduleID: string
++  readonly scheduleName: string
++  readonly status: string
++  readonly runID?: string
++  readonly detail?: string
++  readonly reasonCode?: string
++}
++
++/** The answer of a cancel, with the state read back by the original identity. */
++export type ActivityCancelAnswer = {
++  readonly confirmed: boolean
++  readonly detail: string
++  readonly delegation?: {
++    readonly id: string
++    readonly state: string
++    readonly phase: string
++    readonly outcome?: string
++    readonly cancelRequested: boolean
++  }
++  readonly process?: {
++    readonly id: string
++    readonly state: string
++    readonly cancelRequested: boolean
++  }
++}
++
 +/** The coarse state used to tell a divergence from a normal progression. */
 +export type WorkState = "pending" | "running" | "done" | "failed" | "unknown"
 +
@@ -1172,6 +1346,8 @@ index 0000000000000000000000000000000000000000..b7bb3b23f820e8202691219c511c5098
 +    readonly startedAt?: number
 +    readonly finishedAt?: number
 +    readonly detail?: string
++    /** The occurrence runs a fixed command; the agenda owns its cancel. */
++    readonly fixedShell?: boolean
 +    readonly events?: ActivityEntry["events"]
 +  }
 +  readonly input?: {
@@ -1186,9 +1362,12 @@ index 0000000000000000000000000000000000000000..b7bb3b23f820e8202691219c511c5098
 +    readonly outcome?: string
 +    readonly cancelRequested: boolean
 +    readonly childSessionID: string
++    /** The origin of the delegation decides which operation cancels it. */
++    readonly origin: "tool" | "schedule"
 +    readonly finishedAt?: number
 +  }
 +  readonly process?: {
++    readonly id: string
 +    readonly state: string
 +    readonly cancelRequested: boolean
 +    readonly reason?: string
@@ -1222,10 +1401,10 @@ index 0000000000000000000000000000000000000000..b7bb3b23f820e8202691219c511c5098
 +
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/work.ts i/packages/tui/src/feature-plugins/positronic/activity/work.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373ccf789d07
+index 0000000000000000000000000000000000000000..7ebcf27f8ab8538c54ed74af86ea67a05c1444ed
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/work.ts
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,454 @@
 +/**
 + * Activity panel — correlation of the sources.
 + *
@@ -1250,6 +1429,7 @@ index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373c
 +
 +import type { GoalRecord } from "../goals/types"
 +import type {
++  ActivityAction,
 +  ActivityDelegation,
 +  ActivityEntry,
 +  ActivityInput,
@@ -1363,6 +1543,7 @@ index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373c
 +      ...(entry.at !== undefined ? { startedAt: entry.at } : {}),
 +      ...(entry.finishedAt !== undefined ? { finishedAt: entry.finishedAt } : {}),
 +      ...(entry.detail ? { detail: entry.detail } : {}),
++      ...(entry.fixedShell ? { fixedShell: true } : {}),
 +      ...(entry.events ? { events: entry.events } : {}),
 +    },
 +  }
@@ -1424,6 +1605,7 @@ index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373c
 +        ...(delegation.outcome ? { outcome: delegation.outcome } : {}),
 +        cancelRequested: delegation.cancelRequested,
 +        childSessionID: delegation.childSessionID,
++        origin: delegation.origin.type,
 +        ...(delegation.finishedAt !== undefined ? { finishedAt: delegation.finishedAt } : {}),
 +      },
 +    },
@@ -1439,6 +1621,7 @@ index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373c
 +    status: process.cancelRequested ? `${process.state} · cancel requested` : process.state,
 +    facets: {
 +      process: {
++        id: process.id,
 +        state: process.state,
 +        cancelRequested: process.cancelRequested,
 +        ...(process.reason ? { reason: process.reason } : {}),
@@ -1521,6 +1704,7 @@ index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373c
 +          ...(delegation.outcome ? { outcome: delegation.outcome } : {}),
 +          cancelRequested: delegation.cancelRequested,
 +          childSessionID: delegation.childSessionID,
++          origin: delegation.origin.type,
 +          ...(delegation.finishedAt !== undefined ? { finishedAt: delegation.finishedAt } : {}),
 +        },
 +      },
@@ -1551,6 +1735,75 @@ index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373c
 +    facets: {},
 +    links: {},
 +  }
++}
++
++/**
++ * The action the selected work supports.
++ *
++ * The action belongs to the source that owns the evidence:
++ *
++ * - an occurrence of the agenda, and the child it opened, are cancelled by
++ *   the agenda, which knows the run and the delegation it owns;
++ * - a delegation the session opened itself is cancelled by the session;
++ * - a shell job the session owns is stopped by the session.
++ *
++ * A work with no owner of its own, such as a pending input of a human, has
++ * no action at all.
++ */
++export function actionFor(item: WorkItem | undefined): ActivityAction | undefined {
++  if (!item) return undefined
++  const delegation = item.facets.delegation
++  const occurrence = item.facets.occurrence
++  const links = item.links
++  if (delegation?.origin === "schedule" || occurrence?.fixedShell) {
++    if (!links.scheduleID || !links.scheduleName || !links.runID) return undefined
++    return {
++      kind: "agenda",
++      workID: occurrenceKey(links.scheduleID, links.runID),
++      scheduleID: links.scheduleID,
++      scheduleName: links.scheduleName,
++      runID: links.runID,
++      label: occurrence?.fixedShell ? "cancel the fixed shell run" : "cancel the agenda run and its child",
++    }
++  }
++  if (delegation) {
++    if (!links.delegationID) return undefined
++    return {
++      kind: "delegation",
++      workID: `delegation:${links.delegationID}`,
++      delegationID: links.delegationID,
++      label: "cancel the delegation",
++    }
++  }
++  if (item.facets.process) {
++    return {
++      kind: "process",
++      workID: `process:${item.facets.process.id}`,
++      jobID: item.facets.process.id,
++      label: "stop the shell job",
++    }
++  }
++  return undefined
++}
++
++/**
++ * The outcome confirmed by the state read back after the action.
++ *
++ * The answer of the operation is not the outcome: the outcome is what the
++ * source reports for the original identity after the action. A work that the
++ * re-read no longer knows has no confirmed outcome, and the panel says so.
++ */
++export function confirmedOutcome(
++  items: readonly WorkItem[],
++  action: ActivityAction,
++): { readonly label: string; readonly status: string } | undefined {
++  const item = items.find((entry) => entry.id === action.workID)
++  if (!item) return undefined
++  const delegation = item.facets.delegation
++  const process = item.facets.process
++  if (action.kind === "process") return { label: "process", status: process?.state ?? item.status }
++  if (delegation) return { label: "delegation", status: delegation.outcome ?? delegation.phase }
++  return { label: "run", status: item.facets.occurrence?.state ?? item.status }
 +}
 +
 +/**
@@ -25682,10 +25935,10 @@ index 0000000000000000000000000000000000000000..df7a65f9025d6033adc653cf197de129
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..5701829db43aae8d817e4abdba7b6fde6af583c7
+index 0000000000000000000000000000000000000000..559b4387be0b1675c36febf430aa74bcd0ded9ce
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
-@@ -0,0 +1,809 @@
+@@ -0,0 +1,1071 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -25706,7 +25959,7 @@ index 0000000000000000000000000000000000000000..5701829db43aae8d817e4abdba7b6fde
 +} from "../../../src/feature-plugins/positronic/activity/api"
 +import { lookupBindings } from "../../../src/feature-plugins/positronic/activity/bindings"
 +import { scopeLabel, sourceState, workRow } from "../../../src/feature-plugins/positronic/activity/presentation"
-+import { facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
++import { actionFor, confirmedOutcome, facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
 +import type { ActivityEntry, SessionActivity } from "../../../src/feature-plugins/positronic/activity/types"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +import { stubPluginApi } from "./plugin-api-fixtures"
@@ -26491,6 +26744,268 @@ index 0000000000000000000000000000000000000000..5701829db43aae8d817e4abdba7b6fde
 +    app.mockInput.pressEnter()
 +    await Bun.sleep(40)
 +    expect(navigations).toEqual([{ name: "session", params: { sessionID: "ses_child" } }])
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("the action belongs to the source that owns the work", () => {
++  const agenda = workItems({
++    occurrences: [entryFixture()],
++    activity: activityFixture({
++      delegations: [
++        {
++          id: "del_1",
++          childSessionID: "ses_child",
++          state: "started",
++          phase: "active",
++          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++          mode: "background",
++          cancelRequested: false,
++        },
++      ],
++      delegationsTotal: 1,
++    }),
++  })
++  expect(actionFor(agenda[0])).toMatchObject({
++    kind: "agenda",
++    workID: "sch-1:run-1",
++    scheduleName: "morning-report",
++    runID: "run-1",
++  })
++
++  const delegated = workItems({
++    occurrences: [],
++    activity: activityFixture({
++      delegations: [
++        {
++          id: "del_tool",
++          childSessionID: "ses_tool_child",
++          state: "started",
++          phase: "progress",
++          origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
++          mode: "background",
++          cancelRequested: false,
++        },
++      ],
++      delegationsTotal: 1,
++    }),
++  })
++  expect(actionFor(delegated[0])).toMatchObject({ kind: "delegation", delegationID: "del_tool" })
++
++  const process = workItems({
++    occurrences: [],
++    activity: activityFixture({
++      processes: [{ id: "call_1", toolCallID: "call_1", state: "running", cancelRequested: false }],
++      processesTotal: 1,
++    }),
++  })
++  expect(actionFor(process[0])).toMatchObject({ kind: "process", jobID: "call_1" })
++
++  const human = workItems({
++    occurrences: [],
++    activity: activityFixture({
++      inbox: {
++        pending: [
++          {
++            messageID: "msg_human",
++            delivery: "queue",
++            state: "admitted",
++            admittedAt: 1_700_000_000_000,
++            origin: { type: "human" },
++          },
++        ],
++        pendingTotal: 1,
++        settled: [],
++        settledTotal: 0,
++      },
++    }),
++  })
++  expect(actionFor(human[0])).toBeUndefined()
++  expect(actionFor(undefined)).toBeUndefined()
++})
++
++test("a fixed shell run is cancelled by the agenda", () => {
++  const [item] = workItems({ occurrences: [entryFixture({ fixedShell: true })] })
++  expect(actionFor(item)).toMatchObject({ kind: "agenda", scheduleName: "morning-report", runID: "run-1" })
++})
++
++test("the confirmed outcome comes from the state read back by the original identity", () => {
++  const items = workItems({
++    occurrences: [entryFixture({ status: "skipped" })],
++    activity: activityFixture({
++      delegations: [
++        {
++          id: "del_1",
++          childSessionID: "ses_child",
++          state: "terminal",
++          phase: "terminal",
++          outcome: "cancelled",
++          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++          mode: "background",
++          cancelRequested: true,
++        },
++      ],
++      delegationsTotal: 1,
++    }),
++  })
++  const action = actionFor(items[0])!
++  expect(confirmedOutcome(items, action)).toEqual({ label: "delegation", status: "cancelled" })
++  expect(confirmedOutcome([], action)).toBeUndefined()
++})
++
++test("the cancel of each source reaches the operation of that source", async () => {
++  const calls: { path: string; method?: string }[] = []
++  const api = {
++    request: async (path: string, init?: RequestInit) => {
++      calls.push({ path, method: init?.method })
++      return new Response(JSON.stringify({ confirmed: true, detail: "ok" }), { status: 200 })
++    },
++  } as unknown as TuiPluginApi
++  const scope = { kind: "session" as const, sessionID: SESSION, directory: "/projects/demo" }
++  await activityApi.cancelAgendaRun(api, { scheduleName: "morning-report", runID: "run-1" }, scope)
++  await activityApi.cancelDelegation(api, "del_1", scope)
++  await activityApi.cancelProcess(api, "call_1", scope)
++  expect(calls[0]).toEqual({
++    path: "/experimental/positronic/schedule/morning-report/runs/run-1/cancel?directory=%2Fprojects%2Fdemo",
++    method: "POST",
++  })
++  expect(calls[1]).toEqual({
++    path: `/experimental/positronic/session/${SESSION}/delegation/del_1/cancel`,
++    method: "POST",
++  })
++  expect(calls[2]).toEqual({
++    path: `/experimental/positronic/session/${SESSION}/process/call_1/cancel`,
++    method: "POST",
++  })
++})
++
++test("the panel cancels the selected work and reports the confirmed outcome", async () => {
++  const calls: { path: string; method?: string }[] = []
++  let cancelled = false
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    registerCommaBindings(keymap)
++    const api = {
++      ...themeApi,
++      renderer,
++      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
++      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
++      request: async (path: string, init?: RequestInit) => {
++        calls.push({ path, method: init?.method })
++        if (init?.method === "POST") {
++          cancelled = true
++          return new Response(JSON.stringify({ confirmed: true, detail: "delegation cancelled" }), { status: 200 })
++        }
++        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.includes("/activity"))
++          return new Response(
++            JSON.stringify(
++              activityFixture({
++                delegations: [
++                  {
++                    id: "del_1",
++                    childSessionID: "ses_child",
++                    state: cancelled ? "terminal" : "started",
++                    phase: cancelled ? "terminal" : "active",
++                    ...(cancelled ? { outcome: "cancelled" as const } : {}),
++                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
++                    mode: "background",
++                    cancelRequested: cancelled,
++                  },
++                ],
++                delegationsTotal: 1,
++              }),
++            ),
++            { status: 200 },
++          )
++        if (path.startsWith("/experimental/positronic/schedule/"))
++          return new Response(JSON.stringify({ runs: [] }), { status: 200 })
++        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(40)
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("delegated child")
++
++    app.mockInput.pressKey("x")
++    await Bun.sleep(80)
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    expect(calls.some((call) => call.method === "POST" && call.path.includes(`/delegation/del_1/cancel`))).toBeTrue()
++    expect(frame).toContain("The delegation is")
++    expect(frame).toContain("cancelled.")
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("a lost answer still shows the state confirmed by the identity", async () => {
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    registerCommaBindings(keymap)
++    const api = {
++      ...themeApi,
++      renderer,
++      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
++      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
++      request: async (path: string, init?: RequestInit) => {
++        if (init?.method === "POST") return new Response("lost", { status: 500 })
++        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.includes("/activity"))
++          return new Response(
++            JSON.stringify(
++              activityFixture({
++                delegations: [
++                  {
++                    id: "del_1",
++                    childSessionID: "ses_child",
++                    state: "terminal",
++                    phase: "terminal",
++                    outcome: "cancelled",
++                    origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
++                    mode: "background",
++                    cancelRequested: true,
++                  },
++                ],
++                delegationsTotal: 1,
++              }),
++            ),
++            { status: 200 },
++          )
++        if (path.startsWith("/experimental/positronic/schedule/"))
++          return new Response(JSON.stringify({ runs: [] }), { status: 200 })
++        return new Response(JSON.stringify({ schedules: [] }), { status: 200 })
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(40)
++    await app.renderOnce()
++    app.mockInput.pressKey("x")
++    await Bun.sleep(80)
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    expect(frame).toContain("The answer was lost")
++    expect(frame).toContain("delegation is cancelled.")
 +  } finally {
 +    app.renderer.destroy()
 +  }

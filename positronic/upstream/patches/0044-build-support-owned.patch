@@ -289,6 +289,55 @@ index 0000000000000000000000000000000000000000..38d17c37d37f01ba568be59fac5d86a7
 +  console.error(`Failed files: ${failures.join(", ")}`)
 +  process.exitCode = 1
 +}
+diff --git c/packages/opencode/src/positronic/activity-cancel.ts i/packages/opencode/src/positronic/activity-cancel.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..10527fdf8bf63b774073d9e428e452aaa43cf7eb
+--- /dev/null
++++ i/packages/opencode/src/positronic/activity-cancel.ts
+@@ -0,0 +1,43 @@
++/**
++ * The outcome of a cancel, decided by the state read back by the original
++ * identity.
++ *
++ * The answer of the operation is not the outcome. A cancel that the owner did
++ * not honour is reported as requested, never as done, and a state that cannot
++ * be read leaves the outcome unconfirmed. The wording is part of the
++ * contract: the operator reads this line instead of a code.
++ */
++
++export type DelegationState = {
++  readonly id: string
++  readonly state: string
++  readonly outcome?: string
++  readonly cancelRequestedAt?: number
++}
++
++export type ProcessState = {
++  readonly id: string
++  readonly state: string
++  readonly cancelRequestedAt?: number
++}
++
++/** A delegation counts as cancelled only when it is terminal and says so. */
++export const delegationCancelled = (delegation: DelegationState) =>
++  delegation.state === "terminal" && delegation.outcome === "cancelled"
++
++export const delegationOutcome = (delegation: DelegationState) => {
++  if (delegationCancelled(delegation)) return `delegation ${delegation.id} is ${delegation.outcome}`
++  if (delegation.cancelRequestedAt !== undefined)
++    return `delegation ${delegation.id} is ${delegation.state}; the cancel was requested`
++  return `delegation ${delegation.id} is ${delegation.state}; the cancel did not reach it`
++}
++
++/** A shell job counts as confirmed once the receipt left the running states. */
++export const processConfirmed = (process: ProcessState) => process.state !== "running" && process.state !== "reserved"
++
++export const processOutcome = (process: ProcessState) => {
++  if (processConfirmed(process)) return `shell job ${process.id} is ${process.state}`
++  if (process.cancelRequestedAt !== undefined)
++    return `shell job ${process.id} is ${process.state}; the cancel was requested`
++  return `shell job ${process.id} is ${process.state}; the cancel did not reach the process`
++}
 diff --git c/packages/opencode/test/deployment-authority.test.ts i/packages/opencode/test/deployment-authority.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..aef3a4d8d4f0e2d81220dbf64fbe91e001ae68e8
@@ -1866,6 +1915,57 @@ index 0000000000000000000000000000000000000000..21caced58aba4951e08bb29dc7ca49db
 +    expect((yield* SessionInput.find(db, id))?.promotedSeq).toBeDefined()
 +  }).pipe(Effect.provide(app))))
 +}, 30_000)
+diff --git c/packages/opencode/test/positronic/activity-cancel.test.ts i/packages/opencode/test/positronic/activity-cancel.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0397bcf0e497dcb839ebfeaf687627e8c268b796
+--- /dev/null
++++ i/packages/opencode/test/positronic/activity-cancel.test.ts
+@@ -0,0 +1,45 @@
++import { describe, expect, test } from "bun:test"
++import {
++  delegationCancelled,
++  delegationOutcome,
++  processConfirmed,
++  processOutcome,
++} from "../../src/positronic/activity-cancel"
++
++describe("activity cancel outcome", () => {
++  test("a delegation counts as cancelled only when it is terminal and says so", () => {
++    expect(delegationCancelled({ id: "del_1", state: "terminal", outcome: "cancelled" })).toBeTrue()
++    expect(delegationCancelled({ id: "del_1", state: "terminal", outcome: "failure" })).toBeFalse()
++    expect(delegationCancelled({ id: "del_1", state: "started", outcome: "cancelled" })).toBeFalse()
++    expect(delegationCancelled({ id: "del_1", state: "terminal" })).toBeFalse()
++  })
++
++  test("a delegation that did not honour the cancel is reported as requested", () => {
++    expect(
++      delegationOutcome({ id: "del_1", state: "started", cancelRequestedAt: 1_700_000_000_000 }),
++    ).toBe("delegation del_1 is started; the cancel was requested")
++    expect(delegationOutcome({ id: "del_1", state: "started" })).toBe(
++      "delegation del_1 is started; the cancel did not reach it",
++    )
++    expect(delegationOutcome({ id: "del_1", state: "terminal", outcome: "cancelled" })).toBe(
++      "delegation del_1 is cancelled",
++    )
++  })
++
++  test("a shell job is confirmed once the receipt left the running states", () => {
++    expect(processConfirmed({ id: "call_1", state: "running" })).toBeFalse()
++    expect(processConfirmed({ id: "call_1", state: "reserved" })).toBeFalse()
++    expect(processConfirmed({ id: "call_1", state: "cancelled" })).toBeTrue()
++    expect(processConfirmed({ id: "call_1", state: "uncertain" })).toBeTrue()
++  })
++
++  test("a shell job that no process answered keeps the failure visible", () => {
++    expect(processOutcome({ id: "call_1", state: "running" })).toBe(
++      "shell job call_1 is running; the cancel did not reach the process",
++    )
++    expect(processOutcome({ id: "call_1", state: "running", cancelRequestedAt: 1_700_000_000_000 })).toBe(
++      "shell job call_1 is running; the cancel was requested",
++    )
++    expect(processOutcome({ id: "call_1", state: "cancelled" })).toBe("shell job call_1 is cancelled")
++  })
++})
 diff --git c/packages/opencode/test/runtime-policy-authority.test.ts i/packages/opencode/test/runtime-policy-authority.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..67cc53c95aad3c8fbe618fc4ab2d5d82b896d032

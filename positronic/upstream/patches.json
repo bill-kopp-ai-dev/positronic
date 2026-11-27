@@ -2869,6 +2869,7 @@
     "packages/opencode/src/plugin/tui/internal.ts",
     "packages/opencode/src/plugin/tui/runtime.ts",
     "packages/opencode/src/plugin/xai.ts",
+    "packages/opencode/src/positronic/activity-cancel.ts",
     "packages/opencode/src/positronic/agent-stats/cgroup.ts",
     "packages/opencode/src/positronic/agent-stats/collector.ts",
     "packages/opencode/src/positronic/goal-idle-boundary.ts",
@@ -3437,6 +3438,7 @@
     "packages/opencode/test/plugin/trigger.test.ts",
     "packages/opencode/test/plugin/workspace-adapter.test.ts",
     "packages/opencode/test/plugin/xai.test.ts",
+    "packages/opencode/test/positronic/activity-cancel.test.ts",
     "packages/opencode/test/positronic/goal-idle-boundary.test.ts",
     "packages/opencode/test/positronic/goal-pilot.test.ts",
     "packages/opencode/test/positronic/goal-review.test.ts",
@@ -7538,7 +7540,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "owned",
       "path": "patches/0032-context-extension-owned.patch",
-      "sha256": "a41717700435dbb24c2abe0ceb667816e4e985ee8f065628b6b643d8b4efadf1",
+      "sha256": "3beaad4e24cc9825b7bf2ed0459b7b86a114e1e7a45f248cb3907b8730e907b8",
       "files": [
         {
           "path": "packages/core/src/filesystem/idle-resources.ts",
@@ -7579,7 +7581,7 @@
         {
           "path": "packages/core/src/shell-supervisor.ts",
           "status": "A",
-          "sha256": "fb8b2778d7248846a2f7a9288a005c999ab19e3487af9d5aa12b5f52d7e71b48",
+          "sha256": "618b8ddf38010f938156e5fd0b86ea716eccada6cbcd1b6394c4648d7396b833",
           "mode": "100644"
         },
         {
@@ -7639,7 +7641,7 @@
         {
           "path": "packages/core/test/shell-supervisor.test.ts",
           "status": "A",
-          "sha256": "df0e439a92996ef12d37f37fef265d581d8eed27c7e97e6672b313be296a0ac5",
+          "sha256": "59bef840b693cdeb7646c2ed64dd205f69ffb6242b9e53db29a3289354d86b98",
           "mode": "100644"
         },
         {
@@ -7673,7 +7675,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "29fcca5647e899d269a1483ec875c1f42d1a07ee863bc4b3259675898bc0a51f",
+      "sha256": "aee0d6f546e264dc8379a0a04fabe38462df2aa8f0139d769a68b9c75a27d14c",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7774,7 +7776,7 @@
         {
           "path": "packages/core/src/tool/bash.ts",
           "status": "M",
-          "sha256": "c8c5b84da8c510f0ca1610b1cc0814ccb03dead3ce50ee70265116a82f9bd5d9",
+          "sha256": "742501cb8e6c7d3e3a356d220b4f8bf530ca9f5053fc957c84517afcc57c1d9d",
           "mode": "100644"
         },
         {
@@ -9269,7 +9271,7 @@
       "adr": "positronic/docs/decisions/0036-scheduled-dispatch.md",
       "kind": "owned",
       "path": "patches/0036-scheduled-dispatch-owned.patch",
-      "sha256": "e0a103530bd029ae6262600f0c3bf4f87adf399990ca74c2fe8bdff5aac086a4",
+      "sha256": "a4864ab3ac5f188fbb7dcbf8e5dceda60fb2f153333930e263fb6324989ad520",
       "files": [
         {
           "path": "packages/opencode/src/heartbeat/global-adapter.ts",
@@ -9322,7 +9324,7 @@
         {
           "path": "packages/opencode/src/schedule/runtime.ts",
           "status": "A",
-          "sha256": "5dabe1a9160ed2d5fc87cd10bc2114a163ee372fa75caf499f28017548d78ee1",
+          "sha256": "85ca762841a241edaed301d94feb59d72dff96485772eb03ee5f38f7a11e5e0c",
           "mode": "100644"
         },
         {
@@ -10118,7 +10120,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "owned",
       "path": "patches/0038-http-sdk-owned.patch",
-      "sha256": "10e67543400650635d230cd82afdb3dce6ea1cb0af301aad344ace5118eb48fd",
+      "sha256": "d98b09d8e62fecb031c1d20945257d647893cbc2ccf76530af86cdc4693d1eb9",
       "files": [
         {
           "path": "packages/opencode/src/positronic/agent-stats/cgroup.ts",
@@ -10165,7 +10167,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts",
           "status": "A",
-          "sha256": "2bfc2b8f3cfe2358089f805d28c7a9c4e223554e186e14583e9241d65dc31388",
+          "sha256": "3731f733a0c488ed8e3aa33e76f70e6cc5a6074f5e15379cd8859bf895f5510d",
           "mode": "100644"
         },
         {
@@ -10183,7 +10185,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts",
           "status": "A",
-          "sha256": "a33ff725656c14a047a435845e1db57646bbac33cd1e17b65a77885a6e63b17a",
+          "sha256": "34a42a95eb83a15ca9d17613e8be0271b66b12f3b6fe2b9fc907c19eca69964a",
           "mode": "100644"
         },
         {
@@ -10289,7 +10291,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "upstream",
       "path": "patches/0038-http-sdk-upstream.patch",
-      "sha256": "b5db52c5c132a6ce1e2934b1f9beff39a98c60f26f3dc4cea078b83f9e20657a",
+      "sha256": "2cf854918afb53dec3e370f6083101218965c417ff7045775b47215bace95f95",
       "files": [
         {
           "path": "packages/opencode/src/server/auth.ts",
@@ -10378,7 +10380,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/server.ts",
           "status": "M",
-          "sha256": "8ee4bd91488d52aa881a88431b575f52119cd9444bd3a3a0db1e810cacab6592",
+          "sha256": "364d91571654e06e6bae3345e7dc8027883d2046b85134956be1fa41f098875d",
           "mode": "100644"
         },
         {
@@ -10646,7 +10648,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "4e0aa98407911a65f121923a59ecd497269bfe06c0e890c69d65837a51eab6ee",
+      "sha256": "7f9b5bbe2eafa81305f2a69fbc1858337bcb9abf831cbfcae1b0605bcf5ef977",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -10669,13 +10671,13 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/api.ts",
           "status": "A",
-          "sha256": "5c4f38358af32e4808f5f0c8aa4e083dd61a6f531a8c76c7ec3c77ca04575fd2",
+          "sha256": "229a1b97d403800a2a66e3a62fc36bbd882b70a27d8b8aa7e589ca9c1ff66c10",
           "mode": "100644"
         },
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/bindings.ts",
           "status": "A",
-          "sha256": "4978f46e2393fbb8ef0cc179c9ab6cf51af46076165fecbb0b84d52ddf0d42eb",
+          "sha256": "d72dc25c3f647fa8f08fd5669dc443ee4805f59317fa7decfe8a78f9ffbb37fa",
           "mode": "100644"
         },
         {
@@ -10687,7 +10689,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/detail.tsx",
           "status": "A",
-          "sha256": "0434bce51f187808d1e9b1274c7dde18cf5a04f9c17432bdf9c617a149c309d9",
+          "sha256": "a94a6e96ef7854fd88ab485cacf5e9532c065eba5f4f93d4a47b968a07a2ff37",
           "mode": "100644"
         },
         {
@@ -10699,7 +10701,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/layout.tsx",
           "status": "A",
-          "sha256": "8e1f5958b80b344c8b8272ed385284076755c70783736c63f0938ee25ac52c93",
+          "sha256": "9ddf07425625b7ffa1e0893861979666fbf1528ef294d443abd5154606d9e58a",
           "mode": "100644"
         },
         {
@@ -10711,13 +10713,13 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/types.ts",
           "status": "A",
-          "sha256": "1c00ab66f845828889e3cf2f4888f05ffdc093e8996e7ceb12b96643bf3505bf",
+          "sha256": "d34cd869c7ce16cd0a270c75ee12a9b387cb3804db544b9a8117b8d5bbbb62cf",
           "mode": "100644"
         },
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/work.ts",
           "status": "A",
-          "sha256": "90c400904a362db8c599a6a2f3115d25137bc0cad78606b94f86d7a7c4eb3545",
+          "sha256": "fbbccfc0166b492cdc217a94b8a027b493d024ddbd846e174270ae2d1601b359",
           "mode": "100644"
         },
         {
@@ -11545,7 +11547,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx",
           "status": "A",
-          "sha256": "4317ada21fdd9501b84b10976be226fcb875f2492105c0981920861c7f03559c",
+          "sha256": "3b0b4658f9c5e24d0b9c5574185f52a16ddb87d5bb9c1ee3f8382791313c9a10",
           "mode": "100644"
         },
         {
@@ -13979,7 +13981,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "3ddd295293804769aaabc7d7e02ebdab7badd75c8a72d2017cfe282d34c701a9",
+      "sha256": "1e383b0c2b2e80391a286bc0e13eefc4de9704d3f49e4c9131d860429221e2f9",
       "files": [
         {
           "path": "packages/app/test-browser/solid-runtime.test.ts",
@@ -14003,6 +14005,12 @@
           "path": "packages/opencode/script/test-isolated.ts",
           "status": "A",
           "sha256": "dde2ae3e58eae594b6c9a62e2e9584e7ded7f945927ddf2df27cfe3f8f563aa5",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/src/positronic/activity-cancel.ts",
+          "status": "A",
+          "sha256": "eb125fce8cd2b336245a670af57cb30b52cf40a641acfd5a3d95a0da1596318a",
           "mode": "100644"
         },
         {
@@ -14063,6 +14071,12 @@
           "path": "packages/opencode/test/p6-v2-session.test.ts",
           "status": "A",
           "sha256": "4f9e818ad87638ba8ae5256fa2c42f018a810099d5267a184f882991a3911ee8",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/positronic/activity-cancel.test.ts",
+          "status": "A",
+          "sha256": "8e6cb8dc29b9c3a8d7fda267dc70fa59589703a6bd37a326915f5de268bebcd7",
           "mode": "100644"
         },
         {
@@ -14447,7 +14461,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "7f234800f4c5ae023ca2c38d48b755f180cdc33dda7f63c906eecaa910ad255f",
+      "sha256": "e396d7b62b409c68791f4c4b0cfe816da0a302f7a02d1174d88c1f302001bbe1",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -14572,7 +14586,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/activity/README.md",
           "status": "A",
-          "sha256": "6ca6ab22d5c2d5159163af74bd6c9f0a802b174ebf2ecb17dda28aebdba16b17",
+          "sha256": "65d3c6ab77a32d62a502a9e627f9b7e0239120044bbcca2163f25803b6e76346",
           "mode": "100644"
         },
         {

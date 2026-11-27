@@ -20,6 +20,7 @@ export type BindingAction =
   | "next"
   | "focus.toggle"
   | "open"
+  | "action.cancel"
   | "workshop.schedule"
   | "workshop.goal"
   | "refresh"
@@ -37,6 +38,7 @@ const BROWSE: ReadonlyArray<Binding> = [
   { key: "down,j", action: "next", desc: "Next entry" },
   { key: "tab", action: "focus.toggle", desc: "Switch list and detail" },
   { key: "return", action: "open", desc: "Open the selected destination" },
+  { key: "x", action: "action.cancel", desc: "Cancel the selected work" },
   { key: "w", action: "workshop.schedule", desc: "Open the Schedule Workshop" },
   { key: "g", action: "workshop.goal", desc: "Open the Goal Workshop" },
   { key: "r,f5", action: "refresh", desc: "Refresh the sources" },

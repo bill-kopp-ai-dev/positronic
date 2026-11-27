@@ -3194,7 +3194,7 @@ index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32f
    }),
  )
 diff --git c/packages/core/src/tool/bash.ts i/packages/core/src/tool/bash.ts
-index 22423764bc672b82934b677f05a3cced4f10bd6f..caed2dd3be6453e33de0ea9348e58cf7f73d4d3c 100644
+index 22423764bc672b82934b677f05a3cced4f10bd6f..02cc080f04bf97181a468f9d6e8245c3a307120d 100644
 --- c/packages/core/src/tool/bash.ts
 +++ i/packages/core/src/tool/bash.ts
 @@ -10,15 +10,24 @@ import { FSUtil } from "../fs-util"
@@ -3322,7 +3322,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..caed2dd3be6453e33de0ea9348e58cf7
      const config = yield* Config.Service
      const permission = yield* PermissionV2.Service
 +    const store = yield* ToolOutputStore.Service
-+    const supervisor = yield* ShellSupervisor.make()
++    const supervisor = yield* ShellSupervisor.Service
 +    const background = yield* ShellBackground.Service
 +    yield* supervisor.recover(ShellJobReceipt.directory())
 +
@@ -3500,7 +3500,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..caed2dd3be6453e33de0ea9348e58cf7
          }),
        })
        .pipe(Effect.orDie)
-@@ -203,5 +354,15 @@ const layer = Layer.effectDiscard(
+@@ -203,5 +354,16 @@ const layer = Layer.effectDiscard(
  export const node = makeLocationNode({
    name: "tool/bash",
    layer,
@@ -3515,6 +3515,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..caed2dd3be6453e33de0ea9348e58cf7
 +    ToolOutputStore.node,
 +    BackgroundJob.node,
 +    ShellBackground.node,
++    ShellSupervisor.node,
 +  ],
  })
 diff --git c/packages/core/src/tool/builtins.ts i/packages/core/src/tool/builtins.ts

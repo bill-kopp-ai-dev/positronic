@@ -1120,7 +1120,7 @@ index 873abd834938ac1a03d705600a823b3836e06926..9cbc8608ec1ced56365c906ea358e9a8
      const workspaceID = url.pathname.startsWith("/api/")
        ? selectedV2WorkspaceID(url, session?.workspaceID)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/server.ts i/packages/opencode/src/server/routes/instance/httpapi/server.ts
-index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122ec2bc881 100644
+index fb9d2db65621540a514786f2061714f16b6c766c..6f37aeef18cea41f6d3aec1af3520672e9d52ed9 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/server.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/server.ts
 @@ -1,3 +1,8 @@
@@ -1183,12 +1183,13 @@ index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122
  import { ModelsDev } from "@opencode-ai/core/models-dev"
  import { Npm } from "@opencode-ai/core/npm"
  import { PermissionSaved } from "@opencode-ai/core/permission/saved"
-@@ -64,12 +93,18 @@ import { PtyTicket } from "@opencode-ai/core/pty/ticket"
+@@ -64,12 +93,19 @@ import { PtyTicket } from "@opencode-ai/core/pty/ticket"
  import { Ripgrep } from "@opencode-ai/core/ripgrep"
  import { SessionProjector } from "@opencode-ai/core/session/projector"
  import { SessionV2 } from "@opencode-ai/core/session"
 +import { SessionDelegation } from "@opencode-ai/core/session/delegation"
  import { SessionExecution } from "@opencode-ai/core/session/execution"
++import { ShellSupervisor } from "@opencode-ai/core/shell-supervisor"
  import * as SessionExecutionLocal from "@opencode-ai/core/session/execution/local"
  import { lazy } from "@/util/lazy"
  import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/server/cors"
@@ -1202,7 +1203,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122
  import { InstanceHttpApi, RootHttpApi } from "./api"
  import { Api } from "@opencode-ai/server/api"
  import { PublicApi } from "./public"
-@@ -91,6 +126,7 @@ import { globalHandlers } from "./handlers/global"
+@@ -91,6 +127,7 @@ import { globalHandlers } from "./handlers/global"
  import { instanceHandlers } from "./handlers/instance"
  import { mcpHandlers } from "./handlers/mcp"
  import { permissionHandlers } from "./handlers/permission"
@@ -1210,7 +1211,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122
  import { projectHandlers } from "./handlers/project"
  import { projectCopyHandlers } from "./handlers/project-copy"
  import { providerHandlers } from "./handlers/provider"
-@@ -158,6 +194,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
+@@ -158,6 +195,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
      fileHandlers,
      instanceHandlers,
      mcpHandlers,
@@ -1218,7 +1219,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122
      projectHandlers,
      projectCopyHandlers,
      ptyHandlers,
-@@ -266,12 +303,65 @@ const app = LayerNode.group([
+@@ -266,12 +304,65 @@ const app = LayerNode.group([
    ProjectV2.node,
    ProjectCopy.node,
    PtyTicket.node,
@@ -1285,7 +1286,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122
  
    return Layer.mergeAll(
      rootApiRoutes,
-@@ -281,6 +371,10 @@ export function createRoutes(
+@@ -281,6 +372,10 @@ export function createRoutes(
      serverRoutes,
      docRoute,
      uiRoute,
@@ -1296,12 +1297,12 @@ index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122
    ).pipe(
      Layer.provide([
        errorLayer,
-@@ -296,12 +390,13 @@ export function createRoutes(
+@@ -296,12 +391,13 @@ export function createRoutes(
      Layer.provide(locationLayer),
      Layer.provide(PtyEnvironment.layer),
      Layer.provide(
 -      AppNodeBuilderV1.build(SessionV2.node, [
-+      AppNodeBuilderV1.build(LayerNode.group([SessionV2.node, SessionDelegation.node]), [
++      AppNodeBuilderV1.build(LayerNode.group([SessionV2.node, SessionDelegation.node, ShellSupervisor.node]), [
          [LocationServiceMap.node, locationServiceMapV2],
          [SessionExecution.node, SessionExecutionLocal.node],
        ]),
@@ -1311,7 +1312,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..0f4e718afbf37a650afc42027840b122
  
      Layer.provide(AppNodeBuilderV1.build(app)),
      // Must stay last: layers provided later in this pipe build beneath earlier ones,
-@@ -322,4 +417,14 @@ export const webHandler = lazy(() =>
+@@ -322,4 +418,14 @@ export const webHandler = lazy(() =>
    }),
  )
  

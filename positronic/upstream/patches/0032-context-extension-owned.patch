@@ -595,17 +595,19 @@ index 0000000000000000000000000000000000000000..ccf016280f759b0bf54c50333da0549c
 +}
 diff --git c/packages/core/src/shell-supervisor.ts i/packages/core/src/shell-supervisor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1cd14da2bdd1f2f32044e4cb5a3c70880ec446ab
+index 0000000000000000000000000000000000000000..8be859d5aae66dbfac8a437788cc7d9e4b4caf04
 --- /dev/null
 +++ i/packages/core/src/shell-supervisor.ts
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,372 @@
 +export * as ShellSupervisor from "./shell-supervisor"
 +
 +import { readFile } from "fs/promises"
-+import { Deferred, Duration, Effect, Exit, Scope, Stream, SynchronizedRef } from "effect"
++import { Context, Deferred, Duration, Effect, Exit, Layer, Scope, Stream, SynchronizedRef } from "effect"
++import type { PlatformError } from "effect/PlatformError"
 +import type { Closeable } from "effect/Scope"
 +import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 +import { BackgroundJob } from "./background-job"
++import { makeGlobalNode } from "./effect/app-node"
 +import { AppProcess } from "./process"
 +import { ShellJobDelivery } from "./shell-job-delivery"
 +import { ShellJobReceipt } from "./shell-job-receipt"
@@ -636,6 +638,7 @@ index 0000000000000000000000000000000000000000..1cd14da2bdd1f2f32044e4cb5a3c7088
 +  readonly pid: number
 +  readonly identity: string
 +  readonly sessionID?: string
++  readonly killGrace: Duration.Duration
 +  readonly done: Deferred.Deferred<ShellJobReceipt.Receipt>
 +  readonly claimed: SynchronizedRef.SynchronizedRef<boolean>
 +  intent: Intent
@@ -643,83 +646,107 @@ index 0000000000000000000000000000000000000000..1cd14da2bdd1f2f32044e4cb5a3c7088
 +}
 +
 +/**
-+ * Owns spawned processes for this server process. The durable receipt is the
-+ * record that survives the interactive wait. BackgroundJob only mirrors work
-+ * still alive in this process.
++ * The live processes of this server process. The registry is process-wide on
++ * purpose: the tool that launches a shell job and the operation that cancels
++ * one can live in different service graphs, and both must reach the same
++ * process. The receipt stays the durable record of the job.
++ */
++const lives = SynchronizedRef.makeUnsafe(new Map<string, Live>())
++
++/** The ids this process is launching right now. Also process-wide. */
++const inflight = SynchronizedRef.makeUnsafe(new Set<string>())
++
++const finish = (live: Live, state: ShellJobReceipt.State, reason: string, close = true) =>
++  Effect.gen(function* () {
++    const won = yield* SynchronizedRef.modify(live.claimed, (taken) => [!taken, true] as const)
++    if (!won) return yield* Deferred.await(live.done)
++    const attempted = yield* Effect.exit(
++      ShellJobReceipt.transition(live.directory, live.id, state, Date.now(), {
++        reason,
++        ...(live.exitCode === undefined ? {} : { exitCode: live.exitCode }),
++      }),
++    )
++    const receipt = Exit.isSuccess(attempted)
++      ? attempted.value
++      : yield* ShellJobReceipt.get(live.directory, live.id, Date.now())
++    if (receipt) {
++      yield* ShellJobDelivery.attach(live.directory, receipt)
++      yield* Deferred.succeed(live.done, receipt).pipe(Effect.ignore)
++    }
++    yield* SynchronizedRef.update(lives, (map) => {
++      const next = new Map(map)
++      next.delete(live.id)
++      return next
++    })
++    if (close) yield* Scope.close(live.scope, Exit.void).pipe(Effect.ignore)
++    if (receipt) return receipt
++    return yield* Deferred.await(live.done)
++  })
++
++const matchesIdentity = (live: Live) =>
++  Effect.gen(function* () {
++    const receipt = yield* ShellJobReceipt.get(live.directory, live.id, Date.now())
++    const current = yield* Effect.promise(() => processIdentity(live.pid))
++    return current !== "" && current === receipt?.identity
++  })
++
++const signal = (live: Live) =>
++  Effect.gen(function* () {
++    if (!(yield* matchesIdentity(live))) {
++      yield* finish(live, "uncertain", "identity", false)
++      return false
++    }
++    yield* live.handle.kill({ forceKillAfter: live.killGrace }).pipe(Effect.ignore)
++    return true
++  })
++
++const watchExit = (live: Live, outputDone: Deferred.Deferred<void>) =>
++  Effect.forkDetach(
++    Effect.gen(function* () {
++      const ended = yield* Effect.exit(live.handle.exitCode)
++      if (Exit.isSuccess(ended)) live.exitCode = Number(ended.value)
++      yield* Deferred.await(outputDone).pipe(Effect.timeoutOption("1 second"))
++      if (yield* Deferred.isDone(live.done)) return
++      const intent = live.intent
++      const state =
++        intent === "cancel" || intent === "shutdown"
++          ? "cancelled"
++          : intent === "deadline"
++            ? "error"
++            : live.exitCode === 0
++              ? "completed"
++              : "error"
++      yield* finish(live, state, intent === "exit" ? "exit" : intent)
++    }),
++    { startImmediately: true },
++  )
++
++/**
++ * The supervisor owns the processes of this server process. The durable receipt
++ * is the record that survives the interactive wait. BackgroundJob only mirrors
++ * work still alive in this process.
++ */
++export interface Interface {
++  readonly launch: (request: LaunchInput) => Effect.Effect<LaunchResult, PlatformError>
++  readonly cancel: (directory: string, id: string) => Effect.Effect<ShellJobReceipt.Receipt | undefined>
++  readonly stop: Effect.Effect<void>
++  readonly stopSession: (sessionID: string) => Effect.Effect<string[]>
++  readonly recover: (directory: string) => Effect.Effect<void>
++}
++
++export class Service extends Context.Service<Service, Interface>()("@opencode/ShellSupervisor") {}
++
++/**
++ * Builds one supervisor. The live processes it holds are the ones of the
++ * whole server process, so a supervisor built in another service graph still
++ * reaches them.
 + */
 +export const make = (input?: { readonly killGrace?: Duration.Input; readonly shutdownWait?: Duration.Input }) =>
 +  Effect.gen(function* () {
 +    const processes = yield* AppProcess.Service
 +    const jobs = yield* BackgroundJob.Service
-+    const lives = yield* SynchronizedRef.make(new Map<string, Live>())
-+    const inflight = yield* SynchronizedRef.make(new Set<string>())
-+    const killGrace = input?.killGrace ?? Duration.seconds(2)
-+    const shutdownWait = input?.shutdownWait ?? Duration.millis(500)
-+
-+    const finish = (live: Live, state: ShellJobReceipt.State, reason: string, close = true) =>
-+      Effect.gen(function* () {
-+        const won = yield* SynchronizedRef.modify(live.claimed, (taken) => [!taken, true] as const)
-+        if (!won) return yield* Deferred.await(live.done)
-+        const attempted = yield* Effect.exit(
-+          ShellJobReceipt.transition(live.directory, live.id, state, Date.now(), {
-+            reason,
-+            ...(live.exitCode === undefined ? {} : { exitCode: live.exitCode }),
-+          }),
-+        )
-+        const receipt = Exit.isSuccess(attempted)
-+          ? attempted.value
-+          : yield* ShellJobReceipt.get(live.directory, live.id, Date.now())
-+        if (receipt) {
-+          yield* ShellJobDelivery.attach(live.directory, receipt)
-+          yield* Deferred.succeed(live.done, receipt).pipe(Effect.ignore)
-+        }
-+        yield* SynchronizedRef.update(lives, (map) => {
-+          const next = new Map(map)
-+          next.delete(live.id)
-+          return next
-+        })
-+        if (close) yield* Scope.close(live.scope, Exit.void).pipe(Effect.ignore)
-+        if (receipt) return receipt
-+        return yield* Deferred.await(live.done)
-+      })
-+
-+    const matchesIdentity = (live: Live) =>
-+      Effect.gen(function* () {
-+        const receipt = yield* ShellJobReceipt.get(live.directory, live.id, Date.now())
-+        const current = yield* Effect.promise(() => processIdentity(live.pid))
-+        return current !== "" && current === receipt?.identity
-+      })
-+
-+    const signal = (live: Live) =>
-+      Effect.gen(function* () {
-+        if (!(yield* matchesIdentity(live))) {
-+          yield* finish(live, "uncertain", "identity", false)
-+          return false
-+        }
-+        yield* live.handle.kill({ forceKillAfter: killGrace }).pipe(Effect.ignore)
-+        return true
-+      })
-+
-+    const watchExit = (live: Live, outputDone: Deferred.Deferred<void>) =>
-+      Effect.forkDetach(
-+        Effect.gen(function* () {
-+          const ended = yield* Effect.exit(live.handle.exitCode)
-+          if (Exit.isSuccess(ended)) live.exitCode = Number(ended.value)
-+          yield* Deferred.await(outputDone).pipe(Effect.timeoutOption("1 second"))
-+          if (yield* Deferred.isDone(live.done)) return
-+          const intent = live.intent
-+          const state =
-+            intent === "cancel" || intent === "shutdown"
-+              ? "cancelled"
-+              : intent === "deadline"
-+                ? "error"
-+                : live.exitCode === 0
-+                  ? "completed"
-+                  : "error"
-+          yield* finish(live, state, intent === "exit" ? "exit" : intent)
-+        }),
-+        { startImmediately: true },
-+      )
++    const killGrace = Duration.fromInputUnsafe(input?.killGrace ?? Duration.seconds(2))
++    const shutdownWait = Duration.fromInputUnsafe(input?.shutdownWait ?? Duration.millis(500))
 +
 +    const release = (id: string) =>
 +      SynchronizedRef.update(inflight, (set) => {
@@ -780,6 +807,7 @@ index 0000000000000000000000000000000000000000..1cd14da2bdd1f2f32044e4cb5a3c7088
 +                pid,
 +                identity,
 +                sessionID: request.owner.type === "session" ? request.owner.sessionID : undefined,
++                killGrace,
 +                done,
 +                claimed,
 +                intent: "exit",
@@ -926,6 +954,16 @@ index 0000000000000000000000000000000000000000..1cd14da2bdd1f2f32044e4cb5a3c7088
 +
 +    return { launch, cancel, stop, stopSession, recover }
 +  })
++
++const layer = Layer.effect(Service, Effect.map(make(), (implementation) => Service.of(implementation)))
++
++/**
++ * The supervisor is a global service: the process it owns belongs to the
++ * server process, not to one Location. The tools that launch a shell job and
++ * the operations that cancel one must share this instance, otherwise a cancel
++ * reaches a registry that never saw the process.
++ */
++export const node = makeGlobalNode({ service: Service, layer, deps: [AppProcess.node, BackgroundJob.node] })
 +
 +async function processIdentity(pid: number) {
 +  const stat = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => "")
@@ -1963,10 +2001,10 @@ index 0000000000000000000000000000000000000000..66fe1fddc7f8aaf4961fe6705be8da30
 +})
 diff --git c/packages/core/test/shell-supervisor.test.ts i/packages/core/test/shell-supervisor.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0062ae1ad1ef946740bd48ebce5c182ac940e64
+index 0000000000000000000000000000000000000000..b2c1904eca16ff05d0451bc855b72a6e4491f090
 --- /dev/null
 +++ i/packages/core/test/shell-supervisor.test.ts
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,413 @@
 +import { spawn } from "child_process"
 +import fs from "fs/promises"
 +import path from "path"
@@ -2090,6 +2128,41 @@ index 0000000000000000000000000000000000000000..b0062ae1ad1ef946740bd48ebce5c182
 +        const settled = (yield* Effect.promise(() => fs.stat(marker))).size
 +        yield* Effect.sleep("250 millis")
 +        expect((yield* Effect.promise(() => fs.stat(marker))).size).toBe(settled)
++        expect(alive(pid)).toBe(false)
++        reap(launched.receipt.pid)
++        yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
++      }),
++    15_000,
++  )
++
++  it.live(
++    "a cancel from another supervisor of the same process reaches the launched process",
++    () =>
++      Effect.gen(function* () {
++        const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
++        const marker = path.join(dir, "marker")
++        const childPid = path.join(dir, "child.pid")
++        const launcher = yield* ShellSupervisor.make({ killGrace: "2 seconds", shutdownWait: "1 second" })
++        const launched = yield* launcher.launch({
++          directory: dir,
++          id: "job_shared",
++          owner,
++          location: dir,
++          toolCallID: "call_shared",
++          commandText: "marker",
++          command: markerCommand(marker, childPid, false),
++          wait: "150 millis",
++          deadline: "20 seconds",
++        })
++        expect(launched.outcome).toBe("running")
++        const pid = Number(yield* Effect.promise(() => fs.readFile(childPid, "utf8")))
++        // The operator side lives in another service graph of the same
++        // process. It must still reach the process the launcher started.
++        const operator = yield* ShellSupervisor.make({ killGrace: "2 seconds", shutdownWait: "1 second" })
++        const cancelled = yield* operator.cancel(dir, "job_shared")
++        expect(cancelled?.state).toBe("cancelled")
++        expect(cancelled?.reason).toBe("cancel")
++        yield* Effect.sleep("200 millis")
 +        expect(alive(pid)).toBe(false)
 +        reap(launched.receipt.pid)
 +        yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))

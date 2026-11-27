@@ -9,8 +9,8 @@ session footer or by `ctrl+shift+v`.
 Phase 2 of
 [Plano 23](../../../positronic/docs/plans/23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md)
 adds the evidence the session owns and the correlation between the sources.
-Every action still enters the panel only after its server operation is
-qualified.
+Phase 3 adds the action of each source: the panel cancels the work through the
+operation of its owner and then reports the outcome the sources confirm.
 
 ## Boundary
 
@@ -18,14 +18,18 @@ qualified.
 TUI keymap   ─►  ActivityPanelLayout  ─►  api.request  ─►  Instance HTTP API
                                                        ├─  experimental.positronic.goal.read
                                                        ├─  experimental.positronic.schedule.{list,history}
-                                                       └─  experimental.positronic.session.activity.read
+                                                       ├─  experimental.positronic.session.activity.read
+                                                       ├─  experimental.positronic.schedule.run.cancel
+                                                       ├─  experimental.positronic.session.delegation.cancel
+                                                       └─  experimental.positronic.session.process.cancel
 ```
 
-The panel **only reads**. Opening it, closing it, refreshing it and moving
-the selection never review, promote, wake or spawn anything. It never
-imports `@positronic/schedule` or `@positronic/goal` directly: every
-answer comes from the published HTTP contract through
-`TuiPluginApi.request`.
+The panel **only reads** until `x` is pressed. Opening it, closing it,
+refreshing it and moving the selection never review, promote, wake or spawn
+anything. The one action it offers is a cancel, sent to the operation of the
+source that owns the work. It never imports `@positronic/schedule` or
+`@positronic/goal` directly: every answer comes from the published HTTP
+contract through `TuiPluginApi.request`.
 
 ## Scope
 
@@ -84,6 +88,27 @@ facet and the lifecycle of a row:
   own line and marks the divergence instead of collapsing it into one
   verdict.
 
+## Actions
+
+`x` cancels the selected work, and the action belongs to the source that owns
+the evidence:
+
+| Work | Action | Operation |
+|---|---|---|
+| occurrence of the agenda, and the child it opened | cancel the agenda run and its child | `POST /experimental/positronic/schedule/:name/runs/:runID/cancel` |
+| delegation the session opened itself | cancel the delegation | `POST /experimental/positronic/session/:sessionID/delegation/:delegationID/cancel` |
+| shell job the session owns | stop the shell job | `POST /experimental/positronic/session/:sessionID/process/:jobID/cancel` |
+
+A work with no owner of its own, such as a pending input of a human, has no
+action and the panel says so.
+
+The answer of the operation is not the outcome. The panel rereads the sources
+after the action and reports the state of the **original identity**: the run,
+the delegation or the job. A cancel that the owner did not honour is reported
+as requested, never as done. When the answer is lost, the panel still shows
+the confirmed state and names the failure, so the operator never reads a lost
+answer as a cancellation.
+
 ## State model
 
 Every source carries its entries, the error of the last read, the moment
@@ -108,8 +133,8 @@ fault over data that is still on screen.
 
 - `browse`: `1` work, `2` goal, `↑`/`↓` (or `k`/`j`) move the selection,
   `tab` switches list and detail, `↵` opens the destination of the selected
-  work, `w` opens the Schedule Workshop, `g` opens the Goal Workshop,
-  `r`/`f5` refresh, `?` help, `q`/`esc` close;
+  work, `x` cancels the selected work, `w` opens the Schedule Workshop,
+  `g` opens the Goal Workshop, `r`/`f5` refresh, `?` help, `q`/`esc` close;
 - `help`: `?`, `q`, `esc` close the help, not the route.
 
 `↵` opens the child session when the selected work has one. The child

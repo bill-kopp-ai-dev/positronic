@@ -1415,17 +1415,14 @@ index 0000000000000000000000000000000000000000..a7df4f6b86ec40518fae33c6f2615cd0
 +) {}
 diff --git c/packages/opencode/src/schedule/runtime.ts i/packages/opencode/src/schedule/runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b1e59e15cddf465db64134458d29955d1784b127
+index 0000000000000000000000000000000000000000..10d5a347ad25f9ae52f9bc46d466d1aa1da523a5
 --- /dev/null
 +++ i/packages/opencode/src/schedule/runtime.ts
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,578 @@
 +import { isAbsolute, relative, sep } from "node:path"
 +import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
 +import { ChildProcess } from "effect/unstable/process"
 +import { Duration, Effect, Layer, Option, Scope } from "effect"
-+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
-+import { AppProcess } from "@opencode-ai/core/process"
-+import { BackgroundJob } from "@opencode-ai/core/background-job"
 +import { ShellSupervisor } from "@opencode-ai/core/shell-supervisor"
 +import { Schedule } from "@positronic/schedule"
 +import { Paths } from "@positronic/projects"
@@ -1477,9 +1474,7 @@ index 0000000000000000000000000000000000000000..b1e59e15cddf465db64134458d29955d
 +  const fs = yield* FSUtil.Service
 +  const scope = yield* Scope.Scope
 +  const owner = crypto.randomUUID()
-+  const supervisor = yield* ShellSupervisor.make().pipe(
-+    Effect.provide(Layer.mergeAll(LayerNode.compile(AppProcess.node), LayerNode.compile(BackgroundJob.node))),
-+  )
++  const supervisor = yield* ShellSupervisor.Service
 +
 +  const dispatcher = Schedule.Dispatcher.makeDispatcher({
 +    home,

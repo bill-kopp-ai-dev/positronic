@@ -7,7 +7,7 @@ import { continuationView, statusKind, statusLabel, timestamp } from "../goals/p
 import { formatMillionTokens } from "../goals/limits"
 import type { GoalRecord } from "../goals/types"
 import { entryTime, kindLabel } from "./presentation"
-import { facetStates, isDivergent, lifecycle } from "./work"
+import { actionFor, facetStates, isDivergent, lifecycle } from "./work"
 import type { WorkItem } from "./types"
 
 /**
@@ -31,6 +31,7 @@ export function ActivityDetail(props: { api: TuiPluginApi; item?: WorkItem; goal
 
 function WorkDetail(props: { api: TuiPluginApi; item: WorkItem }) {
   const states = () => facetStates(props.item)
+  const action = () => actionFor(props.item)
   return (
     <box flexDirection="column" paddingTop={1} paddingLeft={2} paddingRight={2}>
       <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
@@ -38,6 +39,18 @@ function WorkDetail(props: { api: TuiPluginApi; item: WorkItem }) {
       </text>
       <StatusBadge api={props.api} kind={runKind(props.item.status)} label={props.item.status} />
       <text fg={props.api.theme.current.textMuted}>{kindLabel(props.item.kind)}</text>
+      <box flexDirection="column" paddingTop={1}>
+        <text attributes={TextAttributes.BOLD}>ACTION</text>
+        <Show
+          when={action()}
+          fallback={<text fg={props.api.theme.current.textMuted}>This work has no action of its own.</text>}
+        >
+          {(current) => <text>{`x ${current().label}`}</text>}
+        </Show>
+        <Show when={props.item.facets.delegation?.cancelRequested}>
+          <text fg={props.api.theme.current.warning}>A cancel was requested. The work may still be running.</text>
+        </Show>
+      </box>
       <box flexDirection="column" paddingTop={1}>
         <text attributes={TextAttributes.BOLD}>LIFECYCLE</text>
         <For each={lifecycle(props.item)}>
@@ -66,9 +79,6 @@ function WorkDetail(props: { api: TuiPluginApi; item: WorkItem }) {
       </Show>
       <Show when={props.item.facets.process?.reason}>
         <text>{`Process reason: ${props.item.facets.process!.reason}`}</text>
-      </Show>
-      <Show when={props.item.facets.delegation?.cancelRequested}>
-        <text fg={props.api.theme.current.warning}>A cancel was requested. The work may still be running.</text>
       </Show>
       <Show when={props.item.facets.occurrence?.events?.length}>
         <box flexDirection="column" paddingTop={1}>

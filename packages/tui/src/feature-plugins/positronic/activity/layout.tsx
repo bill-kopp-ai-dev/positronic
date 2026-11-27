@@ -9,8 +9,18 @@ import { ActivityDetail } from "./detail"
 import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } from "./api"
 import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
 import { scopeDetail, sourceState, workRow } from "./presentation"
-import { goalWork, workItems } from "./work"
-import type { ActivityEntry, ActivityRow, ActivityScope, ActivitySource, ActivitySourceID, Mode, SessionActivity, WorkItem } from "./types"
+import { actionFor, confirmedOutcome, goalWork, workItems } from "./work"
+import type {
+  ActivityAction,
+  ActivityEntry,
+  ActivityRow,
+  ActivityScope,
+  ActivitySource,
+  ActivitySourceID,
+  Mode,
+  SessionActivity,
+  WorkItem,
+} from "./types"
 import type { GoalRecord } from "../goals/types"
 
 /** How often the panel rereads its sources while it is open. */
@@ -220,6 +230,56 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     openWorkshop("positronic.schedule-workshop.open")
   }
 
+  const sendAction = (action: ActivityAction, current: ActivityScope) => {
+    if (action.kind === "agenda")
+      return activityApi.cancelAgendaRun(
+        props.api,
+        { scheduleName: action.scheduleName, runID: action.runID },
+        current,
+      )
+    if (action.kind === "delegation") return activityApi.cancelDelegation(props.api, action.delegationID, current)
+    return activityApi.cancelProcess(props.api, action.jobID, current)
+  }
+
+  /**
+   * The action of the selected work, sent to the operation of its own
+   * source. The answer is not the outcome: the panel rereads the sources and
+   * reports what the original identity says afterwards. A lost answer leaves
+   * the same confirmed state on screen, with the failure named.
+   */
+  const runAction = async (): Promise<void> => {
+    const current = scope()
+    const item = selected()
+    const action = actionFor(item)
+    if (!current || !action) {
+      setNotice("This work has no action of its own.")
+      return
+    }
+    setNotice("Asking the owner of the work to stop it...")
+    let failure: string | undefined
+    try {
+      await sendAction(action, current)
+    } catch (cause) {
+      failure = errorMessage(cause)
+    }
+    await load()
+    const outcome = confirmedOutcome(work(), action)
+    if (!outcome) {
+      setNotice(
+        failure
+          ? `The answer was lost: ${failure}. The work is not in the sources anymore.`
+          : "The work is not in the sources anymore.",
+      )
+      return
+    }
+    setNotice(
+      failure
+        ? `The answer was lost: ${failure}. The ${outcome.label} is ${outcome.status}.`
+        : `The ${outcome.label} is ${outcome.status}.`,
+    )
+  }
+
+
   const actions: ActivityBindingActions = {
     "help.toggle": () => setMode((current) => (current === "help" ? "browse" : "help")),
     "help.close": () => setMode("browse"),
@@ -236,6 +296,9 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     next: () => select(1),
     "focus.toggle": () => setFocus((current) => (current === "list" ? "detail" : "list")),
     open: openSelected,
+    "action.cancel": () => {
+      void runAction()
+    },
     "workshop.schedule": () => openWorkshop("positronic.schedule-workshop.open"),
     "workshop.goal": () => openWorkshop("positronic.goal-workshop.open"),
     refresh: () => {
@@ -253,7 +316,7 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
       ? "?/q/esc close help"
       : source() === "goal"
         ? "1 work · 2 goal · ↑/↓ select · ↵ open the Goal Workshop · r refresh · ? help"
-        : "1 work · 2 goal · ↑/↓ select · ↵ open the destination · w workshop · r refresh · ? help",
+        : "1 work · 2 goal · ↑/↓ select · ↵ open · x cancel · w workshop · r refresh · ? help",
   )
 
   return (
@@ -273,9 +336,12 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
         <Show when={mode() === "help"}>
           <Card api={props.api} title="Keyboard shortcuts">
             <text>1 work · 2 goal · Tab list/detail · ↑/↓ select · ↵ open the destination of the selected work</text>
-            <text>w Schedule Workshop · g Goal Workshop · r refresh · ? help · esc close</text>
+            <text>x cancel the selected work · w Schedule Workshop · g Goal Workshop · r refresh · ? help · esc close</text>
             <text fg={props.api.theme.current.textMuted}>
-              The panel only reads. Opening it, closing it and refreshing it never review, promote, wake or spawn.
+              The panel only reads until x is pressed. Opening, closing and refreshing never review, promote, wake or spawn.
+            </text>
+            <text fg={props.api.theme.current.textMuted}>
+              A cancel is sent to the owner of the work, and the panel rereads the sources to report the confirmed outcome.
             </text>
           </Card>
         </Show>

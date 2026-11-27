@@ -1020,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0f41c9453d07208445bfc8c291c8db6f56ced433
+index 0000000000000000000000000000000000000000..37729719a772f5b9c464a2ae201fa7586be808d3
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1928 @@
+@@ -0,0 +1,1987 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1067,6 +1067,8 @@ index 0000000000000000000000000000000000000000..0f41c9453d07208445bfc8c291c8db6f
 +  journalReconcile: "/experimental/positronic/journal/:keyOrName/reconcile",
 +  goal: "/experimental/positronic/goal/:sessionID",
 +  sessionActivity: "/experimental/positronic/session/:sessionID/activity",
++  sessionDelegationCancel: "/experimental/positronic/session/:sessionID/delegation/:delegationID/cancel",
++  sessionProcessCancel: "/experimental/positronic/session/:sessionID/process/:jobID/cancel",
 +  goalCreate: "/experimental/positronic/goal/:sessionID/create",
 +  goalEdit: "/experimental/positronic/goal/:sessionID/edit",
 +  goalLimits: "/experimental/positronic/goal/:sessionID/limits",
@@ -1475,6 +1477,29 @@ index 0000000000000000000000000000000000000000..0f41c9453d07208445bfc8c291c8db6f
 +const ActivityQuery = Schema.Struct({
 +  limit: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(50))),
 +})
++
++/**
++ * The confirmed state of one delegation or one shell process, read by its
++ * original identity after the cancel. The client shows this state, not the
++ * answer it received.
++ */
++const SessionDelegationPath = Schema.Struct({
++  sessionID: Schema.String,
++  delegationID: Schema.String,
++})
++
++const SessionProcessPath = Schema.Struct({
++  sessionID: Schema.String,
++  jobID: Schema.String,
++})
++
++const ActivityCancelResponse = Schema.Struct({
++  delegation: Schema.optional(ActivityDelegationSchema),
++  process: Schema.optional(ActivityProcessSchema),
++  /** True when the state was read back as terminal for the identity asked. */
++  confirmed: Schema.Boolean,
++  detail: Schema.String,
++}).annotate({ identifier: "PositronicActivityCancel" })
 +
 +const GoalCreateRequest = Schema.Struct({
 +  projectKeyOrName: Schema.optional(Schema.String),
@@ -2360,6 +2385,40 @@ index 0000000000000000000000000000000000000000..0f41c9453d07208445bfc8c291c8db6f
 +              "Return the bounded evidence of one session: the inputs it still owes, the inputs it already settled, the delegations it owns and the shell jobs it owns. Every list is capped by `limit`, the delegations are read by the parent link and the Location of the session, and the shell jobs are read from their receipt. The read never promotes, disposes, wakes or spawns.",
 +          }),
 +        ),
++        HttpApiEndpoint.post("cancelSessionDelegation", PositronicPaths.sessionDelegationCancel, {
++          params: SessionDelegationPath,
++          success: described(ActivityCancelResponse, "Confirmed state of the delegation after the cancel"),
++          error: [
++            HttpApiError.BadRequest,
++            HttpApiError.NotFound,
++            HttpApiError.Conflict,
++            HttpApiError.InternalServerError,
++          ],
++        }).annotateMerge(
++          OpenApi.annotations({
++            identifier: "experimental.positronic.session.delegation.cancel",
++            summary: "Cancel one delegation owned by a session",
++            description:
++              "Cancel a delegation of the session. The delegation is authorized by the parent link and by the Location of the session, and the answer carries the state read back by the original identity, so a lost answer still shows the confirmed outcome. The cancel never touches another session or another Location.",
++          }),
++        ),
++        HttpApiEndpoint.post("cancelSessionProcess", PositronicPaths.sessionProcessCancel, {
++          params: SessionProcessPath,
++          success: described(ActivityCancelResponse, "Confirmed state of the shell job after the cancel"),
++          error: [
++            HttpApiError.BadRequest,
++            HttpApiError.NotFound,
++            HttpApiError.Conflict,
++            HttpApiError.InternalServerError,
++          ],
++        }).annotateMerge(
++          OpenApi.annotations({
++            identifier: "experimental.positronic.session.process.cancel",
++            summary: "Cancel one shell job owned by a session",
++            description:
++              "Cancel a shell job owned by the session and located in its Location. The supervisor that launched the process stops it, and the answer carries the state read back from the receipt, so a lost answer still shows the confirmed outcome.",
++          }),
++        ),
 +        HttpApiEndpoint.post("goalCreate", PositronicPaths.goalCreate, {
 +          params: SessionIDPath,
 +          payload: GoalCreateRequest,
@@ -3199,10 +3258,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe3870845f3696c
+index 0000000000000000000000000000000000000000..85ede9142d5e1a5a0231d438a180539ba766dd3f
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,2106 @@
+@@ -0,0 +1,2212 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -3234,6 +3293,8 @@ index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe38708
 +import { SessionDelegation } from "@opencode-ai/core/session/delegation"
 +import { SessionInput } from "@opencode-ai/core/session/input"
 +import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
++import { ShellJobQuery } from "@opencode-ai/core/shell-job-query"
++import { ShellSupervisor } from "@opencode-ai/core/shell-supervisor"
 +import { Database } from "@opencode-ai/core/database/database"
 +import { ProjectV2 } from "@opencode-ai/core/project"
 +import { Location } from "@opencode-ai/core/location"
@@ -3259,6 +3320,7 @@ index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe38708
 +import { ServiceUnavailableError } from "../errors"
 +import { discoverManagedTools } from "../mcp-discovery"
 +import { V2Target } from "@/schedule/v2-target"
++import { delegationCancelled, delegationOutcome, processConfirmed, processOutcome } from "@/positronic/activity-cancel"
 +
 +const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
 +  void cause
@@ -4164,6 +4226,23 @@ index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe38708
 +    })
 +
 +    /**
++     * The location of one session, V2 or legacy. A session that does not
++     * exist has no location, and an action scoped to a session needs one.
++     */
++    const sessionLocation = Effect.fn("PositronicHttpApi.sessionLocation")(function* (sessionID: string) {
++      const id = SessionV2.ID.make(sessionID)
++      const v2 = yield* sessionV2.get(id).pipe(
++        Effect.catchTag("Session.NotFoundError", () => Effect.succeed(undefined)),
++      )
++      if (v2) return { sessionID: id, location: v2.location }
++      const legacy = yield* sessions.get(SessionID.make(sessionID)).pipe(
++        Effect.catchTag("NotFoundError", () => Effect.succeed(undefined)),
++      )
++      if (!legacy) return undefined
++      return { sessionID: id, location: Location.Ref.make({ directory: AbsolutePath.make(legacy.directory) }) }
++    })
++
++    /**
 +     * The activity of one session: the inputs it still owes, the inputs it
 +     * already settled, the delegations it owns and the shell jobs it owns.
 +     *
@@ -4177,20 +4256,9 @@ index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe38708
 +    }) {
 +      const limit = ctx.query.limit ?? ACTIVITY_DEFAULT_LIMIT
 +      const sessionID = SessionV2.ID.make(ctx.params.sessionID)
-+      const v2 = yield* sessionV2.get(sessionID).pipe(
-+        Effect.catchTag("Session.NotFoundError", () => Effect.succeed(undefined)),
-+      )
-+      const legacy = v2
-+        ? undefined
-+        : yield* sessions.get(SessionID.make(ctx.params.sessionID)).pipe(
-+            Effect.catchTag("NotFoundError", () => Effect.succeed(undefined)),
-+          )
-+      const location = v2
-+        ? v2.location
-+        : legacy
-+          ? Location.Ref.make({ directory: AbsolutePath.make(legacy.directory) })
-+          : undefined
-+      if (!location) return yield* new HttpApiError.NotFound({})
++      const scope = yield* sessionLocation(ctx.params.sessionID)
++      if (!scope) return yield* new HttpApiError.NotFound({})
++      const location = scope.location
 +      const { db } = yield* Database.Service
 +      const [pending, settled, pendingTotal, settledTotal] = yield* Effect.all(
 +        [
@@ -4223,6 +4291,72 @@ index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe38708
 +        delegationsTotal: delegations.length,
 +        processes: owned.slice(0, limit).map(processView),
 +        processesTotal: owned.length,
++      }
++    })
++
++    /**
++     * Cancel one delegation owned by the session.
++     *
++     * The delegation is authorized by the parent link and by the Location of
++     * the session, so a delegation of another session or of another Location
++     * is not reachable. The answer carries the state read back by the
++     * original identity: a cancel that the child did not honour is reported
++     * as requested, never as done.
++     */
++    const cancelSessionDelegation = Effect.fn("PositronicHttpApi.cancelSessionDelegation")(function* (ctx: {
++      params: { sessionID: string; delegationID: string }
++    }) {
++      const scope = yield* sessionLocation(ctx.params.sessionID)
++      if (!scope) return yield* new HttpApiError.NotFound({})
++      const delegation = yield* SessionDelegation.Service
++      const identity = {
++        id: ctx.params.delegationID,
++        parentID: scope.sessionID,
++        location: scope.location,
++      }
++      const cancelled = yield* delegation.cancel(identity).pipe(Effect.result)
++      if (cancelled._tag === "Failure" && cancelled.failure._tag !== "SessionDelegation.NotFoundError")
++        return yield* new HttpApiError.InternalServerError({})
++      const confirmed = yield* delegation
++        .status(identity)
++        .pipe(Effect.catchTag("SessionDelegation.NotFoundError", () => Effect.succeed(undefined)))
++      if (!confirmed) return yield* new HttpApiError.NotFound({})
++      return {
++        delegation: delegationView(confirmed),
++        confirmed: delegationCancelled(confirmed.receipt),
++        detail: delegationOutcome(confirmed.receipt),
++      }
++    })
++
++    /**
++     * Cancel one shell job owned by the session.
++     *
++     * The job is authorized by its owner and by the Location of the session,
++     * with the same rule the read uses. The supervisor that launched the
++     * process stops it, and the answer carries the state read back from the
++     * receipt, so a lost answer still shows the confirmed outcome.
++     */
++    const cancelSessionProcess = Effect.fn("PositronicHttpApi.cancelSessionProcess")(function* (ctx: {
++      params: { sessionID: string; jobID: string }
++    }) {
++      const scope = yield* sessionLocation(ctx.params.sessionID)
++      if (!scope) return yield* new HttpApiError.NotFound({})
++      const directory = ShellJobReceipt.directory()
++      const receipt = yield* ShellJobReceipt.get(directory, ctx.params.jobID, Date.now())
++      if (!receipt) return yield* new HttpApiError.NotFound({})
++      if (receipt.owner.type !== "session" || receipt.owner.sessionID !== ctx.params.sessionID)
++        return yield* new HttpApiError.NotFound({})
++      if (resolve(receipt.location) !== resolve(scope.location.directory)) return yield* new HttpApiError.NotFound({})
++      const supervisor = yield* ShellSupervisor.Service
++      yield* ShellJobQuery.cancel(directory, ctx.params.jobID, ctx.params.sessionID, receipt.location, supervisor.cancel).pipe(
++        Effect.mapError(() => new HttpApiError.NotFound({})),
++      )
++      const after = yield* ShellJobReceipt.get(directory, ctx.params.jobID, Date.now())
++      const state = after ?? receipt
++      return {
++        process: processView(state),
++        confirmed: processConfirmed(state),
++        detail: processOutcome(state),
 +      }
 +    })
 +
@@ -4462,19 +4596,48 @@ index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe38708
 +    }) {
 +      const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
 +      const runs = yield* schedule.history(item.schedule.id).pipe(Effect.mapError(asScheduleError))
-+      if (!runs.some((run) => run.id === ctx.params.runID)) return yield* new HttpApiError.NotFound({})
++      const recorded = runs.find((run) => run.id === ctx.params.runID)
++      if (!recorded) return yield* new HttpApiError.NotFound({})
 +      const { cancelFixedShell } = yield* Effect.promise(() => import("@/schedule/runtime"))
 +      const outcome = yield* cancelFixedShell(ctx.params.runID)
-+      const recorded = runs.find((run) => run.id === ctx.params.runID)
-+      if (outcome.detail === "shell run not found" && recorded?.receipt?.childSessionID && recorded.receipt.parentSessionID) {
++      if (outcome.detail === "shell run not found" && recorded.receipt?.childSessionID && recorded.receipt.parentSessionID) {
++        // The occurrence opened a child session. The cancel reaches the
++        // delegation and the answer states what was read back by the original
++        // identity, so a lost answer still shows the confirmed outcome.
 +        const delegation = yield* SessionDelegation.Service
-+        yield* delegation.cancel({
++        const identity = {
 +          id: `del_${ctx.params.runID.replaceAll("-", "")}`,
 +          parentID: SessionV2.ID.make(recorded.receipt.parentSessionID),
 +          location: Location.Ref.make({ directory: AbsolutePath.make(recorded.receipt.sessionDirectory) }),
-+        }).pipe(Effect.ignore)
++        }
++        const cancelled = yield* delegation.cancel(identity).pipe(Effect.result)
++        if (cancelled._tag === "Failure" && cancelled.failure._tag !== "SessionDelegation.NotFoundError")
++          return yield* new HttpApiError.InternalServerError({})
++        // The answer states what was read back by the original identity. A
++        // cancel that failed, or that the child is still running, is never
++        // reported as a cancellation.
++        const confirmed = yield* delegation
++          .status(identity)
++          .pipe(Effect.catchTag("SessionDelegation.NotFoundError", () => Effect.succeed(undefined)))
++        if (!confirmed) return yield* new HttpApiError.NotFound({})
++        const receipt = confirmed.receipt
++        if (!delegationCancelled(receipt))
++          return {
++            ...outcome,
++            scheduleID: item.schedule.id,
++            status: "pending" as const,
++            detail: delegationOutcome(receipt),
++          }
 +        yield* schedule.cancelV2Run(ctx.params.runID).pipe(Effect.mapError(asScheduleError))
-+        return { ...outcome, scheduleID: item.schedule.id, status: "skipped" as const, detail: "delegation cancelled" }
++        const after = yield* schedule.history(item.schedule.id).pipe(Effect.mapError(asScheduleError))
++        const run = after.find((entry) => entry.id === ctx.params.runID)
++        return {
++          ...outcome,
++          scheduleID: item.schedule.id,
++          status: "skipped" as const,
++          detail: "delegation cancelled",
++          ...(run ? { runID: run.id, reasonCode: run.reasonCode } : {}),
++        }
 +      }
 +      if (outcome.scheduleID !== item.schedule.id) return yield* new HttpApiError.NotFound({})
 +      if (outcome.detail === "shell supervisor is not running") return yield* new HttpApiError.Conflict({})
@@ -5094,6 +5257,8 @@ index 0000000000000000000000000000000000000000..17fe8107a92019963101de690fe38708
 +      .handle("journalOperationByRequest", journalHttp.byRequest)
 +      .handle("goalStatus", goalStatus)
 +      .handle("sessionActivity", sessionActivity)
++      .handle("cancelSessionDelegation", cancelSessionDelegation)
++      .handle("cancelSessionProcess", cancelSessionProcess)
 +      .handle("goalCreate", createGoal)
 +      .handle("goalEdit", editGoal)
 +      .handle("goalLimits", updateGoalLimits)
