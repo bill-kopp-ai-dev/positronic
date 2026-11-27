@@ -1297,6 +1297,10 @@ export function Session() {
                       <Match when={message.role === "assistant"}>
                         <AssistantMessage
                           last={lastAssistant()?.id === message.id}
+                          onMouseUp={() => {
+                            if (renderer.getSelection()?.getSelectedText()) return
+                            dialog.replace(() => <DialogMessage messageID={message.id} sessionID={route.sessionID} />)
+                          }}
                           message={message as AssistantMessage}
                           parts={sync.data.part[message.id] ?? []}
                         />
@@ -1490,7 +1494,7 @@ function instant(value: unknown) {
   return undefined
 }
 
-function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean }) {
+function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean; onMouseUp: () => void }) {
   const ctx = use()
   const local = useLocal()
   const { theme } = useTheme()
@@ -1533,6 +1537,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                 component={component()}
                 part={part as any}
                 message={props.message}
+                onMouseUp={props.onMouseUp}
               />
             </Show>
           )
@@ -1717,7 +1722,7 @@ function ReasoningHeader(props: {
   )
 }
 
-function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
+function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage; onMouseUp: () => void }) {
   const ctx = use()
   const sync = useSync()
   const { theme, syntax } = useTheme()
@@ -1725,14 +1730,16 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
   return (
     <Show when={text()}>
       <box ref={(el: BoxRenderable) => alwaysSeparate.add(el)} paddingLeft={3} marginTop={1} flexShrink={0}>
-        <StreamingAnswer
-          syntaxStyle={syntax()}
-          streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
-          content={text()}
-          conceal={ctx.conceal()}
-          fg={theme.markdownText}
-          bg={theme.background}
-        />
+        <box onMouseUp={props.onMouseUp}>
+          <StreamingAnswer
+            syntaxStyle={syntax()}
+            streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
+            content={text()}
+            conceal={ctx.conceal()}
+            fg={theme.markdownText}
+            bg={theme.background}
+          />
+        </box>
       </box>
     </Show>
   )

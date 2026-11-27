@@ -6,6 +6,9 @@ import { useRoute } from "../../context/route"
 import { useClipboard } from "../../context/clipboard"
 import type { PromptInfo } from "../../component/prompt/history"
 import { stripPromptPartIDs as strip } from "../../prompt/part"
+import { loadExactSession, messageSessionReferences } from "../../util/session-reference"
+import type { Session } from "@opencode-ai/sdk/v2"
+import { useToast } from "../../ui/toast"
 
 export function DialogMessage(props: {
   messageID: string
@@ -17,6 +20,14 @@ export function DialogMessage(props: {
   const message = createMemo(() => sync.data.message[props.sessionID]?.find((x) => x.id === props.messageID))
   const route = useRoute()
   const clipboard = useClipboard()
+  const toast = useToast()
+  const references = createMemo(() => {
+    const msg = message()
+    if (!msg) return []
+    return messageSessionReferences(
+      (sync.data.part[msg.id] ?? []).flatMap((part) => (part.type === "text" && !part.synthetic ? [part.text] : [])).join("\n"),
+    )
+  })
 
   return (
     <DialogSelect
@@ -73,6 +84,26 @@ export function DialogMessage(props: {
             dialog.clear()
           },
         },
+        ...references().map((sessionID) => ({
+          title: `Open session ${sessionID}`,
+          value: `session.open.${sessionID}`,
+          description: "open referenced session",
+          onSelect: async (dialog: { clear: () => void }) => {
+            const session = await loadExactSession<Session>({
+              sessionID,
+              get: async (id) => {
+                const result = await sdk.client.session.get({ sessionID: id }, { throwOnError: true })
+                return { data: result.data as Session | undefined }
+              },
+            })
+            if (!session) {
+              toast.show({ message: `Session ${sessionID} is unavailable`, variant: "error" })
+              return
+            }
+            route.navigate({ type: "session", sessionID: session.id })
+            dialog.clear()
+          },
+        })),
         {
           title: "Fork",
           value: "session.fork",

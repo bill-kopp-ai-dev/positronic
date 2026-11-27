@@ -21,8 +21,10 @@ import { useEvent } from "../context/event"
 import { sessionListFilter, sessionsForDestination, type SessionListFilter } from "./session-list-target"
 import { useHomeSessionDestination } from "../routes/home/session-destination"
 import type { Session } from "@opencode-ai/sdk/v2"
+import { exactSessionID, loadExactSession } from "../util/session-reference"
 
 export { sessionListFilter, sessionsForDestination }
+export { exactSessionID, loadExactSession }
 
 export function createDialogSessionListQuery(input: { search?: string; filter: SessionListFilter }) {
   const search = input.search?.trim()
@@ -41,24 +43,6 @@ export function loadDialogSessionList<T>(input: {
 }) {
   return input.list(createDialogSessionListQuery(input)).then(
     (result) => result.data,
-    () => undefined,
-  )
-}
-
-export function exactSessionID(search: string | undefined) {
-  const value = search?.trim()
-  if (!value?.startsWith("ses_")) return
-  return value
-}
-
-export function loadExactSession<T extends { id: string }>(input: {
-  search?: string
-  get: (sessionID: string) => Promise<{ data?: T }>
-}) {
-  const sessionID = exactSessionID(input.search)
-  if (!sessionID) return Promise.resolve()
-  return input.get(sessionID).then(
-    (result) => (result.data?.id === sessionID ? result.data : undefined),
     () => undefined,
   )
 }
@@ -115,7 +99,7 @@ export function DialogSessionList() {
         const lookup = ++exactLookup
         setExactResult()
         void loadExactSession<Session>({
-          search: input.search,
+          sessionID: input.search,
           get: async (sessionID) => {
             const result = await sdk.client.session.get(
               { sessionID, ...(input.filter.directory ? { directory: input.filter.directory } : {}) },

@@ -145,11 +145,24 @@ mesma forma de ID e contrato HTTP do seletor.
 
 ### Fase 7 — Referências em mensagens (opcional)
 
-- [ ] Tratar referências em mensagens em uma entrega opcional. Começar com uma ação explícita no menu da mensagem usando a mesma resolução por ID. Verificar o hook de Markdown do OpenTUI `0.9.9` antes de incluir o clique no texto. Preservar seleção, cópia e texto de código mesmo quando houver um ID válido no trecho.
+- [x] Tratar referências em mensagens em uma entrega opcional. Começar com uma ação explícita no menu da mensagem usando a mesma resolução por ID. Verificar o hook de Markdown do OpenTUI `0.9.9` antes de incluir o clique no texto. Preservar seleção, cópia e texto de código mesmo quando houver um ID válido no trecho.
 
 **Critérios de conclusão**
 
-- [ ] Se incluída, verificar a ação de menu e registrar se o clique no Markdown preserva seleção, cópia e trechos de código.
+- [x] Se incluída, verificar a ação de menu e registrar se o clique no Markdown preserva seleção, cópia e trechos de código.
+
+Execução no checkout sobre `0e5c69a6b`, com Bun 1.4.2: o menu de ações
+de cada mensagem encontra IDs `ses_*` únicos nas partes textuais, inclusive em
+trechos de código, e oferece uma ação por referência. A ação usa o mesmo
+resolvedor da Fase 6: só navega pela rota normal depois de `session.get`
+confirmar exatamente o ID solicitado; 404, erro ou resposta divergente mantêm
+o menu aberto e mostram erro. No OpenTUI 0.9.9, `MarkdownRenderable` oferece
+`inlineHook`, `targetAt` e alvos por span, mas não há clique no texto nesta
+fase: o clique da mensagem apenas abre o menu quando não existe seleção. Logo,
+seleção, cópia e blocos de código continuam renderizados pelo Markdown sem
+interceptação. `bun test test/component/dialog-session-list.test.ts
+test/util/session-reference.test.ts` (13 testes), `bun typecheck`, verificação
+do catálogo e `bun run check:arch` passaram em `packages/tui`.
 
 ### Fase 8 — Diálogos e seletor de modelos
 

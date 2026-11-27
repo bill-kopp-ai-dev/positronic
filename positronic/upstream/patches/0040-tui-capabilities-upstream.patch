@@ -560,7 +560,7 @@ index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..299a44098fe43c574002bda9cf569683
              </box>
            ),
 diff --git c/packages/tui/src/component/dialog-session-list.tsx i/packages/tui/src/component/dialog-session-list.tsx
-index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462cb362dca 100644
+index c508fc6b7b01647282e90ba66847266b74adbf7f..4755702c95686b5f028f7d47c8cd302570eca4d0 100644
 --- c/packages/tui/src/component/dialog-session-list.tsx
 +++ i/packages/tui/src/component/dialog-session-list.tsx
 @@ -2,7 +2,7 @@ import { useDialog } from "../ui/dialog"
@@ -572,45 +572,22 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462
  import path from "path"
  import { Locale } from "../util/locale"
  import { useProject } from "../context/project"
-@@ -18,8 +18,11 @@ import { errorMessage } from "../util/error"
+@@ -18,8 +18,13 @@ import { errorMessage } from "../util/error"
  import { DialogSessionDeleteFailed } from "./dialog-session-delete-failed"
  import { useCommandShortcut } from "../keymap"
  import { useEvent } from "../context/event"
 +import { sessionListFilter, sessionsForDestination, type SessionListFilter } from "./session-list-target"
 +import { useHomeSessionDestination } from "../routes/home/session-destination"
 +import type { Session } from "@opencode-ai/sdk/v2"
++import { exactSessionID, loadExactSession } from "../util/session-reference"
  
 -type SessionListFilter = { scope?: "project"; path?: string }
 +export { sessionListFilter, sessionsForDestination }
++export { exactSessionID, loadExactSession }
  
  export function createDialogSessionListQuery(input: { search?: string; filter: SessionListFilter }) {
    const search = input.search?.trim()
-@@ -42,6 +45,24 @@ export function loadDialogSessionList<T>(input: {
-   )
- }
- 
-+export function exactSessionID(search: string | undefined) {
-+  const value = search?.trim()
-+  if (!value?.startsWith("ses_")) return
-+  return value
-+}
-+
-+export function loadExactSession<T extends { id: string }>(input: {
-+  search?: string
-+  get: (sessionID: string) => Promise<{ data?: T }>
-+}) {
-+  const sessionID = exactSessionID(input.search)
-+  if (!sessionID) return Promise.resolve()
-+  return input.get(sessionID).then(
-+    (result) => (result.data?.id === sessionID ? result.data : undefined),
-+    () => undefined,
-+  )
-+}
-+
- export function DialogSessionList() {
-   const dialog = useDialog()
-   const route = useRoute()
-@@ -51,6 +72,7 @@ export function DialogSessionList() {
+@@ -51,6 +56,7 @@ export function DialogSessionList() {
    const sdk = useSDK()
    const event = useEvent()
    const local = useLocal()
@@ -618,7 +595,7 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462
    const toast = useToast()
    const [toDelete, setToDelete] = createSignal<string>()
    const [deleted, setDeleted] = createSignal(new Set<string>())
-@@ -59,12 +81,22 @@ export function DialogSessionList() {
+@@ -59,12 +65,22 @@ export function DialogSessionList() {
    const quickSwitch1 = useCommandShortcut("session.quick_switch.1")
    const quickSwitch9 = useCommandShortcut("session.quick_switch.9")
  
@@ -643,7 +620,7 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462
      (input) => {
        if (!input.query) return undefined
        return loadDialogSessionList({
-@@ -74,22 +106,65 @@ export function DialogSessionList() {
+@@ -74,22 +90,65 @@ export function DialogSessionList() {
        })
      },
    )
@@ -656,7 +633,7 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462
 +        const lookup = ++exactLookup
 +        setExactResult()
 +        void loadExactSession<Session>({
-+          search: input.search,
++          sessionID: input.search,
 +          get: async (sessionID) => {
 +            const result = await sdk.client.session.get(
 +              { sessionID, ...(input.filter.directory ? { directory: input.filter.directory } : {}) },
@@ -713,7 +690,7 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462
    })
  
    onCleanup(
-@@ -185,15 +260,13 @@ export function DialogSessionList() {
+@@ -185,15 +244,13 @@ export function DialogSessionList() {
      ))
    }
  
@@ -731,7 +708,7 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462
    const quickSwitchHint = createMemo(() => {
      const first = quickSwitch1()
      const last = quickSwitch9()
-@@ -207,14 +280,10 @@ export function DialogSessionList() {
+@@ -207,14 +264,10 @@ export function DialogSessionList() {
  
    const options = createMemo(() => {
      const today = new Date().toDateString()
@@ -5130,8 +5107,64 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..666e99489fccc248e356d0f0688e0f75
      >
        {props.children}
      </HomeSessionDestinationContext.Provider>
+diff --git c/packages/tui/src/routes/session/dialog-message.tsx i/packages/tui/src/routes/session/dialog-message.tsx
+index b7d01842060b31f4a6127b82d65ee22c3e45a6f4..8728ac602db6249ffefb4fa889b7cd70871bfa90 100644
+--- c/packages/tui/src/routes/session/dialog-message.tsx
++++ i/packages/tui/src/routes/session/dialog-message.tsx
+@@ -6,6 +6,9 @@ import { useRoute } from "../../context/route"
+ import { useClipboard } from "../../context/clipboard"
+ import type { PromptInfo } from "../../component/prompt/history"
+ import { stripPromptPartIDs as strip } from "../../prompt/part"
++import { loadExactSession, messageSessionReferences } from "../../util/session-reference"
++import type { Session } from "@opencode-ai/sdk/v2"
++import { useToast } from "../../ui/toast"
+ 
+ export function DialogMessage(props: {
+   messageID: string
+@@ -17,6 +20,14 @@ export function DialogMessage(props: {
+   const message = createMemo(() => sync.data.message[props.sessionID]?.find((x) => x.id === props.messageID))
+   const route = useRoute()
+   const clipboard = useClipboard()
++  const toast = useToast()
++  const references = createMemo(() => {
++    const msg = message()
++    if (!msg) return []
++    return messageSessionReferences(
++      (sync.data.part[msg.id] ?? []).flatMap((part) => (part.type === "text" && !part.synthetic ? [part.text] : [])).join("\n"),
++    )
++  })
+ 
+   return (
+     <DialogSelect
+@@ -73,6 +84,26 @@ export function DialogMessage(props: {
+             dialog.clear()
+           },
+         },
++        ...references().map((sessionID) => ({
++          title: `Open session ${sessionID}`,
++          value: `session.open.${sessionID}`,
++          description: "open referenced session",
++          onSelect: async (dialog: { clear: () => void }) => {
++            const session = await loadExactSession<Session>({
++              sessionID,
++              get: async (id) => {
++                const result = await sdk.client.session.get({ sessionID: id }, { throwOnError: true })
++                return { data: result.data as Session | undefined }
++              },
++            })
++            if (!session) {
++              toast.show({ message: `Session ${sessionID} is unavailable`, variant: "error" })
++              return
++            }
++            route.navigate({ type: "session", sessionID: session.id })
++            dialog.clear()
++          },
++        })),
+         {
+           title: "Fork",
+           value: "session.fork",
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fdb9b0ba5f 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..65f6ff7d68c7fcb4d2f4ed5c766f2b52ed17b962 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
 @@ -73,6 +73,7 @@ import { setPreLayoutSiblingMargin } from "../../util/layout"
@@ -5232,7 +5265,18 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
-@@ -1298,6 +1310,7 @@ export function Session() {
+@@ -1285,6 +1297,10 @@ export function Session() {
+                       <Match when={message.role === "assistant"}>
+                         <AssistantMessage
+                           last={lastAssistant()?.id === message.id}
++                          onMouseUp={() => {
++                            if (renderer.getSelection()?.getSelectedText()) return
++                            dialog.replace(() => <DialogMessage messageID={message.id} sessionID={route.sessionID} />)
++                          }}
+                           message={message as AssistantMessage}
+                           parts={sync.data.part[message.id] ?? []}
+                         />
+@@ -1298,6 +1314,7 @@ export function Session() {
                    <PermissionPrompt
                      request={permissions()[0]}
                      directory={sync.session.get(permissions()[0].sessionID)?.directory}
@@ -5240,7 +5284,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
                    />
                  </Show>
                  <Show when={permissions().length === 0 && questions().length > 0}>
-@@ -1316,16 +1329,14 @@ export function Session() {
+@@ -1316,16 +1333,14 @@ export function Session() {
                      session_id={route.sessionID}
                      visible={visible()}
                      disabled={disabled()}
@@ -5259,10 +5303,11 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
                        sessionID={route.sessionID}
                        right={<pluginRuntime.Slot name="session_prompt_right" session_id={route.sessionID} />}
                      />
-@@ -1466,6 +1477,19 @@ function UserMessage(props: {
+@@ -1466,7 +1481,20 @@ function UserMessage(props: {
    )
  }
  
+-function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean }) {
 +function instant(value: unknown) {
 +  if (typeof value === "number" && Number.isFinite(value)) return value
 +  if (typeof value === "string") {
@@ -5276,10 +5321,11 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
 +  return undefined
 +}
 +
- function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean }) {
++function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean; onMouseUp: () => void }) {
    const ctx = use()
    const local = useLocal()
-@@ -1483,7 +1507,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+   const { theme } = useTheme()
+@@ -1483,7 +1511,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
      if (!props.message.time.completed) return 0
      const user = messages().find((x) => x.role === "user" && x.id === props.message.parentID)
      if (!user || !user.time) return 0
@@ -5296,7 +5342,15 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
    })
  
    const childShortcut = useCommandShortcut("session.child.first")
-@@ -1564,6 +1596,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+@@ -1501,6 +1537,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
+                 component={component()}
+                 part={part as any}
+                 message={props.message}
++                onMouseUp={props.onMouseUp}
+               />
+             </Show>
+           )
+@@ -1564,6 +1601,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
                <Show when={duration()}>
                  <span style={{ fg: theme.textMuted }}> · {Locale.duration(duration())}</span>
                </Show>
@@ -5306,7 +5360,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
                <Show when={props.message.error?.name === "MessageAbortedError"}>
                  <span style={{ fg: theme.textMuted }}> · interrupted</span>
                </Show>
-@@ -1586,6 +1621,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
+@@ -1586,6 +1626,7 @@ const INLINE_TOOL_ICON_WIDTH = 2
  function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: AssistantMessage }) {
    const { theme } = useTheme()
    const ctx = use()
@@ -5314,7 +5368,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
    // Collapsed by default in hide mode: a single line throughout, so the
    // layout never shifts. Click to open the full markdown block, click to close.
    const [expanded, setExpanded] = createSignal(false)
-@@ -1604,7 +1640,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1604,7 +1645,7 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
      return end === undefined ? 0 : Math.max(0, end - props.part.time.start)
    })
    const summary = createMemo(() => reasoningSummary(content()))
@@ -5323,7 +5377,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
  
    const toggle = () => {
      if (!inMinimal() || opaque()) return
-@@ -1632,10 +1668,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
+@@ -1632,10 +1673,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
          </box>
          <Show when={!opaque() && (!inMinimal() || expanded()) && summary().body}>
            <box paddingLeft={inMinimal() ? 2 : 0} marginTop={1}>
@@ -5336,9 +5390,12 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
                syntaxStyle={syntax()}
                content={summary().body}
                conceal={ctx.conceal()}
-@@ -1685,16 +1719,16 @@ function ReasoningHeader(props: {
+@@ -1683,22 +1722,24 @@ function ReasoningHeader(props: {
+   )
+ }
  
- function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
+-function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
++function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage; onMouseUp: () => void }) {
    const ctx = use()
 +  const sync = useSync()
    const { theme, syntax } = useTheme()
@@ -5348,18 +5405,29 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..1688b127cb0f69353632c33e6d5611fd
 +    <Show when={text()}>
        <box ref={(el: BoxRenderable) => alwaysSeparate.add(el)} paddingLeft={3} marginTop={1} flexShrink={0}>
 -        <markdown
-+        <StreamingAnswer
-           syntaxStyle={syntax()}
+-          syntaxStyle={syntax()}
 -          streaming={true}
 -          internalBlockMode="top-level"
 -          content={props.part.text.trim()}
 -          tableOptions={{ style: "grid" }}
-+          streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
-+          content={text()}
-           conceal={ctx.conceal()}
-           fg={theme.markdownText}
-           bg={theme.background}
-@@ -2220,7 +2254,7 @@ function Task(props: ToolProps) {
+-          conceal={ctx.conceal()}
+-          fg={theme.markdownText}
+-          bg={theme.background}
+-        />
++        <box onMouseUp={props.onMouseUp}>
++          <StreamingAnswer
++            syntaxStyle={syntax()}
++            streaming={assistantPartStillStreaming(props.message, props.last, sync.data.session_status[props.message.sessionID])}
++            content={text()}
++            conceal={ctx.conceal()}
++            fg={theme.markdownText}
++            bg={theme.background}
++          />
++        </box>
+       </box>
+     </Show>
+   )
+@@ -2220,7 +2261,7 @@ function Task(props: ToolProps) {
  
    onMount(() => {
      const sessionID = stringValue(props.metadata.sessionId)
@@ -6973,7 +7041,7 @@ index fb85a7f5b1288b111be7ea2679003104f3092f0d..53f3ede95ee9ccc14b8d2d714b31ed01
      const submit = createSubmit()
      const h = createHarness({ sessionCreateDelayMs: 5 })
 diff --git c/packages/tui/test/component/dialog-session-list.test.ts i/packages/tui/test/component/dialog-session-list.test.ts
-index 977904799504cb9eeccdfef572003a0cb0285973..44281e415436785cf41a8e2ec1c6f610158964fd 100644
+index 977904799504cb9eeccdfef572003a0cb0285973..18bfb44df0263f341ce65756470c72c1820bf6cf 100644
 --- c/packages/tui/test/component/dialog-session-list.test.ts
 +++ i/packages/tui/test/component/dialog-session-list.test.ts
 @@ -1,7 +1,29 @@
@@ -6997,12 +7065,12 @@ index 977904799504cb9eeccdfef572003a0cb0285973..44281e415436785cf41a8e2ec1c6f610
 +
 +  test("keeps an exact child or archived ID only when the server confirms the same ID", async () => {
 +    const child = { id: "ses_schedule_child", parentID: "ses_parent", time: { archived: 1 } }
-+    expect(await loadExactSession({ search: child.id, get: async () => ({ data: child }) })).toEqual(child)
-+    expect(await loadExactSession({ search: child.id, get: async () => ({ data: { ...child, id: "ses_other" } }) })).toBeUndefined()
++    expect(await loadExactSession({ sessionID: child.id, get: async () => ({ data: child }) })).toEqual(child)
++    expect(await loadExactSession({ sessionID: child.id, get: async () => ({ data: { ...child, id: "ses_other" } }) })).toBeUndefined()
 +  })
 +
 +  test("does not retain a removed or stale exact result", async () => {
-+    expect(await loadExactSession({ search: "ses_removed", get: () => Promise.reject(new Error("not found")) })).toBeUndefined()
++    expect(await loadExactSession({ sessionID: "ses_removed", get: () => Promise.reject(new Error("not found")) })).toBeUndefined()
 +  })
    test("requests root sessions for the default browse list", () => {
      expect(createDialogSessionListQuery({ filter: { path: "packages/tui" } })).toEqual({

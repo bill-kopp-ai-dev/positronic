@@ -279,3 +279,14 @@ listá-las na navegação normal. Uma geração local invalida a busca quando o
 texto, destino ou workspace mudam; eventos de remoção também ocultam o
 resultado. A navegação continua usando a rota normal. A evidência e os limites
 estão no Plano 21.
+
+## Adendo — referências em mensagens
+
+O menu de ações de mensagens oferece uma ação explícita para cada ID `ses_*`
+distinto presente nas partes de texto e usa o mesmo resolvedor de ID do
+seletor: só navega se a leitura direta retornar aquele exato ID. O OpenTUI
+0.9.9 oferece `inlineHook` e `targetAt` para spans de Markdown, mas esta
+entrega não instala clique em spans. O clique no conteúdo apenas abre o menu
+quando não há seleção; portanto o Markdown, a cópia, a seleção e o texto de
+código continuam sem semântica extra de clique. A evidência e os limites estão
+no Plano 21.
