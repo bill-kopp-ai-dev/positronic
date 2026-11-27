@@ -560,22 +560,57 @@ index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..299a44098fe43c574002bda9cf569683
              </box>
            ),
 diff --git c/packages/tui/src/component/dialog-session-list.tsx i/packages/tui/src/component/dialog-session-list.tsx
-index c508fc6b7b01647282e90ba66847266b74adbf7f..bf225f508e21c5e6eca6be7bee0665f92675af78 100644
+index c508fc6b7b01647282e90ba66847266b74adbf7f..9ced7db1726a9bc81f57676e63305462cb362dca 100644
 --- c/packages/tui/src/component/dialog-session-list.tsx
 +++ i/packages/tui/src/component/dialog-session-list.tsx
-@@ -18,8 +18,10 @@ import { errorMessage } from "../util/error"
+@@ -2,7 +2,7 @@ import { useDialog } from "../ui/dialog"
+ import { DialogSelect } from "../ui/dialog-select"
+ import { useRoute } from "../context/route"
+ import { useSync } from "../context/sync"
+-import { createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
++import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
+ import path from "path"
+ import { Locale } from "../util/locale"
+ import { useProject } from "../context/project"
+@@ -18,8 +18,11 @@ import { errorMessage } from "../util/error"
  import { DialogSessionDeleteFailed } from "./dialog-session-delete-failed"
  import { useCommandShortcut } from "../keymap"
  import { useEvent } from "../context/event"
 +import { sessionListFilter, sessionsForDestination, type SessionListFilter } from "./session-list-target"
 +import { useHomeSessionDestination } from "../routes/home/session-destination"
++import type { Session } from "@opencode-ai/sdk/v2"
  
 -type SessionListFilter = { scope?: "project"; path?: string }
 +export { sessionListFilter, sessionsForDestination }
  
  export function createDialogSessionListQuery(input: { search?: string; filter: SessionListFilter }) {
    const search = input.search?.trim()
-@@ -51,6 +53,7 @@ export function DialogSessionList() {
+@@ -42,6 +45,24 @@ export function loadDialogSessionList<T>(input: {
+   )
+ }
+ 
++export function exactSessionID(search: string | undefined) {
++  const value = search?.trim()
++  if (!value?.startsWith("ses_")) return
++  return value
++}
++
++export function loadExactSession<T extends { id: string }>(input: {
++  search?: string
++  get: (sessionID: string) => Promise<{ data?: T }>
++}) {
++  const sessionID = exactSessionID(input.search)
++  if (!sessionID) return Promise.resolve()
++  return input.get(sessionID).then(
++    (result) => (result.data?.id === sessionID ? result.data : undefined),
++    () => undefined,
++  )
++}
++
+ export function DialogSessionList() {
+   const dialog = useDialog()
+   const route = useRoute()
+@@ -51,6 +72,7 @@ export function DialogSessionList() {
    const sdk = useSDK()
    const event = useEvent()
    const local = useLocal()
@@ -583,7 +618,7 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..bf225f508e21c5e6eca6be7bee0665f9
    const toast = useToast()
    const [toDelete, setToDelete] = createSignal<string>()
    const [deleted, setDeleted] = createSignal(new Set<string>())
-@@ -59,12 +62,22 @@ export function DialogSessionList() {
+@@ -59,12 +81,22 @@ export function DialogSessionList() {
    const quickSwitch1 = useCommandShortcut("session.quick_switch.1")
    const quickSwitch9 = useCommandShortcut("session.quick_switch.9")
  
@@ -608,7 +643,39 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..bf225f508e21c5e6eca6be7bee0665f9
      (input) => {
        if (!input.query) return undefined
        return loadDialogSessionList({
-@@ -77,10 +90,21 @@ export function DialogSessionList() {
+@@ -74,22 +106,65 @@ export function DialogSessionList() {
+       })
+     },
+   )
++  const [exactResult, setExactResult] = createSignal<Session>()
++  let exactLookup = 0
++  createEffect(
++    on(
++      () => ({ search: search(), filter: listFilter(), workspace: project.workspace.current() }),
++      (input) => {
++        const lookup = ++exactLookup
++        setExactResult()
++        void loadExactSession<Session>({
++          search: input.search,
++          get: async (sessionID) => {
++            const result = await sdk.client.session.get(
++              { sessionID, ...(input.filter.directory ? { directory: input.filter.directory } : {}) },
++              { throwOnError: true },
++            )
++            return { data: result.data as Session | undefined }
++          },
++        }).then((session) => {
++          if (lookup !== exactLookup) return
++          if (!session) {
++            setExactResult()
++            return
++          }
++          setExactResult(session)
++        })
++      },
++      { defer: true },
++    ),
++  )
  
    const currentSessionID = createMemo(() => (route.data.type === "session" ? route.data.sessionID : undefined))
    const sessions = createMemo(() => {
@@ -626,12 +693,62 @@ index c508fc6b7b01647282e90ba66847266b74adbf7f..bf225f508e21c5e6eca6be7bee0665f9
 +      requestedDirectory: requested,
 +      openSession: waitingOnDestination ? open : undefined,
 +    })
++    const exactID = exactSessionID(search())
++    const exact = exactResult()
      const ids = new Set(result.map((session) => session.id))
 -    const extra = [currentSessionID(), ...local.session.pinned()].flatMap((id) => {
 +    const extra = (waitingOnDestination ? [] : [currentSessionID(), ...local.session.pinned()]).flatMap((id) => {
        if (!id || ids.has(id)) return []
        const session = synced.get(id)
        if (session) ids.add(id)
+       return session ? [session] : []
+     })
+     const query = search().trim().toLowerCase()
+-    return [...result.map((session) => synced.get(session.id) ?? session), ...extra]
++    const resolved = exact && exact.id === exactID && !deleted().has(exact.id) && !ids.has(exact.id) ? [exact] : []
++    return [...result.map((session) => synced.get(session.id) ?? session), ...extra, ...resolved]
+       .filter((session) => !deleted().has(session.id))
+-      .filter((session) => !query || session.title.toLowerCase().includes(query))
++      .filter((session) => !query || session.id === exactID || session.title.toLowerCase().includes(query))
+   })
+ 
+   onCleanup(
+@@ -185,15 +260,13 @@ export function DialogSessionList() {
+     ))
+   }
+ 
+-  function orderByRecency(sessionsList: NonNullable<ReturnType<typeof sessions>>) {
++  function orderByRecency(sessionsList: NonNullable<ReturnType<typeof sessions>>, exactID?: string) {
+     return sessionsList
+-      .filter((x) => x.parentID === undefined)
++      .filter((x) => x.parentID === undefined || x.id === exactID)
+       .toSorted((a, b) => b.time.updated - a.time.updated)
+       .map((x) => x.id)
+   }
+ 
+-  const browseOrder = createMemo(() => orderByRecency(browseResults() ?? sync.data.session))
+-
+   const quickSwitchHint = createMemo(() => {
+     const first = quickSwitch1()
+     const last = quickSwitch9()
+@@ -207,14 +280,10 @@ export function DialogSessionList() {
+ 
+   const options = createMemo(() => {
+     const today = new Date().toDateString()
+-    const sessionMap = new Map(
+-      sessions()
+-        .filter((x) => x.parentID === undefined)
+-        .map((x) => [x.id, x]),
+-    )
++    const exactID = exactSessionID(search())
++    const sessionMap = new Map(sessions().filter((x) => x.parentID === undefined || x.id === exactID).map((x) => [x.id, x]))
+ 
+-    const searchResult = searchResults()
+-    const order = searchResult ? orderByRecency(sessions()) : browseOrder()
++    const order = orderByRecency(sessions(), exactID)
+     const current = currentSessionID()
+     const displayOrder = current && sessionMap.has(current) && !order.includes(current) ? [...order, current] : order
+ 
 diff --git c/packages/tui/src/component/dialog-session-rename.tsx i/packages/tui/src/component/dialog-session-rename.tsx
 index 9fd8049e1e4a59044820565e3d53c331a1f72849..73224985ec9150c8569f9c8049a8aa06873a6928 100644
 --- c/packages/tui/src/component/dialog-session-rename.tsx
@@ -6856,22 +6973,41 @@ index fb85a7f5b1288b111be7ea2679003104f3092f0d..53f3ede95ee9ccc14b8d2d714b31ed01
      const submit = createSubmit()
      const h = createHarness({ sessionCreateDelayMs: 5 })
 diff --git c/packages/tui/test/component/dialog-session-list.test.ts i/packages/tui/test/component/dialog-session-list.test.ts
-index 977904799504cb9eeccdfef572003a0cb0285973..cde81b1f5f542f4d0780641074aacc9d125d1bbc 100644
+index 977904799504cb9eeccdfef572003a0cb0285973..44281e415436785cf41a8e2ec1c6f610158964fd 100644
 --- c/packages/tui/test/component/dialog-session-list.test.ts
 +++ i/packages/tui/test/component/dialog-session-list.test.ts
-@@ -1,5 +1,10 @@
+@@ -1,7 +1,29 @@
  import { describe, expect, test } from "bun:test"
 -import { createDialogSessionListQuery, loadDialogSessionList } from "../../src/component/dialog-session-list"
 +import {
 +  createDialogSessionListQuery,
++  exactSessionID,
++  loadExactSession,
 +  loadDialogSessionList,
 +  sessionListFilter,
 +  sessionsForDestination,
 +} from "../../src/component/dialog-session-list"
  
  describe("dialog session list", () => {
++  test("recognizes complete server session IDs without treating titles as IDs", () => {
++    expect(exactSessionID(" ses_schedule_run_20261127 ")).toBe("ses_schedule_run_20261127")
++    expect(exactSessionID("schedule run")).toBeUndefined()
++    expect(exactSessionID("ses")).toBeUndefined()
++  })
++
++  test("keeps an exact child or archived ID only when the server confirms the same ID", async () => {
++    const child = { id: "ses_schedule_child", parentID: "ses_parent", time: { archived: 1 } }
++    expect(await loadExactSession({ search: child.id, get: async () => ({ data: child }) })).toEqual(child)
++    expect(await loadExactSession({ search: child.id, get: async () => ({ data: { ...child, id: "ses_other" } }) })).toBeUndefined()
++  })
++
++  test("does not retain a removed or stale exact result", async () => {
++    expect(await loadExactSession({ search: "ses_removed", get: () => Promise.reject(new Error("not found")) })).toBeUndefined()
++  })
    test("requests root sessions for the default browse list", () => {
-@@ -35,6 +40,50 @@ describe("dialog session list", () => {
+     expect(createDialogSessionListQuery({ filter: { path: "packages/tui" } })).toEqual({
+       roots: true,
+@@ -35,6 +57,50 @@ describe("dialog session list", () => {
      expect(await loadDialogSessionList({ filter: {}, list: async () => ({}) })).toBeUndefined()
    })
  

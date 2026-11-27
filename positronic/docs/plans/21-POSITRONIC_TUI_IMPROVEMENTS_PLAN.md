@@ -123,11 +123,25 @@ do Plano 19 continua bloqueando `ask` no teto e não foi alterada.
 
 ### Fase 6 — Busca por ID e navegação
 
-- [ ] No seletor, manter busca por título, fixados e escopo de projeto. Reconhecer IDs completos aceitos pelo servidor, inclusive os IDs determinísticos de filhas da agenda. Conferir o escopo escaneado pelo seletor no momento da consulta usando projeto, Location e workspace autoritativos antes de exibir ou navegar. Um `session.get` por ID pode encontrar um registro fora da listagem do projeto. Aplicar as regras de destino também a respostas atrasadas, sessões arquivadas ou removidas e referências oferecidas pelos Planos 23 e 24. Reusar a entrada normal de navegação.
+- [x] No seletor, manter busca por título, fixados e escopo de projeto. Reconhecer IDs completos aceitos pelo servidor, inclusive os IDs determinísticos de filhas da agenda. Conferir o escopo escaneado pelo seletor no momento da consulta usando projeto, Location e workspace autoritativos antes de exibir ou navegar. Um `session.get` por ID pode encontrar um registro fora da listagem do projeto. Aplicar as regras de destino também a respostas atrasadas, sessões arquivadas ou removidas e referências oferecidas pelos Planos 23 e 24. Reusar a entrada normal de navegação.
 
 **Critérios de conclusão**
 
-- [ ] Validar a resolução de IDs de agendas e os casos fora do escopo, arquivados, removidos ou retornados após troca de projeto.
+- [x] Validar a resolução de IDs de agendas e os casos fora do escopo, arquivados, removidos ou retornados após troca de projeto.
+
+Execução no checkout sobre `c0bfeaea2`, com Bun 1.4.2: o seletor mantém a
+consulta `roots: true`, títulos, fixados e o destino normal. Um texto `ses_*`
+aciona `session.get` no diretório atual e só inclui a resposta que confirma o
+mesmo ID; assim, uma filha de agenda ou uma sessão arquivada pode ser aberta
+por referência explícita, sem aparecer na listagem ordinária. A geração local
+invalida a consulta quando texto, destino ou workspace mudam, e o evento de
+remoção oculta a sessão antes ou depois da resposta. Testes cobrem ID
+determinístico, título não-ID, filha arquivada confirmada, resposta com ID
+divergente, remoção/404 e os filtros de destino preexistentes. `bun test
+test/component/dialog-session-list.test.ts` (11 testes), `bun typecheck`,
+verificação do catálogo e `bun run check:arch` passaram em `packages/tui`.
+Não houve uma sessão de agenda real contra `opencode serve`; o teste usa a
+mesma forma de ID e contrato HTTP do seletor.
 
 ### Fase 7 — Referências em mensagens (opcional)
 

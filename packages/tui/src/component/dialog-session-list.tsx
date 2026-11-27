@@ -2,7 +2,7 @@ import { useDialog } from "../ui/dialog"
 import { DialogSelect } from "../ui/dialog-select"
 import { useRoute } from "../context/route"
 import { useSync } from "../context/sync"
-import { createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
 import path from "path"
 import { Locale } from "../util/locale"
 import { useProject } from "../context/project"
@@ -20,6 +20,7 @@ import { useCommandShortcut } from "../keymap"
 import { useEvent } from "../context/event"
 import { sessionListFilter, sessionsForDestination, type SessionListFilter } from "./session-list-target"
 import { useHomeSessionDestination } from "../routes/home/session-destination"
+import type { Session } from "@opencode-ai/sdk/v2"
 
 export { sessionListFilter, sessionsForDestination }
 
@@ -40,6 +41,24 @@ export function loadDialogSessionList<T>(input: {
 }) {
   return input.list(createDialogSessionListQuery(input)).then(
     (result) => result.data,
+    () => undefined,
+  )
+}
+
+export function exactSessionID(search: string | undefined) {
+  const value = search?.trim()
+  if (!value?.startsWith("ses_")) return
+  return value
+}
+
+export function loadExactSession<T extends { id: string }>(input: {
+  search?: string
+  get: (sessionID: string) => Promise<{ data?: T }>
+}) {
+  const sessionID = exactSessionID(input.search)
+  if (!sessionID) return Promise.resolve()
+  return input.get(sessionID).then(
+    (result) => (result.data?.id === sessionID ? result.data : undefined),
     () => undefined,
   )
 }
@@ -87,6 +106,35 @@ export function DialogSessionList() {
       })
     },
   )
+  const [exactResult, setExactResult] = createSignal<Session>()
+  let exactLookup = 0
+  createEffect(
+    on(
+      () => ({ search: search(), filter: listFilter(), workspace: project.workspace.current() }),
+      (input) => {
+        const lookup = ++exactLookup
+        setExactResult()
+        void loadExactSession<Session>({
+          search: input.search,
+          get: async (sessionID) => {
+            const result = await sdk.client.session.get(
+              { sessionID, ...(input.filter.directory ? { directory: input.filter.directory } : {}) },
+              { throwOnError: true },
+            )
+            return { data: result.data as Session | undefined }
+          },
+        }).then((session) => {
+          if (lookup !== exactLookup) return
+          if (!session) {
+            setExactResult()
+            return
+          }
+          setExactResult(session)
+        })
+      },
+      { defer: true },
+    ),
+  )
 
   const currentSessionID = createMemo(() => (route.data.type === "session" ? route.data.sessionID : undefined))
   const sessions = createMemo(() => {
@@ -103,6 +151,8 @@ export function DialogSessionList() {
       requestedDirectory: requested,
       openSession: waitingOnDestination ? open : undefined,
     })
+    const exactID = exactSessionID(search())
+    const exact = exactResult()
     const ids = new Set(result.map((session) => session.id))
     const extra = (waitingOnDestination ? [] : [currentSessionID(), ...local.session.pinned()]).flatMap((id) => {
       if (!id || ids.has(id)) return []
@@ -111,9 +161,10 @@ export function DialogSessionList() {
       return session ? [session] : []
     })
     const query = search().trim().toLowerCase()
-    return [...result.map((session) => synced.get(session.id) ?? session), ...extra]
+    const resolved = exact && exact.id === exactID && !deleted().has(exact.id) && !ids.has(exact.id) ? [exact] : []
+    return [...result.map((session) => synced.get(session.id) ?? session), ...extra, ...resolved]
       .filter((session) => !deleted().has(session.id))
-      .filter((session) => !query || session.title.toLowerCase().includes(query))
+      .filter((session) => !query || session.id === exactID || session.title.toLowerCase().includes(query))
   })
 
   onCleanup(
@@ -209,14 +260,12 @@ export function DialogSessionList() {
     ))
   }
 
-  function orderByRecency(sessionsList: NonNullable<ReturnType<typeof sessions>>) {
+  function orderByRecency(sessionsList: NonNullable<ReturnType<typeof sessions>>, exactID?: string) {
     return sessionsList
-      .filter((x) => x.parentID === undefined)
+      .filter((x) => x.parentID === undefined || x.id === exactID)
       .toSorted((a, b) => b.time.updated - a.time.updated)
       .map((x) => x.id)
   }
-
-  const browseOrder = createMemo(() => orderByRecency(browseResults() ?? sync.data.session))
 
   const quickSwitchHint = createMemo(() => {
     const first = quickSwitch1()
@@ -231,14 +280,10 @@ export function DialogSessionList() {
 
   const options = createMemo(() => {
     const today = new Date().toDateString()
-    const sessionMap = new Map(
-      sessions()
-        .filter((x) => x.parentID === undefined)
-        .map((x) => [x.id, x]),
-    )
+    const exactID = exactSessionID(search())
+    const sessionMap = new Map(sessions().filter((x) => x.parentID === undefined || x.id === exactID).map((x) => [x.id, x]))
 
-    const searchResult = searchResults()
-    const order = searchResult ? orderByRecency(sessions()) : browseOrder()
+    const order = orderByRecency(sessions(), exactID)
     const current = currentSessionID()
     const displayOrder = current && sessionMap.has(current) && !order.includes(current) ? [...order, current] : order
 

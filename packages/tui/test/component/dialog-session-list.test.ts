@@ -1,12 +1,29 @@
 import { describe, expect, test } from "bun:test"
 import {
   createDialogSessionListQuery,
+  exactSessionID,
+  loadExactSession,
   loadDialogSessionList,
   sessionListFilter,
   sessionsForDestination,
 } from "../../src/component/dialog-session-list"
 
 describe("dialog session list", () => {
+  test("recognizes complete server session IDs without treating titles as IDs", () => {
+    expect(exactSessionID(" ses_schedule_run_20261127 ")).toBe("ses_schedule_run_20261127")
+    expect(exactSessionID("schedule run")).toBeUndefined()
+    expect(exactSessionID("ses")).toBeUndefined()
+  })
+
+  test("keeps an exact child or archived ID only when the server confirms the same ID", async () => {
+    const child = { id: "ses_schedule_child", parentID: "ses_parent", time: { archived: 1 } }
+    expect(await loadExactSession({ search: child.id, get: async () => ({ data: child }) })).toEqual(child)
+    expect(await loadExactSession({ search: child.id, get: async () => ({ data: { ...child, id: "ses_other" } }) })).toBeUndefined()
+  })
+
+  test("does not retain a removed or stale exact result", async () => {
+    expect(await loadExactSession({ search: "ses_removed", get: () => Promise.reject(new Error("not found")) })).toBeUndefined()
+  })
   test("requests root sessions for the default browse list", () => {
     expect(createDialogSessionListQuery({ filter: { path: "packages/tui" } })).toEqual({
       roots: true,

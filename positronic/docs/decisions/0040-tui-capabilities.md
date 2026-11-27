@@ -267,3 +267,15 @@ ressuscitada por uma resposta HTTP atrasada. Eventos preservam o escopo de
 diretório/workspace para a resposta legada. Perguntas continuam abaixo das
 permissões e o rodapé da filha permanece montado após a resolução. A evidência
 e os limites estão no Plano 21.
+
+## Adendo — abertura por ID de sessão
+
+O seletor mantém `roots: true` e os filtros de título, fixados e destino para
+a listagem ordinária. Quando o texto é um ID completo `ses_*`, consulta a
+sessão diretamente no diretório do destino vigente; a resposta só entra como
+opção se confirmar o mesmo ID. Isso permite abrir filhas (inclusive IDs
+determinísticos da agenda) e sessões arquivadas por referência explícita, sem
+listá-las na navegação normal. Uma geração local invalida a busca quando o
+texto, destino ou workspace mudam; eventos de remoção também ocultam o
+resultado. A navegação continua usando a rota normal. A evidência e os limites
+estão no Plano 21.
