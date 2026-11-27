@@ -3,12 +3,13 @@
  *
  * Every rule here is derived from the server answer, never from a local
  * guess: the panel tells apart an empty list, an unavailable source and a
- * stale view, and names the scope it is showing.
+ * stale view, names the scope it is showing, and keeps the state of each
+ * facet of a work on its own line.
  */
 
-import type { ActivityEntry, ActivityScope, ActivitySource, SourceState } from "./types"
+import type { ActivityRow, ActivityScope, ActivitySource, SourceState, WorkItem, WorkKind } from "./types"
 
-export function sourceState(source: ActivitySource): SourceState {
+export function sourceState(source: ActivitySource<unknown>): SourceState {
   if (source.pending && source.entries.length === 0) return "loading"
   if (source.error && source.entries.length === 0) return "unavailable"
   if (source.error) return "stale"
@@ -42,7 +43,7 @@ export function scopeDetail(scope: ActivityScope | undefined): string {
 }
 
 /** How long ago the source was read. A source never read yet says so. */
-export function freshnessLabel(source: ActivitySource, now = Date.now()): string {
+export function freshnessLabel(source: ActivitySource<unknown>, now = Date.now()): string {
   if (source.fetchedAt === undefined) return "not read yet"
   const seconds = Math.max(0, Math.floor((now - source.fetchedAt) / 1000))
   if (seconds < 60) return `read ${seconds}s ago`
@@ -51,9 +52,9 @@ export function freshnessLabel(source: ActivitySource, now = Date.now()): string
   return `read ${Math.floor(minutes / 60)}h ago`
 }
 
-export function entryTime(entry: ActivityEntry, now = Date.now()): string {
-  if (entry.at === undefined) return "no time"
-  const seconds = Math.max(0, Math.floor((now - entry.at) / 1000))
+export function entryTime(at: number | undefined, now = Date.now()): string {
+  if (at === undefined) return "no time"
+  const seconds = Math.max(0, Math.floor((now - at) / 1000))
   if (seconds < 60) return `${seconds}s ago`
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ago`
@@ -62,15 +63,25 @@ export function entryTime(entry: ActivityEntry, now = Date.now()): string {
   return `${Math.floor(hours / 24)}d ago`
 }
 
-/** One line describing the entry, used by the list pane. */
-export function entrySummary(entry: ActivityEntry): string {
-  const parts = [entry.title, entry.status]
-  if (entry.detail) parts.push(entry.detail)
-  return parts.filter(Boolean).join(" · ")
+const KIND_LABELS: Record<WorkKind, string> = {
+  occurrence: "OCCURRENCE",
+  input: "INPUT",
+  delegation: "CHILD",
+  process: "PROCESS",
+  goal: "GOAL",
 }
 
-/** The run identity as the operator sees it in the workshop. */
-export function runIdentity(entry: ActivityEntry): string {
-  if (!entry.scheduleName) return entry.id
-  return `${entry.scheduleName} · ${entry.runID ?? entry.id}`
+export function kindLabel(kind: WorkKind): string {
+  return KIND_LABELS[kind]
+}
+
+/** The projection of a work onto the row the list pane draws. */
+export function workRow(item: WorkItem): ActivityRow {
+  return {
+    id: item.id,
+    title: item.title,
+    status: item.status,
+    ...(item.at !== undefined ? { at: item.at } : {}),
+    kind: kindLabel(item.kind),
+  }
 }

@@ -8,8 +8,9 @@ import { ActivityBrowse } from "./browse"
 import { ActivityDetail } from "./detail"
 import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } from "./api"
 import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
-import { scopeDetail, sourceState } from "./presentation"
-import type { ActivityEntry, ActivityScope, ActivitySource, ActivitySourceID, Mode } from "./types"
+import { scopeDetail, sourceState, workRow } from "./presentation"
+import { goalWork, workItems } from "./work"
+import type { ActivityEntry, ActivityRow, ActivityScope, ActivitySource, ActivitySourceID, Mode, SessionActivity, WorkItem } from "./types"
 import type { GoalRecord } from "../goals/types"
 
 /** How often the panel rereads its sources while it is open. */
@@ -38,34 +39,75 @@ export function activityNavigationWidth(width: number): number {
 
 /**
  * Activity panel. It reads the sources that already have a consumer — the
- * agenda runs bound to the session and the session goal — and shows them
- * under one scope. Every read is bounded and pinned to the session, and a
- * failed refresh keeps the previous entries as a stale view.
+ * agenda runs bound to the session and the session goal — and the evidence
+ * the session itself owns: the inputs it owes, the delegations it opened and
+ * the shell jobs it owns.
+ *
+ * The work of a session is one list. An occurrence, the input it admitted
+ * and the child it opened are facets of the same row, correlated by the
+ * origin identifiers, so the operator never counts one job three times. Each
+ * facet keeps its own state, because a finished run with a live child is a
+ * real state and not a contradiction.
+ *
+ * Every read is bounded and pinned to the session, and a failed refresh keeps
+ * the previous entries as a stale view.
  */
 export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
   const dimensions = useTerminalDimensions()
   const scope = createMemo(() => scopeOf(props.api))
 
-  const [source, setSource] = createSignal<ActivitySourceID>("agenda")
+  const [source, setSource] = createSignal<ActivitySourceID>("work")
   const [mode, setMode] = createSignal<Mode>("browse")
   const [focus, setFocus] = createSignal<"list" | "detail">("list")
   const [index, setIndex] = createSignal(0)
   const [agenda, setAgenda] = createSignal<ActivitySource>({ entries: [], pending: true })
+  const [session, setSession] = createSignal<ActivitySource>({ entries: [], pending: true })
   const [goal, setGoal] = createSignal<ActivitySource>({ entries: [], pending: true })
+  const [activity, setActivity] = createSignal<SessionActivity | undefined>()
   const [goalRecord, setGoalRecord] = createSignal<GoalRecord | undefined>()
   const [notice, setNotice] = createSignal("")
 
-  const entries = createMemo<readonly ActivityEntry[]>(() =>
-    source() === "agenda" ? agenda().entries : goal().entries,
+  const work = createMemo<readonly WorkItem[]>(() =>
+    workItems({ occurrences: agenda().entries, activity: activity() }),
   )
-  const active = createMemo<ActivitySource>(() => (source() === "agenda" ? agenda() : goal()))
+
+  /**
+   * The work source is the union of two reads. One failing read leaves the
+   * other visible, and the panel says the view is stale.
+   */
+  const workSource = createMemo<ActivitySource<WorkItem>>(() => {
+    const occurrences = agenda()
+    const evidence = session()
+    const error = evidence.error ?? occurrences.error
+    const fetchedAt = [occurrences.fetchedAt, evidence.fetchedAt].filter((value) => value !== undefined)
+    return {
+      entries: work(),
+      pending: occurrences.pending || evidence.pending,
+      ...(error ? { error } : {}),
+      ...(fetchedAt.length > 0 ? { fetchedAt: Math.min(...fetchedAt) } : {}),
+      omitted: (occurrences.omitted ?? 0) + (evidence.omitted ?? 0),
+    }
+  })
+
+  const goalItems = createMemo<readonly WorkItem[]>(() => {
+    const record = goalRecord()
+    return record ? [goalWork(record)] : []
+  })
+
+  const items = createMemo<readonly WorkItem[]>(() => (source() === "goal" ? goalItems() : work()))
+  const active = createMemo<ActivitySource<WorkItem>>(() =>
+    source() === "goal"
+      ? { entries: goalItems(), pending: goal().pending, ...(goal().error ? { error: goal().error } : {}) }
+      : workSource(),
+  )
   const state = createMemo(() => sourceState(active()))
-  const selected = createMemo(() => entries()[index()])
+  const rows = createMemo<readonly ActivityRow[]>(() => items().map(workRow))
+  const selected = createMemo(() => items()[index()])
 
   // A refresh that returns fewer entries must not leave the selection past
   // the end of the list.
   createEffect(() => {
-    const total = entries().length
+    const total = items().length
     if (total === 0) return
     if (index() >= total) setIndex(total - 1)
   })
@@ -73,11 +115,14 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
   const load = async (): Promise<void> => {
     const current = scope()
     if (!current) {
-      setAgenda({ entries: [], pending: false, error: "Open the panel from a session." })
-      setGoal({ entries: [], pending: false, error: "Open the panel from a session." })
+      const failure = "Open the panel from a session."
+      setAgenda({ entries: [], pending: false, error: failure })
+      setSession({ entries: [], pending: false, error: failure })
+      setGoal({ entries: [], pending: false, error: failure })
       return
     }
     setAgenda((previous) => ({ ...previous, pending: true }))
+    setSession((previous) => ({ ...previous, pending: true }))
     setGoal((previous) => ({ ...previous, pending: true }))
 
     try {
@@ -108,6 +153,24 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     }
 
     try {
+      const response = await activityApi.activity(props.api, current)
+      setActivity(response)
+      setSession({
+        entries: [],
+        pending: false,
+        fetchedAt: Date.now(),
+        omitted:
+          response.inbox.pendingTotal -
+          response.inbox.pending.length +
+          (response.inbox.settledTotal - response.inbox.settled.length) +
+          (response.delegationsTotal - response.delegations.length) +
+          (response.processesTotal - response.processes.length),
+      })
+    } catch (cause) {
+      setSession((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
+    }
+
+    try {
       const response = await activityApi.goal(props.api, current)
       const record = response.goal
       setGoalRecord(record)
@@ -130,7 +193,7 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
   })
 
   const select = (offset: number) => {
-    const total = entries().length
+    const total = items().length
     if (total === 0) return
     setIndex(Math.min(Math.max(index() + offset, 0), total - 1))
   }
@@ -139,12 +202,30 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     props.api.keymap.dispatchCommand(name)
   }
 
+  /**
+   * The destination of the selected work. A work with a child opens the
+   * child session, which lives in the same Location as the session the panel
+   * reads. Everything else opens the workshop that owns the evidence.
+   */
+  const openSelected = () => {
+    const item = selected()
+    if (source() === "goal") {
+      openWorkshop("positronic.goal-workshop.open")
+      return
+    }
+    if (item?.links.childSessionID) {
+      props.api.route.navigate("session", { sessionID: item.links.childSessionID })
+      return
+    }
+    openWorkshop("positronic.schedule-workshop.open")
+  }
+
   const actions: ActivityBindingActions = {
     "help.toggle": () => setMode((current) => (current === "help" ? "browse" : "help")),
     "help.close": () => setMode("browse"),
     "route.close": () => navigateToReturnRoute(props.api),
-    "source.agenda": () => {
-      setSource("agenda")
+    "source.work": () => {
+      setSource("work")
       setIndex(0)
     },
     "source.goal": () => {
@@ -154,7 +235,7 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     previous: () => select(-1),
     next: () => select(1),
     "focus.toggle": () => setFocus((current) => (current === "list" ? "detail" : "list")),
-    open: () => openWorkshop(source() === "goal" ? "positronic.goal-workshop.open" : "positronic.schedule-workshop.open"),
+    open: openSelected,
     "workshop.schedule": () => openWorkshop("positronic.schedule-workshop.open"),
     "workshop.goal": () => openWorkshop("positronic.goal-workshop.open"),
     refresh: () => {
@@ -171,8 +252,8 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
     mode() === "help"
       ? "?/q/esc close help"
       : source() === "goal"
-        ? "1 agenda · 2 goal · ↑/↓ select · ↵ open the Goal Workshop · r refresh · ? help"
-        : "1 agenda · 2 goal · ↑/↓ select · ↵ open the Schedule Workshop · w workshop · r refresh · ? help",
+        ? "1 work · 2 goal · ↑/↓ select · ↵ open the Goal Workshop · r refresh · ? help"
+        : "1 work · 2 goal · ↑/↓ select · ↵ open the destination · w workshop · r refresh · ? help",
   )
 
   return (
@@ -191,7 +272,7 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
       >
         <Show when={mode() === "help"}>
           <Card api={props.api} title="Keyboard shortcuts">
-            <text>1 agenda · 2 goal · Tab list/detail · ↑/↓ select · ↵ open the workshop of the selected entry</text>
+            <text>1 work · 2 goal · Tab list/detail · ↑/↓ select · ↵ open the destination of the selected work</text>
             <text>w Schedule Workshop · g Goal Workshop · r refresh · ? help · esc close</text>
             <text fg={props.api.theme.current.textMuted}>
               The panel only reads. Opening it, closing it and refreshing it never review, promote, wake or spawn.
@@ -209,13 +290,13 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
                     scope={scope()}
                     source={active()}
                     state={state()}
-                    entries={entries()}
+                    rows={rows()}
                     selected={index()}
                     focused
                   />
                 </Show>
                 <Show when={focus() === "detail"}>
-                  <ActivityDetail api={props.api} entry={selected()} goal={goalRecord()} />
+                  <ActivityDetail api={props.api} item={selected()} goal={goalRecord()} />
                 </Show>
               </box>
             }
@@ -233,13 +314,13 @@ export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
                   scope={scope()}
                   source={active()}
                   state={state()}
-                  entries={entries()}
+                  rows={rows()}
                   selected={index()}
                   focused={focus() === "list"}
                 />
               </box>
               <box flexGrow={1} minHeight={0} flexDirection="column" alignItems="center" paddingLeft={2}>
-                <ActivityDetail api={props.api} entry={selected()} goal={goalRecord()} />
+                <ActivityDetail api={props.api} item={selected()} goal={goalRecord()} />
               </box>
             </box>
           </Show>

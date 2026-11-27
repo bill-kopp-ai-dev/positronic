@@ -90,32 +90,36 @@ index 0000000000000000000000000000000000000000..1bf4dae6f611da2eb072ed41afe465ac
 +})
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/api.ts i/packages/tui/src/feature-plugins/positronic/activity/api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d6f5132f54053eef37c430c005a6a164b28ff282
+index 0000000000000000000000000000000000000000..eeafa9506464619cb9e72a11d8dbc5a6d4a69e7c
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/api.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,129 @@
 +/**
 + * Activity panel — server reads.
 + *
-+ * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reuses the
-+ * reads that already have a consumer: the run history by schedule name that
-+ * the Schedule Workshop uses and the goal read of the Goal Workshop.
++ * Phase 2 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reuses the
++ * reads that already have a consumer — the run history by schedule name that
++ * the Schedule Workshop uses, the goal read of the Goal Workshop — and the
++ * bounded read of the evidence the session owns.
 + *
-+ * Two rules shape every call here:
++ * Three rules shape every call here:
 + *
 + * - The panel asks for one session scope, never for the history of every
 + *   schedule. The schedule list is filtered by the session target before a
 + *   single run is read, and each run read carries an explicit limit.
 + * - The location is explicit. The goal read names the session in the path,
-+ *   so the server resolves its workspace, and the run read carries the
-+ *   session directory as the `directory` query the routing middleware reads.
++ *   so the server resolves its workspace, the run read carries the session
++ *   directory as the `directory` query the routing middleware reads, and the
++ *   activity read names the session in the path as well.
++ * - Every answer is bounded. The activity read caps each of its lists and
++ *   says how many entries the cap left out.
 + */
 +
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { schedulesApi } from "../schedules/api"
 +import type { ScheduleRun, ScheduleSummary } from "../schedules/types"
 +import type { GoalReadResponse, GoalRecord } from "../goals/types"
-+import type { ActivityEntry, ActivityScope } from "./types"
++import type { ActivityEntry, ActivityScope, SessionActivity } from "./types"
 +
 +/** How many schedules of one session get their history read. */
 +export const MAX_SCHEDULES = 5
@@ -123,11 +127,32 @@ index 0000000000000000000000000000000000000000..d6f5132f54053eef37c430c005a6a164
 +/** How many runs of one schedule are read. */
 +export const RUN_LIMIT = 10
 +
++/** How many entries of each activity list one session read returns. */
++export const ACTIVITY_LIMIT = 20
++
 +async function request<T>(api: TuiPluginApi, path: string, init?: RequestInit): Promise<T> {
 +  const response = await api.request(path, init)
 +  if (!response.ok)
 +    throw new Error(`${response.status} ${response.statusText}: ${await response.text().catch(() => "")}`)
 +  return (await response.json()) as T
++}
++
++/**
++ * The session activity answer must carry every list. An answer without them
++ * is a failed read, not an empty session, so the panel says so instead of
++ * drawing a partial view.
++ */
++function activityAnswer(value: SessionActivity): SessionActivity {
++  const inbox = value?.inbox
++  if (
++    !inbox ||
++    !Array.isArray(inbox.pending) ||
++    !Array.isArray(inbox.settled) ||
++    !Array.isArray(value.delegations) ||
++    !Array.isArray(value.processes)
++  )
++    throw new Error("the session activity answer does not have the expected shape")
++  return value
 +}
 +
 +/**
@@ -146,7 +171,7 @@ index 0000000000000000000000000000000000000000..d6f5132f54053eef37c430c005a6a164
 +export function runEntry(schedule: ScheduleSummary, run: ScheduleRun): ActivityEntry {
 +  return {
 +    id: `${schedule.schedule.id}:${run.id}`,
-+    source: "agenda",
++    source: "work",
 +    title: schedule.schedule.name,
 +    status: run.status,
 +    at: run.startedAt,
@@ -155,6 +180,7 @@ index 0000000000000000000000000000000000000000..d6f5132f54053eef37c430c005a6a164
 +    ...(run.reasonCode ? { reasonCode: run.reasonCode } : {}),
 +    attempts: run.attempts,
 +    scheduleName: schedule.schedule.name,
++    scheduleID: schedule.schedule.id,
 +    runID: run.id,
 +    ...(run.receipt?.sessionID ? { sessionID: run.receipt.sessionID } : {}),
 +    ...(run.receipt?.messageID ? { messageID: run.receipt.messageID } : {}),
@@ -182,10 +208,24 @@ index 0000000000000000000000000000000000000000..d6f5132f54053eef37c430c005a6a164
 +
 +  runs: (api: TuiPluginApi, name: string, scope: ActivityScope, limit = RUN_LIMIT) =>
 +    schedulesApi.history(api, name, { limit, directory: scope.directory }),
++
++  /**
++   * The evidence of one session: the inputs it owes, the inputs it settled,
++   * the delegations it owns and the shell jobs it owns. The read is bounded
++   * and scoped to the session, so the panel never has to page the history of
++   * the whole instance to rebuild the queue.
++   */
++  activity: async (api: TuiPluginApi, scope: ActivityScope, limit = ACTIVITY_LIMIT) =>
++    activityAnswer(
++      await request<SessionActivity>(
++        api,
++        `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/activity?limit=${limit}`,
++      ),
++    ),
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/bindings.ts i/packages/tui/src/feature-plugins/positronic/activity/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c571efbc82fdfcdc24ef5b7eaa2219e1c85d724d
+index 0000000000000000000000000000000000000000..454371862b8b5b1f7052906784cffec9dd7c0e56
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/bindings.ts
 @@ -0,0 +1,85 @@
@@ -205,7 +245,7 @@ index 0000000000000000000000000000000000000000..c571efbc82fdfcdc24ef5b7eaa2219e1
 +  | "help.toggle"
 +  | "help.close"
 +  | "route.close"
-+  | "source.agenda"
++  | "source.work"
 +  | "source.goal"
 +  | "previous"
 +  | "next"
@@ -222,7 +262,7 @@ index 0000000000000000000000000000000000000000..c571efbc82fdfcdc24ef5b7eaa2219e1
 +const BROWSE: ReadonlyArray<Binding> = [
 +  { key: "?", action: "help.toggle", desc: "Toggle help" },
 +  { key: "q,escape", action: "route.close", desc: "Close the activity panel" },
-+  { key: "1", action: "source.agenda", desc: "Agenda source" },
++  { key: "1", action: "source.work", desc: "Work source" },
 +  { key: "2", action: "source.goal", desc: "Goal source" },
 +  { key: "up,k", action: "previous", desc: "Previous entry" },
 +  { key: "down,j", action: "next", desc: "Next entry" },
@@ -271,12 +311,12 @@ index 0000000000000000000000000000000000000000..c571efbc82fdfcdc24ef5b7eaa2219e1
 +
 +/** Sources in the order the panel shows them. */
 +export const SOURCES: ReadonlyArray<{ id: ActivitySourceID; label: string }> = [
-+  { id: "agenda", label: "AGENDA" },
++  { id: "work", label: "WORK" },
 +  { id: "goal", label: "GOAL" },
 +]
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/browse.tsx i/packages/tui/src/feature-plugins/positronic/activity/browse.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..bdbe255b6c29144a12e025a81d7b8bcca1c172a7
+index 0000000000000000000000000000000000000000..310a30d151a879d0816fb3cbe587c49f5a822ad4
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/browse.tsx
 @@ -0,0 +1,79 @@
@@ -286,7 +326,7 @@ index 0000000000000000000000000000000000000000..bdbe255b6c29144a12e025a81d7b8bcc
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { SectionHeader, SelectionAccent, StatusBadge } from "../projects/chrome"
 +import { entryTime, freshnessLabel, scopeDetail, stateLabel } from "./presentation"
-+import type { ActivityEntry, ActivityScope, ActivitySource, SourceState } from "./types"
++import type { ActivityRow, ActivityScope, ActivitySource, SourceState } from "./types"
 +
 +/**
 + * The list of one source. The state of the source is part of the list: an
@@ -295,9 +335,9 @@ index 0000000000000000000000000000000000000000..bdbe255b6c29144a12e025a81d7b8bcc
 +export function ActivityBrowse(props: {
 +  api: TuiPluginApi
 +  scope?: ActivityScope
-+  source: ActivitySource
++  source: ActivitySource<unknown>
 +  state: SourceState
-+  entries: readonly ActivityEntry[]
++  rows: readonly ActivityRow[]
 +  selected: number
 +  focused: boolean
 +}) {
@@ -333,10 +373,10 @@ index 0000000000000000000000000000000000000000..bdbe255b6c29144a12e025a81d7b8bcc
 +          </text>
 +        </Show>
 +        <box flexDirection="column">
-+          <For each={props.entries}>
-+            {(entry, index) => (
++          <For each={props.rows}>
++            {(row, index) => (
 +              <box
-+                data-testid={`activity-entry-${entry.id}`}
++                data-testid={`activity-entry-${row.id}`}
 +                flexDirection="row"
 +                gap={1}
 +                backgroundColor={
@@ -344,12 +384,12 @@ index 0000000000000000000000000000000000000000..bdbe255b6c29144a12e025a81d7b8bcc
 +                }
 +              >
 +                <SelectionAccent api={props.api} selected={index() === props.selected && props.focused} />
-+                <text attributes={TextAttributes.BOLD}>{entry.title}</text>
-+                <text fg={props.api.theme.current.textMuted}>{entry.status}</text>
-+                <Show when={entry.runID}>
-+                  <text fg={props.api.theme.current.textMuted}>{entry.runID}</text>
++                <Show when={row.kind}>
++                  <text fg={props.api.theme.current.textMuted}>{row.kind}</text>
 +                </Show>
-+                <text fg={props.api.theme.current.textMuted}>{entryTime(entry)}</text>
++                <text attributes={TextAttributes.BOLD}>{row.title}</text>
++                <text fg={props.api.theme.current.textMuted}>{row.status}</text>
++                <text fg={props.api.theme.current.textMuted}>{entryTime(row.at)}</text>
 +              </box>
 +            )}
 +          </For>
@@ -361,10 +401,10 @@ index 0000000000000000000000000000000000000000..bdbe255b6c29144a12e025a81d7b8bcc
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/detail.tsx i/packages/tui/src/feature-plugins/positronic/activity/detail.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e7e393b13f1066ce796632400a02f9b25c975c7
+index 0000000000000000000000000000000000000000..754597efcfffe66a1ff5d500e7117020cd1c5a9d
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/detail.tsx
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,159 @@
 +/** @jsxImportSource @opentui/solid */
 +import { For, Show } from "solid-js"
 +import { TextAttributes } from "@opentui/core"
@@ -373,16 +413,21 @@ index 0000000000000000000000000000000000000000..5e7e393b13f1066ce796632400a02f9b
 +import { continuationView, statusKind, statusLabel, timestamp } from "../goals/presentation"
 +import { formatMillionTokens } from "../goals/limits"
 +import type { GoalRecord } from "../goals/types"
-+import { entryTime } from "./presentation"
-+import type { ActivityEntry } from "./types"
++import { entryTime, kindLabel } from "./presentation"
++import { facetStates, isDivergent, lifecycle } from "./work"
++import type { WorkItem } from "./types"
 +
-+/** The detail of the selected entry. The goal keeps its own vocabulary. */
-+export function ActivityDetail(props: { api: TuiPluginApi; entry?: ActivityEntry; goal?: GoalRecord }) {
++/**
++ * The detail of the selected work. The goal keeps its own vocabulary; every
++ * other work shows the lifecycle of its evidence and the state of each facet
++ * on its own line.
++ */
++export function ActivityDetail(props: { api: TuiPluginApi; item?: WorkItem; goal?: GoalRecord }) {
 +  return (
 +    <box data-testid="activity-detail" flexDirection="column" width="100%" height="100%">
-+      <Show when={props.entry} fallback={<text fg={props.api.theme.current.textMuted}>Select an entry.</text>}>
-+        {(entry) => (
-+          <Show when={entry().source === "goal" && props.goal} fallback={<RunDetail api={props.api} entry={entry()} />}>
++      <Show when={props.item} fallback={<text fg={props.api.theme.current.textMuted}>Select an entry.</text>}>
++        {(item) => (
++          <Show when={item().kind === "goal" && props.goal} fallback={<WorkDetail api={props.api} item={item()} />}>
 +            {(goal) => <GoalDetail api={props.api} goal={goal()} />}
 +          </Show>
 +        )}
@@ -391,36 +436,51 @@ index 0000000000000000000000000000000000000000..5e7e393b13f1066ce796632400a02f9b
 +  )
 +}
 +
-+function RunDetail(props: { api: TuiPluginApi; entry: ActivityEntry }) {
++function WorkDetail(props: { api: TuiPluginApi; item: WorkItem }) {
++  const states = () => facetStates(props.item)
 +  return (
 +    <box flexDirection="column" paddingTop={1} paddingLeft={2} paddingRight={2}>
 +      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-+        {props.entry.scheduleName ?? props.entry.title}
++        {props.item.title}
 +      </text>
-+      <StatusBadge api={props.api} kind={runKind(props.entry.status)} label={props.entry.status} />
-+      <text>Started: {props.entry.at ? timestamp(props.entry.at) : "—"}</text>
-+      <Show when={props.entry.finishedAt !== undefined}>
-+        <text>Finished: {timestamp(props.entry.finishedAt!)}</text>
++      <StatusBadge api={props.api} kind={runKind(props.item.status)} label={props.item.status} />
++      <text fg={props.api.theme.current.textMuted}>{kindLabel(props.item.kind)}</text>
++      <box flexDirection="column" paddingTop={1}>
++        <text attributes={TextAttributes.BOLD}>LIFECYCLE</text>
++        <For each={lifecycle(props.item)}>
++          {(step) => (
++            <text fg={props.api.theme.current.textMuted}>{`${step.phase}: ${step.evidence}`}</text>
++          )}
++        </For>
++      </box>
++      <box flexDirection="column" paddingTop={1}>
++        <text attributes={TextAttributes.BOLD}>STATES</text>
++        <For each={states()}>
++          {(facet) => <text fg={props.api.theme.current.textMuted}>{`${facet.label}: ${facet.state}`}</text>}
++        </For>
++        <Show when={isDivergent(props.item)}>
++          <text fg={props.api.theme.current.warning}>These states disagree. The work is not over.</text>
++        </Show>
++      </box>
++      <Show when={props.item.facets.occurrence?.detail}>
++        <text>{props.item.facets.occurrence!.detail}</text>
 +      </Show>
-+      <Show when={props.entry.attempts !== undefined}>
-+        <text>{`Attempts: ${props.entry.attempts}`}</text>
++      <Show when={props.item.facets.occurrence?.reasonCode}>
++        <text>{`Reason: ${props.item.facets.occurrence!.reasonCode}`}</text>
 +      </Show>
-+      <Show when={props.entry.reasonCode}>
-+        <text>Reason: {props.entry.reasonCode}</text>
++      <Show when={props.item.facets.occurrence?.attempts !== undefined}>
++        <text>{`Attempts: ${props.item.facets.occurrence!.attempts}`}</text>
 +      </Show>
-+      <Show when={props.entry.detail}>
-+        <text>{props.entry.detail}</text>
++      <Show when={props.item.facets.process?.reason}>
++        <text>{`Process reason: ${props.item.facets.process!.reason}`}</text>
 +      </Show>
-+      <Show when={props.entry.sessionID}>
-+        <text fg={props.api.theme.current.textMuted}>{`Receipt session: ${props.entry.sessionID}`}</text>
++      <Show when={props.item.facets.delegation?.cancelRequested}>
++        <text fg={props.api.theme.current.warning}>A cancel was requested. The work may still be running.</text>
 +      </Show>
-+      <Show when={props.entry.messageID}>
-+        <text fg={props.api.theme.current.textMuted}>{`Receipt message: ${props.entry.messageID}`}</text>
-+      </Show>
-+      <Show when={props.entry.events?.length}>
++      <Show when={props.item.facets.occurrence?.events?.length}>
 +        <box flexDirection="column" paddingTop={1}>
 +          <text attributes={TextAttributes.BOLD}>EVENTS</text>
-+          <For each={props.entry.events}>
++          <For each={props.item.facets.occurrence!.events!}>
 +            {(event) => (
 +              <text fg={props.api.theme.current.textMuted}>
 +                {`${timestamp(event.at)} · ${event.status} · attempt ${event.attempt}${event.reasonCode ? ` · reason ${event.reasonCode}` : ""}${event.detail ? ` · ${event.detail}` : ""}`}
@@ -429,8 +489,25 @@ index 0000000000000000000000000000000000000000..5e7e393b13f1066ce796632400a02f9b
 +          </For>
 +        </box>
 +      </Show>
++      <box flexDirection="column" paddingTop={1}>
++        <text attributes={TextAttributes.BOLD}>LINKS</text>
++        <Show when={props.item.links.scheduleName}>
++          <text fg={props.api.theme.current.textMuted}>
++            {`Schedule: ${props.item.links.scheduleName}${props.item.links.runID ? ` · ${props.item.links.runID}` : ""}`}
++          </text>
++        </Show>
++        <Show when={props.item.links.childSessionID}>
++          <text fg={props.api.theme.current.textMuted}>{`Child session: ${props.item.links.childSessionID}`}</text>
++        </Show>
++        <Show when={props.item.links.messageID}>
++          <text fg={props.api.theme.current.textMuted}>{`Message: ${props.item.links.messageID}`}</text>
++        </Show>
++        <Show when={props.item.links.delegationID}>
++          <text fg={props.api.theme.current.textMuted}>{`Delegation: ${props.item.links.delegationID}`}</text>
++        </Show>
++      </box>
 +      <box paddingTop={1}>
-+        <text fg={props.api.theme.current.textMuted}>{`Last seen ${entryTime(props.entry)}. The full history stays in the Schedule Workshop.`}</text>
++        <text fg={props.api.theme.current.textMuted}>{`Last seen ${entryTime(props.item.at)}. Opening this panel only reads.`}</text>
 +      </box>
 +    </box>
 +  )
@@ -481,9 +558,10 @@ index 0000000000000000000000000000000000000000..5e7e393b13f1066ce796632400a02f9b
 +}
 +
 +function runKind(status: string) {
-+  if (status === "complete" || status === "success") return "saved" as const
-+  if (status === "failed" || status === "blocked" || status === "denied") return "error" as const
-+  if (status === "running" || status === "pending") return "loading" as const
++  if (status === "complete" || status === "success" || status === "completed" || status === "promoted") return "saved" as const
++  if (status === "failed" || status === "error" || status === "blocked" || status === "denied" || status === "cancelled")
++    return "error" as const
++  if (status === "running" || status === "pending" || status === "admitted" || status === "active") return "loading" as const
 +  return "info" as const
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/footer.tsx i/packages/tui/src/feature-plugins/positronic/activity/footer.tsx
@@ -519,10 +597,10 @@ index 0000000000000000000000000000000000000000..1efb9dd43f4407f7c8e54e3ddc2fa3e2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/layout.tsx i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca09cd0a00
+index 0000000000000000000000000000000000000000..090e29d0b0ba5163fde8249a9be482d9ae6d5cfc
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,331 @@
 +/** @jsxImportSource @opentui/solid */
 +import { useTerminalDimensions } from "@opentui/solid"
 +import { createEffect, createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js"
@@ -533,8 +611,9 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +import { ActivityDetail } from "./detail"
 +import { activityApi, goalEntry, MAX_SCHEDULES, runEntry, schedulesForSession } from "./api"
 +import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
-+import { scopeDetail, sourceState } from "./presentation"
-+import type { ActivityEntry, ActivityScope, ActivitySource, ActivitySourceID, Mode } from "./types"
++import { scopeDetail, sourceState, workRow } from "./presentation"
++import { goalWork, workItems } from "./work"
++import type { ActivityEntry, ActivityRow, ActivityScope, ActivitySource, ActivitySourceID, Mode, SessionActivity, WorkItem } from "./types"
 +import type { GoalRecord } from "../goals/types"
 +
 +/** How often the panel rereads its sources while it is open. */
@@ -563,34 +642,75 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +
 +/**
 + * Activity panel. It reads the sources that already have a consumer — the
-+ * agenda runs bound to the session and the session goal — and shows them
-+ * under one scope. Every read is bounded and pinned to the session, and a
-+ * failed refresh keeps the previous entries as a stale view.
++ * agenda runs bound to the session and the session goal — and the evidence
++ * the session itself owns: the inputs it owes, the delegations it opened and
++ * the shell jobs it owns.
++ *
++ * The work of a session is one list. An occurrence, the input it admitted
++ * and the child it opened are facets of the same row, correlated by the
++ * origin identifiers, so the operator never counts one job three times. Each
++ * facet keeps its own state, because a finished run with a live child is a
++ * real state and not a contradiction.
++ *
++ * Every read is bounded and pinned to the session, and a failed refresh keeps
++ * the previous entries as a stale view.
 + */
 +export function ActivityPanelLayout(props: { api: TuiPluginApi }) {
 +  const dimensions = useTerminalDimensions()
 +  const scope = createMemo(() => scopeOf(props.api))
 +
-+  const [source, setSource] = createSignal<ActivitySourceID>("agenda")
++  const [source, setSource] = createSignal<ActivitySourceID>("work")
 +  const [mode, setMode] = createSignal<Mode>("browse")
 +  const [focus, setFocus] = createSignal<"list" | "detail">("list")
 +  const [index, setIndex] = createSignal(0)
 +  const [agenda, setAgenda] = createSignal<ActivitySource>({ entries: [], pending: true })
++  const [session, setSession] = createSignal<ActivitySource>({ entries: [], pending: true })
 +  const [goal, setGoal] = createSignal<ActivitySource>({ entries: [], pending: true })
++  const [activity, setActivity] = createSignal<SessionActivity | undefined>()
 +  const [goalRecord, setGoalRecord] = createSignal<GoalRecord | undefined>()
 +  const [notice, setNotice] = createSignal("")
 +
-+  const entries = createMemo<readonly ActivityEntry[]>(() =>
-+    source() === "agenda" ? agenda().entries : goal().entries,
++  const work = createMemo<readonly WorkItem[]>(() =>
++    workItems({ occurrences: agenda().entries, activity: activity() }),
 +  )
-+  const active = createMemo<ActivitySource>(() => (source() === "agenda" ? agenda() : goal()))
++
++  /**
++   * The work source is the union of two reads. One failing read leaves the
++   * other visible, and the panel says the view is stale.
++   */
++  const workSource = createMemo<ActivitySource<WorkItem>>(() => {
++    const occurrences = agenda()
++    const evidence = session()
++    const error = evidence.error ?? occurrences.error
++    const fetchedAt = [occurrences.fetchedAt, evidence.fetchedAt].filter((value) => value !== undefined)
++    return {
++      entries: work(),
++      pending: occurrences.pending || evidence.pending,
++      ...(error ? { error } : {}),
++      ...(fetchedAt.length > 0 ? { fetchedAt: Math.min(...fetchedAt) } : {}),
++      omitted: (occurrences.omitted ?? 0) + (evidence.omitted ?? 0),
++    }
++  })
++
++  const goalItems = createMemo<readonly WorkItem[]>(() => {
++    const record = goalRecord()
++    return record ? [goalWork(record)] : []
++  })
++
++  const items = createMemo<readonly WorkItem[]>(() => (source() === "goal" ? goalItems() : work()))
++  const active = createMemo<ActivitySource<WorkItem>>(() =>
++    source() === "goal"
++      ? { entries: goalItems(), pending: goal().pending, ...(goal().error ? { error: goal().error } : {}) }
++      : workSource(),
++  )
 +  const state = createMemo(() => sourceState(active()))
-+  const selected = createMemo(() => entries()[index()])
++  const rows = createMemo<readonly ActivityRow[]>(() => items().map(workRow))
++  const selected = createMemo(() => items()[index()])
 +
 +  // A refresh that returns fewer entries must not leave the selection past
 +  // the end of the list.
 +  createEffect(() => {
-+    const total = entries().length
++    const total = items().length
 +    if (total === 0) return
 +    if (index() >= total) setIndex(total - 1)
 +  })
@@ -598,11 +718,14 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +  const load = async (): Promise<void> => {
 +    const current = scope()
 +    if (!current) {
-+      setAgenda({ entries: [], pending: false, error: "Open the panel from a session." })
-+      setGoal({ entries: [], pending: false, error: "Open the panel from a session." })
++      const failure = "Open the panel from a session."
++      setAgenda({ entries: [], pending: false, error: failure })
++      setSession({ entries: [], pending: false, error: failure })
++      setGoal({ entries: [], pending: false, error: failure })
 +      return
 +    }
 +    setAgenda((previous) => ({ ...previous, pending: true }))
++    setSession((previous) => ({ ...previous, pending: true }))
 +    setGoal((previous) => ({ ...previous, pending: true }))
 +
 +    try {
@@ -633,6 +756,24 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +    }
 +
 +    try {
++      const response = await activityApi.activity(props.api, current)
++      setActivity(response)
++      setSession({
++        entries: [],
++        pending: false,
++        fetchedAt: Date.now(),
++        omitted:
++          response.inbox.pendingTotal -
++          response.inbox.pending.length +
++          (response.inbox.settledTotal - response.inbox.settled.length) +
++          (response.delegationsTotal - response.delegations.length) +
++          (response.processesTotal - response.processes.length),
++      })
++    } catch (cause) {
++      setSession((previous) => ({ ...previous, pending: false, error: errorMessage(cause) }))
++    }
++
++    try {
 +      const response = await activityApi.goal(props.api, current)
 +      const record = response.goal
 +      setGoalRecord(record)
@@ -655,7 +796,7 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +  })
 +
 +  const select = (offset: number) => {
-+    const total = entries().length
++    const total = items().length
 +    if (total === 0) return
 +    setIndex(Math.min(Math.max(index() + offset, 0), total - 1))
 +  }
@@ -664,12 +805,30 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +    props.api.keymap.dispatchCommand(name)
 +  }
 +
++  /**
++   * The destination of the selected work. A work with a child opens the
++   * child session, which lives in the same Location as the session the panel
++   * reads. Everything else opens the workshop that owns the evidence.
++   */
++  const openSelected = () => {
++    const item = selected()
++    if (source() === "goal") {
++      openWorkshop("positronic.goal-workshop.open")
++      return
++    }
++    if (item?.links.childSessionID) {
++      props.api.route.navigate("session", { sessionID: item.links.childSessionID })
++      return
++    }
++    openWorkshop("positronic.schedule-workshop.open")
++  }
++
 +  const actions: ActivityBindingActions = {
 +    "help.toggle": () => setMode((current) => (current === "help" ? "browse" : "help")),
 +    "help.close": () => setMode("browse"),
 +    "route.close": () => navigateToReturnRoute(props.api),
-+    "source.agenda": () => {
-+      setSource("agenda")
++    "source.work": () => {
++      setSource("work")
 +      setIndex(0)
 +    },
 +    "source.goal": () => {
@@ -679,7 +838,7 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +    previous: () => select(-1),
 +    next: () => select(1),
 +    "focus.toggle": () => setFocus((current) => (current === "list" ? "detail" : "list")),
-+    open: () => openWorkshop(source() === "goal" ? "positronic.goal-workshop.open" : "positronic.schedule-workshop.open"),
++    open: openSelected,
 +    "workshop.schedule": () => openWorkshop("positronic.schedule-workshop.open"),
 +    "workshop.goal": () => openWorkshop("positronic.goal-workshop.open"),
 +    refresh: () => {
@@ -696,8 +855,8 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +    mode() === "help"
 +      ? "?/q/esc close help"
 +      : source() === "goal"
-+        ? "1 agenda · 2 goal · ↑/↓ select · ↵ open the Goal Workshop · r refresh · ? help"
-+        : "1 agenda · 2 goal · ↑/↓ select · ↵ open the Schedule Workshop · w workshop · r refresh · ? help",
++        ? "1 work · 2 goal · ↑/↓ select · ↵ open the Goal Workshop · r refresh · ? help"
++        : "1 work · 2 goal · ↑/↓ select · ↵ open the destination · w workshop · r refresh · ? help",
 +  )
 +
 +  return (
@@ -716,7 +875,7 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +      >
 +        <Show when={mode() === "help"}>
 +          <Card api={props.api} title="Keyboard shortcuts">
-+            <text>1 agenda · 2 goal · Tab list/detail · ↑/↓ select · ↵ open the workshop of the selected entry</text>
++            <text>1 work · 2 goal · Tab list/detail · ↑/↓ select · ↵ open the destination of the selected work</text>
 +            <text>w Schedule Workshop · g Goal Workshop · r refresh · ? help · esc close</text>
 +            <text fg={props.api.theme.current.textMuted}>
 +              The panel only reads. Opening it, closing it and refreshing it never review, promote, wake or spawn.
@@ -734,13 +893,13 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +                    scope={scope()}
 +                    source={active()}
 +                    state={state()}
-+                    entries={entries()}
++                    rows={rows()}
 +                    selected={index()}
 +                    focused
 +                  />
 +                </Show>
 +                <Show when={focus() === "detail"}>
-+                  <ActivityDetail api={props.api} entry={selected()} goal={goalRecord()} />
++                  <ActivityDetail api={props.api} item={selected()} goal={goalRecord()} />
 +                </Show>
 +              </box>
 +            }
@@ -758,13 +917,13 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +                  scope={scope()}
 +                  source={active()}
 +                  state={state()}
-+                  entries={entries()}
++                  rows={rows()}
 +                  selected={index()}
 +                  focused={focus() === "list"}
 +                />
 +              </box>
 +              <box flexGrow={1} minHeight={0} flexDirection="column" alignItems="center" paddingLeft={2}>
-+                <ActivityDetail api={props.api} entry={selected()} goal={goalRecord()} />
++                <ActivityDetail api={props.api} item={selected()} goal={goalRecord()} />
 +              </box>
 +            </box>
 +          </Show>
@@ -775,21 +934,22 @@ index 0000000000000000000000000000000000000000..defb108ee58910ab75128a1a7bc69cca
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/presentation.ts i/packages/tui/src/feature-plugins/positronic/activity/presentation.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b356b9078cd05f7011b7947ce8f05348c97800f
+index 0000000000000000000000000000000000000000..9b9301dc50480e7bd60400c6f9c823e5a81fa799
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/presentation.ts
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,87 @@
 +/**
 + * Activity panel — pure presentation.
 + *
 + * Every rule here is derived from the server answer, never from a local
 + * guess: the panel tells apart an empty list, an unavailable source and a
-+ * stale view, and names the scope it is showing.
++ * stale view, names the scope it is showing, and keeps the state of each
++ * facet of a work on its own line.
 + */
 +
-+import type { ActivityEntry, ActivityScope, ActivitySource, SourceState } from "./types"
++import type { ActivityRow, ActivityScope, ActivitySource, SourceState, WorkItem, WorkKind } from "./types"
 +
-+export function sourceState(source: ActivitySource): SourceState {
++export function sourceState(source: ActivitySource<unknown>): SourceState {
 +  if (source.pending && source.entries.length === 0) return "loading"
 +  if (source.error && source.entries.length === 0) return "unavailable"
 +  if (source.error) return "stale"
@@ -823,7 +983,7 @@ index 0000000000000000000000000000000000000000..3b356b9078cd05f7011b7947ce8f0534
 +}
 +
 +/** How long ago the source was read. A source never read yet says so. */
-+export function freshnessLabel(source: ActivitySource, now = Date.now()): string {
++export function freshnessLabel(source: ActivitySource<unknown>, now = Date.now()): string {
 +  if (source.fetchedAt === undefined) return "not read yet"
 +  const seconds = Math.max(0, Math.floor((now - source.fetchedAt) / 1000))
 +  if (seconds < 60) return `read ${seconds}s ago`
@@ -832,9 +992,9 @@ index 0000000000000000000000000000000000000000..3b356b9078cd05f7011b7947ce8f0534
 +  return `read ${Math.floor(minutes / 60)}h ago`
 +}
 +
-+export function entryTime(entry: ActivityEntry, now = Date.now()): string {
-+  if (entry.at === undefined) return "no time"
-+  const seconds = Math.max(0, Math.floor((now - entry.at) / 1000))
++export function entryTime(at: number | undefined, now = Date.now()): string {
++  if (at === undefined) return "no time"
++  const seconds = Math.max(0, Math.floor((now - at) / 1000))
 +  if (seconds < 60) return `${seconds}s ago`
 +  const minutes = Math.floor(seconds / 60)
 +  if (minutes < 60) return `${minutes}m ago`
@@ -843,30 +1003,41 @@ index 0000000000000000000000000000000000000000..3b356b9078cd05f7011b7947ce8f0534
 +  return `${Math.floor(hours / 24)}d ago`
 +}
 +
-+/** One line describing the entry, used by the list pane. */
-+export function entrySummary(entry: ActivityEntry): string {
-+  const parts = [entry.title, entry.status]
-+  if (entry.detail) parts.push(entry.detail)
-+  return parts.filter(Boolean).join(" · ")
++const KIND_LABELS: Record<WorkKind, string> = {
++  occurrence: "OCCURRENCE",
++  input: "INPUT",
++  delegation: "CHILD",
++  process: "PROCESS",
++  goal: "GOAL",
 +}
 +
-+/** The run identity as the operator sees it in the workshop. */
-+export function runIdentity(entry: ActivityEntry): string {
-+  if (!entry.scheduleName) return entry.id
-+  return `${entry.scheduleName} · ${entry.runID ?? entry.id}`
++export function kindLabel(kind: WorkKind): string {
++  return KIND_LABELS[kind]
++}
++
++/** The projection of a work onto the row the list pane draws. */
++export function workRow(item: WorkItem): ActivityRow {
++  return {
++    id: item.id,
++    title: item.title,
++    status: item.status,
++    ...(item.at !== undefined ? { at: item.at } : {}),
++    kind: kindLabel(item.kind),
++  }
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/types.ts i/packages/tui/src/feature-plugins/positronic/activity/types.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..87dc8e2c186062b05abe1adeb4651d644397480f
+index 0000000000000000000000000000000000000000..b7bb3b23f820e8202691219c511c509886fd09c5
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/types.ts
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,189 @@
 +/**
 + * Activity panel — pure types.
 + *
-+ * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reads the
-+ * sources that already have a consumer — the schedule (agenda) runs bound to
-+ * the session and the session goal — and exposes them under one scope.
++ * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md read the agenda and the
++ * goal. Phase 2 adds the evidence of the session itself — the inputs it owes,
++ * the delegations it owns and the shell jobs it owns — and correlates that
++ * evidence with the occurrences so one piece of work is counted once.
 + *
 + * The file holds only types so the correlation rules, the state derivation
 + * and the bindings can be exercised without a terminal.
@@ -878,7 +1049,7 @@ index 0000000000000000000000000000000000000000..87dc8e2c186062b05abe1adeb4651d64
 +  readonly directory?: string
 +}
 +
-+export type ActivitySourceID = "agenda" | "goal"
++export type ActivitySourceID = "work" | "goal"
 +
 +export type ActivityEntry = {
 +  /** Stable identity of the entry: `scheduleID:runID` or the goal id. */
@@ -889,6 +1060,7 @@ index 0000000000000000000000000000000000000000..87dc8e2c186062b05abe1adeb4651d64
 +  readonly at?: number
 +  readonly detail?: string
 +  readonly scheduleName?: string
++  readonly scheduleID?: string
 +  readonly runID?: string
 +  /** Session named by the receipt, when the run produced one. */
 +  readonly sessionID?: string
@@ -905,8 +1077,8 @@ index 0000000000000000000000000000000000000000..87dc8e2c186062b05abe1adeb4651d64
 +  }>
 +}
 +
-+export type ActivitySource = {
-+  readonly entries: readonly ActivityEntry[]
++export type ActivitySource<T = ActivityEntry> = {
++  readonly entries: readonly T[]
 +  /** Message of the last failed read. Kept together with the entries so a
 +   * failed refresh degrades to a stale view instead of an empty one. */
 +  readonly error?: string
@@ -916,10 +1088,524 @@ index 0000000000000000000000000000000000000000..87dc8e2c186062b05abe1adeb4651d64
 +  readonly omitted?: number
 +}
 +
++/** One row of the list. Every source is projected onto this shape. */
++export type ActivityRow = {
++  readonly id: string
++  readonly title: string
++  readonly status: string
++  readonly at?: number
++  readonly kind?: string
++}
++
 +/** The three states the panel must tell apart, plus the two in-between ones. */
 +export type SourceState = "loading" | "empty" | "unavailable" | "stale" | "ready"
 +
 +export type Mode = "browse" | "help"
++
++/** The origin of one session input. It names the work that produced it. */
++export type ActivityOrigin =
++  | { readonly type: "human" }
++  | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
++  | { readonly type: "delegation"; readonly delegationID: string }
++  | { readonly type: "goal"; readonly goalID: string; readonly decisionID: string; readonly revision: number }
++
++export type ActivityInputState = "admitted" | "promoted" | "dispositioned"
++
++export type ActivityInput = {
++  readonly messageID: string
++  readonly delivery: "steer" | "queue"
++  readonly state: ActivityInputState
++  readonly admittedAt: number
++  readonly origin?: ActivityOrigin
++  readonly disposition?: "blocked" | "skipped"
++}
++
++export type ActivityDelegation = {
++  readonly id: string
++  readonly childSessionID: string
++  readonly state: string
++  readonly phase: string
++  readonly origin:
++    | { readonly type: "tool"; readonly assistantMessageID: string; readonly toolCallID: string }
++    | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
++  readonly mode: "sync" | "background"
++  readonly outcome?: string
++  readonly cancelRequested: boolean
++  readonly finishedAt?: number
++}
++
++export type ActivityProcess = {
++  readonly id: string
++  readonly toolCallID: string
++  readonly state: string
++  readonly cancelRequested: boolean
++  readonly reason?: string
++}
++
++/** The bounded evidence one session read returns. */
++export type SessionActivity = {
++  readonly sessionID: string
++  readonly location: string
++  readonly inbox: {
++    readonly pending: readonly ActivityInput[]
++    readonly pendingTotal: number
++    readonly settled: readonly ActivityInput[]
++    readonly settledTotal: number
++  }
++  readonly delegations: readonly ActivityDelegation[]
++  readonly delegationsTotal: number
++  readonly processes: readonly ActivityProcess[]
++  readonly processesTotal: number
++}
++
++/** The kind of work a row stands for. */
++export type WorkKind = "occurrence" | "input" | "delegation" | "process" | "goal"
++
++/** The coarse state used to tell a divergence from a normal progression. */
++export type WorkState = "pending" | "running" | "done" | "failed" | "unknown"
++
++export type WorkFacets = {
++  readonly occurrence?: {
++    readonly state: string
++    readonly attempts?: number
++    readonly reasonCode?: string
++    readonly startedAt?: number
++    readonly finishedAt?: number
++    readonly detail?: string
++    readonly events?: ActivityEntry["events"]
++  }
++  readonly input?: {
++    readonly state: ActivityInputState
++    readonly delivery: "steer" | "queue"
++    readonly disposition?: string
++    readonly admittedAt: number
++  }
++  readonly delegation?: {
++    readonly state: string
++    readonly phase: string
++    readonly outcome?: string
++    readonly cancelRequested: boolean
++    readonly childSessionID: string
++    readonly finishedAt?: number
++  }
++  readonly process?: {
++    readonly state: string
++    readonly cancelRequested: boolean
++    readonly reason?: string
++  }
++}
++
++export type WorkLinks = {
++  readonly scheduleID?: string
++  readonly scheduleName?: string
++  readonly runID?: string
++  readonly messageID?: string
++  readonly childSessionID?: string
++  readonly delegationID?: string
++  readonly origin?: ActivityOrigin
++}
++
++/**
++ * One piece of work. An occurrence, the input it produced and the child it
++ * opened are facets of the same row, so the operator never counts one job
++ * three times.
++ */
++export type WorkItem = {
++  readonly id: string
++  readonly kind: WorkKind
++  readonly title: string
++  readonly status: string
++  readonly at?: number
++  readonly facets: WorkFacets
++  readonly links: WorkLinks
++}
++
+diff --git c/packages/tui/src/feature-plugins/positronic/activity/work.ts i/packages/tui/src/feature-plugins/positronic/activity/work.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6055f4af4da0c42ef5d703b7b453373ccf789d07
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/activity/work.ts
+@@ -0,0 +1,380 @@
++/**
++ * Activity panel — correlation of the sources.
++ *
++ * Phase 2 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. Every source reports its
++ * own evidence: the agenda reports an occurrence, the inbox reports an
++ * admission, the delegation reports a child, the shell receipt reports a
++ * process. Those records describe the same piece of work from different
++ * angles, so the panel folds them into one row instead of counting the
++ * occurrence, its input and its child as three jobs.
++ *
++ * The fold is by origin identity. An input and a delegation that name the
++ * same `scheduleID` and `runID` belong to the occurrence the agenda reported.
++ * What cannot be folded stays on its own row, because the panel then shows
++ * evidence it has and nothing it does not have.
++ *
++ * The states of the facets stay separate. A run can be finished while its
++ * child is still active, a tool can have returned while work is pending, and
++ * a cancel can be requested while the work continues. The panel shows each
++ * state on its own line and marks the divergence instead of collapsing it
++ * into one verdict.
++ */
++
++import type { GoalRecord } from "../goals/types"
++import type {
++  ActivityDelegation,
++  ActivityEntry,
++  ActivityInput,
++  ActivityOrigin,
++  ActivityProcess,
++  SessionActivity,
++  WorkFacets,
++  WorkItem,
++  WorkLinks,
++  WorkState,
++} from "./types"
++
++/** The identity of one occurrence: the schedule that fired and the run it made. */
++export function occurrenceKey(scheduleID: string, runID: string): string {
++  return `${scheduleID}:${runID}`
++}
++
++function occurrenceOf(entry: ActivityEntry): { scheduleID: string; runID: string } | undefined {
++  if (!entry.scheduleID || !entry.runID) return undefined
++  return { scheduleID: entry.scheduleID, runID: entry.runID }
++}
++
++function originKey(origin: ActivityOrigin | undefined): string | undefined {
++  if (origin?.type !== "schedule") return undefined
++  return occurrenceKey(origin.scheduleID, origin.runID)
++}
++
++function inputTitle(input: ActivityInput): string {
++  if (input.origin?.type === "goal") return "goal continuation"
++  if (input.origin?.type === "delegation") return "delegated input"
++  if (input.origin?.type === "schedule") return "scheduled input"
++  return "input"
++}
++
++function delegationTitle(delegation: ActivityDelegation): string {
++  if (delegation.origin.type === "schedule") return "scheduled child"
++  return "delegated child"
++}
++
++function delegationStatus(delegation: ActivityDelegation): string {
++  if (delegation.outcome) return delegation.outcome
++  if (delegation.cancelRequested) return `${delegation.phase} · cancel requested`
++  return delegation.phase
++}
++
++/** The coarse state of a facet, used to tell a divergence from a progression. */
++function occurrenceState(facet: NonNullable<WorkFacets["occurrence"]>): WorkState {
++  if (facet.state === "complete" || facet.state === "success" || facet.state === "completed") return "done"
++  if (
++    facet.state === "failed" ||
++    facet.state === "error" ||
++    facet.state === "blocked" ||
++    facet.state === "denied" ||
++    facet.state === "skipped"
++  )
++    return "failed"
++  if (facet.state === "running" || facet.state === "started" || facet.state === "pending") return "running"
++  return "unknown"
++}
++
++function inputState(facet: NonNullable<WorkFacets["input"]>): WorkState {
++  if (facet.state === "promoted") return "done"
++  if (facet.state === "dispositioned") return facet.disposition === "blocked" ? "failed" : "done"
++  return "pending"
++}
++
++function delegationState(facet: NonNullable<WorkFacets["delegation"]>): WorkState {
++  if (facet.phase === "terminal") {
++    if (facet.outcome === "success") return "done"
++    if (facet.outcome === "failure" || facet.outcome === "cancelled") return "failed"
++    return "unknown"
++  }
++  if (facet.phase === "progress" || facet.phase === "active" || facet.phase === "cancel_requested") return "running"
++  return "pending"
++}
++
++function processState(facet: NonNullable<WorkFacets["process"]>): WorkState {
++  if (facet.state === "running" || facet.state === "reserved") return "running"
++  if (facet.state === "completed") return "done"
++  if (facet.state === "error" || facet.state === "cancelled") return "failed"
++  return "unknown"
++}
++
++/** The state of every facet that carries one, each on its own. */
++export function facetStates(item: WorkItem): ReadonlyArray<{ readonly label: string; readonly state: WorkState }> {
++  const facets = item.facets
++  const states: { label: string; state: WorkState }[] = []
++  if (facets.occurrence) states.push({ label: "occurrence", state: occurrenceState(facets.occurrence) })
++  if (facets.input) states.push({ label: "input", state: inputState(facets.input) })
++  if (facets.delegation) states.push({ label: "delegation", state: delegationState(facets.delegation) })
++  if (facets.process) states.push({ label: "process", state: processState(facets.process) })
++  return states
++}
++
++/**
++ * True when two facets disagree. A finished run with a live child, a returned
++ * tool with pending work and a requested cancel with running work are all
++ * normal states the operator must see apart.
++ */
++export function isDivergent(item: WorkItem): boolean {
++  const states = facetStates(item).map((facet) => facet.state)
++  return new Set(states).size > 1
++}
++
++function occurrenceItem(entry: ActivityEntry): WorkItem {
++  const facets: WorkFacets = {
++    occurrence: {
++      state: entry.status,
++      ...(entry.attempts !== undefined ? { attempts: entry.attempts } : {}),
++      ...(entry.reasonCode ? { reasonCode: entry.reasonCode } : {}),
++      ...(entry.at !== undefined ? { startedAt: entry.at } : {}),
++      ...(entry.finishedAt !== undefined ? { finishedAt: entry.finishedAt } : {}),
++      ...(entry.detail ? { detail: entry.detail } : {}),
++      ...(entry.events ? { events: entry.events } : {}),
++    },
++  }
++  const links: WorkLinks = {
++    ...(entry.scheduleID ? { scheduleID: entry.scheduleID } : {}),
++    ...(entry.scheduleName ? { scheduleName: entry.scheduleName } : {}),
++    ...(entry.runID ? { runID: entry.runID } : {}),
++    ...(entry.messageID ? { messageID: entry.messageID } : {}),
++  }
++  return {
++    id: entry.id,
++    kind: "occurrence",
++    title: entry.scheduleName ?? entry.title,
++    status: entry.status,
++    ...(entry.at !== undefined ? { at: entry.at } : {}),
++    facets,
++    links,
++  }
++}
++
++function inputItem(input: ActivityInput): WorkItem {
++  const links: WorkLinks = {
++    messageID: input.messageID,
++    ...(input.origin ? { origin: input.origin } : {}),
++  }
++  return {
++    id: `input:${input.messageID}`,
++    kind: "input",
++    title: inputTitle(input),
++    status: input.state,
++    at: input.admittedAt,
++    facets: {
++      input: {
++        state: input.state,
++        delivery: input.delivery,
++        ...(input.disposition ? { disposition: input.disposition } : {}),
++        admittedAt: input.admittedAt,
++      },
++    },
++    links,
++  }
++}
++
++function delegationItem(delegation: ActivityDelegation): WorkItem {
++  const links: WorkLinks = {
++    childSessionID: delegation.childSessionID,
++    delegationID: delegation.id,
++  }
++  return {
++    id: `delegation:${delegation.id}`,
++    kind: "delegation",
++    title: delegationTitle(delegation),
++    status: delegationStatus(delegation),
++    ...(delegation.finishedAt !== undefined ? { at: delegation.finishedAt } : {}),
++    facets: {
++      delegation: {
++        state: delegation.state,
++        phase: delegation.phase,
++        ...(delegation.outcome ? { outcome: delegation.outcome } : {}),
++        cancelRequested: delegation.cancelRequested,
++        childSessionID: delegation.childSessionID,
++        ...(delegation.finishedAt !== undefined ? { finishedAt: delegation.finishedAt } : {}),
++      },
++    },
++    links,
++  }
++}
++
++function processItem(process: ActivityProcess): WorkItem {
++  return {
++    id: `process:${process.id}`,
++    kind: "process",
++    title: "shell job",
++    status: process.cancelRequested ? `${process.state} · cancel requested` : process.state,
++    facets: {
++      process: {
++        state: process.state,
++        cancelRequested: process.cancelRequested,
++        ...(process.reason ? { reason: process.reason } : {}),
++      },
++    },
++    links: {},
++  }
++}
++
++/**
++ * The work of one session, with the evidence of every source folded into it.
++ *
++ * The occurrences come from the agenda source. The inbox, the delegations and
++ * the processes come from the session read. An input or a delegation that
++ * names an occurrence joins that occurrence; anything else keeps its own row.
++ */
++export function workItems(input: {
++  readonly occurrences: readonly ActivityEntry[]
++  readonly activity?: SessionActivity
++}): readonly WorkItem[] {
++  const items = new Map<string, WorkItem>()
++  const order: string[] = []
++
++  const upsert = (key: string, item: WorkItem) => {
++    if (!items.has(key)) order.push(key)
++    items.set(key, item)
++  }
++
++  input.occurrences.forEach((entry) => {
++    const occurrence = occurrenceOf(entry)
++    if (!occurrence) {
++      upsert(entry.id, occurrenceItem(entry))
++      return
++    }
++    upsert(occurrenceKey(occurrence.scheduleID, occurrence.runID), occurrenceItem(entry))
++  })
++
++  const activity = input.activity
++  const inputs = [...(activity?.inbox?.pending ?? []), ...(activity?.inbox?.settled ?? [])]
++  inputs.forEach((entry) => {
++    const key = originKey(entry.origin)
++    const existing = key ? items.get(key) : undefined
++    if (!existing) {
++      upsert(`input:${entry.messageID}`, inputItem(entry))
++      return
++    }
++    items.set(key!, {
++      ...existing,
++      facets: {
++        ...existing.facets,
++        input: {
++          state: entry.state,
++          delivery: entry.delivery,
++          ...(entry.disposition ? { disposition: entry.disposition } : {}),
++          admittedAt: entry.admittedAt,
++        },
++      },
++      links: { ...existing.links, messageID: entry.messageID, ...(entry.origin ? { origin: entry.origin } : {}) },
++    })
++  })
++
++  const delegations = activity?.delegations ?? []
++  delegations.forEach((delegation) => {
++    const key =
++      delegation.origin.type === "schedule"
++        ? occurrenceKey(delegation.origin.scheduleID, delegation.origin.runID)
++        : undefined
++    const existing = key ? items.get(key) : undefined
++    if (!existing) {
++      upsert(`delegation:${delegation.id}`, delegationItem(delegation))
++      return
++    }
++    items.set(key!, {
++      ...existing,
++      facets: {
++        ...existing.facets,
++        delegation: {
++          state: delegation.state,
++          phase: delegation.phase,
++          ...(delegation.outcome ? { outcome: delegation.outcome } : {}),
++          cancelRequested: delegation.cancelRequested,
++          childSessionID: delegation.childSessionID,
++          ...(delegation.finishedAt !== undefined ? { finishedAt: delegation.finishedAt } : {}),
++        },
++      },
++      links: {
++        ...existing.links,
++        childSessionID: delegation.childSessionID,
++        delegationID: delegation.id,
++      },
++    })
++  })
++
++  const processes = activity?.processes ?? []
++  processes.forEach((process) => upsert(`process:${process.id}`, processItem(process)))
++
++  return order
++    .map((key) => items.get(key)!)
++    .sort((left, right) => (right.at ?? 0) - (left.at ?? 0))
++}
++
++/** The goal is a state of the session, not a piece of work, but it is shown as one row. */
++export function goalWork(goal: GoalRecord): WorkItem {
++  return {
++    id: goal.id,
++    kind: "goal",
++    title: goal.objective,
++    status: goal.status,
++    at: goal.updatedAt,
++    facets: {},
++    links: {},
++  }
++}
++
++/**
++ * The lifecycle of one work: admission, promotion, execution and outcome.
++ *
++ * Every phase carries the evidence of the source that reports it, and says
++ * so when no source reports it. The panel never fills a gap with a guess.
++ */
++export function lifecycle(item: WorkItem): ReadonlyArray<{ readonly phase: string; readonly evidence: string }> {
++  const facets = item.facets
++  const input = facets.input
++  const delegation = facets.delegation
++  const occurrence = facets.occurrence
++  const process = facets.process
++  return [
++    {
++      phase: "admission",
++      evidence: input
++        ? `admitted as ${input.delivery} · ${input.state}`
++        : delegation
++          ? `child ${delegation.state}`
++          : "no evidence",
++    },
++    {
++      phase: "promotion",
++      evidence: input
++        ? input.state === "promoted"
++          ? "promoted into the session"
++          : input.state === "dispositioned"
++            ? `dispositioned (${input.disposition ?? "unknown"})`
++            : "not promoted yet"
++        : "no evidence",
++    },
++    {
++      phase: "execution",
++      evidence: occurrence
++        ? `run ${occurrence.state}`
++        : delegation
++          ? `child ${delegation.phase}`
++          : process
++            ? `process ${process.state}`
++            : "no evidence",
++    },
++    {
++      phase: "outcome",
++      evidence: occurrence?.finishedAt !== undefined
++        ? `run ${occurrence.state}${occurrence.reasonCode ? ` · ${occurrence.reasonCode}` : ""}`
++        : delegation?.outcome
++          ? `child ${delegation.outcome}`
++          : process && process.state !== "running" && process.state !== "reserved"
++            ? `process ${process.state}`
++            : "no evidence yet",
++    },
++  ]
++}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4ec56529e7e978725e70888927517b75dabaf03
@@ -24996,10 +25682,10 @@ index 0000000000000000000000000000000000000000..df7a65f9025d6033adc653cf197de129
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163ba0bf6a5
+index 0000000000000000000000000000000000000000..5701829db43aae8d817e4abdba7b6fde6af583c7
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,809 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -25019,8 +25705,9 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +  schedulesForSession,
 +} from "../../../src/feature-plugins/positronic/activity/api"
 +import { lookupBindings } from "../../../src/feature-plugins/positronic/activity/bindings"
-+import { scopeLabel, sourceState } from "../../../src/feature-plugins/positronic/activity/presentation"
-+import type { ActivityEntry } from "../../../src/feature-plugins/positronic/activity/types"
++import { scopeLabel, sourceState, workRow } from "../../../src/feature-plugins/positronic/activity/presentation"
++import { facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
++import type { ActivityEntry, SessionActivity } from "../../../src/feature-plugins/positronic/activity/types"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +import { stubPluginApi } from "./plugin-api-fixtures"
 +import { api as themeApi } from "./__fixtures__"
@@ -25057,12 +25744,26 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +function entryFixture(overrides: Partial<ActivityEntry> = {}): ActivityEntry {
 +  return {
 +    id: "sch-1:run-1",
-+    source: "agenda",
++    source: "work",
 +    title: "morning-report",
 +    status: "complete",
 +    at: 1_700_000_000_000,
 +    scheduleName: "morning-report",
++    scheduleID: "sch-1",
 +    runID: "run-1",
++    ...overrides,
++  }
++}
++
++function activityFixture(overrides: Partial<SessionActivity> = {}): SessionActivity {
++  return {
++    sessionID: SESSION,
++    location: "/projects/demo",
++    inbox: { pending: [], pendingTotal: 0, settled: [], settledTotal: 0 },
++    delegations: [],
++    delegationsTotal: 0,
++    processes: [],
++    processesTotal: 0,
 +    ...overrides,
 +  }
 +}
@@ -25103,8 +25804,9 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +  )
 +  expect(entry).toMatchObject({
 +    id: "sch-1:run-1",
-+    source: "agenda",
++    source: "work",
 +    scheduleName: "morning-report",
++    scheduleID: "sch-1",
 +    runID: "run-1",
 +    sessionID: "ses_child",
 +    messageID: "msg_1",
@@ -25141,6 +25843,19 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +  expect(calls[0]).toBe("/experimental/positronic/schedule/morning-report/runs?limit=10&directory=%2Fprojects%2Fdemo")
 +})
 +
++test("the session read is bounded and names the session", async () => {
++  const calls: string[] = []
++  const api = {
++    request: async (path: string) => {
++      calls.push(path)
++      return new Response(JSON.stringify(activityFixture()), { status: 200 })
++    },
++  } as unknown as TuiPluginApi
++  const response = await activityApi.activity(api, { kind: "session", sessionID: SESSION })
++  expect(calls[0]).toBe(`/experimental/positronic/session/${SESSION}/activity?limit=20`)
++  expect(response.sessionID).toBe(SESSION)
++})
++
 +test("the panel reads the history of the schedules of the session only", async () => {
 +  const calls: string[] = []
 +  const schedules = [
@@ -25160,6 +25875,150 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +  expect(MAX_SCHEDULES).toBeGreaterThan(0)
 +})
 +
++test("an occurrence, its input and its child are one work", () => {
++  const items = workItems({
++    occurrences: [entryFixture()],
++    activity: activityFixture({
++      inbox: {
++        pending: [
++          {
++            messageID: "msg_1",
++            delivery: "steer",
++            state: "admitted",
++            admittedAt: 1_700_000_000_000,
++            origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++          },
++        ],
++        pendingTotal: 1,
++        settled: [],
++        settledTotal: 0,
++      },
++      delegations: [
++        {
++          id: "del_1",
++          childSessionID: "ses_child",
++          state: "started",
++          phase: "active",
++          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++          mode: "background",
++          cancelRequested: false,
++        },
++      ],
++      delegationsTotal: 1,
++    }),
++  })
++
++  expect(items).toHaveLength(1)
++  expect(items[0]!.kind).toBe("occurrence")
++  expect(items[0]!.facets.input?.state).toBe("admitted")
++  expect(items[0]!.facets.delegation?.childSessionID).toBe("ses_child")
++  expect(items[0]!.links.childSessionID).toBe("ses_child")
++})
++
++test("an input and a child without an occurrence keep their own row", () => {
++  const items = workItems({
++    occurrences: [],
++    activity: activityFixture({
++      inbox: {
++        pending: [
++          {
++            messageID: "msg_human",
++            delivery: "queue",
++            state: "admitted",
++            admittedAt: 1_700_000_000_000,
++            origin: { type: "human" },
++          },
++        ],
++        pendingTotal: 1,
++        settled: [],
++        settledTotal: 0,
++      },
++      delegations: [
++        {
++          id: "del_tool",
++          childSessionID: "ses_tool_child",
++          state: "started",
++          phase: "progress",
++          origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
++          mode: "background",
++          cancelRequested: false,
++        },
++      ],
++      delegationsTotal: 1,
++    }),
++  })
++
++  expect(items.map((item) => item.kind)).toEqual(["input", "delegation"])
++  expect(items[0]!.links.messageID).toBe("msg_human")
++  expect(items[1]!.links.childSessionID).toBe("ses_tool_child")
++})
++
++test("the states of the facets stay apart and the divergence is visible", () => {
++  const [item] = workItems({
++    occurrences: [entryFixture({ status: "complete" })],
++    activity: activityFixture({
++      delegations: [
++        {
++          id: "del_1",
++          childSessionID: "ses_child",
++          state: "started",
++          phase: "active",
++          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++          mode: "background",
++          cancelRequested: true,
++        },
++      ],
++      delegationsTotal: 1,
++    }),
++  })
++
++  expect(facetStates(item!)).toEqual([
++    { label: "occurrence", state: "done" },
++    { label: "delegation", state: "running" },
++  ])
++  expect(isDivergent(item!)).toBeTrue()
++})
++
++test("the lifecycle reports the evidence of each phase and names the gaps", () => {
++  const [item] = workItems({
++    occurrences: [entryFixture({ status: "complete", finishedAt: 1_700_000_000_100 })],
++    activity: activityFixture({
++      inbox: {
++        pending: [],
++        pendingTotal: 0,
++        settled: [
++          {
++            messageID: "msg_1",
++            delivery: "steer",
++            state: "promoted",
++            admittedAt: 1_700_000_000_000,
++            origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++          },
++        ],
++        settledTotal: 1,
++      },
++    }),
++  })
++
++  expect(lifecycle(item!)).toEqual([
++    { phase: "admission", evidence: "admitted as steer · promoted" },
++    { phase: "promotion", evidence: "promoted into the session" },
++    { phase: "execution", evidence: "run complete" },
++    { phase: "outcome", evidence: "run complete" },
++  ])
++})
++
++test("the row of a work names its kind", () => {
++  const [item] = workItems({ occurrences: [entryFixture()] })
++  expect(workRow(item!)).toEqual({
++    id: "sch-1:run-1",
++    title: "morning-report",
++    status: "complete",
++    at: 1_700_000_000_000,
++    kind: "OCCURRENCE",
++  })
++})
++
 +test("the browse pane names the scope and tells the three states apart", async () => {
 +  const scope = { kind: "session" as const, sessionID: SESSION, directory: "/projects/demo" }
 +  const empty = await testRender(
@@ -25169,7 +26028,7 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +        scope={scope}
 +        source={{ entries: [], pending: false }}
 +        state="empty"
-+        entries={[]}
++        rows={[]}
 +        selected={0}
 +        focused
 +      />
@@ -25192,7 +26051,7 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +        scope={scope}
 +        source={{ entries: [], pending: false, error: "503 read failed" }}
 +        state="unavailable"
-+        entries={[]}
++        rows={[]}
 +        selected={0}
 +        focused
 +      />
@@ -25215,7 +26074,7 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +        scope={scope}
 +        source={{ entries: [entryFixture()], pending: false, error: "503 read failed", fetchedAt: Date.now() - 120_000 }}
 +        state="stale"
-+        entries={[entryFixture()]}
++        rows={[workRow(workItems({ occurrences: [entryFixture()] })[0]!)]}
 +        selected={0}
 +        focused
 +      />
@@ -25233,22 +26092,68 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +  }
 +})
 +
++test("the detail pane shows the lifecycle, the states and the links of a work", async () => {
++  const [item] = workItems({
++    occurrences: [entryFixture({ status: "blocked", reasonCode: "policy-deny", detail: "denied by policy" })],
++    activity: activityFixture({
++      delegations: [
++        {
++          id: "del_1",
++          childSessionID: "ses_child",
++          state: "started",
++          phase: "active",
++          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++          mode: "background",
++          cancelRequested: true,
++        },
++      ],
++      delegationsTotal: 1,
++    }),
++  })
++  const work = await testRender(() => <ActivityDetail api={themeApi} item={item!} />, { width: 90, height: 30 })
++  try {
++    await work.renderOnce()
++    const frame = work.captureCharFrame()
++    expect(frame).toContain("morning-report")
++    expect(frame).toContain("LIFECYCLE")
++    expect(frame).toContain("admission: child started")
++    expect(frame).toContain("STATES")
++    expect(frame).toContain("occurrence: failed")
++    expect(frame).toContain("delegation: running")
++    expect(frame).toContain("These states disagree")
++    expect(frame).toContain("policy-deny")
++    expect(frame).toContain("Child session: ses_child")
++  } finally {
++    work.renderer.destroy()
++  }
++})
++
 +test("the detail pane shows the occurrence and the goal", async () => {
 +  const run = await testRender(
 +    () => (
 +      <ActivityDetail
 +        api={themeApi}
-+        entry={entryFixture({
++        item={{
++          id: "sch-1:run-1",
++          kind: "occurrence",
++          title: "morning-report",
 +          status: "blocked",
-+          reasonCode: "policy-deny",
-+          detail: "denied by policy",
-+          sessionID: "ses_child",
-+          messageID: "msg_1",
-+          events: [{ at: 1_700_000_000_000, status: "started", attempt: 1 }],
-+        })}
++          at: 1_700_000_000_000,
++          facets: {
++            occurrence: {
++              state: "blocked",
++              reasonCode: "policy-deny",
++              detail: "denied by policy",
++              attempts: 1,
++              startedAt: 1_700_000_000_000,
++              events: [{ at: 1_700_000_000_000, status: "started", attempt: 1 }],
++            },
++          },
++          links: { scheduleName: "morning-report", runID: "run-1", messageID: "msg_1" },
++        }}
 +      />
 +    ),
-+    { width: 90, height: 24 },
++    { width: 90, height: 30 },
 +  )
 +  try {
 +    await run.renderOnce()
@@ -25256,8 +26161,7 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +    expect(frame).toContain("morning-report")
 +    expect(frame).toContain("blocked")
 +    expect(frame).toContain("policy-deny")
-+    expect(frame).toContain("Receipt session: ses_child")
-+    expect(frame).toContain("Receipt message: msg_1")
++    expect(frame).toContain("Message: msg_1")
 +  } finally {
 +    run.renderer.destroy()
 +  }
@@ -25266,7 +26170,7 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +    () => (
 +      <ActivityDetail
 +        api={themeApi}
-+        entry={entryFixture({ id: "goal-1", source: "goal", title: "Ship the release.", status: "paused" })}
++        item={{ id: "goal-1", kind: "goal", title: "Ship the release.", status: "paused", facets: {}, links: {} }}
 +        goal={{
 +          schemaVersion: 1,
 +          id: "goal-1",
@@ -25425,17 +26329,21 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +test("the panel reads its sources, moves with the keyboard and never mutates", async () => {
 +  const calls: { path: string; method?: string }[] = []
 +  const dispatched: string[] = []
-+  let keymapRef: ReturnType<typeof createDefaultOpenTuiKeymap> | undefined
++  const navigations: { name: string; params?: Record<string, unknown> }[] = []
 +  function Harness() {
 +    const renderer = useRenderer()
 +    const keymap = createDefaultOpenTuiKeymap(renderer)
 +    // The app registers the comma bindings; the panel lists alternative keys.
 +    registerCommaBindings(keymap)
-+    keymapRef = keymap
 +    const api = {
 +      ...themeApi,
 +      renderer,
-+      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
++      route: {
++        current: { name: "activity-panel", params: { sessionID: SESSION } },
++        navigate(name: string, params?: Record<string, unknown>) {
++          navigations.push({ name, params })
++        },
++      },
 +      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
 +      keymap: {
 +        ...themeApi.keymap,
@@ -25447,6 +26355,26 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +      request: async (path: string, init?: RequestInit) => {
 +        calls.push({ path, method: init?.method })
 +        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.includes("/activity"))
++          return new Response(
++            JSON.stringify(
++              activityFixture({
++                delegations: [
++                  {
++                    id: "del_1",
++                    childSessionID: "ses_child",
++                    state: "started",
++                    phase: "active",
++                    origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++                    mode: "background",
++                    cancelRequested: false,
++                  },
++                ],
++                delegationsTotal: 1,
++              }),
++            ),
++            { status: 200 },
++          )
 +        if (path.startsWith("/experimental/positronic/schedule/"))
 +          return new Response(JSON.stringify({ runs: [runFixture({ id: "run-1" }), runFixture({ id: "run-2" })] }), { status: 200 })
 +        return new Response(
@@ -25477,6 +26405,7 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +    expect(frame).not.toContain("other")
 +    expect(calls.some((call) => call.path.includes("/schedule/mine/runs"))).toBeTrue()
 +    expect(calls.some((call) => call.path.includes("/schedule/other/runs"))).toBeFalse()
++    expect(calls.some((call) => call.path.includes(`/session/${SESSION}/activity`))).toBeTrue()
 +
 +    app.mockInput.pressArrow("down")
 +    await Bun.sleep(60)
@@ -25493,6 +26422,75 @@ index 0000000000000000000000000000000000000000..8e17ffa1927f92cf0c89b462d85e5163
 +    expect(dispatched).toContain("positronic.schedule-workshop.open")
 +
 +    expect(calls.some((call) => call.method && call.method !== "GET")).toBeFalse()
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("the panel opens the child session of the selected work", async () => {
++  const navigations: { name: string; params?: Record<string, unknown> }[] = []
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    registerCommaBindings(keymap)
++    const api = {
++      ...themeApi,
++      renderer,
++      route: {
++        current: { name: "activity-panel", params: { sessionID: SESSION } },
++        navigate(name: string, params?: Record<string, unknown>) {
++          navigations.push({ name, params })
++        },
++      },
++      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
++      request: async (path: string) => {
++        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
++        if (path.includes("/activity"))
++          return new Response(
++            JSON.stringify(
++              activityFixture({
++                delegations: [
++                  {
++                    id: "del_1",
++                    childSessionID: "ses_child",
++                    state: "started",
++                    phase: "active",
++                    origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
++                    mode: "background",
++                    cancelRequested: false,
++                  },
++                ],
++                delegationsTotal: 1,
++              }),
++            ),
++            { status: 200 },
++          )
++        if (path.startsWith("/experimental/positronic/schedule/"))
++          return new Response(JSON.stringify({ runs: [runFixture({ id: "run-1" })] }), { status: 200 })
++        return new Response(
++          JSON.stringify({
++            schedules: [
++              { schedule: scheduleFixture({ id: "sch-1", name: "mine", target: { generation: "v2", sessionID: SESSION, projectKey: "demo", projectPath: "/projects/demo" } }) },
++            ],
++          }),
++          { status: 200 },
++        )
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ActivityPanelLayout api={api} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
++  try {
++    await Bun.sleep(40)
++    await app.renderOnce()
++    app.mockInput.pressEnter()
++    await Bun.sleep(40)
++    expect(navigations).toEqual([{ name: "session", params: { sessionID: "ses_child" } }])
 +  } finally {
 +    app.renderer.destroy()
 +  }

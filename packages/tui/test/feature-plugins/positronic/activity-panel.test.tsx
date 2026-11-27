@@ -17,8 +17,9 @@ import {
   schedulesForSession,
 } from "../../../src/feature-plugins/positronic/activity/api"
 import { lookupBindings } from "../../../src/feature-plugins/positronic/activity/bindings"
-import { scopeLabel, sourceState } from "../../../src/feature-plugins/positronic/activity/presentation"
-import type { ActivityEntry } from "../../../src/feature-plugins/positronic/activity/types"
+import { scopeLabel, sourceState, workRow } from "../../../src/feature-plugins/positronic/activity/presentation"
+import { facetStates, isDivergent, lifecycle, workItems } from "../../../src/feature-plugins/positronic/activity/work"
+import type { ActivityEntry, SessionActivity } from "../../../src/feature-plugins/positronic/activity/types"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 import { stubPluginApi } from "./plugin-api-fixtures"
 import { api as themeApi } from "./__fixtures__"
@@ -55,12 +56,26 @@ function runFixture(overrides: Record<string, unknown> = {}) {
 function entryFixture(overrides: Partial<ActivityEntry> = {}): ActivityEntry {
   return {
     id: "sch-1:run-1",
-    source: "agenda",
+    source: "work",
     title: "morning-report",
     status: "complete",
     at: 1_700_000_000_000,
     scheduleName: "morning-report",
+    scheduleID: "sch-1",
     runID: "run-1",
+    ...overrides,
+  }
+}
+
+function activityFixture(overrides: Partial<SessionActivity> = {}): SessionActivity {
+  return {
+    sessionID: SESSION,
+    location: "/projects/demo",
+    inbox: { pending: [], pendingTotal: 0, settled: [], settledTotal: 0 },
+    delegations: [],
+    delegationsTotal: 0,
+    processes: [],
+    processesTotal: 0,
     ...overrides,
   }
 }
@@ -101,8 +116,9 @@ test("a run entry carries the identity of its occurrence", () => {
   )
   expect(entry).toMatchObject({
     id: "sch-1:run-1",
-    source: "agenda",
+    source: "work",
     scheduleName: "morning-report",
+    scheduleID: "sch-1",
     runID: "run-1",
     sessionID: "ses_child",
     messageID: "msg_1",
@@ -139,6 +155,19 @@ test("the run read is bounded and pinned to the session location", async () => {
   expect(calls[0]).toBe("/experimental/positronic/schedule/morning-report/runs?limit=10&directory=%2Fprojects%2Fdemo")
 })
 
+test("the session read is bounded and names the session", async () => {
+  const calls: string[] = []
+  const api = {
+    request: async (path: string) => {
+      calls.push(path)
+      return new Response(JSON.stringify(activityFixture()), { status: 200 })
+    },
+  } as unknown as TuiPluginApi
+  const response = await activityApi.activity(api, { kind: "session", sessionID: SESSION })
+  expect(calls[0]).toBe(`/experimental/positronic/session/${SESSION}/activity?limit=20`)
+  expect(response.sessionID).toBe(SESSION)
+})
+
 test("the panel reads the history of the schedules of the session only", async () => {
   const calls: string[] = []
   const schedules = [
@@ -158,6 +187,150 @@ test("the panel reads the history of the schedules of the session only", async (
   expect(MAX_SCHEDULES).toBeGreaterThan(0)
 })
 
+test("an occurrence, its input and its child are one work", () => {
+  const items = workItems({
+    occurrences: [entryFixture()],
+    activity: activityFixture({
+      inbox: {
+        pending: [
+          {
+            messageID: "msg_1",
+            delivery: "steer",
+            state: "admitted",
+            admittedAt: 1_700_000_000_000,
+            origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+          },
+        ],
+        pendingTotal: 1,
+        settled: [],
+        settledTotal: 0,
+      },
+      delegations: [
+        {
+          id: "del_1",
+          childSessionID: "ses_child",
+          state: "started",
+          phase: "active",
+          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+          mode: "background",
+          cancelRequested: false,
+        },
+      ],
+      delegationsTotal: 1,
+    }),
+  })
+
+  expect(items).toHaveLength(1)
+  expect(items[0]!.kind).toBe("occurrence")
+  expect(items[0]!.facets.input?.state).toBe("admitted")
+  expect(items[0]!.facets.delegation?.childSessionID).toBe("ses_child")
+  expect(items[0]!.links.childSessionID).toBe("ses_child")
+})
+
+test("an input and a child without an occurrence keep their own row", () => {
+  const items = workItems({
+    occurrences: [],
+    activity: activityFixture({
+      inbox: {
+        pending: [
+          {
+            messageID: "msg_human",
+            delivery: "queue",
+            state: "admitted",
+            admittedAt: 1_700_000_000_000,
+            origin: { type: "human" },
+          },
+        ],
+        pendingTotal: 1,
+        settled: [],
+        settledTotal: 0,
+      },
+      delegations: [
+        {
+          id: "del_tool",
+          childSessionID: "ses_tool_child",
+          state: "started",
+          phase: "progress",
+          origin: { type: "tool", assistantMessageID: "msg_assistant", toolCallID: "call_1" },
+          mode: "background",
+          cancelRequested: false,
+        },
+      ],
+      delegationsTotal: 1,
+    }),
+  })
+
+  expect(items.map((item) => item.kind)).toEqual(["input", "delegation"])
+  expect(items[0]!.links.messageID).toBe("msg_human")
+  expect(items[1]!.links.childSessionID).toBe("ses_tool_child")
+})
+
+test("the states of the facets stay apart and the divergence is visible", () => {
+  const [item] = workItems({
+    occurrences: [entryFixture({ status: "complete" })],
+    activity: activityFixture({
+      delegations: [
+        {
+          id: "del_1",
+          childSessionID: "ses_child",
+          state: "started",
+          phase: "active",
+          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+          mode: "background",
+          cancelRequested: true,
+        },
+      ],
+      delegationsTotal: 1,
+    }),
+  })
+
+  expect(facetStates(item!)).toEqual([
+    { label: "occurrence", state: "done" },
+    { label: "delegation", state: "running" },
+  ])
+  expect(isDivergent(item!)).toBeTrue()
+})
+
+test("the lifecycle reports the evidence of each phase and names the gaps", () => {
+  const [item] = workItems({
+    occurrences: [entryFixture({ status: "complete", finishedAt: 1_700_000_000_100 })],
+    activity: activityFixture({
+      inbox: {
+        pending: [],
+        pendingTotal: 0,
+        settled: [
+          {
+            messageID: "msg_1",
+            delivery: "steer",
+            state: "promoted",
+            admittedAt: 1_700_000_000_000,
+            origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+          },
+        ],
+        settledTotal: 1,
+      },
+    }),
+  })
+
+  expect(lifecycle(item!)).toEqual([
+    { phase: "admission", evidence: "admitted as steer · promoted" },
+    { phase: "promotion", evidence: "promoted into the session" },
+    { phase: "execution", evidence: "run complete" },
+    { phase: "outcome", evidence: "run complete" },
+  ])
+})
+
+test("the row of a work names its kind", () => {
+  const [item] = workItems({ occurrences: [entryFixture()] })
+  expect(workRow(item!)).toEqual({
+    id: "sch-1:run-1",
+    title: "morning-report",
+    status: "complete",
+    at: 1_700_000_000_000,
+    kind: "OCCURRENCE",
+  })
+})
+
 test("the browse pane names the scope and tells the three states apart", async () => {
   const scope = { kind: "session" as const, sessionID: SESSION, directory: "/projects/demo" }
   const empty = await testRender(
@@ -167,7 +340,7 @@ test("the browse pane names the scope and tells the three states apart", async (
         scope={scope}
         source={{ entries: [], pending: false }}
         state="empty"
-        entries={[]}
+        rows={[]}
         selected={0}
         focused
       />
@@ -190,7 +363,7 @@ test("the browse pane names the scope and tells the three states apart", async (
         scope={scope}
         source={{ entries: [], pending: false, error: "503 read failed" }}
         state="unavailable"
-        entries={[]}
+        rows={[]}
         selected={0}
         focused
       />
@@ -213,7 +386,7 @@ test("the browse pane names the scope and tells the three states apart", async (
         scope={scope}
         source={{ entries: [entryFixture()], pending: false, error: "503 read failed", fetchedAt: Date.now() - 120_000 }}
         state="stale"
-        entries={[entryFixture()]}
+        rows={[workRow(workItems({ occurrences: [entryFixture()] })[0]!)]}
         selected={0}
         focused
       />
@@ -231,22 +404,68 @@ test("the browse pane names the scope and tells the three states apart", async (
   }
 })
 
+test("the detail pane shows the lifecycle, the states and the links of a work", async () => {
+  const [item] = workItems({
+    occurrences: [entryFixture({ status: "blocked", reasonCode: "policy-deny", detail: "denied by policy" })],
+    activity: activityFixture({
+      delegations: [
+        {
+          id: "del_1",
+          childSessionID: "ses_child",
+          state: "started",
+          phase: "active",
+          origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+          mode: "background",
+          cancelRequested: true,
+        },
+      ],
+      delegationsTotal: 1,
+    }),
+  })
+  const work = await testRender(() => <ActivityDetail api={themeApi} item={item!} />, { width: 90, height: 30 })
+  try {
+    await work.renderOnce()
+    const frame = work.captureCharFrame()
+    expect(frame).toContain("morning-report")
+    expect(frame).toContain("LIFECYCLE")
+    expect(frame).toContain("admission: child started")
+    expect(frame).toContain("STATES")
+    expect(frame).toContain("occurrence: failed")
+    expect(frame).toContain("delegation: running")
+    expect(frame).toContain("These states disagree")
+    expect(frame).toContain("policy-deny")
+    expect(frame).toContain("Child session: ses_child")
+  } finally {
+    work.renderer.destroy()
+  }
+})
+
 test("the detail pane shows the occurrence and the goal", async () => {
   const run = await testRender(
     () => (
       <ActivityDetail
         api={themeApi}
-        entry={entryFixture({
+        item={{
+          id: "sch-1:run-1",
+          kind: "occurrence",
+          title: "morning-report",
           status: "blocked",
-          reasonCode: "policy-deny",
-          detail: "denied by policy",
-          sessionID: "ses_child",
-          messageID: "msg_1",
-          events: [{ at: 1_700_000_000_000, status: "started", attempt: 1 }],
-        })}
+          at: 1_700_000_000_000,
+          facets: {
+            occurrence: {
+              state: "blocked",
+              reasonCode: "policy-deny",
+              detail: "denied by policy",
+              attempts: 1,
+              startedAt: 1_700_000_000_000,
+              events: [{ at: 1_700_000_000_000, status: "started", attempt: 1 }],
+            },
+          },
+          links: { scheduleName: "morning-report", runID: "run-1", messageID: "msg_1" },
+        }}
       />
     ),
-    { width: 90, height: 24 },
+    { width: 90, height: 30 },
   )
   try {
     await run.renderOnce()
@@ -254,8 +473,7 @@ test("the detail pane shows the occurrence and the goal", async () => {
     expect(frame).toContain("morning-report")
     expect(frame).toContain("blocked")
     expect(frame).toContain("policy-deny")
-    expect(frame).toContain("Receipt session: ses_child")
-    expect(frame).toContain("Receipt message: msg_1")
+    expect(frame).toContain("Message: msg_1")
   } finally {
     run.renderer.destroy()
   }
@@ -264,7 +482,7 @@ test("the detail pane shows the occurrence and the goal", async () => {
     () => (
       <ActivityDetail
         api={themeApi}
-        entry={entryFixture({ id: "goal-1", source: "goal", title: "Ship the release.", status: "paused" })}
+        item={{ id: "goal-1", kind: "goal", title: "Ship the release.", status: "paused", facets: {}, links: {} }}
         goal={{
           schemaVersion: 1,
           id: "goal-1",
@@ -423,17 +641,21 @@ test("the panel route is registered and reaches the session of the footer", asyn
 test("the panel reads its sources, moves with the keyboard and never mutates", async () => {
   const calls: { path: string; method?: string }[] = []
   const dispatched: string[] = []
-  let keymapRef: ReturnType<typeof createDefaultOpenTuiKeymap> | undefined
+  const navigations: { name: string; params?: Record<string, unknown> }[] = []
   function Harness() {
     const renderer = useRenderer()
     const keymap = createDefaultOpenTuiKeymap(renderer)
     // The app registers the comma bindings; the panel lists alternative keys.
     registerCommaBindings(keymap)
-    keymapRef = keymap
     const api = {
       ...themeApi,
       renderer,
-      route: { current: { name: "activity-panel", params: { sessionID: SESSION } }, navigate() {} },
+      route: {
+        current: { name: "activity-panel", params: { sessionID: SESSION } },
+        navigate(name: string, params?: Record<string, unknown>) {
+          navigations.push({ name, params })
+        },
+      },
       state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
       keymap: {
         ...themeApi.keymap,
@@ -445,6 +667,26 @@ test("the panel reads its sources, moves with the keyboard and never mutates", a
       request: async (path: string, init?: RequestInit) => {
         calls.push({ path, method: init?.method })
         if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
+        if (path.includes("/activity"))
+          return new Response(
+            JSON.stringify(
+              activityFixture({
+                delegations: [
+                  {
+                    id: "del_1",
+                    childSessionID: "ses_child",
+                    state: "started",
+                    phase: "active",
+                    origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+                    mode: "background",
+                    cancelRequested: false,
+                  },
+                ],
+                delegationsTotal: 1,
+              }),
+            ),
+            { status: 200 },
+          )
         if (path.startsWith("/experimental/positronic/schedule/"))
           return new Response(JSON.stringify({ runs: [runFixture({ id: "run-1" }), runFixture({ id: "run-2" })] }), { status: 200 })
         return new Response(
@@ -475,6 +717,7 @@ test("the panel reads its sources, moves with the keyboard and never mutates", a
     expect(frame).not.toContain("other")
     expect(calls.some((call) => call.path.includes("/schedule/mine/runs"))).toBeTrue()
     expect(calls.some((call) => call.path.includes("/schedule/other/runs"))).toBeFalse()
+    expect(calls.some((call) => call.path.includes(`/session/${SESSION}/activity`))).toBeTrue()
 
     app.mockInput.pressArrow("down")
     await Bun.sleep(60)
@@ -491,6 +734,75 @@ test("the panel reads its sources, moves with the keyboard and never mutates", a
     expect(dispatched).toContain("positronic.schedule-workshop.open")
 
     expect(calls.some((call) => call.method && call.method !== "GET")).toBeFalse()
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("the panel opens the child session of the selected work", async () => {
+  const navigations: { name: string; params?: Record<string, unknown> }[] = []
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    registerCommaBindings(keymap)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: {
+        current: { name: "activity-panel", params: { sessionID: SESSION } },
+        navigate(name: string, params?: Record<string, unknown>) {
+          navigations.push({ name, params })
+        },
+      },
+      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
+      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
+      request: async (path: string) => {
+        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })
+        if (path.includes("/activity"))
+          return new Response(
+            JSON.stringify(
+              activityFixture({
+                delegations: [
+                  {
+                    id: "del_1",
+                    childSessionID: "ses_child",
+                    state: "started",
+                    phase: "active",
+                    origin: { type: "schedule", scheduleID: "sch-1", runID: "run-1" },
+                    mode: "background",
+                    cancelRequested: false,
+                  },
+                ],
+                delegationsTotal: 1,
+              }),
+            ),
+            { status: 200 },
+          )
+        if (path.startsWith("/experimental/positronic/schedule/"))
+          return new Response(JSON.stringify({ runs: [runFixture({ id: "run-1" })] }), { status: 200 })
+        return new Response(
+          JSON.stringify({
+            schedules: [
+              { schedule: scheduleFixture({ id: "sch-1", name: "mine", target: { generation: "v2", sessionID: SESSION, projectKey: "demo", projectPath: "/projects/demo" } }) },
+            ],
+          }),
+          { status: 200 },
+        )
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ActivityPanelLayout api={api} />
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 120, height: 34 })
+  try {
+    await Bun.sleep(40)
+    await app.renderOnce()
+    app.mockInput.pressEnter()
+    await Bun.sleep(40)
+    expect(navigations).toEqual([{ name: "session", params: { sessionID: "ses_child" } }])
   } finally {
     app.renderer.destroy()
   }

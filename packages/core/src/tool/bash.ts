@@ -7,7 +7,6 @@ import { ChildProcess } from "effect/unstable/process"
 import { Config } from "../config"
 import { makeLocationNode } from "../effect/app-node"
 import { FSUtil } from "../fs-util"
-import { Global } from "../global"
 import { LocationMutation } from "../location-mutation"
 import { AppProcess } from "../process"
 import { PermissionV2 } from "../permission"
@@ -29,8 +28,6 @@ export const cancelName = "shell_job_cancel"
 export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
 export const MAX_TIMEOUT_MS = 10 * 60 * 1_000
 export const MAX_DEADLINE_MS = 30 * 60 * 1_000
-
-export const receiptDirectory = () => path.join(Global.Path.tmp, "shell-jobs")
 
 export const Input = Schema.Struct({
   command: Schema.String.annotate({ description: "Shell command string to execute" }),
@@ -156,7 +153,7 @@ const layer = Layer.effectDiscard(
     const store = yield* ToolOutputStore.Service
     const supervisor = yield* ShellSupervisor.make()
     const background = yield* ShellBackground.Service
-    yield* supervisor.recover(receiptDirectory())
+    yield* supervisor.recover(ShellJobReceipt.directory())
 
     const jobTool = (cancel: boolean) =>
       Tool.make({
@@ -169,7 +166,7 @@ const layer = Layer.effectDiscard(
         execute: (input, context) =>
           Effect.gen(function* () {
             const target = yield* mutation.resolve({ path: ".", kind: "directory" })
-            const directory = receiptDirectory()
+            const directory = ShellJobReceipt.directory()
             if (cancel)
               return yield* ShellJobQuery.cancel(directory, input.id, context.sessionID, target.canonical, supervisor.cancel)
             return yield* ShellJobQuery.read(directory, input.id, context.sessionID, target.canonical)
@@ -258,7 +255,7 @@ const layer = Layer.effectDiscard(
                 const wait = input.timeout ?? DEFAULT_TIMEOUT_MS
                 const deadlineAt = Date.now() + input.deadline
                 const launched = yield* supervisor.launch({
-                  directory: receiptDirectory(),
+                  directory: ShellJobReceipt.directory(),
                   id: context.toolCallID,
                   owner: { type: "session", sessionID: context.sessionID },
                   location: target.canonical,
@@ -277,7 +274,7 @@ const layer = Layer.effectDiscard(
                     deadlineAt,
                     ...(warnings.length ? { warnings } : {}),
                   }
-                const captured = yield* ShellJobReceipt.readOutput(receiptDirectory(), launched.receipt.id)
+                const captured = yield* ShellJobReceipt.readOutput(ShellJobReceipt.directory(), launched.receipt.id)
                 const writer = yield* store.open({
                   sessionID: context.sessionID,
                   toolCallID: context.toolCallID,

@@ -3194,14 +3194,10 @@ index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32f
    }),
  )
 diff --git c/packages/core/src/tool/bash.ts i/packages/core/src/tool/bash.ts
-index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8ffd531a6 100644
+index 22423764bc672b82934b677f05a3cced4f10bd6f..caed2dd3be6453e33de0ea9348e58cf7f73d4d3c 100644
 --- c/packages/core/src/tool/bash.ts
 +++ i/packages/core/src/tool/bash.ts
-@@ -7,18 +7,30 @@ import { ChildProcess } from "effect/unstable/process"
- import { Config } from "../config"
- import { makeLocationNode } from "../effect/app-node"
- import { FSUtil } from "../fs-util"
-+import { Global } from "../global"
+@@ -10,15 +10,24 @@ import { FSUtil } from "../fs-util"
  import { LocationMutation } from "../location-mutation"
  import { AppProcess } from "../process"
  import { PermissionV2 } from "../permission"
@@ -3224,12 +3220,10 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
  export const MAX_TIMEOUT_MS = 10 * 60 * 1_000
 -export const MAX_CAPTURE_BYTES = 1024 * 1024
 +export const MAX_DEADLINE_MS = 30 * 60 * 1_000
-+
-+export const receiptDirectory = () => path.join(Global.Path.tmp, "shell-jobs")
  
  export const Input = Schema.Struct({
    command: Schema.String.annotate({ description: "Shell command string to execute" }),
-@@ -28,7 +40,18 @@ export const Input = Schema.Struct({
+@@ -28,7 +37,18 @@ export const Input = Schema.Struct({
    timeout: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_TIMEOUT_MS))
      .pipe(Schema.optional)
      .annotate({
@@ -3249,7 +3243,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
      }),
  })
  
-@@ -36,6 +59,11 @@ const StructuredOutput = Schema.Struct({
+@@ -36,6 +56,11 @@ const StructuredOutput = Schema.Struct({
    exit: Schema.Number.pipe(Schema.optional),
    truncated: Schema.Boolean,
    timeout: Schema.Boolean.pipe(Schema.optional),
@@ -3261,7 +3255,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
  })
  
  const Output = Schema.Struct({
-@@ -46,19 +74,43 @@ const Output = Schema.Struct({
+@@ -46,19 +71,43 @@ const Output = Schema.Struct({
  
  type Output = typeof Output.Type
  
@@ -3310,7 +3304,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
  /**
   * Minimal V2 core shell boundary. Keep parity debt visible without pulling the
   * legacy shell runtime into core.
-@@ -70,11 +122,10 @@ const isTimeout = (error: AppProcess.AppProcessError) =>
+@@ -70,11 +119,10 @@ const isTimeout = (error: AppProcess.AppProcessError) =>
  // TODO: Add plugin shell.env environment augmentation once V2 plugin hooks exist.
  // TODO: Add durable/live progress metadata streaming for long-running commands once V2 tool invocation progress context is wired.
  // TODO: Persist background job status and define restart recovery before exposing remote observation.
@@ -3323,14 +3317,14 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
  
  const shellTokens = (command: string) => command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
  const unquote = (value: string) => value.replace(/^(['"])(.*)\1$/, "$2")
-@@ -102,11 +153,39 @@ const layer = Layer.effectDiscard(
+@@ -102,11 +150,39 @@ const layer = Layer.effectDiscard(
      const appProcess = yield* AppProcess.Service
      const config = yield* Config.Service
      const permission = yield* PermissionV2.Service
 +    const store = yield* ToolOutputStore.Service
 +    const supervisor = yield* ShellSupervisor.make()
 +    const background = yield* ShellBackground.Service
-+    yield* supervisor.recover(receiptDirectory())
++    yield* supervisor.recover(ShellJobReceipt.directory())
 +
 +    const jobTool = (cancel: boolean) =>
 +      Tool.make({
@@ -3343,7 +3337,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
 +        execute: (input, context) =>
 +          Effect.gen(function* () {
 +            const target = yield* mutation.resolve({ path: ".", kind: "directory" })
-+            const directory = receiptDirectory()
++            const directory = ShellJobReceipt.directory()
 +            if (cancel)
 +              return yield* ShellJobQuery.cancel(directory, input.id, context.sessionID, target.canonical, supervisor.cancel)
 +            return yield* ShellJobQuery.read(directory, input.id, context.sessionID, target.canonical)
@@ -3364,7 +3358,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
            input: Input,
            output: Output,
            structured: StructuredOutput,
-@@ -114,6 +193,11 @@ const layer = Layer.effectDiscard(
+@@ -114,6 +190,11 @@ const layer = Layer.effectDiscard(
              truncated: output.truncated,
              ...(output.exit === undefined ? {} : { exit: output.exit }),
              ...(output.timeout === undefined ? {} : { timeout: output.timeout }),
@@ -3376,7 +3370,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
            }),
            toModelOutput: ({ output }) => [
              { type: "text", text: output.output },
-@@ -162,38 +246,108 @@ const layer = Layer.effectDiscard(
+@@ -162,38 +243,108 @@ const layer = Layer.effectDiscard(
                  detached: process.platform !== "win32",
                  forceKillAfter: Duration.seconds(3),
                })
@@ -3404,7 +3398,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
 +                const wait = input.timeout ?? DEFAULT_TIMEOUT_MS
 +                const deadlineAt = Date.now() + input.deadline
 +                const launched = yield* supervisor.launch({
-+                  directory: receiptDirectory(),
++                  directory: ShellJobReceipt.directory(),
 +                  id: context.toolCallID,
 +                  owner: { type: "session", sessionID: context.sessionID },
 +                  location: target.canonical,
@@ -3423,7 +3417,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
 +                    deadlineAt,
 +                    ...(warnings.length ? { warnings } : {}),
 +                  }
-+                const captured = yield* ShellJobReceipt.readOutput(receiptDirectory(), launched.receipt.id)
++                const captured = yield* ShellJobReceipt.readOutput(ShellJobReceipt.directory(), launched.receipt.id)
 +                const writer = yield* store.open({
 +                  sessionID: context.sessionID,
 +                  toolCallID: context.toolCallID,
@@ -3506,7 +3500,7 @@ index 22423764bc672b82934b677f05a3cced4f10bd6f..2bdb0393cfb117d2ff09bc5304ea35f8
          }),
        })
        .pipe(Effect.orDie)
-@@ -203,5 +357,15 @@ const layer = Layer.effectDiscard(
+@@ -203,5 +354,15 @@ const layer = Layer.effectDiscard(
  export const node = makeLocationNode({
    name: "tool/bash",
    layer,
@@ -4582,7 +4576,7 @@ index 3e684930786aef4dea26f998828e018f7e6d215a..7f1b3aaba6755d4219458ec73b83efca
 +  }),
 +)
 diff --git c/packages/core/test/tool-bash.test.ts i/packages/core/test/tool-bash.test.ts
-index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..c2ca1c972c8391931d1ad07f7f00b686f5178979 100644
+index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..d698b7084e2c0df78b833045bf2da9b23362aae2 100644
 --- c/packages/core/test/tool-bash.test.ts
 +++ i/packages/core/test/tool-bash.test.ts
 @@ -15,6 +15,9 @@ import { AppProcess } from "@opencode-ai/core/process"
@@ -4753,7 +4747,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..c2ca1c972c8391931d1ad07f7f00b686
 +          Effect.andThen(() =>
 +            Effect.gen(function* () {
 +              expect(runs).toEqual([])
-+              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), "call-deny-bg", Date.now())).toBeUndefined()
++              expect(yield* ShellJobReceipt.get(ShellJobReceipt.directory(), "call-deny-bg", Date.now())).toBeUndefined()
 +            }),
 +          ),
 +        )
@@ -4889,7 +4883,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..c2ca1c972c8391931d1ad07f7f00b686
 +                  yield* Effect.sleep("200 millis")
 +                  const grown = (yield* Effect.promise(() => fs.stat(marker))).size
 +                  expect(grown).toBeGreaterThan(0)
-+                  const receipt = yield* ShellJobReceipt.get(BashTool.receiptDirectory(), id, Date.now())
++                  const receipt = yield* ShellJobReceipt.get(ShellJobReceipt.directory(), id, Date.now())
 +                  if (receipt?.pid) {
 +                    try {
 +                      process.kill(-receipt.pid, "SIGKILL")
@@ -4938,7 +4932,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..c2ca1c972c8391931d1ad07f7f00b686
 +              Effect.gen(function* () {
 +                expect(settled.output?.structured).toMatchObject({ id, state: "completed" })
 +                expect(settled.result).toMatchObject({ type: "text", value: expect.stringContaining(secret) })
-+                const delivered = path.join(BashTool.receiptDirectory(), `${id}.delivered`)
++                const delivered = path.join(ShellJobReceipt.directory(), `${id}.delivered`)
 +                const first = yield* Effect.promise(() => fs.readFile(delivered, "utf8"))
 +                expect(first).toContain(secret)
 +                expect(first).not.toContain("printf")
@@ -5022,7 +5016,7 @@ index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..c2ca1c972c8391931d1ad07f7f00b686
 +                call({ command: killedCommand, background: true, timeout: 400, deadline: 20_000 }, killedId),
 +              )
 +              expect(settled.output?.structured).toMatchObject({ timeout: true })
-+              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), killedId, Date.now())).toBeUndefined()
++              expect(yield* ShellJobReceipt.get(ShellJobReceipt.directory(), killedId, Date.now())).toBeUndefined()
 +              const killedSize = (yield* Effect.promise(() => fs.stat(killed))).size
 +              yield* Effect.sleep("250 millis")
 +              expect((yield* Effect.promise(() => fs.stat(killed))).size).toBe(killedSize)

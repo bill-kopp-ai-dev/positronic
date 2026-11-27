@@ -1,6 +1,6 @@
 export * as SessionInput from "./input"
 
-import { and, asc, desc, eq, isNotNull, isNull, lte } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
 import { DateTime, Effect, Schema } from "effect"
 import { Admitted, Delivery, Origin, Disposition } from "@opencode-ai/schema/session-input"
 import type { Database } from "../database/database"
@@ -173,6 +173,95 @@ export const projectPrompted = Effect.fn("SessionInput.projectPrompted")(functio
     })
     .run()
     .pipe(Effect.orDie)
+})
+
+/**
+ * The inputs a session still owes: admitted, neither promoted nor disposed.
+ *
+ * A late reader needs this list to rebuild the queue, because the durable
+ * events that carry an admission can sit far behind the newest page.
+ */
+export const listPending = Effect.fn("SessionInput.listPending")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+  limit: number,
+) {
+  const rows = yield* db
+    .select()
+    .from(SessionInputTable)
+    .where(
+      and(
+        eq(SessionInputTable.session_id, sessionID),
+        isNull(SessionInputTable.promoted_seq),
+        isNull(SessionInputTable.disposition),
+      ),
+    )
+    .orderBy(asc(SessionInputTable.admitted_seq))
+    .limit(limit)
+    .all()
+    .pipe(Effect.orDie)
+  return rows.map(fromRow)
+})
+
+/** The newest inputs a session already settled, promoted or disposed. */
+export const listSettled = Effect.fn("SessionInput.listSettled")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+  limit: number,
+) {
+  const rows = yield* db
+    .select()
+    .from(SessionInputTable)
+    .where(
+      and(
+        eq(SessionInputTable.session_id, sessionID),
+        or(isNotNull(SessionInputTable.promoted_seq), isNotNull(SessionInputTable.disposition)),
+      ),
+    )
+    .orderBy(desc(SessionInputTable.admitted_seq))
+    .limit(limit)
+    .all()
+    .pipe(Effect.orDie)
+  return rows.map(fromRow)
+})
+
+/** How many inputs a session still owes, beyond the ones a read returned. */
+export const countPending = Effect.fn("SessionInput.countPending")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+) {
+  const row = yield* db
+    .select({ count: sql<number>`count(*)` })
+    .from(SessionInputTable)
+    .where(
+      and(
+        eq(SessionInputTable.session_id, sessionID),
+        isNull(SessionInputTable.promoted_seq),
+        isNull(SessionInputTable.disposition),
+      ),
+    )
+    .get()
+    .pipe(Effect.orDie)
+  return row?.count ?? 0
+})
+
+/** How many inputs a session already settled, beyond the ones a read returned. */
+export const countSettled = Effect.fn("SessionInput.countSettled")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+) {
+  const row = yield* db
+    .select({ count: sql<number>`count(*)` })
+    .from(SessionInputTable)
+    .where(
+      and(
+        eq(SessionInputTable.session_id, sessionID),
+        or(isNotNull(SessionInputTable.promoted_seq), isNotNull(SessionInputTable.disposition)),
+      ),
+    )
+    .get()
+    .pipe(Effect.orDie)
+  return row?.count ?? 0
 })
 
 export const hasPending = Effect.fn("SessionInput.hasPending")(function* (

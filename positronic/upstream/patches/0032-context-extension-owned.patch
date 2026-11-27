@@ -303,18 +303,22 @@ index 0000000000000000000000000000000000000000..25c399534240b299abd2b54910770430
 +})
 diff --git c/packages/core/src/shell-job-receipt.ts i/packages/core/src/shell-job-receipt.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d78d0ba776dc930c363e91612a3e15ed108477d
+index 0000000000000000000000000000000000000000..ccf016280f759b0bf54c50333da0549c20c85506
 --- /dev/null
 +++ i/packages/core/src/shell-job-receipt.ts
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,286 @@
 +export * as ShellJobReceipt from "./shell-job-receipt"
 +
 +import { randomBytes } from "crypto"
 +import { mkdir, readFile, readdir, rename, rm, writeFile } from "fs/promises"
 +import path from "path"
 +import { Effect } from "effect"
++import { Global } from "./global"
 +import { ToolOutputStore } from "./tool-output-store"
 +import { Hash } from "./util/hash"
++
++/** Where the receipts of the shell jobs live. One directory per host. */
++export const directory = () => path.join(Global.Path.tmp, "shell-jobs")
 +
 +/** Terminal jobs leave ordinary listings after one day and stay readable by ID for seven days. */
 +export const LIST_RETENTION_MS = 24 * 60 * 60 * 1000

@@ -1,22 +1,24 @@
 # Activity Panel
 
 The activity panel is the operator-facing read surface for the work that
-belongs to a session: the agenda occurrences that produced it and the goal
-that drives it. It is a TUI route (`/activity-panel`) opened from the
+belongs to a session: the agenda occurrences that produced it, the inputs the
+session still owes, the children it opened, the shell jobs it owns and the
+goal that drives it. It is a TUI route (`/activity-panel`) opened from the
 session footer or by `ctrl+shift+v`.
 
-Phase 1 of
+Phase 2 of
 [Plano 23](../../../positronic/docs/plans/23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md)
-covers the two sources that already have a consumer. The other sources —
-inbox, session shell, subagents — and every action enter the panel only
-after their server operation is qualified.
+adds the evidence the session owns and the correlation between the sources.
+Every action still enters the panel only after its server operation is
+qualified.
 
 ## Boundary
 
 ```
 TUI keymap   ─►  ActivityPanelLayout  ─►  api.request  ─►  Instance HTTP API
                                                        ├─  experimental.positronic.goal.read
-                                                       └─  experimental.positronic.schedule.{list,history}
+                                                       ├─  experimental.positronic.schedule.{list,history}
+                                                       └─  experimental.positronic.session.activity.read
 ```
 
 The panel **only reads**. Opening it, closing it, refreshing it and moving
@@ -28,7 +30,7 @@ answer comes from the published HTTP contract through
 ## Scope
 
 The panel shows one scope at a time and names it in the list pane and in
-the footer. Phase 1 reads the session scope:
+the footer. It reads the session scope:
 
 - the session id comes from the route parameters;
 - the directory comes from the session, so the run read carries the
@@ -42,7 +44,7 @@ so instead of guessing a project.
 
 | Source | Read | Bounded by |
 |---|---|---|
-| `agenda` | `GET /experimental/positronic/schedule` filtered by the session target, then `GET /experimental/positronic/schedule/:name/runs` for each matching schedule | 5 schedules, 10 runs each |
+| `work` | `GET /experimental/positronic/schedule` filtered by the session target, then `GET /experimental/positronic/schedule/:name/runs` for each matching schedule, and `GET /experimental/positronic/session/:sessionID/activity` | 5 schedules, 10 runs each, 20 entries per activity list |
 | `goal` | `GET /experimental/positronic/goal/:sessionID` | one goal |
 
 The schedule list is filtered by the session before any history is read:
@@ -51,6 +53,36 @@ per occurrence, a legacy `sessionID` names the session directly. The
 panel never reads the history of the schedules that do not belong to the
 scope. When more schedules match than the cap allows, the panel says how
 many were left out instead of reading them all.
+
+The session activity read returns the evidence the session owns:
+
+- the inputs it still owes and the inputs it already settled, with the
+  origin that names the work that produced them;
+- the delegations it owns, read by the parent link and by the Location of
+  the session;
+- the shell jobs it owns, read from their receipt.
+
+## Correlation
+
+The sources report the same piece of work from different angles. An
+occurrence, the input it admitted and the child it opened are one job, so
+the panel folds them into one row instead of counting three. The fold is by
+origin identity: an input or a delegation that names the same `scheduleID`
+and `runID` belongs to the occurrence the agenda reported. What cannot be
+folded keeps its own row, because the panel then shows evidence it has and
+nothing it does not have.
+
+`work/work.ts` holds the fold, `work.ts` also derives the state of each
+facet and the lifecycle of a row:
+
+- the **lifecycle** is admission, promotion, execution and outcome, each
+  with the evidence of the source that reports it, and each saying so when
+  no source reports it;
+- the **states** stay apart. A run can be finished while its child is still
+  active, a tool can have returned while work is pending, and a cancel can
+  be requested while the work continues. The panel shows every state on its
+  own line and marks the divergence instead of collapsing it into one
+  verdict.
 
 ## State model
 
@@ -74,11 +106,16 @@ fault over data that is still on screen.
 `activity/bindings.ts` is plain data per mode, dispatched by
 `useActivityBindings`:
 
-- `browse`: `1` agenda, `2` goal, `↑`/`↓` (or `k`/`j`) move the
-  selection, `tab` switches list and detail, `↵` opens the workshop of the
-  selected entry, `w` opens the Schedule Workshop, `g` opens the Goal
-  Workshop, `r`/`f5` refresh, `?` help, `q`/`esc` close;
+- `browse`: `1` work, `2` goal, `↑`/`↓` (or `k`/`j`) move the selection,
+  `tab` switches list and detail, `↵` opens the destination of the selected
+  work, `w` opens the Schedule Workshop, `g` opens the Goal Workshop,
+  `r`/`f5` refresh, `?` help, `q`/`esc` close;
 - `help`: `?`, `q`, `esc` close the help, not the route.
+
+`↵` opens the child session when the selected work has one. The child
+belongs to the same Location as the session the panel reads, so the
+navigation stays inside the scope the panel was authorized for. Everything
+else opens the workshop that owns the evidence.
 
 The Workshop shortcuts exist because the server exposes the run history by
 schedule name only. Until a query scoped to the session exists, the panel

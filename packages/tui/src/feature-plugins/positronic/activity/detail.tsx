@@ -6,16 +6,21 @@ import { StatusBadge } from "../projects/chrome"
 import { continuationView, statusKind, statusLabel, timestamp } from "../goals/presentation"
 import { formatMillionTokens } from "../goals/limits"
 import type { GoalRecord } from "../goals/types"
-import { entryTime } from "./presentation"
-import type { ActivityEntry } from "./types"
+import { entryTime, kindLabel } from "./presentation"
+import { facetStates, isDivergent, lifecycle } from "./work"
+import type { WorkItem } from "./types"
 
-/** The detail of the selected entry. The goal keeps its own vocabulary. */
-export function ActivityDetail(props: { api: TuiPluginApi; entry?: ActivityEntry; goal?: GoalRecord }) {
+/**
+ * The detail of the selected work. The goal keeps its own vocabulary; every
+ * other work shows the lifecycle of its evidence and the state of each facet
+ * on its own line.
+ */
+export function ActivityDetail(props: { api: TuiPluginApi; item?: WorkItem; goal?: GoalRecord }) {
   return (
     <box data-testid="activity-detail" flexDirection="column" width="100%" height="100%">
-      <Show when={props.entry} fallback={<text fg={props.api.theme.current.textMuted}>Select an entry.</text>}>
-        {(entry) => (
-          <Show when={entry().source === "goal" && props.goal} fallback={<RunDetail api={props.api} entry={entry()} />}>
+      <Show when={props.item} fallback={<text fg={props.api.theme.current.textMuted}>Select an entry.</text>}>
+        {(item) => (
+          <Show when={item().kind === "goal" && props.goal} fallback={<WorkDetail api={props.api} item={item()} />}>
             {(goal) => <GoalDetail api={props.api} goal={goal()} />}
           </Show>
         )}
@@ -24,36 +29,51 @@ export function ActivityDetail(props: { api: TuiPluginApi; entry?: ActivityEntry
   )
 }
 
-function RunDetail(props: { api: TuiPluginApi; entry: ActivityEntry }) {
+function WorkDetail(props: { api: TuiPluginApi; item: WorkItem }) {
+  const states = () => facetStates(props.item)
   return (
     <box flexDirection="column" paddingTop={1} paddingLeft={2} paddingRight={2}>
       <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-        {props.entry.scheduleName ?? props.entry.title}
+        {props.item.title}
       </text>
-      <StatusBadge api={props.api} kind={runKind(props.entry.status)} label={props.entry.status} />
-      <text>Started: {props.entry.at ? timestamp(props.entry.at) : "—"}</text>
-      <Show when={props.entry.finishedAt !== undefined}>
-        <text>Finished: {timestamp(props.entry.finishedAt!)}</text>
+      <StatusBadge api={props.api} kind={runKind(props.item.status)} label={props.item.status} />
+      <text fg={props.api.theme.current.textMuted}>{kindLabel(props.item.kind)}</text>
+      <box flexDirection="column" paddingTop={1}>
+        <text attributes={TextAttributes.BOLD}>LIFECYCLE</text>
+        <For each={lifecycle(props.item)}>
+          {(step) => (
+            <text fg={props.api.theme.current.textMuted}>{`${step.phase}: ${step.evidence}`}</text>
+          )}
+        </For>
+      </box>
+      <box flexDirection="column" paddingTop={1}>
+        <text attributes={TextAttributes.BOLD}>STATES</text>
+        <For each={states()}>
+          {(facet) => <text fg={props.api.theme.current.textMuted}>{`${facet.label}: ${facet.state}`}</text>}
+        </For>
+        <Show when={isDivergent(props.item)}>
+          <text fg={props.api.theme.current.warning}>These states disagree. The work is not over.</text>
+        </Show>
+      </box>
+      <Show when={props.item.facets.occurrence?.detail}>
+        <text>{props.item.facets.occurrence!.detail}</text>
       </Show>
-      <Show when={props.entry.attempts !== undefined}>
-        <text>{`Attempts: ${props.entry.attempts}`}</text>
+      <Show when={props.item.facets.occurrence?.reasonCode}>
+        <text>{`Reason: ${props.item.facets.occurrence!.reasonCode}`}</text>
       </Show>
-      <Show when={props.entry.reasonCode}>
-        <text>Reason: {props.entry.reasonCode}</text>
+      <Show when={props.item.facets.occurrence?.attempts !== undefined}>
+        <text>{`Attempts: ${props.item.facets.occurrence!.attempts}`}</text>
       </Show>
-      <Show when={props.entry.detail}>
-        <text>{props.entry.detail}</text>
+      <Show when={props.item.facets.process?.reason}>
+        <text>{`Process reason: ${props.item.facets.process!.reason}`}</text>
       </Show>
-      <Show when={props.entry.sessionID}>
-        <text fg={props.api.theme.current.textMuted}>{`Receipt session: ${props.entry.sessionID}`}</text>
+      <Show when={props.item.facets.delegation?.cancelRequested}>
+        <text fg={props.api.theme.current.warning}>A cancel was requested. The work may still be running.</text>
       </Show>
-      <Show when={props.entry.messageID}>
-        <text fg={props.api.theme.current.textMuted}>{`Receipt message: ${props.entry.messageID}`}</text>
-      </Show>
-      <Show when={props.entry.events?.length}>
+      <Show when={props.item.facets.occurrence?.events?.length}>
         <box flexDirection="column" paddingTop={1}>
           <text attributes={TextAttributes.BOLD}>EVENTS</text>
-          <For each={props.entry.events}>
+          <For each={props.item.facets.occurrence!.events!}>
             {(event) => (
               <text fg={props.api.theme.current.textMuted}>
                 {`${timestamp(event.at)} · ${event.status} · attempt ${event.attempt}${event.reasonCode ? ` · reason ${event.reasonCode}` : ""}${event.detail ? ` · ${event.detail}` : ""}`}
@@ -62,8 +82,25 @@ function RunDetail(props: { api: TuiPluginApi; entry: ActivityEntry }) {
           </For>
         </box>
       </Show>
+      <box flexDirection="column" paddingTop={1}>
+        <text attributes={TextAttributes.BOLD}>LINKS</text>
+        <Show when={props.item.links.scheduleName}>
+          <text fg={props.api.theme.current.textMuted}>
+            {`Schedule: ${props.item.links.scheduleName}${props.item.links.runID ? ` · ${props.item.links.runID}` : ""}`}
+          </text>
+        </Show>
+        <Show when={props.item.links.childSessionID}>
+          <text fg={props.api.theme.current.textMuted}>{`Child session: ${props.item.links.childSessionID}`}</text>
+        </Show>
+        <Show when={props.item.links.messageID}>
+          <text fg={props.api.theme.current.textMuted}>{`Message: ${props.item.links.messageID}`}</text>
+        </Show>
+        <Show when={props.item.links.delegationID}>
+          <text fg={props.api.theme.current.textMuted}>{`Delegation: ${props.item.links.delegationID}`}</text>
+        </Show>
+      </box>
       <box paddingTop={1}>
-        <text fg={props.api.theme.current.textMuted}>{`Last seen ${entryTime(props.entry)}. The full history stays in the Schedule Workshop.`}</text>
+        <text fg={props.api.theme.current.textMuted}>{`Last seen ${entryTime(props.item.at)}. Opening this panel only reads.`}</text>
       </box>
     </box>
   )
@@ -114,8 +151,9 @@ function GoalDetail(props: { api: TuiPluginApi; goal: GoalRecord }) {
 }
 
 function runKind(status: string) {
-  if (status === "complete" || status === "success") return "saved" as const
-  if (status === "failed" || status === "blocked" || status === "denied") return "error" as const
-  if (status === "running" || status === "pending") return "loading" as const
+  if (status === "complete" || status === "success" || status === "completed" || status === "promoted") return "saved" as const
+  if (status === "failed" || status === "error" || status === "blocked" || status === "denied" || status === "cancelled")
+    return "error" as const
+  if (status === "running" || status === "pending" || status === "admitted" || status === "active") return "loading" as const
   return "info" as const
 }

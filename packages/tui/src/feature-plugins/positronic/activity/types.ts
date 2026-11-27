@@ -1,9 +1,10 @@
 /**
  * Activity panel — pure types.
  *
- * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reads the
- * sources that already have a consumer — the schedule (agenda) runs bound to
- * the session and the session goal — and exposes them under one scope.
+ * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md read the agenda and the
+ * goal. Phase 2 adds the evidence of the session itself — the inputs it owes,
+ * the delegations it owns and the shell jobs it owns — and correlates that
+ * evidence with the occurrences so one piece of work is counted once.
  *
  * The file holds only types so the correlation rules, the state derivation
  * and the bindings can be exercised without a terminal.
@@ -15,7 +16,7 @@ export type ActivityScope = {
   readonly directory?: string
 }
 
-export type ActivitySourceID = "agenda" | "goal"
+export type ActivitySourceID = "work" | "goal"
 
 export type ActivityEntry = {
   /** Stable identity of the entry: `scheduleID:runID` or the goal id. */
@@ -26,6 +27,7 @@ export type ActivityEntry = {
   readonly at?: number
   readonly detail?: string
   readonly scheduleName?: string
+  readonly scheduleID?: string
   readonly runID?: string
   /** Session named by the receipt, when the run produced one. */
   readonly sessionID?: string
@@ -42,8 +44,8 @@ export type ActivityEntry = {
   }>
 }
 
-export type ActivitySource = {
-  readonly entries: readonly ActivityEntry[]
+export type ActivitySource<T = ActivityEntry> = {
+  readonly entries: readonly T[]
   /** Message of the last failed read. Kept together with the entries so a
    * failed refresh degrades to a stale view instead of an empty one. */
   readonly error?: string
@@ -53,7 +55,135 @@ export type ActivitySource = {
   readonly omitted?: number
 }
 
+/** One row of the list. Every source is projected onto this shape. */
+export type ActivityRow = {
+  readonly id: string
+  readonly title: string
+  readonly status: string
+  readonly at?: number
+  readonly kind?: string
+}
+
 /** The three states the panel must tell apart, plus the two in-between ones. */
 export type SourceState = "loading" | "empty" | "unavailable" | "stale" | "ready"
 
 export type Mode = "browse" | "help"
+
+/** The origin of one session input. It names the work that produced it. */
+export type ActivityOrigin =
+  | { readonly type: "human" }
+  | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+  | { readonly type: "delegation"; readonly delegationID: string }
+  | { readonly type: "goal"; readonly goalID: string; readonly decisionID: string; readonly revision: number }
+
+export type ActivityInputState = "admitted" | "promoted" | "dispositioned"
+
+export type ActivityInput = {
+  readonly messageID: string
+  readonly delivery: "steer" | "queue"
+  readonly state: ActivityInputState
+  readonly admittedAt: number
+  readonly origin?: ActivityOrigin
+  readonly disposition?: "blocked" | "skipped"
+}
+
+export type ActivityDelegation = {
+  readonly id: string
+  readonly childSessionID: string
+  readonly state: string
+  readonly phase: string
+  readonly origin:
+    | { readonly type: "tool"; readonly assistantMessageID: string; readonly toolCallID: string }
+    | { readonly type: "schedule"; readonly scheduleID: string; readonly runID: string }
+  readonly mode: "sync" | "background"
+  readonly outcome?: string
+  readonly cancelRequested: boolean
+  readonly finishedAt?: number
+}
+
+export type ActivityProcess = {
+  readonly id: string
+  readonly toolCallID: string
+  readonly state: string
+  readonly cancelRequested: boolean
+  readonly reason?: string
+}
+
+/** The bounded evidence one session read returns. */
+export type SessionActivity = {
+  readonly sessionID: string
+  readonly location: string
+  readonly inbox: {
+    readonly pending: readonly ActivityInput[]
+    readonly pendingTotal: number
+    readonly settled: readonly ActivityInput[]
+    readonly settledTotal: number
+  }
+  readonly delegations: readonly ActivityDelegation[]
+  readonly delegationsTotal: number
+  readonly processes: readonly ActivityProcess[]
+  readonly processesTotal: number
+}
+
+/** The kind of work a row stands for. */
+export type WorkKind = "occurrence" | "input" | "delegation" | "process" | "goal"
+
+/** The coarse state used to tell a divergence from a normal progression. */
+export type WorkState = "pending" | "running" | "done" | "failed" | "unknown"
+
+export type WorkFacets = {
+  readonly occurrence?: {
+    readonly state: string
+    readonly attempts?: number
+    readonly reasonCode?: string
+    readonly startedAt?: number
+    readonly finishedAt?: number
+    readonly detail?: string
+    readonly events?: ActivityEntry["events"]
+  }
+  readonly input?: {
+    readonly state: ActivityInputState
+    readonly delivery: "steer" | "queue"
+    readonly disposition?: string
+    readonly admittedAt: number
+  }
+  readonly delegation?: {
+    readonly state: string
+    readonly phase: string
+    readonly outcome?: string
+    readonly cancelRequested: boolean
+    readonly childSessionID: string
+    readonly finishedAt?: number
+  }
+  readonly process?: {
+    readonly state: string
+    readonly cancelRequested: boolean
+    readonly reason?: string
+  }
+}
+
+export type WorkLinks = {
+  readonly scheduleID?: string
+  readonly scheduleName?: string
+  readonly runID?: string
+  readonly messageID?: string
+  readonly childSessionID?: string
+  readonly delegationID?: string
+  readonly origin?: ActivityOrigin
+}
+
+/**
+ * One piece of work. An occurrence, the input it produced and the child it
+ * opened are facets of the same row, so the operator never counts one job
+ * three times.
+ */
+export type WorkItem = {
+  readonly id: string
+  readonly kind: WorkKind
+  readonly title: string
+  readonly status: string
+  readonly at?: number
+  readonly facets: WorkFacets
+  readonly links: WorkLinks
+}
+

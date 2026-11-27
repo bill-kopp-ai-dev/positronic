@@ -384,3 +384,36 @@ para o Schedule Workshop e o Goal Workshop substitui o link direto e o
 painel declara a fonte que não tem leitura própria. O escopo de projeto, as
 demais fontes e as ações entram quando a operação do servidor for
 qualificada; a evidência e os limites estão no Plano 23.
+
+## Adendo — correlação das fontes do painel de atividades (2026-11-27)
+
+O painel de atividades deixou de listar as fontes lado a lado e passou a
+listar **um trabalho por linha**. A ocorrência da agenda, a entrada que
+ela admitiu e a filha que ela abriu descrevem o mesmo trabalho de ângulos
+diferentes; contá-los como três trabalhos levava o operador a errar a
+contabilidade da sessão. A dobra é por identidade de origem — `scheduleID`
+e `runID` — e o que não casa por essa identidade fica na sua própria linha,
+com a evidência que existe e nada além.
+
+Os estados deixaram de ser um veredito único. O detalhe mostra o ciclo de
+vida (admissão, promoção, execução e desfecho), cada fase com a evidência
+da fonte que a relata e a marcação de ausência quando nenhuma a relata, e
+mostra o estado do run, da entrada, da filha e do processo em linhas
+próprias. A divergência entre esses estados é exibida, não resolvida: um
+run terminado com a filha ativa, um cancelamento pedido com o trabalho
+seguindo e um processo em dúvida ao lado de um run completo são estados
+reais do sistema.
+
+A fila da sessão deixou de ser reconstruída pelo histórico de eventos. O
+histórico se lê para frente a partir de um cursor, então uma entrada
+admitida há muito e ainda pendente fica atrás das páginas mais novas. A
+reconstrução passou a ser uma consulta de estado limitada e com totais, e o
+servidor ganhou `GET /experimental/positronic/session/:sessionID/activity`
+para a leitura de entrada, delegação e processo da sessão dona. As
+delegações são lidas pelo vínculo do pai e pela Location da sessão, e os
+processos de shell pelo recibo, com dono e Location conferidos. A leitura
+não promove, não dispõe, não acorda e não gera nada.
+
+A navegação para a filha abre a sessão filha, que vive na mesma Location
+da sessão lida, e a leitura da filha fica no escopo autorizado do painel.
+A evidência e os limites estão no Plano 23.

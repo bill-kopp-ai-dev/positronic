@@ -27,6 +27,9 @@ import { Session } from "@/session/session"
 import { SessionID } from "@/session/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { SessionDelegation } from "@opencode-ai/core/session/delegation"
+import { SessionInput } from "@opencode-ai/core/session/input"
+import { ShellJobReceipt } from "@opencode-ai/core/shell-job-receipt"
+import { Database } from "@opencode-ai/core/database/database"
 import { ProjectV2 } from "@opencode-ai/core/project"
 import { Location } from "@opencode-ai/core/location"
 import { AbsolutePath } from "@opencode-ai/core/schema"
@@ -56,6 +59,42 @@ const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
   void cause
   return new HttpApiError.InternalServerError({})
 }
+
+/** How many entries of each activity list one read returns. */
+const ACTIVITY_DEFAULT_LIMIT = 20
+
+const inputView = (input: SessionInput.Admitted) => ({
+  messageID: input.id,
+  delivery: input.delivery,
+  state:
+    input.promotedSeq !== undefined
+      ? ("promoted" as const)
+      : input.disposition !== undefined
+        ? ("dispositioned" as const)
+        : ("admitted" as const),
+  admittedAt: DateTime.toEpochMillis(input.timeCreated),
+  ...(input.origin ? { origin: input.origin } : {}),
+  ...(input.disposition ? { disposition: input.disposition } : {}),
+})
+
+const delegationView = (status: SessionDelegation.Status) => ({
+  id: status.receipt.id,
+  childSessionID: status.receipt.childID,
+  state: status.receipt.state,
+  phase: status.phase,
+  origin: status.receipt.origin,
+  mode: status.receipt.mode,
+  ...(status.receipt.outcome ? { outcome: status.receipt.outcome } : {}),
+  cancelRequested: status.receipt.cancelRequestedAt !== undefined,
+})
+
+const processView = (receipt: ShellJobReceipt.Receipt) => ({
+  id: receipt.id,
+  toolCallID: receipt.toolCallID,
+  state: receipt.state,
+  cancelRequested: receipt.cancelRequestedAt !== undefined,
+  ...(receipt.reason ? { reason: receipt.reason } : {}),
+})
 
 const asHeartbeatError = (
   cause: Heartbeat.Schema.HeartbeatError,
@@ -917,6 +956,69 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       )
       if (!current) return { goal: undefined }
       return { goal: formatGoal(current) }
+    })
+
+    /**
+     * The activity of one session: the inputs it still owes, the inputs it
+     * already settled, the delegations it owns and the shell jobs it owns.
+     *
+     * Every list is bounded, every list is scoped to the session, and the
+     * delegations and the shell jobs are filtered by the Location of the
+     * session. The read never promotes, disposes, wakes or spawns.
+     */
+    const sessionActivity = Effect.fn("PositronicHttpApi.sessionActivity")(function* (ctx: {
+      params: { sessionID: string }
+      query: { limit?: number }
+    }) {
+      const limit = ctx.query.limit ?? ACTIVITY_DEFAULT_LIMIT
+      const sessionID = SessionV2.ID.make(ctx.params.sessionID)
+      const v2 = yield* sessionV2.get(sessionID).pipe(
+        Effect.catchTag("Session.NotFoundError", () => Effect.succeed(undefined)),
+      )
+      const legacy = v2
+        ? undefined
+        : yield* sessions.get(SessionID.make(ctx.params.sessionID)).pipe(
+            Effect.catchTag("NotFoundError", () => Effect.succeed(undefined)),
+          )
+      const location = v2
+        ? v2.location
+        : legacy
+          ? Location.Ref.make({ directory: AbsolutePath.make(legacy.directory) })
+          : undefined
+      if (!location) return yield* new HttpApiError.NotFound({})
+      const { db } = yield* Database.Service
+      const [pending, settled, pendingTotal, settledTotal] = yield* Effect.all(
+        [
+          SessionInput.listPending(db, sessionID, limit),
+          SessionInput.listSettled(db, sessionID, limit),
+          SessionInput.countPending(db, sessionID),
+          SessionInput.countSettled(db, sessionID),
+        ],
+        { concurrency: "unbounded" },
+      )
+      const delegation = yield* SessionDelegation.Service
+      const delegations = yield* delegation.list({ parentID: sessionID, location })
+      const receipts = yield* ShellJobReceipt.list(ShellJobReceipt.directory(), Date.now())
+      const owned = receipts.filter(
+        (receipt) =>
+          receipt.owner.type === "session" &&
+          receipt.owner.sessionID === ctx.params.sessionID &&
+          resolve(receipt.location) === resolve(location.directory),
+      )
+      return {
+        sessionID: ctx.params.sessionID,
+        location: location.directory,
+        inbox: {
+          pending: pending.map(inputView),
+          pendingTotal,
+          settled: settled.map(inputView),
+          settledTotal,
+        },
+        delegations: delegations.slice(0, limit).map(delegationView),
+        delegationsTotal: delegations.length,
+        processes: owned.slice(0, limit).map(processView),
+        processesTotal: owned.length,
+      }
     })
 
     const goalPause = Effect.fn("PositronicHttpApi.goalPause")(function* (ctx: {
@@ -1786,6 +1888,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("journalOperation", journalHttp.operation)
       .handle("journalOperationByRequest", journalHttp.byRequest)
       .handle("goalStatus", goalStatus)
+      .handle("sessionActivity", sessionActivity)
       .handle("goalCreate", createGoal)
       .handle("goalEdit", editGoal)
       .handle("goalLimits", updateGoalLimits)

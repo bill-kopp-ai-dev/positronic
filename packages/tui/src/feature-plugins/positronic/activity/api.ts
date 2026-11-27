@@ -1,25 +1,29 @@
 /**
  * Activity panel — server reads.
  *
- * Phase 1 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reuses the
- * reads that already have a consumer: the run history by schedule name that
- * the Schedule Workshop uses and the goal read of the Goal Workshop.
+ * Phase 2 of POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md. The panel reuses the
+ * reads that already have a consumer — the run history by schedule name that
+ * the Schedule Workshop uses, the goal read of the Goal Workshop — and the
+ * bounded read of the evidence the session owns.
  *
- * Two rules shape every call here:
+ * Three rules shape every call here:
  *
  * - The panel asks for one session scope, never for the history of every
  *   schedule. The schedule list is filtered by the session target before a
  *   single run is read, and each run read carries an explicit limit.
  * - The location is explicit. The goal read names the session in the path,
- *   so the server resolves its workspace, and the run read carries the
- *   session directory as the `directory` query the routing middleware reads.
+ *   so the server resolves its workspace, the run read carries the session
+ *   directory as the `directory` query the routing middleware reads, and the
+ *   activity read names the session in the path as well.
+ * - Every answer is bounded. The activity read caps each of its lists and
+ *   says how many entries the cap left out.
  */
 
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { schedulesApi } from "../schedules/api"
 import type { ScheduleRun, ScheduleSummary } from "../schedules/types"
 import type { GoalReadResponse, GoalRecord } from "../goals/types"
-import type { ActivityEntry, ActivityScope } from "./types"
+import type { ActivityEntry, ActivityScope, SessionActivity } from "./types"
 
 /** How many schedules of one session get their history read. */
 export const MAX_SCHEDULES = 5
@@ -27,11 +31,32 @@ export const MAX_SCHEDULES = 5
 /** How many runs of one schedule are read. */
 export const RUN_LIMIT = 10
 
+/** How many entries of each activity list one session read returns. */
+export const ACTIVITY_LIMIT = 20
+
 async function request<T>(api: TuiPluginApi, path: string, init?: RequestInit): Promise<T> {
   const response = await api.request(path, init)
   if (!response.ok)
     throw new Error(`${response.status} ${response.statusText}: ${await response.text().catch(() => "")}`)
   return (await response.json()) as T
+}
+
+/**
+ * The session activity answer must carry every list. An answer without them
+ * is a failed read, not an empty session, so the panel says so instead of
+ * drawing a partial view.
+ */
+function activityAnswer(value: SessionActivity): SessionActivity {
+  const inbox = value?.inbox
+  if (
+    !inbox ||
+    !Array.isArray(inbox.pending) ||
+    !Array.isArray(inbox.settled) ||
+    !Array.isArray(value.delegations) ||
+    !Array.isArray(value.processes)
+  )
+    throw new Error("the session activity answer does not have the expected shape")
+  return value
 }
 
 /**
@@ -50,7 +75,7 @@ export function schedulesForSession(schedules: readonly ScheduleSummary[], sessi
 export function runEntry(schedule: ScheduleSummary, run: ScheduleRun): ActivityEntry {
   return {
     id: `${schedule.schedule.id}:${run.id}`,
-    source: "agenda",
+    source: "work",
     title: schedule.schedule.name,
     status: run.status,
     at: run.startedAt,
@@ -59,6 +84,7 @@ export function runEntry(schedule: ScheduleSummary, run: ScheduleRun): ActivityE
     ...(run.reasonCode ? { reasonCode: run.reasonCode } : {}),
     attempts: run.attempts,
     scheduleName: schedule.schedule.name,
+    scheduleID: schedule.schedule.id,
     runID: run.id,
     ...(run.receipt?.sessionID ? { sessionID: run.receipt.sessionID } : {}),
     ...(run.receipt?.messageID ? { messageID: run.receipt.messageID } : {}),
@@ -86,4 +112,18 @@ export const activityApi = {
 
   runs: (api: TuiPluginApi, name: string, scope: ActivityScope, limit = RUN_LIMIT) =>
     schedulesApi.history(api, name, { limit, directory: scope.directory }),
+
+  /**
+   * The evidence of one session: the inputs it owes, the inputs it settled,
+   * the delegations it owns and the shell jobs it owns. The read is bounded
+   * and scoped to the session, so the panel never has to page the history of
+   * the whole instance to rebuild the queue.
+   */
+  activity: async (api: TuiPluginApi, scope: ActivityScope, limit = ACTIVITY_LIMIT) =>
+    activityAnswer(
+      await request<SessionActivity>(
+        api,
+        `/experimental/positronic/session/${encodeURIComponent(scope.sessionID)}/activity?limit=${limit}`,
+      ),
+    ),
 }

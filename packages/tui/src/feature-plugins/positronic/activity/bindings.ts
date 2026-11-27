@@ -14,7 +14,7 @@ export type BindingAction =
   | "help.toggle"
   | "help.close"
   | "route.close"
-  | "source.agenda"
+  | "source.work"
   | "source.goal"
   | "previous"
   | "next"
@@ -31,7 +31,7 @@ export const ACTIVITY_BINDING_COMMAND_PREFIX = "positronic.activity-panel."
 const BROWSE: ReadonlyArray<Binding> = [
   { key: "?", action: "help.toggle", desc: "Toggle help" },
   { key: "q,escape", action: "route.close", desc: "Close the activity panel" },
-  { key: "1", action: "source.agenda", desc: "Agenda source" },
+  { key: "1", action: "source.work", desc: "Work source" },
   { key: "2", action: "source.goal", desc: "Goal source" },
   { key: "up,k", action: "previous", desc: "Previous entry" },
   { key: "down,j", action: "next", desc: "Next entry" },
@@ -80,6 +80,6 @@ export function useActivityBindings(mode: Accessor<Mode>, actions: ActivityBindi
 
 /** Sources in the order the panel shows them. */
 export const SOURCES: ReadonlyArray<{ id: ActivitySourceID; label: string }> = [
-  { id: "agenda", label: "AGENDA" },
+  { id: "work", label: "WORK" },
   { id: "goal", label: "GOAL" },
 ]

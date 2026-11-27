@@ -40,6 +40,7 @@ export const PositronicPaths = {
   journal: "/experimental/positronic/journal/:keyOrName",
   journalReconcile: "/experimental/positronic/journal/:keyOrName/reconcile",
   goal: "/experimental/positronic/goal/:sessionID",
+  sessionActivity: "/experimental/positronic/session/:sessionID/activity",
   goalCreate: "/experimental/positronic/goal/:sessionID/create",
   goalEdit: "/experimental/positronic/goal/:sessionID/edit",
   goalLimits: "/experimental/positronic/goal/:sessionID/limits",
@@ -381,6 +382,73 @@ const GoalSchema = Schema.Struct({
 const GoalReadResponse = Schema.Struct({
   goal: Schema.optional(GoalSchema),
 }).annotate({ identifier: "PositronicGoalRead" })
+
+/**
+ * The origin of one session input. It names the work that produced it, so the
+ * client can correlate an occurrence with its input and its child instead of
+ * counting them as independent work.
+ */
+const ActivityOriginSchema = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("human") }),
+  Schema.Struct({ type: Schema.Literal("schedule"), scheduleID: Schema.String, runID: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("delegation"), delegationID: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("goal"),
+    goalID: Schema.String,
+    decisionID: Schema.String,
+    revision: Schema.Number,
+  }),
+]).annotate({ identifier: "PositronicActivityOrigin" })
+
+const ActivityInputSchema = Schema.Struct({
+  messageID: Schema.String,
+  delivery: Schema.Literals(["steer", "queue"]),
+  state: Schema.Literals(["admitted", "promoted", "dispositioned"]),
+  admittedAt: Schema.Number,
+  origin: Schema.optional(ActivityOriginSchema),
+  disposition: Schema.optional(Schema.Literals(["blocked", "skipped"])),
+}).annotate({ identifier: "PositronicActivityInput" })
+
+const ActivityDelegationSchema = Schema.Struct({
+  id: Schema.String,
+  childSessionID: Schema.String,
+  state: Schema.Literals(["registered", "linked", "admitted", "started", "terminal"]),
+  phase: Schema.Literals(["admitted", "progress", "active", "queued", "cancel_requested", "terminal"]),
+  origin: Schema.Union([
+    Schema.Struct({ type: Schema.Literal("tool"), assistantMessageID: Schema.String, toolCallID: Schema.String }),
+    Schema.Struct({ type: Schema.Literal("schedule"), scheduleID: Schema.String, runID: Schema.String }),
+  ]),
+  mode: Schema.Literals(["sync", "background"]),
+  outcome: Schema.optional(Schema.Literals(["success", "failure", "cancelled", "uncertain"])),
+  cancelRequested: Schema.Boolean,
+}).annotate({ identifier: "PositronicActivityDelegation" })
+
+const ActivityProcessSchema = Schema.Struct({
+  id: Schema.String,
+  toolCallID: Schema.String,
+  state: Schema.Literals(["reserved", "running", "completed", "error", "cancelled", "uncertain"]),
+  cancelRequested: Schema.Boolean,
+  reason: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicActivityProcess" })
+
+const ActivityResponse = Schema.Struct({
+  sessionID: Schema.String,
+  location: Schema.String,
+  inbox: Schema.Struct({
+    pending: Schema.Array(ActivityInputSchema),
+    pendingTotal: Schema.Number,
+    settled: Schema.Array(ActivityInputSchema),
+    settledTotal: Schema.Number,
+  }),
+  delegations: Schema.Array(ActivityDelegationSchema),
+  delegationsTotal: Schema.Number,
+  processes: Schema.Array(ActivityProcessSchema),
+  processesTotal: Schema.Number,
+}).annotate({ identifier: "PositronicSessionActivity" })
+
+const ActivityQuery = Schema.Struct({
+  limit: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(50))),
+})
 
 const GoalCreateRequest = Schema.Struct({
   projectKeyOrName: Schema.optional(Schema.String),
@@ -1251,6 +1319,19 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.goal.read",
             summary: "Read a session goal",
             description: "Return the active or terminal goal for a session, or `{ goal: undefined }` when missing.",
+          }),
+        ),
+        HttpApiEndpoint.get("sessionActivity", PositronicPaths.sessionActivity, {
+          params: SessionIDPath,
+          query: ActivityQuery,
+          success: described(ActivityResponse, "Positronic session activity"),
+          error: [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.session.activity",
+            summary: "Read the activity of a session",
+            description:
+              "Return the bounded evidence of one session: the inputs it still owes, the inputs it already settled, the delegations it owns and the shell jobs it owns. Every list is capped by `limit`, the delegations are read by the parent link and the Location of the session, and the shell jobs are read from their receipt. The read never promotes, disposes, wakes or spawns.",
           }),
         ),
         HttpApiEndpoint.post("goalCreate", PositronicPaths.goalCreate, {

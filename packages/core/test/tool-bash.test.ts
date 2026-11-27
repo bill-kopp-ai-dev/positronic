@@ -320,7 +320,7 @@ describe("BashTool", () => {
           Effect.andThen(() =>
             Effect.gen(function* () {
               expect(runs).toEqual([])
-              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), "call-deny-bg", Date.now())).toBeUndefined()
+              expect(yield* ShellJobReceipt.get(ShellJobReceipt.directory(), "call-deny-bg", Date.now())).toBeUndefined()
             }),
           ),
         )
@@ -543,7 +543,7 @@ describe("BashTool", () => {
                   yield* Effect.sleep("200 millis")
                   const grown = (yield* Effect.promise(() => fs.stat(marker))).size
                   expect(grown).toBeGreaterThan(0)
-                  const receipt = yield* ShellJobReceipt.get(BashTool.receiptDirectory(), id, Date.now())
+                  const receipt = yield* ShellJobReceipt.get(ShellJobReceipt.directory(), id, Date.now())
                   if (receipt?.pid) {
                     try {
                       process.kill(-receipt.pid, "SIGKILL")
@@ -592,7 +592,7 @@ describe("BashTool", () => {
               Effect.gen(function* () {
                 expect(settled.output?.structured).toMatchObject({ id, state: "completed" })
                 expect(settled.result).toMatchObject({ type: "text", value: expect.stringContaining(secret) })
-                const delivered = path.join(BashTool.receiptDirectory(), `${id}.delivered`)
+                const delivered = path.join(ShellJobReceipt.directory(), `${id}.delivered`)
                 const first = yield* Effect.promise(() => fs.readFile(delivered, "utf8"))
                 expect(first).toContain(secret)
                 expect(first).not.toContain("printf")
@@ -676,7 +676,7 @@ describe("BashTool", () => {
                 call({ command: killedCommand, background: true, timeout: 400, deadline: 20_000 }, killedId),
               )
               expect(settled.output?.structured).toMatchObject({ timeout: true })
-              expect(yield* ShellJobReceipt.get(BashTool.receiptDirectory(), killedId, Date.now())).toBeUndefined()
+              expect(yield* ShellJobReceipt.get(ShellJobReceipt.directory(), killedId, Date.now())).toBeUndefined()
               const killedSize = (yield* Effect.promise(() => fs.stat(killed))).size
               yield* Effect.sleep("250 millis")
               expect((yield* Effect.promise(() => fs.stat(killed))).size).toBe(killedSize)

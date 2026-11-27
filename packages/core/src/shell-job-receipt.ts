@@ -4,8 +4,12 @@ import { randomBytes } from "crypto"
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "fs/promises"
 import path from "path"
 import { Effect } from "effect"
+import { Global } from "./global"
 import { ToolOutputStore } from "./tool-output-store"
 import { Hash } from "./util/hash"
+
+/** Where the receipts of the shell jobs live. One directory per host. */
+export const directory = () => path.join(Global.Path.tmp, "shell-jobs")
 
 /** Terminal jobs leave ordinary listings after one day and stay readable by ID for seven days. */
 export const LIST_RETENTION_MS = 24 * 60 * 60 * 1000

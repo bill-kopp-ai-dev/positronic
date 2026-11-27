@@ -4,7 +4,7 @@ import { TextAttributes } from "@opentui/core"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SectionHeader, SelectionAccent, StatusBadge } from "../projects/chrome"
 import { entryTime, freshnessLabel, scopeDetail, stateLabel } from "./presentation"
-import type { ActivityEntry, ActivityScope, ActivitySource, SourceState } from "./types"
+import type { ActivityRow, ActivityScope, ActivitySource, SourceState } from "./types"
 
 /**
  * The list of one source. The state of the source is part of the list: an
@@ -13,9 +13,9 @@ import type { ActivityEntry, ActivityScope, ActivitySource, SourceState } from "
 export function ActivityBrowse(props: {
   api: TuiPluginApi
   scope?: ActivityScope
-  source: ActivitySource
+  source: ActivitySource<unknown>
   state: SourceState
-  entries: readonly ActivityEntry[]
+  rows: readonly ActivityRow[]
   selected: number
   focused: boolean
 }) {
@@ -51,10 +51,10 @@ export function ActivityBrowse(props: {
           </text>
         </Show>
         <box flexDirection="column">
-          <For each={props.entries}>
-            {(entry, index) => (
+          <For each={props.rows}>
+            {(row, index) => (
               <box
-                data-testid={`activity-entry-${entry.id}`}
+                data-testid={`activity-entry-${row.id}`}
                 flexDirection="row"
                 gap={1}
                 backgroundColor={
@@ -62,12 +62,12 @@ export function ActivityBrowse(props: {
                 }
               >
                 <SelectionAccent api={props.api} selected={index() === props.selected && props.focused} />
-                <text attributes={TextAttributes.BOLD}>{entry.title}</text>
-                <text fg={props.api.theme.current.textMuted}>{entry.status}</text>
-                <Show when={entry.runID}>
-                  <text fg={props.api.theme.current.textMuted}>{entry.runID}</text>
+                <Show when={row.kind}>
+                  <text fg={props.api.theme.current.textMuted}>{row.kind}</text>
                 </Show>
-                <text fg={props.api.theme.current.textMuted}>{entryTime(entry)}</text>
+                <text attributes={TextAttributes.BOLD}>{row.title}</text>
+                <text fg={props.api.theme.current.textMuted}>{row.status}</text>
+                <text fg={props.api.theme.current.textMuted}>{entryTime(row.at)}</text>
               </box>
             )}
           </For>
