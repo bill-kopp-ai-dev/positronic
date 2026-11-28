@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createHistoryNavigation, isDuplicateEntry, MAX_HISTORY_ENTRIES, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
+import { createHistoryNavigation, isDuplicateEntry, MAX_HISTORY_ENTRIES, mergePromptHistory, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
 
 const entry = (input: string, parts: PromptInfo["parts"] = []): PromptInfo => ({ input, parts })
 
@@ -35,6 +35,14 @@ describe("prompt history", () => {
       { type: "file", mime: "image/png", filename: "b.png", url: "data:image/png;base64,BBB" },
     ])
     expect(isDuplicateEntry(a, b)).toBe(false)
+  })
+
+  test("keeps entries appended while the initial history read is in flight", () => {
+    expect(mergePromptHistory([entry("saved")], [entry("new")])).toEqual([entry("saved"), entry("new")])
+  })
+
+  test("dedupes an entry already present in the file snapshot", () => {
+    expect(mergePromptHistory([entry("saved")], [entry("saved")])).toEqual([entry("saved")])
   })
 
   for (const mode of ["normal", "shell"] as const) {

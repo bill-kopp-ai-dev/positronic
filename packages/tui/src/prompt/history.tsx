@@ -46,6 +46,13 @@ export function isDuplicateEntry(previous: PromptInfo | undefined, next: PromptI
   return JSON.stringify(previous) === JSON.stringify(next)
 }
 
+export function mergePromptHistory(loaded: readonly PromptInfo[], appended: readonly PromptInfo[]) {
+  return [...loaded, ...appended].reduce<PromptInfo[]>((history, entry) => {
+    if (!isDuplicateEntry(history.at(-1), entry)) history.push(entry)
+    return history
+  }, []).slice(-MAX_HISTORY_ENTRIES)
+}
+
 export function createHistoryNavigation(entries: () => readonly PromptInfo[]) {
   let index = 0
   let draft: { prompt: PromptInfo; cursor: number } | undefined
@@ -74,11 +81,15 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
     const historyPath = path.join(paths.state, "prompt-history.jsonl")
     onMount(async () => {
       const lines = parsePromptHistory(await readText(historyPath).catch(() => ""))
-      setStore("history", lines)
+      // A prompt can be submitted while the initial read is in flight. Keep
+      // those entries instead of replacing the in-memory history with the
+      // older file snapshot when it completes.
+      const history = mergePromptHistory(lines, store.history)
+      setStore("history", history)
 
       // Rewrite valid retained entries to self-heal corruption and enforce the limit.
-      if (lines.length > 0)
-        writeText(historyPath, lines.map((line) => JSON.stringify(line)).join("\n") + "\n").catch(() => {})
+      if (history.length > 0)
+        writeText(historyPath, history.map((line) => JSON.stringify(line)).join("\n") + "\n").catch(() => {})
     })
 
     const [store, setStore] = createStore({
