@@ -254,3 +254,44 @@ test("recovers independently from moved, deleted, archived, and disabled tabs", 
     second.app.renderer.destroy()
   }
 })
+
+test("does not restore an invalid active tab when another session is invalidated", async () => {
+  await using state = await tmpdir()
+  await Bun.write(`${state.path}/kv.json`, "{}")
+  const mounted = await mountTabs(state.path)
+  try {
+    mounted.tabs.setEnabled(() => true)
+    expect(await mounted.tabs.open("ses_a")).toBe(true)
+    expect(await mounted.tabs.open("ses_b")).toBe(true)
+    expect(mounted.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_a", "ses_b"])
+
+    for (const sessionID of ["ses_b", "ses_a"]) {
+      mounted.emit({
+        directory,
+        project: "proj_test",
+        payload: {
+          id: `evt_deleted_${sessionID}`,
+          type: "session.deleted",
+          properties: {
+            sessionID,
+            info: {
+              id: sessionID,
+              slug: sessionID,
+              projectID: "proj_test",
+              directory,
+              title: sessionID,
+              time: { created: 1, updated: 1 },
+              version: "1",
+            },
+          },
+        },
+      })
+      await wait(() => !mounted.tabs.tabs().some((tab) => tab.id === sessionID))
+    }
+
+    expect(mounted.route.data).toEqual({ type: "session", sessionID: "ses_b" })
+    expect(mounted.tabs.tabs()).toEqual([])
+  } finally {
+    mounted.app.renderer.destroy()
+  }
+})

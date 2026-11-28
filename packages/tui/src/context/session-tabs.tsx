@@ -36,7 +36,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
     const drafts = usePromptDraft()
     const [store, setStore] = createStore({ ids: [] as string[] })
     const [enabled, setEnabled] = kv.signal("session_tabs_enabled", false)
-    const [inaccessible, setInaccessible] = createSignal<string>()
+    const [inaccessible, setInaccessible] = createSignal(new Set<string>())
 
     createEffect(() => {
       if (enabled() || store.ids.length === 0) return
@@ -47,7 +47,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
     createEffect(() => {
       if (!enabled() || route.data.type !== "session") return
       const sessionID = route.data.sessionID
-      if (inaccessible() === sessionID) return
+      if (inaccessible().has(sessionID)) return
       const next = touchSessionTab(store.ids, sessionID)
       if (next.every((id, index) => id === store.ids[index]) && next.length === store.ids.length) return
       store.ids.filter((id) => !next.includes(id)).forEach((id) => drafts.clear(id))
@@ -67,7 +67,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
     }
 
     const invalidate = (sessionID: string) => {
-      setInaccessible(sessionID)
+      setInaccessible((ids) => new Set(ids).add(sessionID))
       remove(sessionID)
     }
 
@@ -78,7 +78,13 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
           invalidate(event.properties.info.id)
           return
         }
-        if (inaccessible() === event.properties.info.id) setInaccessible()
+        if (inaccessible().has(event.properties.info.id)) {
+          setInaccessible((ids) => {
+            const next = new Set(ids)
+            next.delete(event.properties.info.id)
+            return next
+          })
+        }
       }),
     )
 
@@ -98,7 +104,13 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
           invalidate(sessionID)
           return false
         }
-        if (inaccessible() === sessionID) setInaccessible()
+        if (inaccessible().has(sessionID)) {
+          setInaccessible((ids) => {
+            const next = new Set(ids)
+            next.delete(sessionID)
+            return next
+          })
+        }
         if (!route.navigate({ type: "session", sessionID })) return false
         if (enabled())
           setStore("ids", (ids) => {

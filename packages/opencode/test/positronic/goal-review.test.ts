@@ -458,6 +458,29 @@ describe("goal review", () => {
     expect(after?.review?.state).toBe("uncertain")
   })
 
+  test("recovers the usage saved in a started receipt when accounting did not finish", async () => {
+    const { store } = await openedStore()
+    const goal = await Effect.runPromise(store.read("ses_review"))
+    await Effect.runPromise(
+      store.saveReview("ses_review", {
+        decisionID: "goaldecpendingusage",
+        goalID: goal!.id,
+        revision: goal!.revision,
+        state: "started",
+        usage: { turns: 1, tokens: 9, operationID: "goaldecpendingusage", kind: "review" },
+      }),
+    )
+    const { ports } = harness(store, JSON.stringify({ kind: "continue" }))
+
+    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
+    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
+
+    const recovered = await Effect.runPromise(store.read("ses_review"))
+    expect(recovered?.progress.tokens).toBe(9)
+    expect(recovered?.usageKeys?.filter((key) => key === "review:goaldecpendingusage")).toHaveLength(1)
+    expect(recovered?.review?.state).toBe("uncertain")
+  })
+
   test("readmits one decided continue and wakes one pending admission", async () => {
     const { store } = await openedStore()
     const goal = await Effect.runPromise(store.read("ses_review"))

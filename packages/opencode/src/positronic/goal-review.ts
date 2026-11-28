@@ -336,7 +336,7 @@ function settleUncertain(
   const key = `review:${receipt.decisionID}`
   const recorded = goal.usageKeys?.includes(key) ?? false
   return Effect.gen(function* () {
-    if (recorded) yield* account(sessionID, receipt.decisionID, receipt.usage?.tokens ?? 0, ports)
+    if (!recorded && receipt.usage) yield* account(sessionID, receipt.decisionID, receipt.usage.tokens, ports)
     yield* ports.saveReview(sessionID, { ...receipt, state: "uncertain", reason: "unsettled" }).pipe(
       Effect.catch(() => Effect.void),
     )
