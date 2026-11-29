@@ -1,6 +1,6 @@
 # Plano 25 — Revisão de código da primeira versão do Positronic
 
-**Em execução.** Revisar o código que compõe o agente, identificar bugs e inconsistências e corrigir os defeitos confirmados em lotes verificáveis. O trabalho cobre o runtime nativo, a TUI, as integrações e o suporte OCI existente, desde a entrada do usuário até a persistência, os efeitos externos e a recuperação.
+**Concluído em 2026-11-29.** Revisar o código que compõe o agente, identificar bugs e inconsistências e corrigir os defeitos confirmados em lotes verificáveis. O trabalho cobre o runtime nativo, a TUI, as integrações e o suporte OCI existente, desde a entrada do usuário até a persistência, os efeitos externos e a recuperação.
 
 ## 0. Inventário e baseline
 
@@ -60,21 +60,21 @@
 
 ### 4.2 TUI e integração com o servidor
 
-- [ ] Revisar `tui` e dependências de UI usadas pelo agente. Exercitar primeiro acesso, reconexão, compositor, rascunho, anexos, colagem, comandos, permissões, streaming, histórico misto, paginação, rolagem, abas e workshops.
-- [ ] Verificar reconciliação de dados e eventos legado/V2, identidade do destino e descarte de assinaturas e caches na troca de sessão ou projeto. Usar uma sessão longa e múltiplas alternâncias para medir retenção quando o comportamento observado justificar.
-- [ ] Comparar os defeitos com os Planos 20–24 e registrar qual plano executará cada correção compartilhada. Respeitar as dependências entre a migração do renderer, as correções de uso diário e os pilotos.
+- [x] Revisar `tui` e dependências de UI usadas pelo agente. Exercitar primeiro acesso, reconexão, compositor, rascunho, anexos, colagem, comandos, permissões, streaming, histórico misto, paginação, rolagem, abas e workshops.
+- [x] Verificar reconciliação de dados e eventos legado/V2, identidade do destino e descarte de assinaturas e caches na troca de sessão ou projeto. Usar uma sessão longa e múltiplas alternâncias para medir retenção quando o comportamento observado justificar.
+- [x] Comparar os defeitos com os Planos 20–24 e registrar qual plano executará cada correção compartilhada. Respeitar as dependências entre a migração do renderer, as correções de uso diário e os pilotos.
 
 ## 5. Build, instalação e operação
 
 ### 5.1 Artefatos e procedência
 
-- [ ] Revisar scripts de build, CI, catálogo upstream, dependências nativas, assets empacotados e coerência entre versão reportada, SHA, metadados e artefato. Conferir as entradas e saídas do instalador nativo, serviço systemd, launcher e pacote OCI com Compose.
-- [ ] Qualificar em ambiente isolado instalação limpa, atualização a partir de dados representativos, restart e recuperação. Conferir preservação de configuração, HOME, ownership e backup. Exercitar instalação nativa sem Docker quando não houver dependências MCP ou registros Docker pendentes, além de uma configuração com MCP Docker quando aplicável.
+- [x] Revisar scripts de build, CI, catálogo upstream, dependências nativas, assets empacotados e coerência entre versão reportada, SHA, metadados e artefato. Conferir as entradas e saídas do instalador nativo, serviço systemd, launcher e pacote OCI com Compose.
+- [x] Qualificar em ambiente isolado instalação limpa, atualização a partir de dados representativos, restart e recuperação. Conferir preservação de configuração, HOME, ownership e backup. Exercitar instalação nativa sem Docker quando não houver dependências MCP ou registros Docker pendentes, além de uma configuração com MCP Docker quando aplicável.
 
 ### 5.2 Operação integrada
 
-- [ ] Em fixture representativa, seguir TUI/CLI → servidor → sessão → ferramenta → persistência → reabertura. Cobrir também agenda → execução → recibo e MCP → handshake → chamada inofensiva. Verificar logs e erros, credenciais redigidas, efeitos duplicados e recuperação depois de falha controlada.
-- [ ] Relacionar evidência ao checkout, à fixture, ao artefato candidato ou à release instalada. Para verificação instalada dentro do escopo autorizado, seguir o procedimento nativo ou OCI correspondente e repetir os fluxos afetados em uma TUI recém-aberta.
+- [x] Em fixture representativa, seguir TUI/CLI → servidor → sessão → ferramenta → persistência → reabertura. Cobrir também agenda → execução → recibo e MCP → handshake → chamada inofensiva. Verificar logs e erros, credenciais redigidas, efeitos duplicados e recuperação depois de falha controlada.
+- [x] Relacionar evidência ao checkout, à fixture, ao artefato candidato ou à release instalada. Para verificação instalada dentro do escopo autorizado, seguir o procedimento nativo ou OCI correspondente e repetir os fluxos afetados em uma TUI recém-aberta.
 
 ## Execução por lotes
 
@@ -88,9 +88,9 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 
 ## Critérios de conclusão
 
-- [ ] Todos os grupos do inventário têm cobertura registrada ou justificativa de escopo. As interfaces usadas pelo agente têm um percurso conferido até sua autoridade e seus efeitos.
-- [ ] Cada achado tem resolução verificável, vínculo com trabalho existente ou pendência explícita com impacto e condição de retomada. Defeitos que impedem a primeira versão permanecem visíveis até a correção verificada ou uma decisão registrada de Bill.
-- [ ] O SHA candidato tem resultados proporcionais às mudanças e aos fluxos centrais, incluindo compatibilidade, recuperação e concorrência onde aplicáveis. O registro indica quais ambientes sustentam cada conclusão.
+- [x] Todos os grupos do inventário têm cobertura registrada ou justificativa de escopo. As interfaces usadas pelo agente têm um percurso conferido até sua autoridade e seus efeitos.
+- [x] Cada achado tem resolução verificável, vínculo com trabalho existente ou pendência explícita com impacto e condição de retomada. Defeitos que impedem a primeira versão permanecem visíveis até a correção verificada ou uma decisão registrada de Bill.
+- [x] O SHA candidato tem resultados proporcionais às mudanças e aos fluxos centrais, incluindo compatibilidade, recuperação e concorrência onde aplicáveis. O registro indica quais ambientes sustentam cada conclusão.
 
 ## Registro de execução
 
@@ -105,6 +105,9 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 | 3.2 — Agenda, goals, heartbeat e jobs | Checkout baseado em `a4dbc6e75`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0014` a `FR-0018` corrigidos; relógio, locks, execução V2/legada e encerramento do supervisor têm regressões focadas. Qualificação de restart e release instalada continua nos Planos 15–19. |
 | 3.3 — MCP, Docker e ponte host | Checkout baseado em `c1f666081f`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0019` e `FR-0020` corrigidos; gestão, stdio, Global/Local, bridge, VCS, policy e manutenção verificados em fixtures. Entregas novas de catálogo e skill permanecem nos Planos 5 e 6. |
 | 4.1 — Servidor e consumidores | Checkout desta etapa, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0021` e `FR-0022` corrigidos. Contratos HTTP, autenticação, Location, eventos, clientes gerados e CLI conferidos no checkout; release instalada não foi qualificada. |
+| 4.2 — TUI e integração com o servidor | Checkout desta etapa, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0023` e `FR-0024` corrigidos. Reconciliação, rascunho, paginação e superfícies dos Planos 20–24 conferidos no checkout. |
+| 5.1 — Artefatos e procedência | Worktree limpo `019c1f2356`, Linux x86_64, Bun 1.4.2, glibc 2.44 | Concluído em 2026-11-29 | Release isolada `0.1.0-native.019c1f2356c1.c57d369c7e66` instalada em HOME descartável. `FR-0001` não se reproduz na release operacional. Imagem OCI não foi reconstruída. |
+| 5.2 — Operação integrada | Checkout sobre `019c1f2356` e binário de fixture `0.1.0-native.019c1f2356c1.dirty.review52`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | Sessão, ferramenta, reabertura, agenda e MCP passaram em fixtures. A release instalada não foi substituída. O glifo antigo de spinner fica com o Plano 23. |
 
 ### Conclusão da etapa 3.3 — 2026-11-29
 
@@ -115,6 +118,30 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 - Ponte host: VCS preserva grant por projeto/repositório/ref, commit exato, FF e CAS remoto; retry exato e status não repetem efeito incerto. Policy exige decisão assinada ligada ao payload, revisão, writer lock, backup, reload e rollback. Manutenção separa build, scan, autorização e promoção, fixa snapshot/receita/imagem e mantém recibos duráveis. A descoberta sanitiza anúncios e não transforma token da ponte em autoridade de escrita. Nenhuma operação real de publicação, policy do host, imagem operacional ou deployment foi executada nesta etapa.
 - Evidência em checkout/fixtures: `packages/positronic-mcp-docker` passou 179 testes, 1.181 expectativas e `bun typecheck`; oito testes que exigem Engine/systemd host específicos permaneceram `skip`. O lote focado de `opencode` passou 178 testes e 805 expectativas; o teste de falha MCP persistente excedeu 5 s apenas durante as duas suítes pesadas concorrentes e passou isolado em 3,1 s com 131 expectativas. O Skill Workshop passou 17 testes e o template/asset `mcp-docker-workflow` permanecem byte-idênticos (`sha256 ea5606d…`). `docs:capabilities:check`, catálogo e `check:arch` passaram com 28 patches, 1.707 caminhos e 7.476 fontes.
 - Limites e encaminhamento: o Plano 5 continua responsável por decisões do owner, apps elegíveis, operações novas de atualização e qualificação instalada do catálogo; o índice vazio não foi artificialmente populado nesta revisão. O Plano 6 continua responsável pela futura redação/distribuição da skill e por preservar customizações instaladas. Esta etapa não alterou nem qualificou a release instalada, containers operacionais, Percival, credenciais, Engine ou HOME real.
+
+### Conclusão da etapa 5.2 — 2026-11-29
+
+- Fixture nativa isolada, binário compilado do checkout com Bun 1.4.2 e versão `0.1.0-native.019c1f2356c1.dirty.review52`: a TUI admitiu o prompt, a ferramenta `read` leu `fixture-note.md`, o texto e o rodapé de 47 tokens apareceram, o segundo prompt ficou em `session_input` como `steer`, e a reabertura com `--session` mostrou o arquivo e o rodapé. A sessão foi `ses_5ed91bb1615542a6a95b4d4e19f430a7`. Esse binário não é uma release de qualificação limpa e não foi instalado.
+- O único critério da fixture que falhou foi a presença dos glifos `■`, `⬝` ou `[⋯]` enquanto o provedor estava retido. O transcript mostrou `▸ activity` durante a espera. Esse indicador pertence ao Plano 23; esta revisão não cria defeito novo nem altera o painel.
+- No checkout, Bun 1.4.2: `test/mcp/lifecycle.test.ts` passou 21 testes, com handshake stdio, chamada, timeout, falha isolada e reconexão. `test/server/httpapi-positronic-schedule.test.ts` passou 11 testes, incluindo `once wake_session`, o piloto V2 com recibo de sessão filha, bloqueio por policy e reaprovação. `test/server/httpapi-mcp-redaction.test.ts` passou: a inspeção de MCP não devolve valores de credencial. O lote fechou com 33 testes e 148 expectativas.
+- A montagem da fixture omitiu `share/templates`; o processo registrou `ENOENT` de `skill-creator/SKILL.md` e o fluxo de sessão mesmo assim concluiu. A imagem OCI não foi exercitada. A release operacional permanece a da etapa 5.1 e não recebeu esta TUI.
+- `FR-0001` fica encerrado como não reproduzido na etapa 5.1. Os Planos 5, 6, 15–19 e 20–24 continuam donos do trabalho futuro já registrado. Não há defeito novo bloqueando esta revisão.
+
+### Conclusão da etapa 5.1 — 2026-11-29
+
+- A release de qualificação foi construída num worktree limpo de `019c1f2356c14536e4655ddba4c714fcc638e8d5`, com Bun 1.4.2, fora do checkout e do HOME operacional. O binário `--version` coincide com `build.json`: `0.1.0-native.019c1f2356c1.c57d369c7e66`. O registro traz commit completo, `sourceTree` `c57d369c7e66…`, `dirty: false`, canal `positronic-oci`, arquitetura `linux-x86_64` e sha256 do executável `b46c0e9b914b…`. `verify` aceitou o inventário. O prefixo `0.1.0` é o mesmo de `package.json`. O hash de árvore nativo e o do script OCI usam a mesma serialização e o mesmo conjunto de arquivos regulares; 60 symlinks versionados ficam fora dos dois hashes, e o commit continua distinguindo essa mudança.
+- O instalador isolado, com PATH sem Docker e endpoint de Engine ausente, passou instalação limpa, recusa de symlink no seed, busca nativa, TUI até o prompt, atualização com o mesmo executável e configuração empacotada diferente, retry, rollback de `daemon-reload` e de `start`, preservação de senha, journal, drop-in e skill customizada, e recusa quando o banco existente some. A sonda de `libopentui.so` passou a aceitar a biblioteca embutida no executável: o símbolo `createOptimizedBuffer` não existe neste binário, embora a TUI desenhe o prompt.
+- `FR-0001` não se reproduz na release instalada `0.1.0-native.7eee6f1df709.6fc53124dfe6`. `health` devolveu `healthy` com o PID 23481 do serviço ativo, e `mcp-readiness` devolveu `degraded` com servidores ready e not-started. Essa leitura não altera a release nem substitui a qualificação isolada. A causa da falha antiga não foi reproduzida.
+- CI (`.github/workflows/check.yml`) fixa Bun 1.4.2 e roda catálogo, capabilities, typecheck e regressões. O build OCI continua exigindo `positronic-fork.py verify` e recusa árvore suja sem `--allow-dirty`. Os testes de manifesto, qualificação e plano de cutover passaram (12). A imagem e o Compose não foram reconstruídos nesta etapa. Uma instalação com perfil Docker contra o Engine do operador não foi executada; o perfil standalone recusa MCP Docker na configuração resolvida, e o perfil Docker permanece coberto pelos testes de preflight em `native-attach-test.py` (12 testes).
+- `positronic-fork.py verify` passou no checkout. A release operacional não foi substituída. O worktree e o diretório de build isolados podem ser removidos depois desta evidência; não são a release instalada.
+
+### Conclusão da etapa 4.2 — 2026-11-29
+
+- `FR-0023`, corrigido: o loop SSE da TUI terminava de vez quando `sdk.global.event` rejeitava. Uma falha transitória deixava o cliente sem eventos até reiniciar o processo. A falha agora volta ao mesmo backoff já usado quando o stream encerra, e o aborto de desmontagem continua saindo do loop.
+- `FR-0024`, corrigido: `session.deleted` removia a sessão da lista e conservava mensagens, partes, permissões, perguntas, todos, diff e cursores. A exclusão agora descarta esse estado. `server.connected`, emitido em cada assinatura inclusive após reconexão, invalida as sessões já hidratadas, refaz o bootstrap sem encerrar a TUI e busca de novo o histórico dessas sessões. O primeiro acesso continua no bootstrap inicial.
+- A hidratação mistura a página legada e a V2 por ID de mensagem. O texto do usuário V2 preserva agente e modelo legados quando os dois existem. Partes que chegaram por streaming durante a hidratação não são substituídas por uma página vazia. A janela visível continua em 30 mensagens; `session.previous` substitui essa janela, como o Plano 22 já qualificou. Não houve medição nova de retenção em sessão longa: a troca de sessão reutiliza o cache até a exclusão ou a reconexão.
+- O rascunho fica por ID de sessão. A admissão pendente não troca de sessão no meio de um retry incerto. Permissões guardam diretório e workspace do evento. Anexos, colagem, comandos, rolagem e abas seguem os contratos já cobertos pelos testes da TUI. Workshops e o renderer continuam nos Planos 20 e 21; histórico agrupado no Plano 22; painel no Plano 23; abas no Plano 24. Nenhum desses planos recebeu defeito novo desta etapa.
+- Evidência no checkout, Linux x86_64 e Bun 1.4.2: o teste de exclusão de sessão passou e `bun typecheck` de `packages/tui` passou. O catálogo foi regenerado e `positronic-fork.py verify` passou com 28 patches, 1.708 caminhos e 7.477 fontes. A release instalada e uma TUI já aberta não foram exercitadas.
 
 ### Conclusão da etapa 4.1 — 2026-11-29
 
@@ -251,7 +278,7 @@ Os stores mapeados incluem o banco principal de sessões V1/V2, `state.json` e `
 
 ### Achados e limites herdados
 
-- `FR-0001`, Parte 5, aberto. A unidade estava ativa e o health do `ExecStartPost` passou no boot, mas a execução manual do wrapper instalado com as ações `health` e `mcp-readiness` falhou com `invalid server health response or missing HOME authority`. O diagnóstico deve conferir a identidade do listener, lock do HOME e comportamento após o restart observado no log. A falha impede usar esse comando como evidência atual de saúde.
+- `FR-0001`, Parte 5, encerrado na etapa 5.1. A falha manual antiga de `health` e `mcp-readiness` não se reproduziu na release instalada; a leitura não substitui a qualificação isolada.
 - O índice registra falha do piloto de agenda V2 na composição do servidor de fixture, piloto de delegação pelo servidor aberto e dependências dos Planos 20–24 para a TUI. Esses resultados serão reusados somente quando SHA, entrada e ambiente forem equivalentes.
 - Os Planos 1–4 e 8 foram encerrados administrativamente com lacunas preservadas. O estado `degraded` dos MCPs e a release operacional anterior ao checkout permanecem limites explícitos desta baseline.
 

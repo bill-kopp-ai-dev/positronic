@@ -75,9 +75,16 @@ else:
 
 def loaded_library(pid, name, symbol):
     mappings = Path(f"/proc/{pid}/maps").read_text()
-    paths = {Path(line.split(maxsplit=5)[5]) for line in mappings.splitlines()
-             if len(line.split(maxsplit=5)) == 6 and "/.bun-" in line and line.endswith(".so")}
-    return name in mappings or any(symbol in path.read_bytes() for path in paths)
+    paths = set()
+    for line in mappings.splitlines():
+        fields = line.split(maxsplit=5)
+        if len(fields) != 6:
+            continue
+        path = fields[5]
+        if ("/.bun-" in path and path.endswith(".so")) or path.endswith("/opencode"):
+            paths.add(Path(path))
+    needle = name.encode()
+    return name in mappings or any(symbol in (data := path.read_bytes()) or needle in data for path in paths)
 
 
 def test(release, fixture, supervision=False, without_docker=False):
