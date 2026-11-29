@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink, chmod } from "n
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createHash } from "node:crypto"
+import { createServer } from "node:net"
 import { Paths } from "@positronic/projects"
 import { ManagedServers, redactConfig, redactTransitionPreview, type TransitionInput } from "../src/managed"
 import { mcpAuditPath } from "../src/paths"
@@ -99,6 +100,24 @@ describe("managed MCP servers", () => {
     expect(command.slice(command.indexOf("--network"), command.indexOf("--network") + 2)).toEqual(["--network", "none"])
     expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
       network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")
+    for (const mounts of [
+      [{ source: `${home},readonly`, target: "/data", readonly: false }],
+      [{ source: home, target: "/data,readonly", readonly: false }],
+      [{ source: `${home}\nnext`, target: "/data", readonly: false }],
+    ]) {
+      await expect(managed.saveConfig(server.id, undefined, { network: "none", mounts, allowedTools: [] }, 0))
+        .rejects.toThrow("invalid MCP server configuration")
+    }
+    const socket = join(home, "engine.sock")
+    const listener = createServer()
+    await new Promise<void>((resolve, reject) => listener.listen(socket, resolve).once("error", reject))
+    try {
+      await expect(managed.saveConfig(server.id, undefined, {
+        network: "none", mounts: [{ source: socket, target: "/var/run/docker.sock" }], allowedTools: [],
+      }, 0)).rejects.toThrow("must not expose a host socket")
+    } finally {
+      await new Promise<void>((resolve, reject) => listener.close((cause) => cause ? reject(cause) : resolve()))
+    }
     await rm(home, { recursive: true, force: true })
   })
 

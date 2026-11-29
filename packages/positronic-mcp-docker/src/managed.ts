@@ -1,6 +1,6 @@
 import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 import { constants } from "node:fs"
-import { dirname, isAbsolute, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { RequestPolicy } from "./request-policy"
@@ -1005,7 +1005,9 @@ function validateConfig(config: ServerConfig): void {
   if (!["none", "bridge"].includes(config.network) || !Number.isSafeInteger(config.revision) || config.revision < 1 ||
     (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
     new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
-    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes("..")) ||
+    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") ||
+      mount.source.split("/").includes("..") || mount.target.split("/").includes("..") ||
+      /[,\0\r\n]/.test(mount.source) || /[,\0\r\n]/.test(mount.target)) ||
     config.mounts.some((mount) => (mount.kind === "secret") !== (mount.name !== undefined) ||
       mount.kind === "secret" && (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(mount.name!) || !mount.readonly ||
         mount.target !== `/app/.secrets/${mount.name!.toLowerCase()}` ||
@@ -1020,13 +1022,27 @@ function validateConfig(config: ServerConfig): void {
 
 async function checkMounts(config: Pick<ServerConfig, "mounts">): Promise<void> {
   for (const mount of config.mounts) {
+    const info = await stat(mount.source).catch(() => undefined)
+    if (!info) throw error("invalid-profile", `mount source does not exist: ${mount.source}`)
+    if (info.isSocket()) throw error("invalid-profile", "MCP mounts must not expose a host socket")
+    const source = await realpath(mount.source).catch(() => mount.source)
+    const configuredSocket = process.env.DOCKER_HOST?.startsWith("unix://")
+      ? process.env.DOCKER_HOST.slice("unix://".length)
+      : undefined
+    const engineSockets = await Promise.all(
+      ["/var/run/docker.sock", "/run/docker.sock", ...(configuredSocket ? [configuredSocket] : [])]
+        .map((socket) => realpath(socket).catch(() => socket)),
+    )
+    if (engineSockets.some((socket) => {
+      const path = relative(source, socket)
+      return path === "" || path === "docker.sock" || !!path && !path.startsWith("..") && !isAbsolute(path)
+    })) throw error("invalid-profile", "MCP mounts must not expose the Docker Engine socket")
     if (mount.kind === "secret") {
-      const info = await lstat(mount.source).catch(() => undefined)
-      if (!mount.readonly || !info?.isFile() || info.isSymbolicLink()) {
+      const link = await lstat(mount.source).catch(() => undefined)
+      if (!mount.readonly || !link?.isFile() || link.isSymbolicLink()) {
         throw error("invalid-profile", "secret-file mount must reference a read-only regular non-symlink file")
       }
     }
-    await stat(mount.source).catch(() => { throw error("invalid-profile", `mount source does not exist: ${mount.source}`) })
     await access(mount.source, mount.readonly ? constants.R_OK : constants.R_OK | constants.W_OK).catch(() => {
       throw error("invalid-profile", `mount source is not accessible: ${mount.source}`)
     })

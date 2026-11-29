@@ -9454,13 +9454,13 @@ index 0000000000000000000000000000000000000000..d58a90c8d33e7bf049c80f5f1cc79da4
 +export * as MaintenanceJobs from "./maintenance"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4415a3d0f9638bd17dd8e1057fca788b1863052e
+index 0000000000000000000000000000000000000000..a74a5520be0694abdc57d66239b2dc71942ed051
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,1056 @@
+@@ -0,0 +1,1072 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
-+import { dirname, isAbsolute, join, resolve } from "node:path"
++import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 +import { createHash } from "node:crypto"
 +import { Schema } from "effect"
 +import { RequestPolicy } from "./request-policy"
@@ -10465,7 +10465,9 @@ index 0000000000000000000000000000000000000000..4415a3d0f9638bd17dd8e1057fca788b
 +  if (!["none", "bridge"].includes(config.network) || !Number.isSafeInteger(config.revision) || config.revision < 1 ||
 +    (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
 +    new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
-+    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes("..")) ||
++    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") ||
++      mount.source.split("/").includes("..") || mount.target.split("/").includes("..") ||
++      /[,\0\r\n]/.test(mount.source) || /[,\0\r\n]/.test(mount.target)) ||
 +    config.mounts.some((mount) => (mount.kind === "secret") !== (mount.name !== undefined) ||
 +      mount.kind === "secret" && (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(mount.name!) || !mount.readonly ||
 +        mount.target !== `/app/.secrets/${mount.name!.toLowerCase()}` ||
@@ -10480,13 +10482,27 @@ index 0000000000000000000000000000000000000000..4415a3d0f9638bd17dd8e1057fca788b
 +
 +async function checkMounts(config: Pick<ServerConfig, "mounts">): Promise<void> {
 +  for (const mount of config.mounts) {
++    const info = await stat(mount.source).catch(() => undefined)
++    if (!info) throw error("invalid-profile", `mount source does not exist: ${mount.source}`)
++    if (info.isSocket()) throw error("invalid-profile", "MCP mounts must not expose a host socket")
++    const source = await realpath(mount.source).catch(() => mount.source)
++    const configuredSocket = process.env.DOCKER_HOST?.startsWith("unix://")
++      ? process.env.DOCKER_HOST.slice("unix://".length)
++      : undefined
++    const engineSockets = await Promise.all(
++      ["/var/run/docker.sock", "/run/docker.sock", ...(configuredSocket ? [configuredSocket] : [])]
++        .map((socket) => realpath(socket).catch(() => socket)),
++    )
++    if (engineSockets.some((socket) => {
++      const path = relative(source, socket)
++      return path === "" || path === "docker.sock" || !!path && !path.startsWith("..") && !isAbsolute(path)
++    })) throw error("invalid-profile", "MCP mounts must not expose the Docker Engine socket")
 +    if (mount.kind === "secret") {
-+      const info = await lstat(mount.source).catch(() => undefined)
-+      if (!mount.readonly || !info?.isFile() || info.isSymbolicLink()) {
++      const link = await lstat(mount.source).catch(() => undefined)
++      if (!mount.readonly || !link?.isFile() || link.isSymbolicLink()) {
 +        throw error("invalid-profile", "secret-file mount must reference a read-only regular non-symlink file")
 +      }
 +    }
-+    await stat(mount.source).catch(() => { throw error("invalid-profile", `mount source does not exist: ${mount.source}`) })
 +    await access(mount.source, mount.readonly ? constants.R_OK : constants.R_OK | constants.W_OK).catch(() => {
 +      throw error("invalid-profile", `mount source is not accessible: ${mount.source}`)
 +    })
@@ -20080,15 +20096,16 @@ index 0000000000000000000000000000000000000000..89ee5a588c447d6c63715e3e64806aee
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c60f01e2719ccb78184574957a252f89a1c43599
+index 0000000000000000000000000000000000000000..215eb3c3e962d16b266110e6df9d1ee04e03fc89
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,723 @@
+@@ -0,0 +1,742 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink, chmod } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
 +import { createHash } from "node:crypto"
++import { createServer } from "node:net"
 +import { Paths } from "@positronic/projects"
 +import { ManagedServers, redactConfig, redactTransitionPreview, type TransitionInput } from "../src/managed"
 +import { mcpAuditPath } from "../src/paths"
@@ -20185,6 +20202,24 @@ index 0000000000000000000000000000000000000000..c60f01e2719ccb78184574957a252f89
 +    expect(command.slice(command.indexOf("--network"), command.indexOf("--network") + 2)).toEqual(["--network", "none"])
 +    expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
 +      network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")
++    for (const mounts of [
++      [{ source: `${home},readonly`, target: "/data", readonly: false }],
++      [{ source: home, target: "/data,readonly", readonly: false }],
++      [{ source: `${home}\nnext`, target: "/data", readonly: false }],
++    ]) {
++      await expect(managed.saveConfig(server.id, undefined, { network: "none", mounts, allowedTools: [] }, 0))
++        .rejects.toThrow("invalid MCP server configuration")
++    }
++    const socket = join(home, "engine.sock")
++    const listener = createServer()
++    await new Promise<void>((resolve, reject) => listener.listen(socket, resolve).once("error", reject))
++    try {
++      await expect(managed.saveConfig(server.id, undefined, {
++        network: "none", mounts: [{ source: socket, target: "/var/run/docker.sock" }], allowedTools: [],
++      }, 0)).rejects.toThrow("must not expose a host socket")
++    } finally {
++      await new Promise<void>((resolve, reject) => listener.close((cause) => cause ? reject(cause) : resolve()))
++    }
 +    await rm(home, { recursive: true, force: true })
 +  })
 +
@@ -22988,7 +23023,7 @@ index 0000000000000000000000000000000000000000..b4ace979f3373352c723535b16cbfee1
 +)
 diff --git c/packages/positronic-mcp-docker/test/update-host-systemd.test.ts i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6944aad5f3c464d29a0ed3a1962a2ef04f4ad992
+index 0000000000000000000000000000000000000000..89eb8e4bb4d3e65415ee623f2e3a227dfe407077
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
 @@ -0,0 +1,201 @@
@@ -23049,7 +23084,7 @@ index 0000000000000000000000000000000000000000..6944aad5f3c464d29a0ed3a1962a2ef0
 +    await writeFile(file, JSON.stringify(config), { mode: 0o600 })
 +    await expect(UpdateHostRuntime.create(file)).rejects.toThrow("restore targets")
 +    await writeFile(file, JSON.stringify({ ...config, target: "executor" }), { mode: 0o600 })
-+    await expect(UpdateHostRuntime.create(file)).rejects.toThrow("host executor update is not supported")
++    await expect(UpdateHostRuntime.create(file)).rejects.toThrow("executor target requires an artifact")
 +    await writeFile(
 +      file,
 +      JSON.stringify({
