@@ -30,9 +30,9 @@
 
 ### 2.2 Modelos, contexto e ferramentas
 
-- [ ] Revisar seleção e elegibilidade de modelos, autenticação, streaming, limites, interrupção e erros de provedores em `llm`, `core` e `opencode`. Conferir filtros efetivos, chamadas por turno, montagem de parâmetros e atribuição de custo.
-- [ ] Conferir instruções, plugins, fontes e épocas de contexto, histórico, compactação e anexos. Validar escopo por sessão e Location, ordem de composição, descarte de recursos e limites de contexto.
-- [ ] Revisar registro e autorização de ferramentas, policy hierarchy, shell, PTY, arquivos, Git, snapshots e LSP. Conferir aplicação de escopo e permissões, limites de saída, cancelamento, limpeza dos processos e tratamento de erros nos pontos de entrada reais.
+- [x] Revisar seleção e elegibilidade de modelos, autenticação, streaming, limites, interrupção e erros de provedores em `llm`, `core` e `opencode`. Conferir filtros efetivos, chamadas por turno, montagem de parâmetros e atribuição de custo.
+- [x] Conferir instruções, plugins, fontes e épocas de contexto, histórico, compactação e anexos. Validar escopo por sessão e Location, ordem de composição, descarte de recursos e limites de contexto.
+- [x] Revisar registro e autorização de ferramentas, policy hierarchy, shell, PTY, arquivos, Git, snapshots e LSP. Conferir aplicação de escopo e permissões, limites de saída, cancelamento, limpeza dos processos e tratamento de erros nos pontos de entrada reais.
 
 ## 3. Capabilities do Positronic e efeitos de fundo
 
@@ -100,6 +100,15 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 | 1.1 — Inicialização, configuração e fronteiras | Checkout baseado em `dd1dd7face`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0002`, `FR-0003` e `FR-0004` corrigidos; configuração, processo real, oito typechecks e catálogo verificados. |
 | 1.2 — Persistência e identidade | Checkout baseado em `3a6abd5991`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0005` corrigido; migrations, eventos, projeções, concorrência, backup e identidade de projeto/Location verificados. |
 | 2.1 — Sessões legadas e V2 | Checkout baseado no commit anterior a esta etapa, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0007` corrigido: corrida de disposição contra promoção no inbox V2. 190 testes focados do core passaram antes do delta; 43 testes do core e typecheck passaram após a correção. Falhas observadas no lote amplo de testes legado/API foram atribuídas a composição incompleta das fixtures V1 e divergência preexistente de formato de erro; runtime instalado não foi qualificado. |
+| 2.2 — Modelos, contexto e ferramentas | Checkout `07ecca2d7b`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | Sem achados adicionais confirmados. 64 testes do core e 277 testes do opencode passaram; um teste de instruções remotas continua `todo`. Cobertura e limites registrados abaixo. |
+
+### Conclusão da etapa 2.2 — 2026-11-29
+
+- Modelos: `SessionRunnerModel.locationLayer` usa o modelo explícito sem substituí-lo silenciosamente, filtra APIs suportadas para escolha default, valida variante e rota antes do provider e resolve credenciais pela integração ativa. `SessionRunner` mantém uma chamada explícita de stream por turno; seleção do modelo e payload de variante têm cobertura de regressão. Erros do provider são projetados como falha terminal, preservando interrupção; o uso é agregado pelo evento `Step.Ended` e reconciliado por delta na projeção.
+- Contexto: o histórico V2 fixa janela de sequência, lê por páginas, ordena por sequência durável e compõe baseline/context updates com snapshots por fonte e época. Indisponibilidade conserva baseline ou bloqueia substituição incompleta. Instruções globais/de projeto e instruções próximas são deduplicadas por mensagem; fontes opcionais de plugin/recall seguem Location. A compactação estima o tamanho serializado do pedido e conserva mensagens completas. Anexos e resultados de ferramentas passam por codificação/armazenamento de saída limitado.
+- Ferramentas e policy: materialização captura identidade das registrations para o provider turn; remoção/substituição concorrente torna a chamada stale. Permissões são filtradas ao anunciar e reavaliadas no settlement; herança delegada restringe ferramentas da filha. Os caminhos V1 de shell, arquivos, patch, grep/glob e LSP aplicam checagem de diretório externo e permissões; shell limita timeout/saída e interrompe processos. Permissões V2 e precedência da policy têm testes focados.
+- Evidência em Bun 1.4.2: `packages/core` — 64 testes em seleção de modelo, contexto/histórico, compactação, permission e tool registry (186 expectativas); `packages/opencode` — 277 testes passaram em 14 arquivos (585 expectativas), com um caso `todo` para fetch de instruções remotas. O check `bun typecheck` de `packages/opencode` já passou durante a etapa 2.1 e o checkout não teve alteração de código nesta etapa. O resultado cobre checkout/fixtures, não release instalada.
+- Não foram confirmados novos defeitos nesta unidade. O teste remoto pendente não qualifica timeout/retry contra servidor HTTP real; esses caminhos usam timeout limitado e falha degradada, mas seguem sem prova ponta a ponta. As superfícies de terminal/TUI e integração instalada permanecem para as etapas 4 e 5.
 
 ### Conclusão da etapa 2.1 — 2026-11-29
 
