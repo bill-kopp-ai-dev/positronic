@@ -12608,7 +12608,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "5eebe4b0f2fe26460c926674f85b274cac83397fb4adcea246d48e61130703ea",
+      "sha256": "38433de9e08cde7bcb3e391a94235dc015a492e50cf3af1a71e5a0f8352a1911",
       "files": [
         {
           "path": "packages/opencode/src/mcp/inventory.ts",
@@ -13327,7 +13327,7 @@
         {
           "path": "packages/positronic-skill-workshop/src/schema.ts",
           "status": "A",
-          "sha256": "15ba24274fc6ae74aa510acf44806e8f20dde7ad11d3d0bed65ab6c2017d55ff",
+          "sha256": "f46ecd42a15ec9998f91122dbea2d4b7ccc6db2a8fb604f838cb867f12f79d94",
           "mode": "100644"
         },
         {
@@ -13345,7 +13345,7 @@
         {
           "path": "packages/positronic-skill-workshop/src/store.ts",
           "status": "A",
-          "sha256": "748b01ac449b036b665b5b73c51613290f40b3d59bd42ce0efdff559486cef32",
+          "sha256": "df27b305c7213a1b6403a83b7d1e09f8cedb4f13641192dbf65aa6d84f974560",
           "mode": "100644"
         },
         {
@@ -13375,7 +13375,7 @@
         {
           "path": "packages/positronic-skill-workshop/test/store.test.ts",
           "status": "A",
-          "sha256": "e2fa433331ea8aba84c54689cc745cc1ff7546eda6d15c2edd6ce5e2f0e0b7b5",
+          "sha256": "ea5de3edeffb07619ec517bbff8f13cf84b5860f48050e1adeaf3853752d33b0",
           "mode": "100644"
         },
         {

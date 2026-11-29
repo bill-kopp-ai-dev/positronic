@@ -71,6 +71,21 @@ Quatro decisões compõem a F4:
 
 ## Vocabulary
 
+### Approval recovery and revisions (2026-11-29)
+
+Workshop update and delete proposals record a SHA-256 revision of the
+canonical skill directory, including supporting files and symlink targets.
+Approval rechecks that revision under the skill lock before recording an
+approval intention and applying the effect. Older staged update/delete
+proposals without a revision remain readable but must be restaged; v1 create
+proposals remain approvable. A persisted intention is reconciled by retrying
+the same approval and note; rejection cannot replace an in-progress approval.
+Delete renames the directory to a proposal-specific tombstone so retry can
+distinguish an applied removal from an absent destination. An interrupted
+cleanup may leave that tombstone for inspection. The locks coordinate
+participating writers; filesystem editors that ignore them are not protected
+by a universal atomic compare-and-swap.
+
 - **Global Skill**: `$POSITRONIC_HOME/global-skills/<name>/SKILL.md`.
 - **Local Skill**: `<projectRoot>/.positronic/skills/<name>/SKILL.md`.
 - **Staged proposal**: `$POSITRONIC_HOME/agents/<agent-id>/workshop/

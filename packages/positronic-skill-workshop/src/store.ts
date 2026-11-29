@@ -1,6 +1,6 @@
 import { FileLock } from "@positronic/platform/file-lock"
 import { createHash } from "node:crypto"
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { lstat, mkdir, open, readdir, readFile, readlink, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import type { Dirent } from "node:fs"
 import { Effect, Schema } from "effect"
@@ -22,6 +22,7 @@ import type {
 export interface WorkshopStoreOptions {
   readonly home: string
   readonly now?: () => Date
+  readonly fault?: (point: "after-effect") => void
 }
 
 const LEGACY_PROPOSAL_METADATA = Schema.Struct({
@@ -90,10 +91,12 @@ const promoteLegacy = (value: {
 export class WorkshopStore {
   private readonly home: string
   private readonly now: () => Date
+  private readonly fault?: WorkshopStoreOptions["fault"]
 
   constructor(options: WorkshopStoreOptions) {
     this.home = Paths.assertWorkshopHome(options.home)
     this.now = options.now ?? (() => new Date())
+    this.fault = options.fault
   }
 
   propose(input: ProposeInput): Effect.Effect<Proposal, WorkshopError> {
@@ -150,8 +153,21 @@ export class WorkshopStore {
               })
             return previous
           }
-          yield* self.stage(metadata, proposal.content)
-          return { ...metadata, content: proposal.content }
+          if (operation === "create") {
+            yield* self.stage(metadata, proposal.content)
+            return { ...metadata, content: proposal.content }
+          }
+          const destination = yield* self.destinationFor({ ...metadata, content: proposal.content })
+          return yield* self.withSkillLock(destination, Effect.gen(function* () {
+            if (!(yield* self.exists(destination))) {
+              yield* self.stage(metadata, proposal.content)
+              return { ...metadata, content: proposal.content }
+            }
+            const revision = yield* skillRevision(destination)
+            const staged = { ...metadata, expectedSkillHash: revision }
+            yield* self.stage(staged, proposal.content)
+            return { ...staged, content: proposal.content }
+          }))
         }),
       )
     })
@@ -200,9 +216,28 @@ export class WorkshopStore {
           return yield* self.withSkillLock(
             destination,
             Effect.gen(function* () {
-              const metadata = yield* self.applyApprovedOperation(proposal, destination)
-              const updated = approved(proposal, self.now().toISOString(), note)
+              if (proposal.approvalIntent && proposal.approvalIntent.note !== note)
+                return yield* new WorkshopError({ reason: "conflict", message: "approval retry must retain its original note" })
+              if (proposal.operation !== "create" && !proposal.expectedSkillHash) {
+                if (!(yield* self.exists(destination)))
+                  return yield* new WorkshopError({ reason: "missing", path: destination, message: "skill does not exist at approval destination" })
+                return yield* new WorkshopError({ reason: "conflict", message: "legacy proposal has no reviewed skill revision; stage a new proposal" })
+              }
+              const intent = proposal.approvalIntent ?? { decidedAt: self.now().toISOString(), ...(note ? { note } : {}) }
+              if (!proposal.approvalIntent) {
+                if (proposal.operation === "create" && (yield* self.exists(destination)))
+                  return yield* new WorkshopError({ reason: "already-exists", path: destination, message: "skill already exists at approval destination" })
+                if (proposal.operation !== "create") {
+                  if ((yield* skillRevision(destination)) !== proposal.expectedSkillHash)
+                    return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill changed since staging; stage a new proposal" })
+                }
+                yield* self.writeMetadata(reference, { ...proposal, content: undefined, approvalIntent: intent } as ProposalMetadata)
+              }
+              yield* self.applyApprovedOperation({ ...proposal, approvalIntent: intent }, destination)
+              if (self.fault) yield* Effect.sync(() => self.fault!("after-effect"))
+              const updated = approved(proposal, intent.decidedAt, intent.note)
               yield* self.writeMetadata(reference, updated)
+              if (proposal.operation === "delete") yield* self.remove(`${destination}.deleted-${proposal.id}`)
               return { ...updated, content: proposal.content }
             }),
           )
@@ -221,6 +256,8 @@ export class WorkshopStore {
         Effect.gen(function* () {
           const proposal = yield* self.readProposal(reference)
           if (proposal.status !== "staged") return yield* invalidTransition(proposal, "reject")
+          if (proposal.approvalIntent)
+            return yield* new WorkshopError({ reason: "conflict", message: "approval is in progress; reconcile it before rejection" })
           const metadata: ProposalMetadata = {
             ...proposal,
             status: "rejected",
@@ -265,6 +302,8 @@ export class WorkshopStore {
           }
           const existing = yield* self.readPublishedContent(destination)
           if (existing === proposal.content) return
+          if ((yield* skillRevision(destination)) !== proposal.expectedSkillHash)
+            return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill changed during approval" })
           // Replacing the directory itself is not portable: POSIX rejects
           // a rename over a non-empty directory. Replacing SKILL.md keeps
           // the skill directory stable and uses the existing atomic-file
@@ -273,7 +312,9 @@ export class WorkshopStore {
           return
         }
         case "delete": {
+          const tombstone = `${destination}.deleted-${proposal.id}`
           const exists = yield* self.exists(destination)
+          if (!exists && (yield* self.exists(tombstone))) return
           if (!exists) {
             return yield* new WorkshopError({
               reason: "missing",
@@ -281,10 +322,11 @@ export class WorkshopStore {
               message: `skill ${proposal.name} does not exist at its canonical approval destination`,
             })
           }
-          yield* Effect.tryPromise({
-            try: () => rm(destination, { recursive: true }),
-            catch: (cause) => io(destination, cause),
-          })
+          if (yield* self.exists(tombstone))
+            return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill and approval tombstone both exist" })
+          if ((yield* skillRevision(destination)) !== proposal.expectedSkillHash)
+            return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill changed during approval" })
+          yield* Effect.tryPromise({ try: () => rename(destination, tombstone), catch: (cause) => io(destination, cause) })
           return
         }
       }
@@ -521,9 +563,14 @@ export class WorkshopStore {
       const temporary = join(dirname(path), `.${basename(path)}.${crypto.randomUUID()}.tmp`)
       yield* Effect.ensuring(
         Effect.gen(function* () {
-          yield* self.writeFile(temporary, content)
           yield* Effect.tryPromise({
-            try: () => rename(temporary, path),
+            try: async () => {
+              const file = await open(temporary, "wx", 0o600)
+              await file.writeFile(content).then(() => file.sync()).finally(() => file.close())
+              await rename(temporary, path)
+              const directory = await open(dirname(path), "r")
+              await directory.sync().finally(() => directory.close())
+            },
             catch: (cause) => io(path, cause),
           })
         }),
@@ -744,10 +791,30 @@ function approved(proposal: Proposal, decidedAt: string, note: string | undefine
     createdAt: proposal.createdAt,
     decidedAt,
     operation: proposal.operation,
+    ...(proposal.expectedSkillHash ? { expectedSkillHash: proposal.expectedSkillHash } : {}),
     ...(proposal.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
     ...(proposal.idempotencyKey ? { idempotencyKey: proposal.idempotencyKey, payloadHash: proposal.payloadHash } : {}),
     ...(note ? { decisionNote: note } : {}),
   }
+}
+
+function skillRevision(directory: string): Effect.Effect<string, WorkshopError> {
+  return Effect.tryPromise({
+    try: async () => {
+      const hash = createHash("sha256")
+      const visit = async (path: string, relative: string): Promise<void> => {
+        const info = await lstat(path)
+        hash.update(JSON.stringify([relative, info.mode, info.size]))
+        if (info.isSymbolicLink()) { hash.update(await readlink(path)); return }
+        if (info.isFile()) { hash.update(await readFile(path)); return }
+        if (!info.isDirectory()) throw new Error("unsupported skill directory entry")
+        for (const name of (await readdir(path)).toSorted()) await visit(join(path, name), `${relative}/${name}`)
+      }
+      await visit(directory, "")
+      return hash.digest("hex")
+    },
+    catch: (cause) => io(directory, cause),
+  })
 }
 
 function summary(proposal: Proposal): ProposalSummary {

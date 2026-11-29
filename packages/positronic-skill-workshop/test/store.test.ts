@@ -83,6 +83,72 @@ describe("WorkshopStore", () => {
     expect(await readFile(join(home, "global-skills", proposal.name, "SKILL.md"), "utf8")).toBe(proposal.content)
   })
 
+  test.each(["update", "delete"] as const)("rejects a stale %s proposal without changing the skill", async (operation) => {
+    const { home, workshop } = await store()
+    const created = await propose(workshop)
+    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: created.id, acknowledgeGlobal: true }))
+    const staged = await Effect.runPromise(workshop.propose({
+      agentID: "agent-1", name: "release-notes", scope: "global", operation, content: content("release-notes") + "new\n",
+    }))
+    const path = join(home, "global-skills", "release-notes", "SKILL.md")
+    const edited = content("release-notes") + "operator edit\n"
+    await writeFile(path, edited)
+    await expect(Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: staged.id, acknowledgeGlobal: true })))
+      .rejects.toMatchObject({ reason: "conflict" })
+    expect(await readFile(path, "utf8")).toBe(edited)
+  })
+
+  test("rejects deletion when a supporting skill file changes", async () => {
+    const { home, workshop } = await store()
+    const created = await propose(workshop)
+    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: created.id, acknowledgeGlobal: true }))
+    const directory = join(home, "global-skills", "release-notes")
+    await writeFile(join(directory, "guide.txt"), "original")
+    const proposal = await Effect.runPromise(workshop.propose({
+      agentID: "agent-1", name: "release-notes", scope: "global", operation: "delete", content: content("release-notes"),
+    }))
+    await writeFile(join(directory, "guide.txt"), "modified")
+    await expect(Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })))
+      .rejects.toMatchObject({ reason: "conflict" })
+    expect(await readFile(join(directory, "guide.txt"), "utf8")).toBe("modified")
+  })
+
+  test("does not invent a revision for an older staged update", async () => {
+    const { home, workshop } = await store()
+    const created = await propose(workshop)
+    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: created.id, acknowledgeGlobal: true }))
+    const proposal = await Effect.runPromise(workshop.propose({
+      agentID: "agent-1", name: "release-notes", scope: "global", operation: "update", content: content("release-notes") + "new\n",
+    }))
+    const path = join(home, "agents", "agent-1", "workshop", proposal.id, "proposal.json")
+    const metadata = JSON.parse(await readFile(path, "utf8"))
+    delete metadata.expectedSkillHash
+    await writeFile(path, JSON.stringify(metadata))
+    await expect(Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })))
+      .rejects.toMatchObject({ reason: "conflict" })
+    expect(await readFile(join(home, "global-skills", "release-notes", "SKILL.md"), "utf8")).toBe(content("release-notes"))
+  })
+
+  test.each(["create", "update", "delete"] as const)("reconciles %s after interruption following the effect", async (operation) => {
+    const { home, workshop } = await store()
+    if (operation !== "create") {
+      const initial = await propose(workshop)
+      await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: initial.id, acknowledgeGlobal: true }))
+    }
+    const proposal = await Effect.runPromise(workshop.propose({
+      agentID: "agent-1", name: "release-notes", scope: "global", operation,
+      content: content("release-notes") + "replacement\n",
+    }))
+    const crashing = new WorkshopStore({ home, fault: () => { throw new Error("simulated interruption") } })
+    const request = { agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }
+    await expect(Effect.runPromise(crashing.approve(request))).rejects.toThrow("simulated interruption")
+    await expect(Effect.runPromise(workshop.reject({ ...request, reason: "cancel" }))).rejects.toMatchObject({ reason: "conflict" })
+    expect((await Effect.runPromise(new WorkshopStore({ home }).approve(request))).status).toBe("approved")
+    const path = join(home, "global-skills", "release-notes", "SKILL.md")
+    if (operation === "delete") expect(await Bun.file(path).exists()).toBeFalse()
+    else expect(await readFile(path, "utf8")).toBe(proposal.content)
+  })
+
   test("approves a project skill only at the requested project path", async () => {
     const { home, workshop } = await store()
     const projectPath = join(home, "projects", "demo")

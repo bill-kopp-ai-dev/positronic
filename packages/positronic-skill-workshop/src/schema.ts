@@ -39,6 +39,8 @@ export const ProposalMetadata = Schema.Struct({
   acknowledgeGlobal: Schema.optional(Schema.Boolean),
   idempotencyKey: Schema.optional(Schema.String),
   payloadHash: Schema.optional(Schema.String),
+  expectedSkillHash: Schema.optional(Schema.String),
+  approvalIntent: Schema.optional(Schema.Struct({ decidedAt: Schema.String, note: Schema.optional(Schema.String) })),
 })
 export interface ProposalMetadata extends Schema.Schema.Type<typeof ProposalMetadata> {}
 

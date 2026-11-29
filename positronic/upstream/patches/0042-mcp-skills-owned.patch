@@ -25104,10 +25104,10 @@ index 0000000000000000000000000000000000000000..596b5c2dfdead665def5e4fbaba6e2fa
 +): string => `${operation} global skill ${name}`
 diff --git c/packages/positronic-skill-workshop/src/schema.ts i/packages/positronic-skill-workshop/src/schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b75ba633855b151e22e840eaa55d246920f3da84
+index 0000000000000000000000000000000000000000..1126083547ce179bd9417c15f03738f60d46013f
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/src/schema.ts
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,182 @@
 +import { Schema } from "effect"
 +
 +export const WORKSHOP_SCHEMA_VERSION = 2
@@ -25149,6 +25149,8 @@ index 0000000000000000000000000000000000000000..b75ba633855b151e22e840eaa55d2469
 +  acknowledgeGlobal: Schema.optional(Schema.Boolean),
 +  idempotencyKey: Schema.optional(Schema.String),
 +  payloadHash: Schema.optional(Schema.String),
++  expectedSkillHash: Schema.optional(Schema.String),
++  approvalIntent: Schema.optional(Schema.Struct({ decidedAt: Schema.String, note: Schema.optional(Schema.String) })),
 +})
 +export interface ProposalMetadata extends Schema.Schema.Type<typeof ProposalMetadata> {}
 +
@@ -25801,13 +25803,13 @@ index 0000000000000000000000000000000000000000..1da0de73f65b07f9a1cc6f877b9e48ac
 +export * as Manage from "./manage"
 diff --git c/packages/positronic-skill-workshop/src/store.ts i/packages/positronic-skill-workshop/src/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f53fd49e29
+index 0000000000000000000000000000000000000000..992fae24314d1e27824de6414de0ac5e73c7c32d
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/src/store.ts
-@@ -0,0 +1,800 @@
+@@ -0,0 +1,867 @@
 +import { FileLock } from "@positronic/platform/file-lock"
 +import { createHash } from "node:crypto"
-+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
++import { lstat, mkdir, open, readdir, readFile, readlink, rename, rm, stat, writeFile } from "node:fs/promises"
 +import { basename, dirname, join } from "node:path"
 +import type { Dirent } from "node:fs"
 +import { Effect, Schema } from "effect"
@@ -25829,6 +25831,7 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +export interface WorkshopStoreOptions {
 +  readonly home: string
 +  readonly now?: () => Date
++  readonly fault?: (point: "after-effect") => void
 +}
 +
 +const LEGACY_PROPOSAL_METADATA = Schema.Struct({
@@ -25897,10 +25900,12 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +export class WorkshopStore {
 +  private readonly home: string
 +  private readonly now: () => Date
++  private readonly fault?: WorkshopStoreOptions["fault"]
 +
 +  constructor(options: WorkshopStoreOptions) {
 +    this.home = Paths.assertWorkshopHome(options.home)
 +    this.now = options.now ?? (() => new Date())
++    this.fault = options.fault
 +  }
 +
 +  propose(input: ProposeInput): Effect.Effect<Proposal, WorkshopError> {
@@ -25957,8 +25962,21 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +              })
 +            return previous
 +          }
-+          yield* self.stage(metadata, proposal.content)
-+          return { ...metadata, content: proposal.content }
++          if (operation === "create") {
++            yield* self.stage(metadata, proposal.content)
++            return { ...metadata, content: proposal.content }
++          }
++          const destination = yield* self.destinationFor({ ...metadata, content: proposal.content })
++          return yield* self.withSkillLock(destination, Effect.gen(function* () {
++            if (!(yield* self.exists(destination))) {
++              yield* self.stage(metadata, proposal.content)
++              return { ...metadata, content: proposal.content }
++            }
++            const revision = yield* skillRevision(destination)
++            const staged = { ...metadata, expectedSkillHash: revision }
++            yield* self.stage(staged, proposal.content)
++            return { ...staged, content: proposal.content }
++          }))
 +        }),
 +      )
 +    })
@@ -26007,9 +26025,28 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +          return yield* self.withSkillLock(
 +            destination,
 +            Effect.gen(function* () {
-+              const metadata = yield* self.applyApprovedOperation(proposal, destination)
-+              const updated = approved(proposal, self.now().toISOString(), note)
++              if (proposal.approvalIntent && proposal.approvalIntent.note !== note)
++                return yield* new WorkshopError({ reason: "conflict", message: "approval retry must retain its original note" })
++              if (proposal.operation !== "create" && !proposal.expectedSkillHash) {
++                if (!(yield* self.exists(destination)))
++                  return yield* new WorkshopError({ reason: "missing", path: destination, message: "skill does not exist at approval destination" })
++                return yield* new WorkshopError({ reason: "conflict", message: "legacy proposal has no reviewed skill revision; stage a new proposal" })
++              }
++              const intent = proposal.approvalIntent ?? { decidedAt: self.now().toISOString(), ...(note ? { note } : {}) }
++              if (!proposal.approvalIntent) {
++                if (proposal.operation === "create" && (yield* self.exists(destination)))
++                  return yield* new WorkshopError({ reason: "already-exists", path: destination, message: "skill already exists at approval destination" })
++                if (proposal.operation !== "create") {
++                  if ((yield* skillRevision(destination)) !== proposal.expectedSkillHash)
++                    return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill changed since staging; stage a new proposal" })
++                }
++                yield* self.writeMetadata(reference, { ...proposal, content: undefined, approvalIntent: intent } as ProposalMetadata)
++              }
++              yield* self.applyApprovedOperation({ ...proposal, approvalIntent: intent }, destination)
++              if (self.fault) yield* Effect.sync(() => self.fault!("after-effect"))
++              const updated = approved(proposal, intent.decidedAt, intent.note)
 +              yield* self.writeMetadata(reference, updated)
++              if (proposal.operation === "delete") yield* self.remove(`${destination}.deleted-${proposal.id}`)
 +              return { ...updated, content: proposal.content }
 +            }),
 +          )
@@ -26028,6 +26065,8 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +        Effect.gen(function* () {
 +          const proposal = yield* self.readProposal(reference)
 +          if (proposal.status !== "staged") return yield* invalidTransition(proposal, "reject")
++          if (proposal.approvalIntent)
++            return yield* new WorkshopError({ reason: "conflict", message: "approval is in progress; reconcile it before rejection" })
 +          const metadata: ProposalMetadata = {
 +            ...proposal,
 +            status: "rejected",
@@ -26072,6 +26111,8 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +          }
 +          const existing = yield* self.readPublishedContent(destination)
 +          if (existing === proposal.content) return
++          if ((yield* skillRevision(destination)) !== proposal.expectedSkillHash)
++            return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill changed during approval" })
 +          // Replacing the directory itself is not portable: POSIX rejects
 +          // a rename over a non-empty directory. Replacing SKILL.md keeps
 +          // the skill directory stable and uses the existing atomic-file
@@ -26080,7 +26121,9 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +          return
 +        }
 +        case "delete": {
++          const tombstone = `${destination}.deleted-${proposal.id}`
 +          const exists = yield* self.exists(destination)
++          if (!exists && (yield* self.exists(tombstone))) return
 +          if (!exists) {
 +            return yield* new WorkshopError({
 +              reason: "missing",
@@ -26088,10 +26131,11 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +              message: `skill ${proposal.name} does not exist at its canonical approval destination`,
 +            })
 +          }
-+          yield* Effect.tryPromise({
-+            try: () => rm(destination, { recursive: true }),
-+            catch: (cause) => io(destination, cause),
-+          })
++          if (yield* self.exists(tombstone))
++            return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill and approval tombstone both exist" })
++          if ((yield* skillRevision(destination)) !== proposal.expectedSkillHash)
++            return yield* new WorkshopError({ reason: "conflict", path: destination, message: "skill changed during approval" })
++          yield* Effect.tryPromise({ try: () => rename(destination, tombstone), catch: (cause) => io(destination, cause) })
 +          return
 +        }
 +      }
@@ -26328,9 +26372,14 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +      const temporary = join(dirname(path), `.${basename(path)}.${crypto.randomUUID()}.tmp`)
 +      yield* Effect.ensuring(
 +        Effect.gen(function* () {
-+          yield* self.writeFile(temporary, content)
 +          yield* Effect.tryPromise({
-+            try: () => rename(temporary, path),
++            try: async () => {
++              const file = await open(temporary, "wx", 0o600)
++              await file.writeFile(content).then(() => file.sync()).finally(() => file.close())
++              await rename(temporary, path)
++              const directory = await open(dirname(path), "r")
++              await directory.sync().finally(() => directory.close())
++            },
 +            catch: (cause) => io(path, cause),
 +          })
 +        }),
@@ -26551,10 +26600,30 @@ index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f5
 +    createdAt: proposal.createdAt,
 +    decidedAt,
 +    operation: proposal.operation,
++    ...(proposal.expectedSkillHash ? { expectedSkillHash: proposal.expectedSkillHash } : {}),
 +    ...(proposal.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
 +    ...(proposal.idempotencyKey ? { idempotencyKey: proposal.idempotencyKey, payloadHash: proposal.payloadHash } : {}),
 +    ...(note ? { decisionNote: note } : {}),
 +  }
++}
++
++function skillRevision(directory: string): Effect.Effect<string, WorkshopError> {
++  return Effect.tryPromise({
++    try: async () => {
++      const hash = createHash("sha256")
++      const visit = async (path: string, relative: string): Promise<void> => {
++        const info = await lstat(path)
++        hash.update(JSON.stringify([relative, info.mode, info.size]))
++        if (info.isSymbolicLink()) { hash.update(await readlink(path)); return }
++        if (info.isFile()) { hash.update(await readFile(path)); return }
++        if (!info.isDirectory()) throw new Error("unsupported skill directory entry")
++        for (const name of (await readdir(path)).toSorted()) await visit(join(path, name), `${relative}/${name}`)
++      }
++      await visit(directory, "")
++      return hash.digest("hex")
++    },
++    catch: (cause) => io(directory, cause),
++  })
 +}
 +
 +function summary(proposal: Proposal): ProposalSummary {
@@ -27208,10 +27277,10 @@ index 0000000000000000000000000000000000000000..1734aa101d5a61c3e8987155c3fec326
 +})
 diff --git c/packages/positronic-skill-workshop/test/store.test.ts i/packages/positronic-skill-workshop/test/store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6c1a6e82d6c7888ae1931ad0fc74edb3b773bd1c
+index 0000000000000000000000000000000000000000..c1dfe84114f13310e8a655111bc328dfd8a5a309
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/test/store.test.ts
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,299 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -27295,6 +27364,72 @@ index 0000000000000000000000000000000000000000..6c1a6e82d6c7888ae1931ad0fc74edb3
 +    expect((await Effect.runPromise(workshop.inspect({ agentID: "agent-1", proposalID: proposal.id }))).operation).toBe("create")
 +    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }))
 +    expect(await readFile(join(home, "global-skills", proposal.name, "SKILL.md"), "utf8")).toBe(proposal.content)
++  })
++
++  test.each(["update", "delete"] as const)("rejects a stale %s proposal without changing the skill", async (operation) => {
++    const { home, workshop } = await store()
++    const created = await propose(workshop)
++    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: created.id, acknowledgeGlobal: true }))
++    const staged = await Effect.runPromise(workshop.propose({
++      agentID: "agent-1", name: "release-notes", scope: "global", operation, content: content("release-notes") + "new\n",
++    }))
++    const path = join(home, "global-skills", "release-notes", "SKILL.md")
++    const edited = content("release-notes") + "operator edit\n"
++    await writeFile(path, edited)
++    await expect(Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: staged.id, acknowledgeGlobal: true })))
++      .rejects.toMatchObject({ reason: "conflict" })
++    expect(await readFile(path, "utf8")).toBe(edited)
++  })
++
++  test("rejects deletion when a supporting skill file changes", async () => {
++    const { home, workshop } = await store()
++    const created = await propose(workshop)
++    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: created.id, acknowledgeGlobal: true }))
++    const directory = join(home, "global-skills", "release-notes")
++    await writeFile(join(directory, "guide.txt"), "original")
++    const proposal = await Effect.runPromise(workshop.propose({
++      agentID: "agent-1", name: "release-notes", scope: "global", operation: "delete", content: content("release-notes"),
++    }))
++    await writeFile(join(directory, "guide.txt"), "modified")
++    await expect(Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })))
++      .rejects.toMatchObject({ reason: "conflict" })
++    expect(await readFile(join(directory, "guide.txt"), "utf8")).toBe("modified")
++  })
++
++  test("does not invent a revision for an older staged update", async () => {
++    const { home, workshop } = await store()
++    const created = await propose(workshop)
++    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: created.id, acknowledgeGlobal: true }))
++    const proposal = await Effect.runPromise(workshop.propose({
++      agentID: "agent-1", name: "release-notes", scope: "global", operation: "update", content: content("release-notes") + "new\n",
++    }))
++    const path = join(home, "agents", "agent-1", "workshop", proposal.id, "proposal.json")
++    const metadata = JSON.parse(await readFile(path, "utf8"))
++    delete metadata.expectedSkillHash
++    await writeFile(path, JSON.stringify(metadata))
++    await expect(Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })))
++      .rejects.toMatchObject({ reason: "conflict" })
++    expect(await readFile(join(home, "global-skills", "release-notes", "SKILL.md"), "utf8")).toBe(content("release-notes"))
++  })
++
++  test.each(["create", "update", "delete"] as const)("reconciles %s after interruption following the effect", async (operation) => {
++    const { home, workshop } = await store()
++    if (operation !== "create") {
++      const initial = await propose(workshop)
++      await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: initial.id, acknowledgeGlobal: true }))
++    }
++    const proposal = await Effect.runPromise(workshop.propose({
++      agentID: "agent-1", name: "release-notes", scope: "global", operation,
++      content: content("release-notes") + "replacement\n",
++    }))
++    const crashing = new WorkshopStore({ home, fault: () => { throw new Error("simulated interruption") } })
++    const request = { agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }
++    await expect(Effect.runPromise(crashing.approve(request))).rejects.toThrow("simulated interruption")
++    await expect(Effect.runPromise(workshop.reject({ ...request, reason: "cancel" }))).rejects.toMatchObject({ reason: "conflict" })
++    expect((await Effect.runPromise(new WorkshopStore({ home }).approve(request))).status).toBe("approved")
++    const path = join(home, "global-skills", "release-notes", "SKILL.md")
++    if (operation === "delete") expect(await Bun.file(path).exists()).toBeFalse()
++    else expect(await readFile(path, "utf8")).toBe(proposal.content)
 +  })
 +
 +  test("approves a project skill only at the requested project path", async () => {
