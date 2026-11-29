@@ -1,0 +1,4 @@
+# Managed image maintenance (0028)
+The `positronic mcp maintenance` CLI exposes capabilities, submit, status, cancel, authorize and remove through the private bridge. Host recipes pin project, paths, Dockerfile, platform, arguments and limits. Jobs capture snapshot, image ID and scan/SBOM hashes; retries use the same identity and never repeat a mutation after an uncertain restart. The manager preserves CAS and ownership for images, profiles, activation and rollback. Images derived from completed receipts may run only with the approved server host template. Grants are opt-in; the bridge does not offer generic shell/argv. General agent access to the Engine is governed by ADR 0055; native integration and bridge continuity require qualification under ADR 0057.
+
+[Runtime overview](../README.md) · [MCP contracts](../mcp/mcp-docker.md)

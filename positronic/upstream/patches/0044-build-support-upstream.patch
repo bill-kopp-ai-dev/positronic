@@ -1954,7 +1954,7 @@ index 338f7f02342eb1ab0232cbbf3ae9f8e34a08d95e..28e271caef4636fc1ea5a9df435fec13
    }
  }
 diff --git c/package.json i/package.json
-index a3f9544410da3e258778f7968641ed0bbbd6d442..44e5a453c0427e04315417dc973c54c4d4c41f55 100644
+index a3f9544410da3e258778f7968641ed0bbbd6d442..617de47395fbcbef4d0b322c3c085da9ee1a8a6d 100644
 --- c/package.json
 +++ i/package.json
 @@ -1,10 +1,10 @@
@@ -1977,8 +1977,8 @@ index a3f9544410da3e258778f7968641ed0bbbd6d442..44e5a453c0427e04315417dc973c54c4
      "lint": "oxlint",
 -    "typecheck": "bun turbo typecheck",
 +    "typecheck": "./positronic/scripts/positronic-typecheck.sh",
-+    "docs:capabilities": "bun scripts/generate-capabilities-docs.ts",
-+    "docs:capabilities:check": "bun scripts/generate-capabilities-docs.ts --check",
++    "docs:capabilities": "bun scripts/generate-capabilities-docs.ts && bun scripts/generate-skills-capabilities-docs.ts && python3 docs/reference/generate-individual-capability-docs.py",
++    "docs:capabilities:check": "bun scripts/generate-capabilities-docs.ts --check && bun scripts/generate-skills-capabilities-docs.ts --check && python3 docs/reference/generate-individual-capability-docs.py --check",
 +    "docs:capabilities:skills": "bun scripts/generate-skills-capabilities-docs.ts",
      "upgrade-opentui": "bun run script/upgrade-opentui.ts",
      "postinstall": "bun run --cwd packages/core fix-node-pty",

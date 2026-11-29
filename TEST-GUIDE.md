@@ -14,7 +14,13 @@ Fechar a TUI conserva a instância do broker. O
 [smoke da issue 0016](positronic/tests/native-attach-smoke.py) verifica zero
 containers e registros por contexto sem afetar o contexto persistente.
 
-## O que sera instalado
+## Verificações vigentes
+
+Use o Bun 1.4.2 e execute testes a partir do pacote afetado. Para alterações na referência pública, rode `bun run docs:capabilities:check` na raiz. As [notas da versão 0.1.1](docs/reference/realease/0.1.1.md) registram o que a revisão verificou e o que ainda depende de qualificação do artefato público.
+
+## Roteiro histórico do checkout editável
+
+### O que sera instalado
 
 - O repositorio em `~/Projects/alternative-positronic`.
 - Um comando global de usuario: `positronic`.

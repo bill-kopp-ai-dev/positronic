@@ -1,350 +1,125 @@
-# Positronic TUI slash command guide
+# TUI slash commands
 
-This reference describes commands entered after `/` in the TUI. Available commands depend on the current route, configuration and server version.
+Select a command below for its individual reference. Commands can open a screen, perform a local action, or send a prompt for the agent to interpret. Actions remain subject to route, release, configuration and permissions. Enter `/` in the TUI to inspect available commands.
 
-Commands operate against the configured server. A command may open a screen, execute a local action, or send a prompt for the agent to interpret; a prompt does not guarantee that an action succeeds.
-
-- **Screen commands** open an interface. Actions taken within a screen can change state.
-- **Conversation commands** send instructions to the agent, which interprets them using available tools and permissions.
-- **Session commands** are available when a session is open.
-
-Enter `/` on the home screen for the complete list.
-
----
+A TUI command takes precedence over a server command with the same name. Configured commands and MCP prompts can vary by installation. Discovering a skill does not itself register a human slash command.
 
 <a id="projetos"></a>
 ## Projects
 
-There are three distinct project states: the local target for the next session on Home, the current conversation's effective selection, and the operator's persisted global selection. The TUI labels these states separately.
-
-### `/projects-navigator`
-
-Opens the project navigator, the main way to view, open and close projects. This is not a conversation command: the panel opens directly. The list first highlights the route's effective selection: the conversation binding in Chat or the explicit next-session target on Home. The operator's persisted global selection appears in its own section; the cursor only inspects.
-
-In Chat, Enter first binds the project to the conversation and only then opens the same project in the global selection. On Home, a confirmed global open is reflected in the local target. If one step succeeds and the next fails, the panel shows the partial result and allows reconciliation or retry only of what has not yet been confirmed.
-
-Shortcut: `ctrl+shift+p`
-
-### `/projects-list`
-
-Deterministically lists projects in the active instance's registry without consulting the model or falling back to session context. It accepts no arguments or flags. The response preserves summaries and unreadable capsule entries (`projectRoot` and `issue`); the session's effective selection remains subject to ADR 0007 precedence.
-
-### `/project-open`
-
-Deterministically opens a project by name, key or absolute path in the local operator interface. Ordinary HTTP attach is refused; the model is not given a tool for this mutation. The response separates confirmation of the operator's persisted selection from authorized Journal reading. The effective selection of a session already associated with another capsule may remain different.
-
-Example: `/project-open my-project`
-
-With an open session, the selection is sent for the current `sessionID` with an expected revision and an idempotent request ID. History stays in the same session and the effective location changes only after durable confirmation. If the session is busy, the revision is stale or the capsule unavailable, the command preserves the text for retry and shows the error; it does not report success based on the submitted name. If placement is confirmed but the capsule becomes unavailable, or Journal fails after commit, the TUI reports the partial result without undoing the selection. On Home, the command prepares the next session's target and does not write the global selection; that deliberate write occurs when confirming Enter in the Navigator.
-
-### `/project-close`
-
-Closes the current effective selection. In an open session, it records an explicit durable selection (`global`) on the same `sessionID`, retaining history and HOME location; on Home, it only clears the next session's target. The command accepts no arguments and does not delete the operator's persisted global selection. Closing is not reversed by fallback to that selection.
-
-### `/project-create`
-
-Creates a new project and interactively configures the R&D brief in conversation with the agent.
-
-### `/projects-clone`
-
-Clones a repository and configures it as a Positronic R&D project.
-
-### `/project-delete`
-
-Permanently deletes a project directory and everything inside it. **This cannot be undone.** Use with care.
-
----
+- [`/projects-navigator`](slash-commands/projects-navigator.md)
+- [`/projects-list`](slash-commands/projects-list.md)
+- [`/project-open`](slash-commands/project-open.md)
+- [`/project-close`](slash-commands/project-close.md)
+- [`/project-create`](slash-commands/project-create.md)
+- [`/projects-clone`](slash-commands/projects-clone.md)
+- [`/project-delete`](slash-commands/project-delete.md)
 
 <a id="journal-e-memory"></a>
 ## Journal and Memory
 
-### `/journal-navigator`
-
-Opens the Journal navigator, with a list of notes and maintenance mode.
-
-Shortcut: `ctrl+shift+j` — the `/journal` alias also works
-
-### `/journal-add`
-
-Asks the agent to write a Journal note. You provide the text and it writes the note in the appropriate format.
-
-Example: `/journal-add decided to use Bun 1.4.2 because of the .txt resolution bug`
-
-### `/journal-read`
-
-Reads Journal notes.
-
-Accepts: `--target name/key/global`, `--text`, `--note`, `--cursor`, `--limit`
-
-Example: `/journal-read --limit 5`
-
-### `/memory-care`
-
-Reviews Journal and Memory maintenance conversationally.
-
-### `/memory-navigator`
-
-Opens the Memory navigator.
-
-Shortcut: `ctrl+shift+e`
-
----
+- [`/journal-navigator`](slash-commands/journal-navigator.md)
+- [`/journal-add`](slash-commands/journal-add.md)
+- [`/journal-read`](slash-commands/journal-read.md)
+- [`/memory-care`](slash-commands/memory-care.md)
+- [`/memory-navigator`](slash-commands/memory-navigator.md)
 
 <a id="objetivos-e-rotinas"></a>
 ## Goals and schedules
 
-### `/goal-workshop`
-
-Opens the Goal Workshop to create or edit the session goal. The workshop shows continuation opt-in and state; opening it does not trigger a review.
-
-Shortcut: `ctrl+shift+g`
-
-### `/goal`
-
-Creates or edits the active session goal through conversation.
-
-### `/schedule-workshop`
-
-Opens the schedule workshop.
-
-Shortcut: `ctrl+shift+s`
-
-### `/schedule-add`
-
-Creates a durable schedule: by cron, interval, or a single occurrence.
-
-Example: `/schedule-add review the metrics every day at 9`
-
-### `/schedule-list`
-
-Lists durable schedules and their next run times.
-
-Shortcut: `/schedule` (server alias)
-
-### `/schedule`
-
-A shorter alias for `/schedule-list`.
-
-### `/schedule-pause`
-
-Pauses a durable schedule.
-
----
+- [`/goal-workshop`](slash-commands/goal-workshop.md)
+- [`/goal`](slash-commands/goal.md)
+- [`/schedule-workshop`](slash-commands/schedule-workshop.md)
+- [`/schedule-add`](slash-commands/schedule-add.md)
+- [`/schedule-list`](slash-commands/schedule-list.md)
+- [`/schedule`](slash-commands/schedule.md)
+- [`/schedule-pause`](slash-commands/schedule-pause.md)
 
 <a id="operação-do-agente"></a>
 ## Agent operations
 
-### `/agent-harness`
-
-Opens Agent Harness: global agent identity and project context.
-
-Shortcut: `ctrl+shift+a`
-
-### `/agent-stats`
-
-Opens the read-only Agent Stats panel. The `1 Agent`, `2 MCP` and `3 Projects` tabs show agent memory consumption, visible MCP instances and the project inventory. No key sends a prompt or changes the session project. `Enter` measures only the selected project. `Space` pauses sampling on the Agent or MCP tab. `Esc` returns to the originating route. Kernel peak and sampled maximum are different numbers; a missing metric appears as `—`. Availability and metrics depend on the installed release.
-
-### `/heartbeat-monitor`
-
-Opens the heartbeat monitor.
-
-Shortcut: `ctrl+shift+h`
-
-### `/heartbeat`
-
-Manages the agent’s global heartbeat.
-
-### `/skills`
-
-Lists installed skills. This is the read-only counterpart to `/skill-workshop`, which opens the editing workshop.
-
-### `/skill-workshop`
-
-Opens the Skills Workshop to create, edit and review skills.
-
-Shortcut: `ctrl+shift+k`
-
-### `/skill-list`
-
-Lists installed global and local skills.
-
-### `/skill-show`
-
-Displays the `SKILL.md` of a global or local skill.
-
-### `/skill-create`
-
-Drafts a new skill for review. A convenience shortcut to the workshop.
-
-### `/skill-edit`
-
-Edits a local skill in place or prepares an update to a global skill.
-
-### `/skill-delete`
-
-Deletes a local skill or prepares the removal of a global skill.
-
----
+- [`/agent-harness`](slash-commands/agent-harness.md)
+- [`/agent-stats`](slash-commands/agent-stats.md)
+- [`/heartbeat-monitor`](slash-commands/heartbeat-monitor.md)
+- [`/heartbeat`](slash-commands/heartbeat.md)
+- [`/skills`](slash-commands/skills.md)
+- [`/skill-workshop`](slash-commands/skill-workshop.md)
+- [`/skill-list`](slash-commands/skill-list.md)
+- [`/skill-show`](slash-commands/skill-show.md)
+- [`/skill-create`](slash-commands/skill-create.md)
+- [`/skill-edit`](slash-commands/skill-edit.md)
+- [`/skill-delete`](slash-commands/skill-delete.md)
 
 <a id="servidores-mcp"></a>
 ## MCP servers
 
-MCP servers remain in Docker containers. Their management and availability depend on the Engine and the active instance configuration, including with the native target.
-
-### `/mcp-navigator`
-
-Opens the MCP server manager to install, remove, start and stop servers.
-
-Shortcut: `ctrl+shift+m`
-
-Use `/mcp-navigator` to open the Positronic manager; `/mcps` opens the separate MCP connection control.
-
-### `/mcps`
-
-Starts and stops MCP servers without leaving chat.
-
----
+- [`/mcp-navigator`](slash-commands/mcp-navigator.md)
+- [`/mcps`](slash-commands/mcps.md)
 
 <a id="sessão"></a>
 ## Session
 
-These commands appear only when a session is open.
-
-### `/share`
-
-Generates a public session link.
-
-### `/unshare`
-
-Revokes the public link.
-
-### `/rename`
-
-Changes the session title.
-
-### `/fork`
-
-Creates a new session from the current point.
-
-### `/timeline`
-
-Shows the session timeline.
-
-### `/compact`
-
-Summarizes the session to free context.
-
-Shortcut: `/summarize`
-
-### `/undo`
-
-Undoes the last message change.
-
-### `/redo`
-
-Redoes the undone change.
-
-### `/timestamps`
-
-Shows or hides message timestamps.
-
-### `/thinking`
-
-Shows or hides model reasoning.
-
-### `/copy`
-
-Copies the last message to the clipboard.
-
-### `/export`
-
-Exports the session.
-
----
+- [`/share`](slash-commands/share.md)
+- [`/unshare`](slash-commands/unshare.md)
+- [`/rename`](slash-commands/rename.md)
+- [`/fork`](slash-commands/fork.md)
+- [`/timeline`](slash-commands/timeline.md)
+- [`/compact`](slash-commands/compact.md)
+- [`/undo`](slash-commands/undo.md)
+- [`/redo`](slash-commands/redo.md)
+- [`/timestamps`](slash-commands/timestamps.md)
+- [`/thinking`](slash-commands/thinking.md)
+- [`/copy`](slash-commands/copy.md)
+- [`/export`](slash-commands/export.md)
 
 <a id="navegação-e-sessão-nova"></a>
 ## Navigation and new sessions
 
-### `/sessions`
-
-Lists sessions to switch between.
-
-### `/new`
-
-Starts a new session.
-
-### `/diff`
-
-Opens the diff viewer.
-
----
+- [`/sessions`](slash-commands/sessions.md)
+- [`/new`](slash-commands/new.md)
+- [`/diff`](slash-commands/diff.md)
 
 <a id="ambiente"></a>
 ## Environment
 
-### `/agents`
-
-Changes the agent.
-
-### `/models`
-
-Changes the model. Enter `/mo` as a shortcut.
-
-### `/variants`
-
-Changes the model variant when the model has variants.
-
-### `/connect`
-
-Connects a model provider.
-
-### `/status`
-
-Shows current status: model, project, session and servers.
-
-### `/debug`
-
-Shows debug information.
-
-### `/editor`
-
-Opens the editor.
-
-### `/move`
-
-Moves the session to another project directory.
-
-### `/init`
-
-Guides creation of a project `AGENTS.md`. The agent asks what the project does and writes the file with the agreed conventions.
-
-### `/review`
-
-Reviews code changes. Accepts `commit`, `branch` or `pr`; without an argument, reviews uncommitted changes.
-
----
+- [`/agents`](slash-commands/agents.md)
+- [`/models`](slash-commands/models.md)
+- [`/variants`](slash-commands/variants.md)
+- [`/connect`](slash-commands/connect.md)
+- [`/status`](slash-commands/status.md)
+- [`/debug`](slash-commands/debug.md)
+- [`/editor`](slash-commands/editor.md)
+- [`/move`](slash-commands/move.md)
+- [`/init`](slash-commands/init.md)
+- [`/review`](slash-commands/review.md)
 
 <a id="sistema"></a>
 ## System
 
-### `/themes`
+- [`/themes`](slash-commands/themes.md)
+- [`/help`](slash-commands/help.md)
+- [`/exit`](slash-commands/exit.md)
 
-Changes the theme.
+## Additional context-dependent commands and aliases
 
-### `/help`
+- [`/activity-panel`](slash-commands/activity-panel.md)
+- [`/workspaces`](slash-commands/workspaces.md)
+- [`/warp`](slash-commands/warp.md)
+- [`/org`](slash-commands/org.md)
+- [`/grouped-history`](slash-commands/grouped-history.md)
+- [`/journal`](slash-commands/journal.md)
+- [`/resume`](slash-commands/resume.md)
+- [`/continue`](slash-commands/continue.md)
+- [`/clear`](slash-commands/clear.md)
+- [`/mo`](slash-commands/mo.md)
+- [`/orgs`](slash-commands/orgs.md)
+- [`/switch-org`](slash-commands/switch-org.md)
+- [`/quit`](slash-commands/quit.md)
+- [`/q`](slash-commands/q.md)
+- [`/summarize`](slash-commands/summarize.md)
+- [`/toggle-timestamps`](slash-commands/toggle-timestamps.md)
+- [`/toggle-thinking`](slash-commands/toggle-thinking.md)
+- [`/grouped`](slash-commands/grouped.md)
+- [`/toggle-grouped`](slash-commands/toggle-grouped.md)
 
-Help.
-
-### `/exit`
-
-Exits the application. The `/q` shortcut also exits.
-
----
-
-<a id="notas"></a>
-## Notes
-
-- The TUI command list is organized by its own ordering; this guide groups commands by task.
-- **Some commands change meaning with context.** `/share` is available only with an open session; `/workspaces` appears only when `OPENCODE_EXPERIMENTAL_WORKSPACES` is enabled.
-- **MCP server prompts do not appear in the list.** They are for the agent to use, not for you to type. They remain available to ACP and the CLI.
-- **A name can exist in two places.** If the TUI and server have a command with the same name, the TUI command takes precedence. This applies to `/projects-navigator`, `/agent-harness` and `/schedule-workshop`.
+[Interface inventory](inventory.md) · [CLI](cli.md) · [API](api.md)

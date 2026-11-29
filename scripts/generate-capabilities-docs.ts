@@ -17,7 +17,7 @@ const check = Bun.argv.includes("--check")
 const sources = [
   {
     file: "packages/positronic-projects/src/registry.ts",
-    slug: "project",
+    slug: "projects/project",
     owner: "@positronic/projects",
     title: "Project registry capabilities",
     appendix:
@@ -25,7 +25,7 @@ const sources = [
   },
   {
     file: "packages/positronic-journal/src/service.ts",
-    slug: "journal",
+    slug: "memory/journal",
     owner: "@positronic/journal",
     title: "Project journal capabilities",
     // Preserve the existing Navigator guidance through generation.
@@ -37,13 +37,13 @@ const sources = [
   },
   {
     file: "packages/positronic-goal/src/service.ts",
-    slug: "goal",
+    slug: "automation/goal",
     owner: "@positronic/goal",
     title: "Session goal capabilities",
   },
   {
     file: "packages/positronic-schedule/src/service.ts",
-    slug: "schedule",
+    slug: "automation/schedule",
     owner: "@positronic/schedule",
     title: "Durable schedule capabilities",
   },
@@ -53,7 +53,7 @@ const sources = [
       "packages/opencode/src/positronic/journal/dream-journal.ts",
       "packages/opencode/src/positronic/journal/maintenance-runtime.ts",
     ],
-    slug: "heartbeat",
+    slug: "automation/heartbeat",
     owner: "@positronic/heartbeat",
     title: "Global heartbeat capabilities",
     namespace: "experimental.positronic.heartbeat",
@@ -62,24 +62,23 @@ const sources = [
   },
   {
     file: "packages/positronic-policy-hierarchy/src/service.ts",
-    slug: "policy",
+    slug: "runtime/policy/policy",
     owner: "@positronic/policy-hierarchy",
     title: "Scoped permission capabilities",
   },
   {
     file: "packages/positronic-mcp-docker/src/service.ts",
     companions: ["packages/opencode/src/positronic/runtime/access.ts"],
-    slug: "mcp-docker",
+    slug: "runtime/mcp/mcp-docker",
     owner: "@positronic/mcp-docker",
     title: "Positronic MCP capabilities",
     runtimeStatus:
       "The server composes MCP discovery and execution through the Session V2 registry. Managed MCP servers run in containers and do not receive the Engine socket. Readiness depends on the configured Engine, server, permissions and release; a successful fixture does not qualify an installed image. Skill source, packaged assets and installed copies are distinct; review changes and preserve a backup before upgrading installed skills.",
-    appendix:
-      "\n\n### Managed image maintenance (0028)\n\nThe `positronic mcp maintenance` CLI exposes capabilities, submit, status, cancel, authorize and remove through the private bridge. Host recipes pin project, paths, Dockerfile, platform, arguments and limits. Jobs capture snapshot, image ID and scan/SBOM hashes; retries use the same identity and never repeat a mutation after an uncertain restart. The manager preserves CAS and ownership for images, profiles, activation and rollback. Images derived from completed receipts may run only with the approved server host template. Grants are opt-in; the bridge does not offer generic shell/argv. General agent access to the Engine is governed by ADR 0055; native integration and bridge continuity require qualification under ADR 0057.\n\n### VCS publishing (0031)\n\nThe `positronic mcp vcs` CLI uses host policy independent of Docker recipes, with exact existing refs, fast-forward commits, CAS, isolated hooks without secrets and immutable durable receipts. Status observes the remote; retries and reconciliation do not repeat uncertain effects. SSH stays on the host. The implementation is opt-in and requires fast-forward publication. The API's presence does not establish deployment.\n\n`vcs_preflight` and `positronic mcp vcs preflight` inspect target commit and host requirements without running checks or probing the remote. `ready` does not guarantee publication. Reading requires a grant and permission per project/repository/ref; an older executor may not offer the operation. `runtime_policy_get` exposes `checksSummary` and selectable alternatives without changing policy. Durable failures preserve optional diagnostics and are recovered through the original request. Availability depends on the configured executor and grants.\n\n### Executor diagnostics and policy (0032)\n\nThe `runtime_policy_get`, `runtime_policy_update` and `runtime_policy_operation` tools and `positronic mcp policy` CLI share the host backend. Ed25519 authorization binds the server decision to scope and payload; the bridge token does not grant write access. Revision, backup, receipt and reload protect concurrency and recovery. The `runtime-policy-management` skill guides usage and preserves customizations. Stderr diagnostics publish only constant classifications; jobs display a safe recipe snapshot and VCS retains queryable dry-runs after restart.\n\n### Local build references (0033)\n\nA new build automatically names its output and publishes `imageName`, `imageId`, `configDigest`, `manifestDigest`, `manifestMediaType`, `localReference` and `imageResolution`. `imageId` is the Engine identity; in current containerd it may be the manifest. Only a `localReference` with `verified` resolution should feed another build. Raw metadata, labels and environment do not cross the bridge. Discovery advertises `imageReferences` for the new support; advertisement does not probe the Engine. Absence in an older executor means capability is unknown. Old receipts use `legacy`, existing scans use `not-applicable`.\n\nDeclare producer IDs in the registered project's `operations.image.localBases` (or static host recipe), use their literal `localReference` values in FROM/COPY, and query `runtime_capabilities(refresh: true)` before submission. The consumer receipt freezes bases and scan/SBOM/gate; bases belong to the same project and the producer gate must have enforced all required severities. The executor validates local references against its supported grammar. A missing or mismatched base yields `base-unavailable`, without inferring this from registry stderr. Do not copy imageId to manifestDigest or manually tag on the host.\n\n`image_remove`/CLI removes only its own eligible reference and returns `referenceRemoved` and `contentRemoved`, which may differ for content with other tags. The result is in `image_job.removal`. Uncertain state is observed through the same request without repeating the effect. Admitted/active dependencies and existing protections block removal; history does not create an eternal lease.\n\nStatic recipes manage `localBases` through the same signed policy tool/CLI at project scope, with revision and reset; global defaults reject job IDs. Project-owned fields do not accept duplicate overrides.\n",
+
   },
   {
     file: "packages/positronic-skill-workshop/src/service.ts",
-    slug: "workshop",
+    slug: "skills/workshop",
     owner: "@positronic/skill-workshop",
     title: "Skills Workshop capabilities",
   },
@@ -91,7 +90,7 @@ const sources = [
       "packages/opencode/src/positronic/memory/runtime.ts",
       "packages/opencode/src/positronic/memory/recall.ts",
     ],
-    slug: "memory",
+    slug: "memory/memory",
     owner: "opencode MemoryAccess",
     title: "Global Memory capabilities",
     runtimeStatus:
@@ -102,7 +101,7 @@ const sources = [
   {
     file: "packages/opencode/src/dream.ts",
     companions: ["packages/opencode/src/positronic/memory/dream-review.ts"],
-    slug: "dream",
+    slug: "memory/dream",
     owner: "opencode Dream System",
     title: "Dream System capabilities",
     runtimeStatus:
@@ -110,7 +109,7 @@ const sources = [
   },
   {
     file: "packages/positronic-global-agent/src/service.ts",
-    slug: "agent",
+    slug: "agent/agent",
     namespace: "experimental.positronic.agent",
     owner: "@positronic/global-agent",
     title: "Global Agent capabilities",
@@ -269,12 +268,23 @@ function renderIndex(documents: readonly { path: string; capabilities: readonly 
     "",
     "These contracts describe the checkout, not the state of an installed server. Check the running release, configuration and permissions before relying on an interface. See the [architecture overview](../../concepts/architecture.md) and [operator guides](../../README.md#operar-e-recuperar).",
     "",
+    "Browse [individual service contracts](contracts/README.md), including the separately generated skill contracts, and [agent tools](tools/README.md). The [surface inventory](../inventory.md) maps these to TUI, CLI and API entry points.",
+    "",
+    "## Domains",
+    "",
+    "- [Agent and execution](agent/README.md)",
+    "- [Projects and files](projects/README.md)",
+    "- [Journal, Memory and Dream](memory/README.md)",
+    "- [Goals, schedules and heartbeat](automation/README.md)",
+    "- [Skills](skills/README.md)",
+    "- [Runtime and host operations](runtime/README.md)",
+    "",
     "## Capabilities",
     "",
     "| Capability | Invoker | Document |",
     "|---|---|---|",
     ...documents.flatMap((document) => document.capabilities.map((capability) => {
-      const slug = document.path.split("/").at(-1)
+      const slug = relative(outputDirectory, document.path)
       return `| \`${capability.name}\` | ${capability.invoker} | [${slug}](./${slug}) |`
     })),
     "",
@@ -289,12 +299,13 @@ function renderIndex(documents: readonly { path: string; capabilities: readonly 
     "<a id=\"manutenção\"></a>",
     "## Maintenance",
     "",
-    "Files marked with a generated header are derived from source and should not be edited directly. The [heartbeat overview](heartbeat-overview.md) and [skills guide](skills.md) are maintained separately.",
+    "Files marked with a generated header are derived from source and should not be edited directly. The [heartbeat overview](automation/heartbeat-overview.md) and [skills guide](skills/skills.md) are maintained separately.",
     "",
     "- Generated contracts use TSDoc tags from the source files named in each document. Some pages include additional guidance from the generator.",
     "- `bun run docs:capabilities:check` is the CI guard: it compares generated and versioned content and fails on drift. Never silence it with `// allow-docs-drift`; drift indicates that regeneration or a missing tag needs attention.",
     "- When a capability contract changes, update its source annotations and regenerate the affected documentation.",
-    "- The two skill contract pages are generated separately with `bun run docs:capabilities:skills`; the main check does not validate them.",
+    "- The skill management contract uses a separate generator; the commands above generate and check it together with the other namespace and individual pages.",
+    "- The individual-page check detects drift and obsolete contract pages across the domain directories.",
     "",
     "",
   ].join("\n")

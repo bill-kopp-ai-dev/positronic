@@ -1,4 +1,6 @@
-# Download Stats
+# Historical OpenCode download statistics
+
+This inherited snapshot records downloads for upstream OpenCode. Positronic download metrics are unavailable here. The historical data below is preserved as recorded.
 
 | Date       | GitHub Downloads     | npm Downloads        | Total                 |
 | ---------- | -------------------- | -------------------- | --------------------- |

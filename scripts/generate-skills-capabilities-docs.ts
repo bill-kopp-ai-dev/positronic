@@ -15,14 +15,8 @@ const outputDirectory = join(repositoryRoot, "docs", "reference", "capabilities"
 
 const sources = [
   {
-    file: "packages/positronic-skill-workshop/src/service.ts",
-    slug: "skill-workshop",
-    owner: "@positronic/skill-workshop",
-    title: "Skill Workshop capabilities",
-  },
-  {
     file: "packages/positronic-skill-workshop/src/manage.ts",
-    slug: "skill-manage",
+    slug: "skills/skill-manage",
     owner: "@positronic/skill-workshop",
     title: "Skill Management capabilities",
   },
@@ -40,6 +34,17 @@ const documents = await Promise.all(
   }),
 )
 
+const stale = (await Promise.all(documents.map(async (document) => {
+  const current = await Bun.file(document.path).text().catch(() => undefined)
+  return current === document.content ? undefined : document.path
+}))).filter((path): path is string => path !== undefined)
+if (Bun.argv.includes("--check")) {
+  if (stale.length) {
+    console.error(`Skill capability documentation is stale:\n${stale.map((path) => `- ${relative(repositoryRoot, path)}`).join("\n")}`)
+    process.exit(1)
+  }
+  process.exit(0)
+}
 for (const document of documents) {
   await Bun.write(document.path, document.content)
   console.log(`wrote ${relative(repositoryRoot, document.path)}`)

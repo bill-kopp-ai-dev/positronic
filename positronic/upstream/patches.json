@@ -14052,7 +14052,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "78f6a10529451f00ed5c4f9e7f4ed27d4302ea3f3be1857fcfc998d8f4dccbcf",
+      "sha256": "95d8889511b5749ba06e727951e1f7e179dbf2b84f3807760c588d4f885bdf7f",
       "files": [
         {
           "path": "packages/app/test-browser/solid-runtime.test.ts",
@@ -14243,13 +14243,13 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "39d96f2783c3360f4d4689fccc8daffd47b609d4bc5be5b01bb570847fa6c3b7",
+          "sha256": "067bf72292b81cd7eb6e9d63e86d27409e2ec7d938094f8ceb278fd74d069af2",
           "mode": "100644"
         },
         {
           "path": "scripts/generate-skills-capabilities-docs.ts",
           "status": "A",
-          "sha256": "a00a89b933170c559afa6a22e7750fd83dad499db590d3f3969101421c0efb47",
+          "sha256": "aa2fd8be4d61c4e35b38679f5b556cea37fc3a669ab427efd0d911cbd43bedb8",
           "mode": "100644"
         },
         {
@@ -14289,7 +14289,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "upstream",
       "path": "patches/0044-build-support-upstream.patch",
-      "sha256": "759877d6a52a27f1db92d7cb5dc7c8009ffa85352c6f961b61e0aa71936f4b62",
+      "sha256": "19010e2e49357eae476720b8100b15aa782e3b017e5a1e30745e4c3b3f44eed3",
       "files": [
         {
           "path": ".gitignore",
@@ -14312,7 +14312,7 @@
         {
           "path": "package.json",
           "status": "M",
-          "sha256": "c3aa6f7960f0601038c9ee8596f2c5327585fd84146ade16a9315f03427cbed1",
+          "sha256": "28d1565ab1d46a29b337340b7e526da2ba592f886a93ecb28696e6f820537d7a",
           "mode": "100644"
         },
         {
@@ -14703,24 +14703,24 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "upstream",
       "path": "patches/0045-documentation-assets-upstream.patch",
-      "sha256": "253c59fc7209ec2c3cdab4f764ae0f605e2cc24462a6d05a2e07fc2f5a403c80",
+      "sha256": "7c57b11c1de6566e9bd49facf9dd1bec3fc27129450c6871708dfb6cf9f87603",
       "files": [
         {
           "path": "AGENTS.md",
           "status": "M",
-          "sha256": "692fa5305fa1189ae3021ae0e844821e6a0951efef052cec98a94a69f999fc15",
+          "sha256": "54b31ce3654b90ddde2328dc244a79adaa37a159874a589dd997e8208e5bcf08",
           "mode": "100644"
         },
         {
           "path": "CONTEXT.md",
           "status": "M",
-          "sha256": "6a18598b8b8eb9c5a73b9dbab8e0d964719ef20990fd2de26c3d7e6bf8f5807e",
+          "sha256": "3a7b8ce96c56de0952dec70b8d67d100c27fc6c62784bf23253c83419bf3db76",
           "mode": "100644"
         },
         {
           "path": "CONTRIBUTING.md",
           "status": "M",
-          "sha256": "11db45c556d62ee668b3dbd9dab8199b473f707d21a8c427bf62811fd464f1c5",
+          "sha256": "d123e949caa307d70c22dd9a1b9527f759a17c7e8c1c9c1d9c32eed04f977c09",
           "mode": "100644"
         },
         {
@@ -14738,7 +14738,7 @@
         {
           "path": "README.br.md",
           "status": "M",
-          "sha256": "908baa09058854ba39c0f7ade28ca275915506d454bb872d8c14007b7601059d",
+          "sha256": "ad50188dad3deda3f6c9e767a9931c0ef4379c037af1acb5ad53816bd08dc06f",
           "mode": "100644"
         },
         {
@@ -14762,7 +14762,7 @@
         {
           "path": "README.es.md",
           "status": "M",
-          "sha256": "473473274680d934f8de13263f8b28defbf8ac408082e746b15e231d784e61f9",
+          "sha256": "ba8bef8539cba90958ab1993e9ac0de55d6d25ae58b489c55cf781909ec6a93e",
           "mode": "100644"
         },
         {
@@ -14852,7 +14852,13 @@
         {
           "path": "SECURITY.md",
           "status": "M",
-          "sha256": "51eef0f6b258693df1cc6877fcac962caf462e9e52efc0b5b301722eed4b6b9f",
+          "sha256": "32f152d88a43ea6925114c0949fae63e6f0334f0ffa8401a6a0f279dd2c51ffc",
+          "mode": "100644"
+        },
+        {
+          "path": "STATS.md",
+          "status": "M",
+          "sha256": "0b31c9ce5fd59ec242359db7709da0e1d2643bfa57322b55177ae96d54e6184d",
           "mode": "100644"
         },
         {

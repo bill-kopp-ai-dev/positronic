@@ -7,115 +7,126 @@ Namespace files are generated from the `@capability`, `@invoker`, `@input`, `@ou
 
 These contracts describe the checkout, not the state of an installed server. Check the running release, configuration and permissions before relying on an interface. See the [architecture overview](../../concepts/architecture.md) and [operator guides](../../README.md#operar-e-recuperar).
 
+Browse [individual service contracts](contracts/README.md), including the separately generated skill contracts, and [agent tools](tools/README.md). The [surface inventory](../inventory.md) maps these to TUI, CLI and API entry points.
+
+## Domains
+
+- [Agent and execution](agent/README.md)
+- [Projects and files](projects/README.md)
+- [Journal, Memory and Dream](memory/README.md)
+- [Goals, schedules and heartbeat](automation/README.md)
+- [Skills](skills/README.md)
+- [Runtime and host operations](runtime/README.md)
+
 ## Capabilities
 
 | Capability | Invoker | Document |
 |---|---|---|
-| `experimental.positronic.project.list` | operator, agent | [project.md](./project.md) |
-| `experimental.positronic.project.list.orphans` | operator, agent | [project.md](./project.md) |
-| `experimental.positronic.project.info` | operator, agent | [project.md](./project.md) |
-| `experimental.positronic.project.create` | operator | [project.md](./project.md) |
-| `experimental.positronic.project.clone` | operator | [project.md](./project.md) |
-| `experimental.positronic.project.clone.analyze` | agent | [project.md](./project.md) |
-| `experimental.positronic.project.open` | operator | [project.md](./project.md) |
-| `experimental.positronic.project.close` | operator | [project.md](./project.md) |
-| `experimental.positronic.project.delete` | operator | [project.md](./project.md) |
-| `experimental.positronic.project.tree` | operator, agent | [project.md](./project.md) |
-| `experimental.positronic.project.file.read` | operator, agent | [project.md](./project.md) |
-| `experimental.positronic.project.file.write` | operator, agent | [project.md](./project.md) |
-| `experimental.positronic.project.journal.note.read` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.history` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.list` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.search` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.append` | agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.update` | agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.delete` | operator | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.index` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.storage.stats` | operator with target maintenance and global administrative grants | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.request` | operator, agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.operation` | operator, agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.reconcile` | operator | [journal.md](./journal.md) |
-| `experimental.positronic.goal.create` | operator | [goal.md](./goal.md) |
-| `experimental.positronic.goal.read` | agent, system | [goal.md](./goal.md) |
-| `experimental.positronic.goal.edit` | operator | [goal.md](./goal.md) |
-| `experimental.positronic.goal.pause` | operator | [goal.md](./goal.md) |
-| `experimental.positronic.goal.resume` | operator | [goal.md](./goal.md) |
-| `experimental.positronic.goal.clear` | operator | [goal.md](./goal.md) |
-| `experimental.positronic.goal.complete` | agent | [goal.md](./goal.md) |
-| `experimental.positronic.goal.block` | agent | [goal.md](./goal.md) |
-| `experimental.positronic.schedule.create` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.get` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.audit` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.update-prompt` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.authorization` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.approve-shell` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.update-shell` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.list` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.pause` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.resume` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.delete` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.due` | scheduler | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.claim-due` | scheduler | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.cancel-v2-run` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.complete-run` | scheduler | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.retry-run` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.history` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.schedule.run-count` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.heartbeat.set` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.get` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.pause` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.resume` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.clear` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.history` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.journalizeDream.dispatch` | runtime | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.journalizeDream.configure` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.journalizeDream.status` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.maintenance.configure` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.maintenance.dispatch` | runtime | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.maintenance.status` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.maintenance.disk` | operator with global journal_maintenance allow | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.policy.authorize` | permission dispatcher | [policy.md](./policy.md) |
-| `experimental.positronic.policy.session.set-rules` | operator, runtime | [policy.md](./policy.md) |
-| `experimental.positronic.policy.session.clear-rules` | runtime | [policy.md](./policy.md) |
-| `experimental.positronic.policy.document` | operator, runtime | [policy.md](./policy.md) |
-| `experimental.positronic.mcp.vcs.publish` | agent, operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.server.manage` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.index.list` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.index.show` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.index.verify` | operator, runtime | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.index.snapshot` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.index.lock` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.runtime.discover` | agent, runtime | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.runtime.tools` | agent | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.skill.workshop.propose` | agent-only | [workshop.md](./workshop.md) |
-| `experimental.positronic.skill.workshop.list` | operator-only | [workshop.md](./workshop.md) |
-| `experimental.positronic.skill.workshop.inspect` | operator-only | [workshop.md](./workshop.md) |
-| `experimental.positronic.skill.workshop.approve` | operator-only | [workshop.md](./workshop.md) |
-| `experimental.positronic.skill.workshop.reject` | operator-only | [workshop.md](./workshop.md) |
-| `experimental.positronic.project.journal.source.commit` | runtime | [memory.md](./memory.md) |
-| `experimental.positronic.project.journal.source.retract` | runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.query` | agent, operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.match` | agent, operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.get` | agent, operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.delete` | operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.restore` | operator | [memory.md](./memory.md) |
-| `experimental.positronic.memory.suppressions` | operator | [memory.md](./memory.md) |
-| `experimental.positronic.memory.traverse` | agent, operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.explorer` | operator, agent | [memory.md](./memory.md) |
-| `experimental.positronic.memory.recall` | runtime | [memory.md](./memory.md) |
-| `experimental.positronic.dream.init` | runtime | [dream.md](./dream.md) |
-| `experimental.positronic.dream.run` | operator | [dream.md](./dream.md) |
-| `experimental.positronic.dream.submit` | operator | [dream.md](./dream.md) |
-| `experimental.positronic.memory.navigator.status` | operator, agent | [dream.md](./dream.md) |
-| `experimental.positronic.dream.status` | operator, agent | [dream.md](./dream.md) |
-| `experimental.positronic.dream.settings` | operator | [dream.md](./dream.md) |
-| `experimental.positronic.dream.run.get` | operator | [dream.md](./dream.md) |
-| `experimental.positronic.dream.runs` | operator | [dream.md](./dream.md) |
-| `experimental.positronic.agent.identity.read` | system, operator | [agent.md](./agent.md) |
-| `experimental.positronic.agent.identity.edit` | operator-only | [agent.md](./agent.md) |
-| `experimental.positronic.agent.harness.read` | system, operator | [agent.md](./agent.md) |
-| `experimental.positronic.agent.harness.edit` | operator-only | [agent.md](./agent.md) |
+| `experimental.positronic.project.list` | operator, agent | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.list.orphans` | operator, agent | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.info` | operator, agent | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.create` | operator | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.clone` | operator | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.clone.analyze` | agent | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.open` | operator | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.close` | operator | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.delete` | operator | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.tree` | operator, agent | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.file.read` | operator, agent | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.file.write` | operator, agent | [projects/project.md](./projects/project.md) |
+| `experimental.positronic.project.journal.note.read` | operator, agent | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.history` | operator, agent | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.list` | operator, agent | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.search` | operator, agent | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.append` | agent, runtime with journalize-dream delegation | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.update` | agent | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.delete` | operator | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.index` | operator, agent | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.storage.stats` | operator with target maintenance and global administrative grants | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.request` | operator, agent, runtime with journalize-dream delegation | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.note.operation` | operator, agent, runtime with journalize-dream delegation | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.project.journal.reconcile` | operator | [memory/journal.md](./memory/journal.md) |
+| `experimental.positronic.goal.create` | operator | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.goal.read` | agent, system | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.goal.edit` | operator | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.goal.pause` | operator | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.goal.resume` | operator | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.goal.clear` | operator | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.goal.complete` | agent | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.goal.block` | agent | [automation/goal.md](./automation/goal.md) |
+| `experimental.positronic.schedule.create` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.get` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.audit` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.update-prompt` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.authorization` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.approve-shell` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.update-shell` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.list` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.pause` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.resume` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.delete` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.due` | scheduler | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.claim-due` | scheduler | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.cancel-v2-run` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.complete-run` | scheduler | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.retry-run` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.history` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.schedule.run-count` | operator | [automation/schedule.md](./automation/schedule.md) |
+| `experimental.positronic.heartbeat.set` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.get` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.pause` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.resume` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.clear` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.history` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.journalizeDream.dispatch` | runtime | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.journalizeDream.configure` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.journalizeDream.status` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.maintenance.configure` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.maintenance.dispatch` | runtime | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.maintenance.status` | operator | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.heartbeat.maintenance.disk` | operator with global journal_maintenance allow | [automation/heartbeat.md](./automation/heartbeat.md) |
+| `experimental.positronic.policy.authorize` | permission dispatcher | [runtime/policy/policy.md](./runtime/policy/policy.md) |
+| `experimental.positronic.policy.session.set-rules` | operator, runtime | [runtime/policy/policy.md](./runtime/policy/policy.md) |
+| `experimental.positronic.policy.session.clear-rules` | runtime | [runtime/policy/policy.md](./runtime/policy/policy.md) |
+| `experimental.positronic.policy.document` | operator, runtime | [runtime/policy/policy.md](./runtime/policy/policy.md) |
+| `experimental.positronic.mcp.vcs.publish` | agent, operator | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.server.manage` | operator | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.index.list` | operator | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.index.show` | operator | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.index.verify` | operator, runtime | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.index.snapshot` | operator | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.index.lock` | operator | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.runtime.discover` | agent, runtime | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.mcp.runtime.tools` | agent | [runtime/mcp/mcp-docker.md](./runtime/mcp/mcp-docker.md) |
+| `experimental.positronic.skill.workshop.propose` | agent-only | [skills/workshop.md](./skills/workshop.md) |
+| `experimental.positronic.skill.workshop.list` | operator-only | [skills/workshop.md](./skills/workshop.md) |
+| `experimental.positronic.skill.workshop.inspect` | operator-only | [skills/workshop.md](./skills/workshop.md) |
+| `experimental.positronic.skill.workshop.approve` | operator-only | [skills/workshop.md](./skills/workshop.md) |
+| `experimental.positronic.skill.workshop.reject` | operator-only | [skills/workshop.md](./skills/workshop.md) |
+| `experimental.positronic.project.journal.source.commit` | runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.project.journal.source.retract` | runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.query` | agent, operator, runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.match` | agent, operator, runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.get` | agent, operator, runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.delete` | operator, runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.restore` | operator | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.suppressions` | operator | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.traverse` | agent, operator, runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.explorer` | operator, agent | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.memory.recall` | runtime | [memory/memory.md](./memory/memory.md) |
+| `experimental.positronic.dream.init` | runtime | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.dream.run` | operator | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.dream.submit` | operator | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.memory.navigator.status` | operator, agent | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.dream.status` | operator, agent | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.dream.settings` | operator | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.dream.run.get` | operator | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.dream.runs` | operator | [memory/dream.md](./memory/dream.md) |
+| `experimental.positronic.agent.identity.read` | system, operator | [agent/agent.md](./agent/agent.md) |
+| `experimental.positronic.agent.identity.edit` | operator-only | [agent/agent.md](./agent/agent.md) |
+| `experimental.positronic.agent.harness.read` | system, operator | [agent/agent.md](./agent/agent.md) |
+| `experimental.positronic.agent.harness.edit` | operator-only | [agent/agent.md](./agent/agent.md) |
 
 <a id="regeneração"></a>
 ## Regeneration
@@ -128,10 +139,11 @@ bun run docs:capabilities:check
 <a id="manutenção"></a>
 ## Maintenance
 
-Files marked with a generated header are derived from source and should not be edited directly. The [heartbeat overview](heartbeat-overview.md) and [skills guide](skills.md) are maintained separately.
+Files marked with a generated header are derived from source and should not be edited directly. The [heartbeat overview](automation/heartbeat-overview.md) and [skills guide](skills/skills.md) are maintained separately.
 
 - Generated contracts use TSDoc tags from the source files named in each document. Some pages include additional guidance from the generator.
 - `bun run docs:capabilities:check` is the CI guard: it compares generated and versioned content and fails on drift. Never silence it with `// allow-docs-drift`; drift indicates that regeneration or a missing tag needs attention.
 - When a capability contract changes, update its source annotations and regenerate the affected documentation.
-- The two skill contract pages are generated separately with `bun run docs:capabilities:skills`; the main check does not validate them.
+- The skill management contract uses a separate generator; the commands above generate and check it together with the other namespace and individual pages.
+- The individual-page check detects drift and obsolete contract pages across the domain directories.
 

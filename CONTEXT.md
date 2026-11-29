@@ -10,6 +10,8 @@ This glossary describes the Session V2 and context vocabulary used by the incorp
 | Package names | Names such as `opencode` and `@opencode-ai/*` identify workspaces and compatibility contracts; package versions do not identify the installed product release. |
 | Binary and server | `opencode serve` names the server authority; the installed `positronic` launcher selects the deployment and TUI. Preserve existing CLI and state contracts. |
 
+The public release target and its OpenCode provenance are documented in the [0.1.1 release notes](docs/reference/realease/0.1.1.md). See the [interface inventory](docs/reference/inventory.md) for the distinction between runtime contracts and operator entry points.
+
 Sessions preserve durable conversational history while assembling the runtime context an agent needs to act correctly in its current environment.
 
 ## Language

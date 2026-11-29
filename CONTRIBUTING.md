@@ -34,6 +34,8 @@ bun run docs:capabilities:check
 bun run typecheck
 ```
 
+Mantenha a documentação pública em inglês em [docs/](docs/README.md) e os registros técnicos em [positronic/docs/](positronic/docs/README.md). A referência pública reúne [interfaces e capabilities por domínio](docs/reference/inventory.md) e [notas de release](docs/reference/realease/README.md).
+
 Para documentação de capabilities altere a fonte e execute `bun run docs:capabilities`, seguido de `bun run docs:capabilities:check`. Alterações em fontes incorporadas exigem a ADR da família aplicável, regeneração do catálogo e verificação conforme [ADR 0044](positronic/docs/decisions/0044-build-support.md) e [ADR 0045](positronic/docs/decisions/0045-documentation-assets.md). Para movimentos, exclusões ou mudanças que afetem a reconstrução, ensaie replay em diretório vazio. Veja os comandos e regras específicos em [positronic/AGENTS.md](positronic/AGENTS.md#incorporação-seletiva-do-opencode).
 
 ## OpenCode e histórico

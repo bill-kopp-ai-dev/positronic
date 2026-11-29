@@ -1,8 +1,8 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..7c946281ad02df107c77888a5afb6d7c7a115711 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..78cab4fefbd881ba5be2ff71536cc26417b67da0 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
-@@ -1,8 +1,248 @@
+@@ -1,8 +1,254 @@
 +# Positronic monorepo
 +
 +Positronic and the related PBLabs projects belong to Positronic Bean Labs
@@ -53,6 +53,12 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..7c946281ad02df107c77888a5afb6d7c
 +an ADR in the appropriate family. Preserve one Effect identity and lock domain.
 +`opencode serve` remains the authority; never migrate operator HOME implicitly.
 +Run package tests from package directories.
++
++Keep public documentation in English under [docs/](docs/README.md), with
++[reference navigation](docs/reference/inventory.md) and
++[release notes](docs/reference/realease/README.md). Keep development evidence
++under `positronic/docs/`. Run `bun run docs:capabilities:check` when changing
++generated capability references.
 +
  - To regenerate the legacy JavaScript SDK, run `./packages/sdk/js/script/build.ts`.
  - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client`. Do not edit `src/generated` or `src/generated-effect` directly.
@@ -253,7 +259,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..7c946281ad02df107c77888a5afb6d7c
  
  ## Branch Names
  
-@@ -150,6 +390,11 @@ const table = sqliteTable("session", {
+@@ -150,6 +396,11 @@ const table = sqliteTable("session", {
  
  ## V2 Session Core
  
@@ -266,10 +272,10 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..7c946281ad02df107c77888a5afb6d7c
  - Reusing a Session ID adopts the existing Session. Reusing a prompt message ID reconciles an exact retry only when Session, prompt, and delivery mode match; conflicting reuse fails. Historical projected prompts lazily synthesize promoted inbox records during exact retry.
  - Keep `SessionExecution` process-global and Session-ID based. Its local implementation owns the process-local Session coordinator and discovers placement through `SessionStore` plus `LocationServiceMap.get(session.location)` only when a drain starts; no layer should take a Session ID. V2 interruption targets the active process-local ownership chain for that Session; idle or missing interruption is a no-op.
 diff --git c/CONTEXT.md i/CONTEXT.md
-index 5e5955d344a151afcaa43361e45cf76fd370fc52..30c262f9e137abdd407737388020f12d2789d8d2 100644
+index 5e5955d344a151afcaa43361e45cf76fd370fc52..f285173c1f5303534332bd472cb220b8e7324ae4 100644
 --- c/CONTEXT.md
 +++ i/CONTEXT.md
-@@ -1,6 +1,16 @@
+@@ -1,6 +1,18 @@
 -# OpenCode Session Runtime
 +# Positronic / OpenCode Session Runtime
  
@@ -284,15 +290,17 @@ index 5e5955d344a151afcaa43361e45cf76fd370fc52..30c262f9e137abdd407737388020f12d
 +| Package names | Names such as `opencode` and `@opencode-ai/*` identify workspaces and compatibility contracts; package versions do not identify the installed product release. |
 +| Binary and server | `opencode serve` names the server authority; the installed `positronic` launcher selects the deployment and TUI. Preserve existing CLI and state contracts. |
 +
++The public release target and its OpenCode provenance are documented in the [0.1.1 release notes](docs/reference/realease/0.1.1.md). See the [interface inventory](docs/reference/inventory.md) for the distinction between runtime contracts and operator entry points.
++
 +Sessions preserve durable conversational history while assembling the runtime context an agent needs to act correctly in its current environment.
  
  ## Language
  
 diff --git c/CONTRIBUTING.md i/CONTRIBUTING.md
-index a9c545efb896596b6fe2d586b7407942246aeda7..7710dd2d13c75fa762f85e15359340878768c55c 100644
+index a9c545efb896596b6fe2d586b7407942246aeda7..d7a558fc92ec8ed2cc2edf6db8b0fc948802bb88 100644
 --- c/CONTRIBUTING.md
 +++ i/CONTRIBUTING.md
-@@ -1,272 +1,43 @@
+@@ -1,272 +1,45 @@
 -# Contributing to OpenCode
 +# Desenvolvimento do Positronic
  
@@ -380,15 +388,15 @@ index a9c545efb896596b6fe2d586b7407942246aeda7..7710dd2d13c75fa762f85e1535934087
  ```
  
 -Then run it with:
-+Para documentação de capabilities altere a fonte e execute `bun run docs:capabilities`, seguido de `bun run docs:capabilities:check`. Alterações em fontes incorporadas exigem a ADR da família aplicável, regeneração do catálogo e verificação conforme [ADR 0044](positronic/docs/decisions/0044-build-support.md) e [ADR 0045](positronic/docs/decisions/0045-documentation-assets.md). Para movimentos, exclusões ou mudanças que afetem a reconstrução, ensaie replay em diretório vazio. Veja os comandos e regras específicos em [positronic/AGENTS.md](positronic/AGENTS.md#incorporação-seletiva-do-opencode).
++Mantenha a documentação pública em inglês em [docs/](docs/README.md) e os registros técnicos em [positronic/docs/](positronic/docs/README.md). A referência pública reúne [interfaces e capabilities por domínio](docs/reference/inventory.md) e [notas de release](docs/reference/realease/README.md).
  
 -```bash
 -./packages/opencode/dist/opencode-<platform>/bin/opencode
 -```
-+## OpenCode e histórico
++Para documentação de capabilities altere a fonte e execute `bun run docs:capabilities`, seguido de `bun run docs:capabilities:check`. Alterações em fontes incorporadas exigem a ADR da família aplicável, regeneração do catálogo e verificação conforme [ADR 0044](positronic/docs/decisions/0044-build-support.md) e [ADR 0045](positronic/docs/decisions/0045-documentation-assets.md). Para movimentos, exclusões ou mudanças que afetem a reconstrução, ensaie replay em diretório vazio. Veja os comandos e regras específicos em [positronic/AGENTS.md](positronic/AGENTS.md#incorporação-seletiva-do-opencode).
  
 -Replace `<platform>` with your platform (e.g., `darwin-arm64`, `linux-x64`).
-+A [ADR 0001](positronic/docs/decisions/0001-fork-strategy.md) rege a avaliação de mudanças upstream por SHA. Use `positronic/scripts/positronic-fork.py` para patches auditados e ensaios isolados; valide os consumidores afetados e registre a origem e as adaptações. Uma troca integral da base é uma migração de escopo próprio.
++## OpenCode e histórico
  
 -- Core pieces:
 -  - `packages/opencode`: OpenCode core business logic & server.
@@ -396,7 +404,8 @@ index a9c545efb896596b6fe2d586b7407942246aeda7..7710dd2d13c75fa762f85e1535934087
 -  - `packages/app`: The shared web UI components, written in SolidJS
 -  - `packages/desktop`: The native desktop app, built with Electron (wraps `packages/app`)
 -  - `packages/plugin`: Source for `@opencode-ai/plugin`
--
++A [ADR 0001](positronic/docs/decisions/0001-fork-strategy.md) rege a avaliação de mudanças upstream por SHA. Use `positronic/scripts/positronic-fork.py` para patches auditados e ensaios isolados; valide os consumidores afetados e registre a origem e as adaptações. Uma troca integral da base é uma migração de escopo próprio.
+ 
 -### Understanding bun dev vs opencode
 -
 -During development, `bun dev` is the local equivalent of the built `opencode` command. Both run the same CLI interface:
@@ -863,30 +872,34 @@ index ce00a416eee55df62c69c7160ddc4639cece631e..00000000000000000000000000000000
 -
 -**আমাদের কমিউনিটিতে যুক্ত হোন** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
 diff --git c/README.br.md i/README.br.md
-index 976738cfaed22e61786ac81357cb2528ac27bca9..5ed186adf6556c897e3752d805f77d80aae14bbd 100644
+index 976738cfaed22e61786ac81357cb2528ac27bca9..2959f19b0b97642684913f927cc53a45824b7b71 100644
 --- c/README.br.md
 +++ i/README.br.md
-@@ -1,3 +1,9 @@
-+> [!NOTE]
-+> Este documento é uma tradução herdada do **OpenCode**. Os links, downloads
-+> e comandos abaixo referem-se ao OpenCode, inclusive sua instalação, e não
-+> instalam o Positronic. Para este projeto, consulte o [README do Positronic](README.md).
-+> A triagem e as decisões de manutenção pendentes estão no [Plano 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
-+
- <p align="center">
-   <a href="https://opencode.ai">
-     <picture>
-@@ -15,28 +21,9 @@
- </p>
+@@ -1,129 +1,12 @@
+-<p align="center">
+-  <a href="https://opencode.ai">
+-    <picture>
+-      <source srcset="packages/console/app/src/asset/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
+-      <source srcset="packages/console/app/src/asset/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
+-      <img src="packages/console/app/src/asset/logo-ornate-light.svg" alt="Logo do OpenCode">
+-    </picture>
+-  </a>
+-</p>
+-<p align="center">O agente de programação com IA de código aberto.</p>
+-<p align="center">
+-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
+-  <a href="https://www.npmjs.com/package/opencode-ai"><img alt="npm" src="https://img.shields.io/npm/v/opencode-ai?style=flat-square" /></a>
+-  <a href="https://github.com/anomalyco/opencode/actions/workflows/publish.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/publish.yml?style=flat-square&branch=dev" /></a>
+-</p>
++# Positronic
  
- <p align="center">
+-<p align="center">
 -  <a href="README.md">English</a> |
 -  <a href="README.zh.md">简体中文</a> |
 -  <a href="README.zht.md">繁體中文</a> |
 -  <a href="README.ko.md">한국어</a> |
 -  <a href="README.de.md">Deutsch</a> |
-+  <a href="https://github.com/anomalyco/opencode#readme">English (OpenCode)</a> |
-   <a href="README.es.md">Español</a> |
+-  <a href="README.es.md">Español</a> |
 -  <a href="README.fr.md">Français</a> |
 -  <a href="README.it.md">Italiano</a> |
 -  <a href="README.da.md">Dansk</a> |
@@ -903,19 +916,103 @@ index 976738cfaed22e61786ac81357cb2528ac27bca9..5ed186adf6556c897e3752d805f77d80
 -  <a href="README.bn.md">বাংলা</a> |
 -  <a href="README.gr.md">Ελληνικά</a> |
 -  <a href="README.vi.md">Tiếng Việt</a>
-+  <a href="README.br.md">Português (Brasil)</a>
- </p>
+-</p>
++Positronic é um agente persistente para Linux, baseado no OpenCode. Ele trabalha com vários projetos e oferece diário, memória global, skills, objetivos de sessão, agendamentos e heartbeat. A interface de terminal se conecta ao servidor configurado.
  
- [![OpenCode Terminal UI](packages/web/src/assets/lander/screenshot.png)](https://opencode.ai)
-@@ -118,7 +105,7 @@ Para mais informações sobre como configurar o OpenCode, [**veja nossa document
+-[![OpenCode Terminal UI](packages/web/src/assets/lander/screenshot.png)](https://opencode.ai)
++A instalação nativa documentada atende Linux x86-64. Servidores MCP gerenciados usam Docker. A disponibilidade dos recursos depende da versão instalada, da configuração e das permissões.
  
- ### Contribuir
+----
++A versão **0.1.1** é o primeiro lançamento público previsto. A documentação de referência é mantida em inglês.
  
+-### Instalação
+-
+-```bash
+-# YOLO
+-curl -fsSL https://opencode.ai/install | bash
+-
+-# Gerenciadores de pacotes
+-npm i -g opencode-ai@latest        # ou bun/pnpm/yarn
+-scoop install opencode             # Windows
+-choco install opencode             # Windows
+-brew install anomalyco/tap/opencode # macOS e Linux (recomendado, sempre atualizado)
+-brew install opencode              # macOS e Linux (fórmula oficial do brew, atualiza menos)
+-sudo pacman -S opencode            # Arch Linux (Stable)
+-paru -S opencode-bin               # Arch Linux (Latest from AUR)
+-mise use -g opencode               # qualquer sistema
+-nix run nixpkgs#opencode           # ou github:anomalyco/opencode para a branch dev mais recente
+-```
+-
+-> [!TIP]
+-> Remova versões anteriores a 0.1.x antes de instalar.
+-
+-### App desktop (BETA)
+-
+-O OpenCode também está disponível como aplicativo desktop. Baixe diretamente pela [página de releases](https://github.com/anomalyco/opencode/releases) ou em [opencode.ai/download](https://opencode.ai/download).
+-
+-| Plataforma            | Download                           |
+-| --------------------- | ---------------------------------- |
+-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
+-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
+-| Windows               | `opencode-desktop-windows-x64.exe` |
+-| Linux                 | `.deb`, `.rpm` ou AppImage         |
+-
+-```bash
+-# macOS (Homebrew)
+-brew install --cask opencode-desktop
+-# Windows (Scoop)
+-scoop bucket add extras; scoop install extras/opencode-desktop
+-```
+-
+-#### Diretório de instalação
+-
+-O script de instalação respeita a seguinte ordem de prioridade para o caminho de instalação:
+-
+-1. `$OPENCODE_INSTALL_DIR` - Diretório de instalação personalizado
+-2. `$XDG_BIN_DIR` - Caminho compatível com a especificação XDG Base Directory
+-3. `$HOME/bin` - Diretório binário padrão do usuário (se existir ou puder ser criado)
+-4. `$HOME/.opencode/bin` - Fallback padrão
+-
+-```bash
+-# Exemplos
+-OPENCODE_INSTALL_DIR=/usr/local/bin curl -fsSL https://opencode.ai/install | bash
+-XDG_BIN_DIR=$HOME/.local/bin curl -fsSL https://opencode.ai/install | bash
+-```
+-
+-### Agents
+-
+-O OpenCode inclui dois agents integrados, que você pode alternar com a tecla `Tab`.
+-
+-- **build** - Padrão, agent com acesso total para trabalho de desenvolvimento
+-- **plan** - Agent somente leitura para análise e exploração de código
+-  - Nega edições de arquivos por padrão
+-  - Pede permissão antes de executar comandos bash
+-  - Ideal para explorar codebases desconhecidas ou planejar mudanças
+-
+-Também há um subagent **general** para buscas complexas e tarefas em várias etapas.
+-Ele é usado internamente e pode ser invocado com `@general` nas mensagens.
+-
+-Saiba mais sobre [agents](https://opencode.ai/docs/agents).
+-
+-### Documentação
+-
+-Para mais informações sobre como configurar o OpenCode, [**veja nossa documentação**](https://opencode.ai/docs).
+-
+-### Contribuir
+-
 -Se você tem interesse em contribuir com o OpenCode, leia os [contributing docs](./CONTRIBUTING.md) antes de enviar um pull request.
-+Se você tem interesse em contribuir com o OpenCode, consulte as [orientações do projeto upstream](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md).
- 
- ### Construindo com OpenCode
- 
+-
+-### Construindo com OpenCode
+-
+-Se você estiver trabalhando em um projeto relacionado ao OpenCode e estiver usando "opencode" como parte do nome (por exemplo, "opencode-dashboard" ou "opencode-mobile"), adicione uma nota no README para deixar claro que não foi construído pela equipe do OpenCode e não é afiliado a nós de nenhuma forma.
+-
+----
+-
+-**Junte-se à nossa comunidade** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
++- [README principal](README.md)
++- [Documentação pública](docs/README.md)
++- [Instalação](docs/getting-started/installation.md)
++- [Notas da versão 0.1.1](docs/reference/realease/0.1.1.md)
 diff --git c/README.bs.md i/README.bs.md
 deleted file mode 100644
 index 0adf8ebfa0d4a04cd71e72f334a74224c2bcb281..0000000000000000000000000000000000000000
@@ -1322,27 +1419,34 @@ index 958386ccf367dd4015228c407c5acfce3f425611..00000000000000000000000000000000
 -
 -**Tritt unserer Community bei** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
 diff --git c/README.es.md i/README.es.md
-index 39540bc5a5bb70fab7b1aab0b0c1b65e8fef250e..49f15b2df4a991a698bcdbbed3861effe27f717d 100644
+index 39540bc5a5bb70fab7b1aab0b0c1b65e8fef250e..9da70dcf3b487d58bac326f5c3e051418df4505b 100644
 --- c/README.es.md
 +++ i/README.es.md
-@@ -1,3 +1,6 @@
-+> [!NOTE]
-+> This is inherited **OpenCode** documentation. Its links, downloads and installation commands describe OpenCode, not Positronic. For this product, see the [Positronic README](README.md). The status of translations is tracked in [Plan 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
-+
- <p align="center">
-   <a href="https://opencode.ai">
-     <picture>
-@@ -15,28 +18,9 @@
- </p>
+@@ -1,129 +1,12 @@
+-<p align="center">
+-  <a href="https://opencode.ai">
+-    <picture>
+-      <source srcset="packages/console/app/src/asset/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
+-      <source srcset="packages/console/app/src/asset/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
+-      <img src="packages/console/app/src/asset/logo-ornate-light.svg" alt="OpenCode logo">
+-    </picture>
+-  </a>
+-</p>
+-<p align="center">El agente de programación con IA de código abierto.</p>
+-<p align="center">
+-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
+-  <a href="https://www.npmjs.com/package/opencode-ai"><img alt="npm" src="https://img.shields.io/npm/v/opencode-ai?style=flat-square" /></a>
+-  <a href="https://github.com/anomalyco/opencode/actions/workflows/publish.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/publish.yml?style=flat-square&branch=dev" /></a>
+-</p>
++# Positronic
  
- <p align="center">
+-<p align="center">
 -  <a href="README.md">English</a> |
 -  <a href="README.zh.md">简体中文</a> |
 -  <a href="README.zht.md">繁體中文</a> |
 -  <a href="README.ko.md">한국어</a> |
 -  <a href="README.de.md">Deutsch</a> |
-+  <a href="https://github.com/anomalyco/opencode#readme">English</a> |
-   <a href="README.es.md">Español</a> |
+-  <a href="README.es.md">Español</a> |
 -  <a href="README.fr.md">Français</a> |
 -  <a href="README.it.md">Italiano</a> |
 -  <a href="README.da.md">Dansk</a> |
@@ -1359,19 +1463,103 @@ index 39540bc5a5bb70fab7b1aab0b0c1b65e8fef250e..49f15b2df4a991a698bcdbbed3861eff
 -  <a href="README.bn.md">বাংলা</a> |
 -  <a href="README.gr.md">Ελληνικά</a> |
 -  <a href="README.vi.md">Tiếng Việt</a>
-+  <a href="README.br.md">Português (Brasil)</a>
- </p>
+-</p>
++Positronic es un agente persistente para Linux basado en OpenCode. Trabaja con varios proyectos y ofrece diario, memoria global, skills, objetivos de sesión, tareas programadas y heartbeat. La interfaz de terminal se conecta al servidor configurado.
  
- [![OpenCode Terminal UI](packages/web/src/assets/lander/screenshot.png)](https://opencode.ai)
-@@ -118,7 +102,7 @@ Para más información sobre cómo configurar OpenCode, [**ve a nuestra document
+-[![OpenCode Terminal UI](packages/web/src/assets/lander/screenshot.png)](https://opencode.ai)
++La instalación nativa documentada está dirigida a Linux x86-64. Los servidores MCP gestionados usan Docker. La disponibilidad de las funciones depende de la versión instalada, la configuración y los permisos.
  
- ### Contribuir
+----
++La versión **0.1.1** es el primer lanzamiento público previsto. La documentación de referencia se mantiene en inglés.
  
+-### Instalación
+-
+-```bash
+-# YOLO
+-curl -fsSL https://opencode.ai/install | bash
+-
+-# Gestores de paquetes
+-npm i -g opencode-ai@latest        # o bun/pnpm/yarn
+-scoop install opencode             # Windows
+-choco install opencode             # Windows
+-brew install anomalyco/tap/opencode # macOS y Linux (recomendado, siempre al día)
+-brew install opencode              # macOS y Linux (fórmula oficial de brew, se actualiza menos)
+-sudo pacman -S opencode            # Arch Linux (Stable)
+-paru -S opencode-bin               # Arch Linux (Latest from AUR)
+-mise use -g opencode               # cualquier sistema
+-nix run nixpkgs#opencode           # o github:anomalyco/opencode para la rama dev más reciente
+-```
+-
+-> [!TIP]
+-> Elimina versiones anteriores a 0.1.x antes de instalar.
+-
+-### App de escritorio (BETA)
+-
+-OpenCode también está disponible como aplicación de escritorio. Descárgala directamente desde la [página de releases](https://github.com/anomalyco/opencode/releases) o desde [opencode.ai/download](https://opencode.ai/download).
+-
+-| Plataforma            | Descarga                           |
+-| --------------------- | ---------------------------------- |
+-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
+-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
+-| Windows               | `opencode-desktop-windows-x64.exe` |
+-| Linux                 | `.deb`, `.rpm`, o AppImage         |
+-
+-```bash
+-# macOS (Homebrew)
+-brew install --cask opencode-desktop
+-# Windows (Scoop)
+-scoop bucket add extras; scoop install extras/opencode-desktop
+-```
+-
+-#### Directorio de instalación
+-
+-El script de instalación respeta el siguiente orden de prioridad para la ruta de instalación:
+-
+-1. `$OPENCODE_INSTALL_DIR` - Directorio de instalación personalizado
+-2. `$XDG_BIN_DIR` - Ruta compatible con la especificación XDG Base Directory
+-3. `$HOME/bin` - Directorio binario estándar del usuario (si existe o se puede crear)
+-4. `$HOME/.opencode/bin` - Alternativa por defecto
+-
+-```bash
+-# Ejemplos
+-OPENCODE_INSTALL_DIR=/usr/local/bin curl -fsSL https://opencode.ai/install | bash
+-XDG_BIN_DIR=$HOME/.local/bin curl -fsSL https://opencode.ai/install | bash
+-```
+-
+-### Agentes
+-
+-OpenCode incluye dos agentes integrados que puedes alternar con la tecla `Tab`.
+-
+-- **build** - Por defecto, agente con acceso completo para tareas de desarrollo
+-- **plan** - Agente de solo lectura para análisis y exploración de código
+-  - Deniega ediciones de archivos por defecto
+-  - Pide permiso antes de ejecutar comandos bash
+-  - Ideal para explorar codebases desconocidas o planificar cambios
+-
+-Además, incluye un subagente **general** para búsquedas complejas y tareas de varios pasos.
+-Se usa internamente y se puede invocar con `@general` en los mensajes.
+-
+-Más información sobre [agentes](https://opencode.ai/docs/agents).
+-
+-### Documentación
+-
+-Para más información sobre cómo configurar OpenCode, [**ve a nuestra documentación**](https://opencode.ai/docs).
+-
+-### Contribuir
+-
 -Si te interesa contribuir a OpenCode, lee nuestras [docs de contribución](./CONTRIBUTING.md) antes de enviar un pull request.
-+Si te interesa contribuir a OpenCode, lee nuestras [docs de contribución](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md) antes de enviar un pull request.
- 
- ### Proyectos basados en OpenCode
- 
+-
+-### Proyectos basados en OpenCode
+-
+-Si estás trabajando en un proyecto basado en OpenCode y usas "opencode" como parte del nombre, por ejemplo, "opencode-dashboard" u "opencode-mobile", agrega una nota en tu README para aclarar que no está hecho por el equipo de OpenCode y que no está afiliado con nosotros de ninguna manera.
+-
+----
+-
+-**Únete a nuestra comunidad** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
++- [README principal](README.md)
++- [Documentación pública](docs/README.md)
++- [Instalación](docs/getting-started/installation.md)
++- [Notas de la versión 0.1.1](docs/reference/realease/0.1.1.md)
 diff --git c/README.fr.md i/README.fr.md
 deleted file mode 100644
 index d19c89d3f823c26c47577a1aff698e4c74395bb1..0000000000000000000000000000000000000000
@@ -3262,30 +3450,28 @@ index f09358b1330b3999b2e434c071d12e4ddb59cc60..00000000000000000000000000000000
 -
 -**加入我們的社群** [飞书](https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=52ao9352-5623-4fa0-b7dd-3407c392c1af&qr_code=true) | [X.com](https://x.com/opencode)
 diff --git c/SECURITY.md i/SECURITY.md
-index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..6aa6430058fb798b7dfd770157566e68438da161 100644
+index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..4991a2ed6994c46f97a6984ab01871ce883d445e 100644
 --- c/SECURITY.md
 +++ i/SECURITY.md
-@@ -1,47 +1,14 @@
+@@ -1,47 +1,11 @@
 -# Security
-+# Segurança do Positronic
++# Positronic security
  
 -## IMPORTANT
-+O Positronic executa tarefas com as permissões e credenciais disponibilizadas ao agente. O operador é responsável por escolher o ambiente, os acessos e os servidores externos que autoriza. As permissões e políticas do produto governam operações, mas não constituem por si só uma barreira de isolamento do sistema.
++The agent uses the host permissions, credentials, and services available to its process. Product policies control operations within that environment. Use operating-system isolation where the deployment requires a security boundary.
  
 -We do not accept AI generated security reports. We receive a large number of
 -these and we absolutely do not have the resources to review them all. If you
 -submit one that will be an automatic ban from the project.
-+## Fronteiras de confiança
++- Protect the configured server endpoint and its credentials. Prefer loopback for local use and configure authentication before exposing a server. [Security and trust](docs/concepts/security-and-trust.md)
++- Treat administrative access to a rootful Docker Engine as privileged host access. Managed MCP containers do not inherit the Engine socket. Review the access, mounts, and data each MCP needs. [MCP configuration](docs/guides/mcp.md)
++- Protect Positronic HOME, configuration, and backups. Use the procedure that matches your installed release and deployment. [Installation and recovery](docs/README.md#operate-and-recover)
  
 -## Threat Model
-+- O servidor `opencode serve` dá acesso às interfaces do agente. Proteja seu endereço e credenciais conforme o ambiente; no checkout, o servidor alerta quando `OPENCODE_SERVER_PASSWORD` não está definido. Consulte os [guias nativo](positronic/docs/guides/native-broker.md) e [OCI](positronic/docs/guides/docker-runtime.md) para a instalação aplicável.
-+- Acesso administrativo ao Docker Engine rootful pode conferir poderes equivalentes a root no host, inclusive quando o agente roda em container. Esse modelo e seus limites estão na [ADR 0055](positronic/docs/decisions/0055-trusted-host-docker-access.md); MCPs comuns não recebem o socket por consequência dessa autorização.
-+- Servidores MCP e provedores de modelo são componentes externos configurados pelo operador. Avalie sua origem, permissões, dados enviados e credenciais. O contrato de referências a arquivos de secrets MCP está na [ADR 0004-quater](positronic/docs/decisions/0004-quater-mcp-secret-file-references.md).
-+- Proteja o HOME do agente, backups, arquivos de configuração e credenciais. As instruções de operação e recuperação devem corresponder à instalação identificada; consulte o [README](README.md#instalação-e-operação).
++## Reporting a vulnerability
  
 -### Overview
-+## Divulgação de problemas
- 
+-
 -OpenCode is an AI-powered coding assistant that runs locally on your machine. It provides an agent system with access to powerful tools including shell execution, file operations, and web access.
 -
 -### No Sandbox
@@ -3321,7 +3507,19 @@ index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..6aa6430058fb798b7dfd770157566e68
 -## Escalation
 -
 -If you do not receive an acknowledgement of your report within 6 business days, you may send an email to security@anoma.ly
-+O canal oficial e o escopo público de suporte para relatos de segurança do Positronic ainda não foram definidos. Essa decisão está registrada no [Plano 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md#4-decisões-de-produto-e-trabalho-que-pode-avançar). Os canais do OpenCode atendem ao projeto upstream e não são o canal do Positronic.
++Positronic has yet to designate a public vulnerability disclosure channel. OpenCode's reporting process covers upstream OpenCode. Keep credentials and private deployment details out of public reports.
+diff --git c/STATS.md i/STATS.md
+index 44819a6eb8c24bd8def2f9dae94eff15de4a1a9c..cb18e7924e22fb39cf246eb9496933febfc99e2b 100644
+--- c/STATS.md
++++ i/STATS.md
+@@ -1,4 +1,6 @@
+-# Download Stats
++# Historical OpenCode download statistics
++
++This inherited snapshot records downloads for upstream OpenCode. Positronic download metrics are unavailable here. The historical data below is preserved as recorded.
+ 
+ | Date       | GitHub Downloads     | npm Downloads        | Total                 |
+ | ---------- | -------------------- | -------------------- | --------------------- |
 diff --git c/packages/app/README.md i/packages/app/README.md
 index 304e272cd0a9a6bb0374d48f5907bbe9f017487c..67a5f7ef6e8ec3623028c781217027ecdc9611d8 100644
 --- c/packages/app/README.md

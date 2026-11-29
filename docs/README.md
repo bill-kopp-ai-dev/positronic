@@ -16,8 +16,19 @@ docs/
 │   ├── configuration.md
 │   └── mcp.md             # MCP mounts
 ├── reference/
+│   ├── inventory.md       # interfaces and availability
+│   ├── api.md
+│   ├── cli.md
+│   ├── realease/         # public release notes
 │   ├── slash-commands.md
-│   └── capabilities/      # technical contracts
+│   ├── slash-commands/    # individual commands
+│   └── capabilities/
+│       ├── agent/
+│       ├── projects/
+│       ├── memory/
+│       ├── automation/
+│       ├── skills/
+│       └── runtime/       # MCP, VCS, images, policy, deployment
 ├── troubleshooting/       # diagnosis (planned)
 └── legacy/
     └── docker-p6-recovery.md
@@ -43,7 +54,12 @@ docs/
 
 ## Reference
 
+- [Release notes](reference/realease/README.md)
 - [Slash commands](reference/slash-commands.md)
+- [Interface inventory](reference/inventory.md)
+- [CLI](reference/cli.md)
+- [HTTP APIs](reference/api.md)
 - [Capability contracts](reference/capabilities/README.md)
+- [Agent tools](reference/capabilities/tools/README.md)
 
 Troubleshooting guides are planned. The capability reference describes service contracts from the checkout; verify behavior against the installed release and its configuration.

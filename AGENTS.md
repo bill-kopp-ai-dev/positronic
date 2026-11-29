@@ -49,6 +49,12 @@ an ADR in the appropriate family. Preserve one Effect identity and lock domain.
 `opencode serve` remains the authority; never migrate operator HOME implicitly.
 Run package tests from package directories.
 
+Keep public documentation in English under [docs/](docs/README.md), with
+[reference navigation](docs/reference/inventory.md) and
+[release notes](docs/reference/realease/README.md). Keep development evidence
+under `positronic/docs/`. Run `bun run docs:capabilities:check` when changing
+generated capability references.
+
 - To regenerate the legacy JavaScript SDK, run `./packages/sdk/js/script/build.ts`.
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client`. Do not edit `src/generated` or `src/generated-effect` directly.
 - Keep runtime dependencies directed from Schema to Core and Protocol, then from Core and Protocol to Server. Client runtime code may depend on Schema and Protocol but never Core or Server; `sdk-next` composes Client, Core, and Server.
