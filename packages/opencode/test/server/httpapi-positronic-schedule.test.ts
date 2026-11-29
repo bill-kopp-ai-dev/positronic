@@ -219,6 +219,7 @@ test("schedule sessions lists eligible V2 sessions without waking them", async (
 })
 
 test("once wake_session reaches the session and completes its run", async () => {
+  await mkdir(home, { recursive: true })
   await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
   await Effect.runPromise(Effect.gen(function* () {
     const llm = yield* TestLLMServer

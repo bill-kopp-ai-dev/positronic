@@ -330,12 +330,22 @@ export function createRoutes(
   corsOptions?: CorsOptions,
   watcherDemandLayer = Watcher.demandLayer,
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
+  // The Location map is built before its process-wide executor. Its nodes
+  // must route back to that executor, not construct another coordinator.
+  let executionV2: SessionExecution.Interface | undefined
+  const executionProxy = SessionExecution.Service.of({
+    active: Effect.suspend(() => executionV2!.active),
+    resume: (id) => Effect.suspend(() => executionV2!.resume(id)),
+    wake: (id) => Effect.suspend(() => executionV2!.wake(id)),
+    interrupt: (id) => Effect.suspend(() => executionV2!.interrupt(id)),
+  })
   const locationServiceMapV2 = Layer.unwrap(
     Effect.gen(function* () {
       const mcp = yield* MCP.Service
       const instances = yield* InstanceStore.Service
       const watcherDemand = yield* Watcher.Demand
       return buildLocationServiceMap([
+        [SessionExecution.node, Layer.succeed(SessionExecution.Service, executionProxy)],
         [Watcher.demandNode, Layer.succeed(Watcher.Demand, watcherDemand)],
         [ToolRegistrationExtension.node, McpLocationTools.node(mcp, instances)],
         [SystemContextExtension.node, PositronicSystemContext.node],
@@ -394,7 +404,7 @@ export function createRoutes(
       AppNodeBuilderV1.build(LayerNode.group([SessionV2.node, SessionDelegation.node, SessionExecution.node, ShellSupervisor.node]), [
         [LocationServiceMap.node, locationServiceMapV2],
         [SessionExecution.node, SessionExecutionLocal.node],
-      ]),
+      ]).pipe(Layer.tap((context) => Effect.sync(() => { executionV2 = Context.get(context, SessionExecution.Service) }))),
     ),
     Layer.provide(locationServiceMapV2),
     Layer.provide(watcherDemandLayer),

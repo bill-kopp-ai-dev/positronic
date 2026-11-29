@@ -8254,10 +8254,10 @@ index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b
 +})
 diff --git c/packages/opencode/test/server/httpapi-positronic-schedule.test.ts i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9fc201bd2b3e60495d9967f6c62b4dd0d4676c8a
+index 0000000000000000000000000000000000000000..20d029ec8ad7b78e863df6d863afeb504758acce
 --- /dev/null
 +++ i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,570 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -8479,6 +8479,7 @@ index 0000000000000000000000000000000000000000..9fc201bd2b3e60495d9967f6c62b4dd0
 +})
 +
 +test("once wake_session reaches the session and completes its run", async () => {
++  await mkdir(home, { recursive: true })
 +  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
 +  await Effect.runPromise(Effect.gen(function* () {
 +    const llm = yield* TestLLMServer
