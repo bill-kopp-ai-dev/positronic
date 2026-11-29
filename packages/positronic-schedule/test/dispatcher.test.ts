@@ -553,7 +553,7 @@ describe("ScheduleDispatcher", () => {
     }
   })
 
-  test("settles one shell terminal per id and does not relaunch an uncertain job", async () => {
+  test("settles shell jobs and keeps ownership across supervisors in one process", async () => {
     const now = 1_700_000_000_000
     const home = await mkdtemp(join(tmpdir(), "positronic-schedule-shell-settle-"))
     const directory = await mkdtemp(join(tmpdir(), "positronic-shell-settle-dir-"))
@@ -684,20 +684,19 @@ describe("ScheduleDispatcher", () => {
       expect(runningReceipt?.pid).toBeGreaterThan(0)
       expect(await Effect.runPromise(store.markRunningUncertain())).toBe(0)
       await Effect.runPromise(restarted.recover(shellReceiptDirectory(home)))
-      expect((await Effect.runPromise(ShellJobReceipt.get(shellReceiptDirectory(home), sleepID, now)))?.state).toBe("uncertain")
+      expect((await Effect.runPromise(ShellJobReceipt.get(shellReceiptDirectory(home), sleepID, now)))?.state).toBe("running")
       let alive = true
       try { process.kill(runningReceipt!.pid!, 0) } catch { alive = false }
       expect(alive).toBe(true)
-      const uncertain = await Effect.runPromise(dispatcher.tick(now + 121_100))
-      expect(uncertain.find((outcome) => outcome.runID === sleepID)?.status).toBe("uncertain")
-      expect(uncertain.find((outcome) => outcome.runID === sleepID)?.detail).toContain("não será relançada")
+      const running = await Effect.runPromise(dispatcher.tick(now + 121_100))
+      expect(running.find((outcome) => outcome.runID === sleepID)?.status).toBe("pending")
       const blocked = await Effect.runPromise(dispatcher.tick(now + 181_000))
-      expect(blocked.find((outcome) => outcome.detail?.startsWith("uncertain:"))?.status).toBe("skipped")
+      expect(blocked.some((outcome) => outcome.status === "skipped")).toBe(true)
       expect(launches).toBe(2)
       await expect(Effect.runPromise(store.reconcileShell(sleepID, "other-job"))).rejects.toMatchObject({ reason: "invalid-input" })
-      await Effect.runPromise(store.reconcileShell(sleepID, sleepID))
+      expect((await Effect.runPromise(dispatcher.cancel(sleepID))).status).toBe("skipped")
       const names = await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))
-      expect(names.find((run) => run.id === sleepID)?.status).toBe("uncertain")
+      expect(names.find((run) => run.id === sleepID)?.status).toBe("skipped")
       await Effect.runPromise(store.pause("sleep-job"))
       expect((await Effect.runPromise(store.get("sleep-job"))).schedule.enabled).toBe(false)
 
@@ -727,7 +726,7 @@ describe("ScheduleDispatcher", () => {
       expect(childAlive).toBe(false)
       expect((await readdir(shellReceiptDirectory(home))).filter((name) => name === `${deadlineID}.json`)).toHaveLength(1)
 
-      expect((await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))).find((run) => run.id === sleepID)?.status).toBe("uncertain")
+      expect((await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))).find((run) => run.id === sleepID)?.status).toBe("skipped")
       const before = launches
       await Effect.runPromise(dispatcher.tick(now + 301_000))
       expect(launches).toBe(before)

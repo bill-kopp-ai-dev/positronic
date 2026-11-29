@@ -15,6 +15,19 @@ describe("cron", () => {
     expect(next.getDay()).toBe(5)
   })
 
+  test("visits both occurrences of a repeated local hour", () => {
+    const script = `import { nextCronAt } from "./src/cron";
+      console.log(nextCronAt("30 1 * * *", Date.UTC(2026, 10, 1, 5, 30)));`
+    const child = Bun.spawnSync([process.execPath, "-e", script], {
+      cwd: import.meta.dir + "/..",
+      env: { ...process.env, TZ: "America/New_York" },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(child.exitCode).toBe(0)
+    expect(Number(child.stdout.toString().trim())).toBe(Date.UTC(2026, 10, 1, 6, 30))
+  })
+
   test("treats a stepped wildcard weekday as an unrestricted weekday field", () => {
     const after = new Date(2026, 1, 1, 0, 0).getTime()
     const next = new Date(nextCronAt("0 0 1 * */1", after))

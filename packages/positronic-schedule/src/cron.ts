@@ -17,12 +17,10 @@ export function validateCron(expression: string): void {
 export function nextCronAt(expression: string, after: number): number {
   validateCron(expression)
   const parts = expression.trim().split(/\s+/)
-  const date = new Date(after)
-  date.setSeconds(0, 0)
-  date.setMinutes(date.getMinutes() + 1)
+  const date = new Date(Math.floor(after / 60_000) * 60_000 + 60_000)
   for (let attempt = 0; attempt < 1_052_640; attempt += 1) {
     if (matches(parts, date)) return date.getTime()
-    date.setMinutes(date.getMinutes() + 1)
+    date.setTime(date.getTime() + 60_000)
   }
   throw invalid(expression, "no occurrence exists within two years")
 }

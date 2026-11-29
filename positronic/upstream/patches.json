@@ -9287,7 +9287,7 @@
       "adr": "positronic/docs/decisions/0036-scheduled-dispatch.md",
       "kind": "owned",
       "path": "patches/0036-scheduled-dispatch-owned.patch",
-      "sha256": "f083a4a2dafb7faaccfa1f228a9ab0f1c655fe1da0eb39e8a393a76929ab35f4",
+      "sha256": "54050974362a316efe078d45625d62363a71b34846237c7ca634cf56bc79cc82",
       "files": [
         {
           "path": "packages/opencode/src/heartbeat/global-adapter.ts",
@@ -9514,7 +9514,7 @@
         {
           "path": "packages/positronic-schedule/src/cron.ts",
           "status": "A",
-          "sha256": "8a133ba00cbcf40bc33c02fbca147877b2f78cc67fb72b787633b0cd40dc85bd",
+          "sha256": "764ec10165a0dc55e38c33314a52c91ac14ed965e0099ff36a795d687d2bfa03",
           "mode": "100644"
         },
         {
@@ -9568,13 +9568,13 @@
         {
           "path": "packages/positronic-schedule/test/cron.test.ts",
           "status": "A",
-          "sha256": "0083f216ac3bfbae75488ef2de101b131c9abe1b6d8eb721318de4402df54146",
+          "sha256": "c2adcd16a2e0da292786eec33dc16181e05c4f7123a335fbd0a6ad469d0a623b",
           "mode": "100644"
         },
         {
           "path": "packages/positronic-schedule/test/dispatcher.test.ts",
           "status": "A",
-          "sha256": "268b992565e9892a884d15c2fb3ebca1def7b519ef1773b2e86162e14df20460",
+          "sha256": "c97c93b5d96fdf4f22931eee820cf584bcd1b00cf839274ce05d11d6b42c8287",
           "mode": "100644"
         },
         {

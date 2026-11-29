@@ -60,6 +60,8 @@ preserva o histórico de runs para auditoria futura.
 
 - `cron` aceita cinco campos locais: minuto, hora, dia do mês, mês e dia da
   semana. Suporta `*`, listas, ranges e steps; precisão é de um minuto.
+  Em transições de fuso, horários locais repetidos são ocorrências distintas;
+  horários locais inexistentes não produzem ocorrência.
 - `interval` exige no mínimo 60 segundos.
 - `once` roda no máximo uma vez, no timestamp Unix `run_at` em milissegundos.
 - `enabled: false` pausa a definição sem remover arquivo nem histórico.

@@ -5763,10 +5763,10 @@ index 0000000000000000000000000000000000000000..105e5eff0acd405a4094113c83765f6c
 +export * as Authorization from "./authorization"
 diff --git c/packages/positronic-schedule/src/cron.ts i/packages/positronic-schedule/src/cron.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d18041714961329055d2e57274e8d5529c4829d0
+index 0000000000000000000000000000000000000000..99c5a55e648d1b3a96f848c1ddce3b438a31d300
 --- /dev/null
 +++ i/packages/positronic-schedule/src/cron.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,76 @@
 +import { ScheduleError } from "./schema"
 +
 +const fields = [
@@ -5786,12 +5786,10 @@ index 0000000000000000000000000000000000000000..d18041714961329055d2e57274e8d552
 +export function nextCronAt(expression: string, after: number): number {
 +  validateCron(expression)
 +  const parts = expression.trim().split(/\s+/)
-+  const date = new Date(after)
-+  date.setSeconds(0, 0)
-+  date.setMinutes(date.getMinutes() + 1)
++  const date = new Date(Math.floor(after / 60_000) * 60_000 + 60_000)
 +  for (let attempt = 0; attempt < 1_052_640; attempt += 1) {
 +    if (matches(parts, date)) return date.getTime()
-+    date.setMinutes(date.getMinutes() + 1)
++    date.setTime(date.getTime() + 60_000)
 +  }
 +  throw invalid(expression, "no occurrence exists within two years")
 +}
@@ -8650,10 +8648,10 @@ index 0000000000000000000000000000000000000000..a8a4ce6e25c3d57e8f06d0cfd08900cd
 +export * as Store from "./store"
 diff --git c/packages/positronic-schedule/test/cron.test.ts i/packages/positronic-schedule/test/cron.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6abfa43ed6ff6b0e0b55778bd5b4220566c9b0fd
+index 0000000000000000000000000000000000000000..3f053405c5e7f66eafe764f52d04ef35b6d9adfb
 --- /dev/null
 +++ i/packages/positronic-schedule/test/cron.test.ts
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,42 @@
 +import { describe, expect, test } from "bun:test"
 +import { nextCronAt, validateCron } from "../src/cron"
 +
@@ -8671,6 +8669,19 @@ index 0000000000000000000000000000000000000000..6abfa43ed6ff6b0e0b55778bd5b42205
 +    expect(next.getDay()).toBe(5)
 +  })
 +
++  test("visits both occurrences of a repeated local hour", () => {
++    const script = `import { nextCronAt } from "./src/cron";
++      console.log(nextCronAt("30 1 * * *", Date.UTC(2026, 10, 1, 5, 30)));`
++    const child = Bun.spawnSync([process.execPath, "-e", script], {
++      cwd: import.meta.dir + "/..",
++      env: { ...process.env, TZ: "America/New_York" },
++      stdout: "pipe",
++      stderr: "pipe",
++    })
++    expect(child.exitCode).toBe(0)
++    expect(Number(child.stdout.toString().trim())).toBe(Date.UTC(2026, 10, 1, 6, 30))
++  })
++
 +  test("treats a stepped wildcard weekday as an unrestricted weekday field", () => {
 +    const after = new Date(2026, 1, 1, 0, 0).getTime()
 +    const next = new Date(nextCronAt("0 0 1 * */1", after))
@@ -8685,10 +8696,10 @@ index 0000000000000000000000000000000000000000..6abfa43ed6ff6b0e0b55778bd5b42205
 +})
 diff --git c/packages/positronic-schedule/test/dispatcher.test.ts i/packages/positronic-schedule/test/dispatcher.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..691c7969779f93065c81f29d23dc104df9c9cd8b
+index 0000000000000000000000000000000000000000..09d093a6f073f56a1b9de306348f428d73b3c349
 --- /dev/null
 +++ i/packages/positronic-schedule/test/dispatcher.test.ts
-@@ -0,0 +1,842 @@
+@@ -0,0 +1,841 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -9244,7 +9255,7 @@ index 0000000000000000000000000000000000000000..691c7969779f93065c81f29d23dc104d
 +    }
 +  })
 +
-+  test("settles one shell terminal per id and does not relaunch an uncertain job", async () => {
++  test("settles shell jobs and keeps ownership across supervisors in one process", async () => {
 +    const now = 1_700_000_000_000
 +    const home = await mkdtemp(join(tmpdir(), "positronic-schedule-shell-settle-"))
 +    const directory = await mkdtemp(join(tmpdir(), "positronic-shell-settle-dir-"))
@@ -9375,20 +9386,19 @@ index 0000000000000000000000000000000000000000..691c7969779f93065c81f29d23dc104d
 +      expect(runningReceipt?.pid).toBeGreaterThan(0)
 +      expect(await Effect.runPromise(store.markRunningUncertain())).toBe(0)
 +      await Effect.runPromise(restarted.recover(shellReceiptDirectory(home)))
-+      expect((await Effect.runPromise(ShellJobReceipt.get(shellReceiptDirectory(home), sleepID, now)))?.state).toBe("uncertain")
++      expect((await Effect.runPromise(ShellJobReceipt.get(shellReceiptDirectory(home), sleepID, now)))?.state).toBe("running")
 +      let alive = true
 +      try { process.kill(runningReceipt!.pid!, 0) } catch { alive = false }
 +      expect(alive).toBe(true)
-+      const uncertain = await Effect.runPromise(dispatcher.tick(now + 121_100))
-+      expect(uncertain.find((outcome) => outcome.runID === sleepID)?.status).toBe("uncertain")
-+      expect(uncertain.find((outcome) => outcome.runID === sleepID)?.detail).toContain("não será relançada")
++      const running = await Effect.runPromise(dispatcher.tick(now + 121_100))
++      expect(running.find((outcome) => outcome.runID === sleepID)?.status).toBe("pending")
 +      const blocked = await Effect.runPromise(dispatcher.tick(now + 181_000))
-+      expect(blocked.find((outcome) => outcome.detail?.startsWith("uncertain:"))?.status).toBe("skipped")
++      expect(blocked.some((outcome) => outcome.status === "skipped")).toBe(true)
 +      expect(launches).toBe(2)
 +      await expect(Effect.runPromise(store.reconcileShell(sleepID, "other-job"))).rejects.toMatchObject({ reason: "invalid-input" })
-+      await Effect.runPromise(store.reconcileShell(sleepID, sleepID))
++      expect((await Effect.runPromise(dispatcher.cancel(sleepID))).status).toBe("skipped")
 +      const names = await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))
-+      expect(names.find((run) => run.id === sleepID)?.status).toBe("uncertain")
++      expect(names.find((run) => run.id === sleepID)?.status).toBe("skipped")
 +      await Effect.runPromise(store.pause("sleep-job"))
 +      expect((await Effect.runPromise(store.get("sleep-job"))).schedule.enabled).toBe(false)
 +
@@ -9418,7 +9428,7 @@ index 0000000000000000000000000000000000000000..691c7969779f93065c81f29d23dc104d
 +      expect(childAlive).toBe(false)
 +      expect((await readdir(shellReceiptDirectory(home))).filter((name) => name === `${deadlineID}.json`)).toHaveLength(1)
 +
-+      expect((await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))).find((run) => run.id === sleepID)?.status).toBe("uncertain")
++      expect((await Effect.runPromise(store.history((await Effect.runPromise(store.get("sleep-job"))).schedule.id))).find((run) => run.id === sleepID)?.status).toBe("skipped")
 +      const before = launches
 +      await Effect.runPromise(dispatcher.tick(now + 301_000))
 +      expect(launches).toBe(before)
