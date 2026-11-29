@@ -4,10 +4,10 @@
 
 ## 0. Inventário e baseline
 
-- [ ] Fixar o SHA inicial, a versão candidata, Bun 1.4.2, a plataforma e a configuração de referência. Registrar alterações locais, dependências e flags que mudem os caminhos exercitados. Para evidência operacional, identificar separadamente a release, o processo servidor, o HOME e, quando aplicável, o Engine.
-- [ ] Inventariar os arquivos versionados por pacote e diretório e atribuir cada grupo a uma parte do plano. Partir dos entrypoints, manifests, exports e composição do servidor. Incluir testes, configurações, scripts, migrations e assets que alterem o comportamento entregue. Conferir o inventário contra a árvore Git para encontrar caminhos sem consumidor aparente.
-- [ ] Classificar código próprio, código OpenCode incorporado, código gerado, suporte de build e workspaces fora do produto. Revisar o código incorporado alcançado pelo agente e suas adaptações. Revisar schemas, geradores e compatibilidade nas saídas geradas. Registrar a justificativa para cada grupo fora do escopo após verificar consumidores e composição do release.
-- [ ] Mapear cada entrada CLI, TUI, HTTP, agenda e plugin para sua autoridade, runner, Location, política e armazenamento. Reunir falhas conhecidas e evidências válidas do índice. Registrar as diferenças da baseline antes de reutilizar um resultado.
+- [x] Fixar o SHA inicial, a versão candidata, Bun 1.4.2, a plataforma e a configuração de referência. Registrar alterações locais, dependências e flags que mudem os caminhos exercitados. Para evidência operacional, identificar separadamente a release, o processo servidor, o HOME e, quando aplicável, o Engine.
+- [x] Inventariar os arquivos versionados por pacote e diretório e atribuir cada grupo a uma parte do plano. Partir dos entrypoints, manifests, exports e composição do servidor. Incluir testes, configurações, scripts, migrations e assets que alterem o comportamento entregue. Conferir o inventário contra a árvore Git para encontrar caminhos sem consumidor aparente.
+- [x] Classificar código próprio, código OpenCode incorporado, código gerado, suporte de build e workspaces fora do produto. Revisar o código incorporado alcançado pelo agente e suas adaptações. Revisar schemas, geradores e compatibilidade nas saídas geradas. Registrar a justificativa para cada grupo fora do escopo após verificar consumidores e composição do release.
+- [x] Mapear cada entrada CLI, TUI, HTTP, agenda e plugin para sua autoridade, runner, Location, política e armazenamento. Reunir falhas conhecidas e evidências válidas do índice. Registrar as diferenças da baseline antes de reutilizar um resultado.
 
 ## 1. Composição, configuração e dados
 
@@ -96,26 +96,57 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 
 | Parte e unidade | SHA e ambiente | Estado | Achado, decisão ou evidência |
 | --- | --- | --- | --- |
-| 0 — Inventário e baseline | Checkout `3c5cab990ab6e9d0d56e854d4ebe72625cc6f349`, Linux x86_64 | Em andamento | Baseline e agrupamento preliminar abaixo. Falta mapear consumidores, entradas e configuração efetiva. |
+| 0 — Inventário e baseline | Checkout `3c5cab990ab6e9d0d56e854d4ebe72625cc6f349`, Linux x86_64 | Concluído em 2026-11-29 | Inventário, limites do artefato, entradas e implantação de referência registrados abaixo. Achado `FR-0001` encaminhado à Parte 5. |
 
-### Baseline preliminar — 2026-11-29
+### Baseline da revisão — 2026-11-29
 
-O checkout estava em `main`, com o índice de planos modificado e este plano ainda não rastreado, ambos provenientes da criação do plano. A árvore Git continha 7.933 arquivos rastreados. `/home/bill/.bun/bin/bun --version` retornou 1.4.2, correspondente ao `packageManager` e ao script de build nativo. O catálogo fixa Effect 4.0.0-beta.83 e OpenTUI 0.9.9. O pacote `opencode` declara versão 1.18.31. O build nativo deriva a versão de release do commit e da árvore de fontes, portanto ainda não há versão candidata identificada para esta revisão.
+O SHA funcional inicial é `3c5cab990ab6e9d0d56e854d4ebe72625cc6f349` em `main`. O commit documental `7dc3edaaf2` abriu este plano. Antes da conclusão desta etapa, o checkout estava limpo e continha 7.933 arquivos rastreados. A candidata de fontes da revisão permanece o SHA funcional inicial até que as correções produzam um novo SHA candidato. Nenhum artefato de release foi construído nesta etapa.
 
-A referência inicial é o checkout com as alterações documentais acima. Configuração efetiva, flags, identidade da instalação e de seu servidor permanecem por identificar antes de reutilizar evidência operacional. O índice de planos registra a falha do piloto de agenda V2 na composição do servidor de fixture, o piloto de delegação aberto e as dependências da TUI. Os Planos 1–4 e 8 arquivados preservam lacunas de qualificação. A evidência precisa ser comparada com o SHA e o ambiente de cada execução.
+O host é Linux x86_64. `/home/bill/.bun/bin/bun --version` retornou 1.4.2, igual ao `packageManager`, ao build nativo e ao Dockerfile. O catálogo fixa Effect 4.0.0-beta.83 e OpenTUI 0.9.9. O manifesto de `opencode` declara 1.18.31. O build nativo usa Linux x86_64, glibc e AVX2 e deriva sua versão do commit e do hash da árvore de fontes.
 
-### Agrupamento preliminar do inventário
+### Implantação operacional de referência
+
+A instalação observada é nativa e distinta do checkout. `positronic-broker-native.service` estava `active/running`, sem drop-ins, com `ExecStart` apontando para a release `ffb24ff056db4698ac762078a8f60332850183e1a3f19b1dd7a6f948ccf55c75`. O processo efetivo executava `opencode serve --hostname 127.0.0.1 --port 4096`. O registro da release informa versão `0.1.0-native.7eee6f1df709.6fc53124dfe6`, commit `7eee6f1df709605633a563a5bb20441707b2ed1e`, source tree `6fc53124dfe697943116ba7fa45d2d032bc2118f614b6515c307168eb2fe1404`, árvore limpa e Bun 1.4.2.
+
+A configuração usa `POSITRONIC_HOME=/home/bill/.positronic`, projetos sob `/home/bill`, banco `/home/bill/.positronic/runtime/data/opencode/opencode-positronic-oci.db`, configuração `positronic/opencode.example.jsonc`, perfil `docker`, Journal OKF habilitado e Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7` em `unix:///var/run/docker.sock`. O Engine observado era Docker 29.9.2, host `omarchy-main`. Segredos, tokens e chaves foram omitidos do registro.
+
+O log de inicialização confirmou health para a versão configurada. A reconciliação MCP marcou `agentmail`, `deep-research`, `weather` e `osm` como `ready`, e `khan-calendar` e `notes` como `not-started`, resultando em estado `degraded`. A observação do processo confirmou quatro conexões MCP por Docker. Esta baseline operacional não qualifica o checkout nem a candidata de fontes.
+
+### Inventário e atribuição
 
 | Grupo | Destino de revisão |
 | --- | --- |
-| `packages/opencode`, `core`, `schema`, `protocol`, `server`, `opencode-core`, `runtime`, `platform`, `llm`, adapters SQLite | Partes 1, 2 e 4 |
-| `packages/positronic-*` e integração em `opencode/src/positronic`, `schedule` e `mcp` | Parte 3 |
-| `packages/tui`, `client`, `sdk`, `sdk-next`, `plugin` | Parte 4 |
-| `positronic/scripts`, `build`, `runtime`, `compose`, `systemd`, `share`, Dockerfile, `upstream`, CI, lockfile e patches | Parte 5, com contratos nas Partes 1–4 |
-| Testes, fixtures, migrations e geradores junto aos grupos acima, além de `positronic/tests`, `tests` e `packages/httpapi-codegen` | Mesma parte dos respectivos consumidores |
+| Núcleo compilado | `opencode`, `core`, `schema`, `protocol`, `server`, `llm`, `opencode-core`, `runtime`, `platform`, adapters Effect/SQLite, `codemode` e `script` entram no grafo do executável. Partes 1, 2 e 4. |
+| Capabilities | Todos os pacotes `positronic-*`, exceto o serviço isolado `positronic-memory-explorer`, entram pelo manifesto de `opencode`. Suas integrações em `opencode/src/positronic`, `schedule`, `heartbeat`, `mcp`, tools, commands e rotas entram na Parte 3. |
+| Interface e extensão | `tui`, `ui`, `plugin` e o SDK JS entram no grafo compilado. `client`, `sdk-next` e `httpapi-codegen` sustentam contratos, geração e consumidores. Parte 4. |
+| Release e operação | `positronic/build`, `runtime`, `scripts`, `systemd`, `compose`, `share`, Dockerfiles, configuração de exemplo, CI, lockfile e patches de dependências. Parte 5. |
+| Procedência | `positronic/upstream` fixa a base OpenCode `3dd1b3053979971d8eb03ef37b29de07b892d95c`, o fork incorporado e 28 patches auditados. Mudanças nesses caminhos exigem a verificação da ADR 0001 e do catálogo. Parte 5 e parte dona do contrato. |
+| Verificação | Testes e fixtures de cada pacote, `positronic/tests`, `tests`, schemas, migrations e geradores acompanham a parte de seu consumidor. Migrations do Console ficam no grupo incorporado fora do artefato nativo. |
 
-O manifesto de `packages/opencode` referencia os pacotes de runtime e capabilities, e o build compila `src/index.ts`. A composição em `packages/opencode/src/server/routes/instance/httpapi/server.ts` inclui serviços legados e V2, `LocationServiceMap` e execução local. O dispatcher em `packages/opencode/src/schedule/runtime.ts` referencia `SessionPrompt`, `SessionV2` e `SessionExecution`. O índice registra compositor V2 e caminhos legados para shell interativo, slash e interrupção. Essas referências orientam o mapeamento detalhado, ainda pendente, de política e armazenamento.
+O build nativo compila `packages/opencode/src/index.ts`, copia `positronic/share`, configuração, wrappers e unidade systemd, compila o seed e `mcp-reconcile` e registra 28 arquivos na release observada. O entrypoint importa primeiro as autoridades de policy e deployment, registra CLI, TUI, servidor e comandos Positronic. A composição HTTP inclui serviços legados e V2, `LocationServiceMap` e `SessionExecutionLocal`. O dispatcher de agenda compõe `Policy`, `SessionPrompt`, `SessionV2`, `SessionExecution` e o supervisor de shell.
 
-Os demais workspaces, incluindo app, desktop, web, console, UI, stats e suporte de desenvolvimento, permanecem sem classificação definitiva até a conferência de dependências e composição dos artefatos. O catálogo em `positronic/upstream` é a referência de procedência dos arquivos incorporados. A identificação de código gerado e caminhos sem consumidor também permanece pendente.
+Os 27 workspaces alcançados a partir das dependências de produção de `opencode` formam o escopo primário. `app`, `desktop`, `web`, `console`, `enterprise`, `function`, `session-ui`, `slack`, `stats` e `storybook` são fontes OpenCode incorporadas para outros produtos ou desenvolvimento e não entram na release nativa atual. `cli` é uma implementação alternativa que também não entra no binário construído por `packages/opencode/script/build.ts`. Eles ficam fora da revisão linha a linha, mas seus contratos compartilhados entram quando consumidos pelo núcleo ou pela geração.
+
+`positronic-memory-explorer` não possui consumidor de produção no grafo. A experiência atual de Memory Explorer é implementada pelo plugin interno `packages/tui/src/feature-plugins/positronic/memory-navigator.tsx`. O pacote isolado permanece na Parte 3 para verificar obsolescência e coerência do contrato. `packages/opencode/dist` é saída local ignorada e não integra o inventário rastreado.
+
+As saídas geradas rastreadas são `packages/client/src/generated`, `packages/client/src/generated-effect` e `packages/sdk/js/src/{gen,v2/gen}`. A revisão será feita nos schemas, geradores, patches pós-geração e compatibilidade dos consumidores. Os arquivos gerados serão comparados por `check:generated` ou pelo build do SDK, sem edição direta.
+
+### Mapa das entradas
+
+| Entrada | Autoridade e runner | Location e política | Persistência principal |
+| --- | --- | --- | --- |
+| CLI e `run` | `packages/opencode/src/index.ts` registra os comandos; `effectCmd` usa `AppRuntime`; `run` usa a sessão legada ou a API V2 conforme o fluxo. | cwd/projeto resolve a Location. Permissões do agente e da sessão são combinadas; comandos Positronic usam `Policy.Service` quando aplicável. | Banco do runtime, estado das capabilities sob `POSITRONIC_HOME` e cápsula do projeto. |
+| TUI local e `attach` | O comando padrão inicia a TUI e o servidor local; `attach` usa a autoridade remota. O compositor normal usa V2, enquanto shell interativo, slash e interrupção ainda possuem caminhos legados. | O servidor resolve projeto, workspace e Location. A TUI responde às solicitações de permissão emitidas pelo runner. | Servidor persiste sessões e eventos; a TUI mantém caches, rascunho e estado de navegação próprios. |
+| HTTP | `opencode serve` e `HttpApiApp` são a autoridade. Handlers legados e V2 usam serviços compostos no servidor. | Middleware resolve workspace/Location e autenticação. Handlers de sessão usam permissões legadas/V2; rotas Positronic aplicam policy e identidade autenticada. | Banco configurado do servidor, stores das capabilities e streams/eventos. |
+| Agenda e heartbeat | O processo servidor hospeda dispatchers. Agenda V1 usa `SessionPrompt`; alvo V2 usa `SessionV2` e `SessionExecution`; shell usa `ShellSupervisor`. | O alvo fixa projeto, Location e grants. O gate reavalia policy no disparo. | Markdown e `schedules.sqlite`; heartbeat usa `heartbeats.sqlite`; jobs e recibos duráveis ficam no banco do runtime. |
+| Plugins e ferramentas | Loader do servidor e runtime de plugins da TUI carregam internos e configurados. Tools legadas usam `Permission.Service`; V2 materializa o registro pela Location. | Origem e configuração definem escopo. Regras de agente, sessão, delegação e Location filtram ferramentas e efeitos. | Configuração de plugins, metadados da TUI, sessão/eventos e stores dos efeitos chamados. |
+
+Os stores mapeados incluem o banco principal de sessões V1/V2, `state.json` e `state.sqlite` de projetos, `policy.json` global/projeto/workspace e `logs/audit.jsonl`, bundles e estado do Journal, Memory global sob `POSITRONIC_HOME/memory`, agenda, heartbeat, Skill Workshop e estado gerenciado MCP. A revisão detalhada das garantias de atomicidade e compatibilidade pertence às Partes 1–3.
+
+### Achados e limites herdados
+
+- `FR-0001`, Parte 5, aberto. A unidade estava ativa e o health do `ExecStartPost` passou no boot, mas a execução manual do wrapper instalado com as ações `health` e `mcp-readiness` falhou com `invalid server health response or missing HOME authority`. O diagnóstico deve conferir a identidade do listener, lock do HOME e comportamento após o restart observado no log. A falha impede usar esse comando como evidência atual de saúde.
+- O índice registra falha do piloto de agenda V2 na composição do servidor de fixture, piloto de delegação pelo servidor aberto e dependências dos Planos 20–24 para a TUI. Esses resultados serão reusados somente quando SHA, entrada e ambiente forem equivalentes.
+- Os Planos 1–4 e 8 foram encerrados administrativamente com lacunas preservadas. O estado `degraded` dos MCPs e a release operacional anterior ao checkout permanecem limites explícitos desta baseline.
 
 [Índice de planos e evidências existentes](README.md) · [ADR 0001 — Incorporação seletiva](../decisions/0001-fork-strategy.md) · [ADR 0055 — Acesso ao Engine](../decisions/0055-trusted-host-docker-access.md) · [ADR 0057 — Runtime nativo](../decisions/0057-native-agent-runtime.md)
