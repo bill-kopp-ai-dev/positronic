@@ -97,6 +97,18 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 | Parte e unidade | SHA e ambiente | Estado | Achado, decisão ou evidência |
 | --- | --- | --- | --- |
 | 0 — Inventário e baseline | Checkout `3c5cab990ab6e9d0d56e854d4ebe72625cc6f349`, Linux x86_64 | Concluído em 2026-11-29 | Inventário, limites do artefato, entradas e implantação de referência registrados abaixo. Achado `FR-0001` encaminhado à Parte 5. |
+| 1.1 — Inicialização, configuração e fronteiras | Checkout `20a93c5c55`, Linux x86_64, Bun 1.4.2 | Em andamento | Inspeção inicial e `FR-0002` e `FR-0003` abaixo. A revisão e as correções ainda não estão concluídas. |
+
+### Revisão inicial da etapa 1.1 — 2026-11-29
+
+O comando `serve` adquire `runtime/serve.lock` sob o HOME Positronic, tenta recuperar execuções MCP e abre o listener; SIGINT/SIGTERM conduzem à parada do listener, descarte das instâncias e liberação do lock. O lock usa identidade do processo e não recupera automaticamente um proprietário cuja identidade seja desconhecida. A implementação do listener fecha o escopo quando a montagem da layer falha. Estes percursos foram lidos, mas falhas parciais, interrupção e isolamento ainda precisam de verificação nas entradas reais.
+
+Na configuração por instância, a composição passa por configuração remota, arquivos globais, `OPENCODE_CONFIG`, arquivos de projeto, diretórios `.opencode` e `OPENCODE_CONFIG_DIR`, conteúdo de `OPENCODE_CONFIG_CONTENT`, organização ativa e configuração gerenciada; há regras específicas para plugins, permissões e concatenação de instruções. Para o listener, flags explícitas prevalecem sobre valores de `server` obtidos via `getGlobal()`, e as origens CORS são somadas. A precedência e os casos de erro ainda precisam ser verificados em fixtures.
+
+- `FR-0002`, aberto: `resolveNetworkOptions` usa apenas `Config.getGlobal()`, que lê os arquivos globais, enquanto `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` e `OPENCODE_CONFIG_CONTENT` são combinados no carregamento da instância. Assim, valores `server` fornecidos somente nessas fontes não chegam por esse caminho ao listener de `serve` ou `web`. Confirmar o contrato desejado e reproduzir a diferença em processo isolado antes de alterar a precedência, inclusive para configurações gerenciadas.
+- `FR-0003`, aberto: `python3 positronic/scripts/positronic-fork.py verify` falhou em `packages/opencode/src/positronic/goal-review.ts`, cujo conteúdo diverge do catálogo. Uma regeneração exploratória também incluiu alterações anteriores nas famílias de agenda e TUI, incluindo novos arquivos; ela foi desfeita. Auditar esses deltas e as ADRs das famílias antes de regenerar e validar novamente o catálogo. O resultado inicial não permite afirmar que as verificações posteriores de fronteiras passaram.
+
+Os manifests examinados declaram Effect `4.0.0-beta.83` por catálogo ou peer dependency nos pacotes de fronteira; a identidade efetivamente resolvida, exports, ciclos e coerência integral do lockfile ainda precisam de conferência. Não houve alteração no código nem teste de runtime nesta inspeção inicial.
 
 ### Baseline da revisão — 2026-11-29
 
