@@ -1,1 +1,0 @@
-A prévia foi movida para ../reference/tui/projects-TUI-preview.txt. Este apontador preserva referências anteriores.

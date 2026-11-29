@@ -1,5 +1,0 @@
-{
-  "prompt": {
-    "text": "Execute exactly once the MCP tool mcp_cf2cb5437123dc3b592b096be52131ba7b7277e5c7479977a04feea086f8 (e4-calendar/khan_get_status) with empty arguments {}. Then report the actual status returned by that tool in one short sentence. Do not call any other tools. This is an isolated synthetic integration test."
-  }
-}

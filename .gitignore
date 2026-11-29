@@ -1,86 +1,72 @@
 # alternative-positronic — top-level ignore
-# Most build artifacts are under source/opencode/.gitignore already.
-# This file covers only the top-level concerns.
+# Keep repository-local operating instructions and internal Positronic planning
+# documentation out of the public repository. Ignore patterns also affect
+# nested copies, including package-specific AGENTS.md files.
+AGENTS.md
+/positronic/docs/
 
-# source/opencode/ is a git submodule. Its internal .git is part of the
-# submodule; do not touch it from here. The submodule's own .gitignore
-# handles node_modules, bun.lock, .turbo, .husky.
+# Host-local Positronic activation and state. Project identity remains versioned.
+/.positronic/
 
-# Local sync state
-.sync-state/
+# Local credentials and environment overrides
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
 
-# Machine-local Positronic activation; project identity remains versioned.
-/.positronic/mcp.json
-/.positronic/mcp.json.lock/
-# Host-local managed-server mounts and tool allowlists (contain absolute paths).
-/.positronic/mcp/servers/
-# Memory store and journal data; runtime cache, never versioned.
-/.positronic/memory/
-/.positronic/state.sqlite
-/.positronic/state.sqlite-*
-
-# Editor
+# Local agent, editor and workspace state
+.agents/
+.codex/
+.claude/
+.opencode/
+.obsidian/
 .vscode/
 .idea/
-.obsidian/
+.worktrees/
 *.swp
 *.swo
+*~
 
-# OS
+# OS metadata
 .DS_Store
 Thumbs.db
 
-# Local logs
+# Logs and temporary or generated artifacts
 *.log
 logs/
-
-# Backup files
 *.bak
 *.tmp
-
-# Generated
 .cache/
 dist/
-
-# Personal override of opencode.jsonc
-opencode.local.jsonc
-
-# Incorporated upstream defaults
-.DS_Store
-node_modules
-.worktrees
-.sst
-.env
-.env.local
-.idea
-.vscode
-.codex
-*~
-playground
-tmp
-dist
-ts-dist
-.turbo
-**/.serena
-.serena/
-**/.omo
-.omo/
-/result
-refs
-Session.vim
-/opencode.json
-a.out
-target
-.scripts
-.direnv/
-
-# Python bytecode from local fixture runs
+ts-dist/
+target/
+node_modules/
+.turbo/
+.sst/
 __pycache__/
 *.pyc
-
-# Local dev files
-opencode-dev
-UPCOMING_CHANGELOG.md
-logs/
 *.bun-build
 tsconfig.tsbuildinfo
+
+# Local development files
+.sync-state/
+opencode.local.jsonc
+opencode-dev
+UPCOMING_CHANGELOG.md
+playground/
+tmp/
+.direnv/
+.ruff_cache/
+.screenshots/
+nvim.log
+
+# Incorporated upstream and local tool state
+**/.serena/
+**/.omo/
+/.result
+/refs
+/Session.vim
+/opencode.json
+/a.out
+/.scripts/
