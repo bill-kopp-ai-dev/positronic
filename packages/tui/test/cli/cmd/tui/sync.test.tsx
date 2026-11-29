@@ -326,6 +326,59 @@ describe("tui sync", () => {
     }
   })
 
+  test("deleting a session drops its messages and parts", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const sessionID = "ses_forget"
+    const { app, emit, sync } = await mount(undefined, tmp.path)
+
+    try {
+      emit({
+        directory: "/tmp/opencode",
+        project: "proj_test",
+        payload: {
+          id: "evt_prompt",
+          type: "session.next.prompted",
+          properties: {
+            sessionID,
+            messageID: "msg_forget",
+            timestamp: 1,
+            delivery: "steer",
+            prompt: { text: "keep me" },
+          },
+        },
+      })
+      await wait(() => (sync.data.message[sessionID]?.length ?? 0) === 1)
+      expect(sync.data.part.msg_forget?.length).toBeGreaterThan(0)
+
+      emit({
+        directory: "/tmp/opencode",
+        project: "proj_test",
+        payload: {
+          id: "evt_deleted",
+          type: "session.deleted",
+          properties: {
+            sessionID,
+            info: {
+              id: sessionID,
+              slug: sessionID,
+              projectID: "proj_test",
+              title: "gone",
+              time: { created: 1, updated: 1 },
+              version: "1",
+              directory: "/tmp/opencode",
+            },
+          },
+        },
+      })
+      await wait(() => sync.data.message[sessionID] === undefined)
+
+      expect(sync.data.part.msg_forget).toBeUndefined()
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+
   test("replaying a cached empty list preserves a session hydrated by ID", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")

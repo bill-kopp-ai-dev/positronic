@@ -2739,7 +2739,7 @@ index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..e300e266bdd68b439daa68663ffb361d
      }
    },
 diff --git c/packages/tui/src/context/sdk.tsx i/packages/tui/src/context/sdk.tsx
-index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3c8073c4e 100644
+index 93180c6e21da227c1a5b8bd326a11999ed9df140..bd9ed172b37888c576847a07efa98c484aeed707 100644
 --- c/packages/tui/src/context/sdk.tsx
 +++ i/packages/tui/src/context/sdk.tsx
 @@ -32,6 +32,16 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
@@ -2759,7 +2759,44 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
      const handlers = new Set<(event: GlobalEvent) => void>()
      const emitter = {
        emit(_type: "event", event: GlobalEvent) {
-@@ -142,6 +152,7 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
+@@ -88,20 +98,24 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
+         while (true) {
+           if (abort.signal.aborted || ctrl.signal.aborted) break
+ 
+-          const events = await sdk.global.event({
+-            signal: ctrl.signal,
+-            sseMaxRetryAttempts: 0,
+-          })
++          try {
++            const events = await sdk.global.event({
++              signal: ctrl.signal,
++              sseMaxRetryAttempts: 0,
++            })
+ 
+-          if (Flag.OPENCODE_EXPERIMENTAL_WORKSPACES) {
+-            // Start syncing workspaces, it's important to do this after
+-            // we've started listening to events
+-            await sdk.sync.start().catch(() => {})
+-          }
++            if (Flag.OPENCODE_EXPERIMENTAL_WORKSPACES) {
++              // Start syncing workspaces, it's important to do this after
++              // we've started listening to events
++              await sdk.sync.start().catch(() => {})
++            }
+ 
+-          for await (const event of events.stream) {
+-            if (ctrl.signal.aborted) break
+-            handleEvent(event)
++            for await (const event of events.stream) {
++              if (ctrl.signal.aborted) break
++              handleEvent(event)
++            }
++          } catch {
++            if (abort.signal.aborted || ctrl.signal.aborted) break
+           }
+ 
+           if (timer) clearTimeout(timer)
+@@ -142,6 +156,7 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
        get client() {
          return sdk
        },
@@ -2768,7 +2805,7 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d24d546438 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..9d9632e106a6a011b4f8bd87280aafb5c9f1fab5 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
 @@ -4,6 +4,7 @@ import type {
@@ -3196,7 +3233,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
        if (!kv.get("session_directory_filter_enabled", true)) return { scope: "project" }
        if (!project.data.instance.path.worktree || !project.data.instance.path.directory) return { scope: "project" }
        return {
-@@ -167,22 +533,185 @@ export const {
+@@ -167,22 +533,207 @@ export const {
        }
      }
  
@@ -3368,6 +3405,28 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
 +      return task
 +    }
 +
++    function forgetSession(sessionID: string) {
++      fullSyncedSessions.delete(sessionID)
++      previousLegacyCursor.delete(sessionID)
++      previousV2Cursor.delete(sessionID)
++      permissionRevisions.delete(sessionID)
++      diffRevisions.delete(sessionID)
++      for (const key of permissionScopes.keys()) {
++        if (key.startsWith(`${sessionID}:`)) permissionScopes.delete(key)
++      }
++      setStore(
++        produce((draft) => {
++          for (const message of draft.message[sessionID] ?? []) delete draft.part[message.id]
++          delete draft.message[sessionID]
++          delete draft.permission[sessionID]
++          delete draft.question[sessionID]
++          delete draft.todo[sessionID]
++          delete draft.session_diff[sessionID]
++          delete draft.session_status[sessionID]
++        }),
++      )
++    }
++
      event.subscribe((event, { directory, workspace }) => {
        switch (event.type) {
          case "server.instance.disposed":
@@ -3384,7 +3443,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
            setStore(
              "permission",
              event.properties.sessionID,
-@@ -193,37 +722,32 @@ export const {
+@@ -193,37 +744,32 @@ export const {
            break
          }
  
@@ -3444,7 +3503,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
          case "question.replied":
          case "question.rejected": {
            const requests = store.question[event.properties.sessionID]
-@@ -267,10 +791,12 @@ export const {
+@@ -267,10 +813,13 @@ export const {
            break
  
          case "session.diff":
@@ -3454,10 +3513,11 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
  
          case "session.deleted": {
 +          markSessionChanged(event.properties.info.id)
++          forgetSession(event.properties.info.id)
            const result = search(store.session, event.properties.info.id, (s) => s.id)
            if (result.found) {
              setStore(
-@@ -283,6 +809,7 @@ export const {
+@@ -283,6 +832,7 @@ export const {
            break
          }
          case "session.updated": {
@@ -3465,7 +3525,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
            const result = search(store.session, event.properties.info.id, (s) => s.id)
            if (result.found) {
              setStore("session", result.index, reconcile(event.properties.info))
-@@ -298,6 +825,7 @@ export const {
+@@ -298,6 +848,7 @@ export const {
          }
  
          case "session.next.moved": {
@@ -3473,7 +3533,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
            const result = search(store.session, event.properties.sessionID, (s) => s.id)
            if (!result.found) break
            setStore(
-@@ -313,49 +841,234 @@ export const {
+@@ -313,49 +864,234 @@ export const {
            break
          }
  
@@ -3745,7 +3805,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
            break
          }
          case "message.removed": {
-@@ -374,24 +1087,7 @@ export const {
+@@ -374,24 +1110,7 @@ export const {
            break
          }
          case "message.part.updated": {
@@ -3771,7 +3831,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
            break
          }
  
-@@ -431,14 +1127,18 @@ export const {
+@@ -431,14 +1150,18 @@ export const {
          }
  
          case "lsp.updated": {
@@ -3793,7 +3853,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
            }
            break
          }
-@@ -450,105 +1150,62 @@ export const {
+@@ -450,105 +1173,62 @@ export const {
  
      async function bootstrap(input: { fatal?: boolean } = {}) {
        const fatal = input.fatal ?? true
@@ -3943,7 +4003,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
      }
  
      onMount(() => {
-@@ -558,6 +1215,84 @@ export const {
+@@ -558,6 +1238,84 @@ export const {
      const result = {
        data: store,
        set: setStore,
@@ -4028,7 +4088,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
        get status() {
          return store.status
        },
-@@ -577,9 +1312,19 @@ export const {
+@@ -577,9 +1335,19 @@ export const {
          query() {
            return sessionListQuery()
          },
@@ -4050,7 +4110,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
          },
          status(sessionID: string) {
            const session = result.session.get(sessionID)
-@@ -597,21 +1342,50 @@ export const {
+@@ -597,21 +1365,50 @@ export const {
            if (syncing) return syncing
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
@@ -4108,7 +4168,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -622,10 +1396,10 @@ export const {
+@@ -622,10 +1419,10 @@ export const {
                    ),
                  )
                  infos.sort(compareMessage)
@@ -4122,7 +4182,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,9 +1428,13 @@ export const {
+@@ -654,9 +1451,13 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
@@ -4137,7 +4197,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
              fullSyncedSessions.add(sessionID)
            })().finally(() => {
              syncingSessions.delete(sessionID)
-@@ -665,6 +1443,68 @@ export const {
+@@ -665,9 +1466,85 @@ export const {
            syncingSessions.set(sessionID, task)
            return task
          },
@@ -4206,6 +4266,23 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..37140e978db77d1ecec40cbfa06997d2
        },
        bootstrap,
      }
++
++    event.subscribe((event) => {
++      if (event.type !== "server.connected") return
++      const sessions = [...fullSyncedSessions]
++      fullSyncedSessions.clear()
++      previousLegacyCursor.clear()
++      previousV2Cursor.clear()
++      void bootstrap({ fatal: false })
++        .catch(() => undefined)
++        .finally(() => {
++          for (const sessionID of sessions) void result.session.sync(sessionID).catch(() => undefined)
++        })
++    })
++
+     return result
+   },
+ })
 diff --git c/packages/tui/src/context/theme.tsx i/packages/tui/src/context/theme.tsx
 index 909dd69ac2493cb0554520e25c3a0ecbebad6252..7ef78853e6bd2308a9611cc68a9be90a68c7d8f3 100644
 --- c/packages/tui/src/context/theme.tsx
@@ -6559,7 +6636,7 @@ index 6aea128692614d6c352983e6af78d22787be4890..a509ddf969baae6c1438999d04aac398
        app.renderer.destroy()
      }
 diff --git c/packages/tui/test/cli/cmd/tui/sync.test.tsx i/packages/tui/test/cli/cmd/tui/sync.test.tsx
-index 6c70295b69c6773954a43bc2f505d1e4c89eed53..ff74fb3fce0a664efc086ef29608ee40f5f1498f 100644
+index 6c70295b69c6773954a43bc2f505d1e4c89eed53..2569677e99c7f5cd2f332bf1537574f5875cc455 100644
 --- c/packages/tui/test/cli/cmd/tui/sync.test.tsx
 +++ i/packages/tui/test/cli/cmd/tui/sync.test.tsx
 @@ -1,7 +1,7 @@
@@ -6597,7 +6674,7 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..ff74fb3fce0a664efc086ef29608ee40
        emit(branchEvent("other", "ws_b"))
        await Bun.sleep(30)
  
-@@ -62,4 +68,586 @@ describe("tui sync", () => {
+@@ -62,4 +68,639 @@ describe("tui sync", () => {
        app.renderer.destroy()
      }
    })
@@ -6854,6 +6931,59 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..ff74fb3fce0a664efc086ef29608ee40
 +      await refresh
 +
 +      expect(sync.data.session.some((session) => session.id === sessionID)).toBe(false)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("deleting a session drops its messages and parts", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const sessionID = "ses_forget"
++    const { app, emit, sync } = await mount(undefined, tmp.path)
++
++    try {
++      emit({
++        directory: "/tmp/opencode",
++        project: "proj_test",
++        payload: {
++          id: "evt_prompt",
++          type: "session.next.prompted",
++          properties: {
++            sessionID,
++            messageID: "msg_forget",
++            timestamp: 1,
++            delivery: "steer",
++            prompt: { text: "keep me" },
++          },
++        },
++      })
++      await wait(() => (sync.data.message[sessionID]?.length ?? 0) === 1)
++      expect(sync.data.part.msg_forget?.length).toBeGreaterThan(0)
++
++      emit({
++        directory: "/tmp/opencode",
++        project: "proj_test",
++        payload: {
++          id: "evt_deleted",
++          type: "session.deleted",
++          properties: {
++            sessionID,
++            info: {
++              id: sessionID,
++              slug: sessionID,
++              projectID: "proj_test",
++              title: "gone",
++              time: { created: 1, updated: 1 },
++              version: "1",
++              directory: "/tmp/opencode",
++            },
++          },
++        },
++      })
++      await wait(() => sync.data.message[sessionID] === undefined)
++
++      expect(sync.data.part.msg_forget).toBeUndefined()
 +    } finally {
 +      app.renderer.destroy()
 +    }

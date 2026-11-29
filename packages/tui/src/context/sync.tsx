@@ -699,6 +699,28 @@ export const {
       return task
     }
 
+    function forgetSession(sessionID: string) {
+      fullSyncedSessions.delete(sessionID)
+      previousLegacyCursor.delete(sessionID)
+      previousV2Cursor.delete(sessionID)
+      permissionRevisions.delete(sessionID)
+      diffRevisions.delete(sessionID)
+      for (const key of permissionScopes.keys()) {
+        if (key.startsWith(`${sessionID}:`)) permissionScopes.delete(key)
+      }
+      setStore(
+        produce((draft) => {
+          for (const message of draft.message[sessionID] ?? []) delete draft.part[message.id]
+          delete draft.message[sessionID]
+          delete draft.permission[sessionID]
+          delete draft.question[sessionID]
+          delete draft.todo[sessionID]
+          delete draft.session_diff[sessionID]
+          delete draft.session_status[sessionID]
+        }),
+      )
+    }
+
     event.subscribe((event, { directory, workspace }) => {
       switch (event.type) {
         case "server.instance.disposed":
@@ -797,6 +819,7 @@ export const {
 
         case "session.deleted": {
           markSessionChanged(event.properties.info.id)
+          forgetSession(event.properties.info.id)
           const result = search(store.session, event.properties.info.id, (s) => s.id)
           if (result.found) {
             setStore(
@@ -1508,6 +1531,20 @@ export const {
       },
       bootstrap,
     }
+
+    event.subscribe((event) => {
+      if (event.type !== "server.connected") return
+      const sessions = [...fullSyncedSessions]
+      fullSyncedSessions.clear()
+      previousLegacyCursor.clear()
+      previousV2Cursor.clear()
+      void bootstrap({ fatal: false })
+        .catch(() => undefined)
+        .finally(() => {
+          for (const sessionID of sessions) void result.session.sync(sessionID).catch(() => undefined)
+        })
+    })
+
     return result
   },
 })
