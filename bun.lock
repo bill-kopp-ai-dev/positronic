@@ -789,6 +789,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@positronic/opencode-core": "workspace:*",
+        "@positronic/platform": "workspace:*",
         "@positronic/projects": "workspace:*",
         "@positronic/runtime": "workspace:*",
         "effect": "catalog:",

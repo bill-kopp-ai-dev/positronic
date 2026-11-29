@@ -1415,7 +1415,7 @@ index 0000000000000000000000000000000000000000..a7df4f6b86ec40518fae33c6f2615cd0
 +) {}
 diff --git c/packages/opencode/src/schedule/runtime.ts i/packages/opencode/src/schedule/runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..10d5a347ad25f9ae52f9bc46d466d1aa1da523a5
+index 0000000000000000000000000000000000000000..5671ee8964421c29942a33986d0ce45e67e532db
 --- /dev/null
 +++ i/packages/opencode/src/schedule/runtime.ts
 @@ -0,0 +1,578 @@
@@ -1467,8 +1467,8 @@ index 0000000000000000000000000000000000000000..10d5a347ad25f9ae52f9bc46d466d1aa
 +  const sessions = yield* Session.Service
 +  const prompts = yield* SessionPrompt.Service
 +  const sessionsV2 = yield* SessionV2.Service
-+  const delegation = Option.getOrUndefined(yield* Effect.serviceOption(SessionDelegation.Service))
-+  const execution = Option.getOrUndefined(yield* Effect.serviceOption(SessionExecution.Service))
++  const delegation = yield* SessionDelegation.Service
++  const execution = yield* SessionExecution.Service
 +  const projects = yield* Projects.Service
 +  const upstreamProjects = yield* ProjectV2.Service
 +  const fs = yield* FSUtil.Service
@@ -2963,10 +2963,10 @@ index 0000000000000000000000000000000000000000..fe199858ad2f3dd636082869e67b15a6
 +root = "test"
 diff --git c/packages/positronic-goal/package.json i/packages/positronic-goal/package.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a94e48e2e8b9d143b220e61e9d3cb698fe34f67
+index 0000000000000000000000000000000000000000..995f0503179018cc7b24d42d936f2e90a4d19b3a
 --- /dev/null
 +++ i/packages/positronic-goal/package.json
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,29 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
 +  "name": "@positronic/goal",
@@ -2974,7 +2974,7 @@ index 0000000000000000000000000000000000000000..6a94e48e2e8b9d143b220e61e9d3cb69
 +  "type": "module",
 +  "license": "MIT",
 +  "private": true,
-+  "description": "alternative-positronic \u2014 durable, evidence-gated session goals",
++  "description": "alternative-positronic — durable, evidence-gated session goals",
 +  "scripts": {
 +    "typecheck": "tsgo --noEmit",
 +    "test": "bun test --timeout 30000 --only-failures"
@@ -2984,10 +2984,11 @@ index 0000000000000000000000000000000000000000..6a94e48e2e8b9d143b220e61e9d3cb69
 +    "./*": "./src/*.ts"
 +  },
 +  "dependencies": {
-+    "@positronic/projects": "workspace:*",
-+    "effect": "catalog:",
 +    "@positronic/opencode-core": "workspace:*",
-+    "@positronic/runtime": "workspace:*"
++    "@positronic/platform": "workspace:*",
++    "@positronic/projects": "workspace:*",
++    "@positronic/runtime": "workspace:*",
++    "effect": "catalog:"
 +  },
 +  "devDependencies": {
 +    "@tsconfig/bun": "catalog:",
@@ -3467,13 +3468,14 @@ index 0000000000000000000000000000000000000000..e110d5327b0c5f288615c98cafa67072
 +export * from "./store"
 diff --git c/packages/positronic-goal/src/store.ts i/packages/positronic-goal/src/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..422781a40d37105e4ee955842d20eb38930d01d8
+index 0000000000000000000000000000000000000000..d228bb03e353f726cffb6e0229c48154b4905726
 --- /dev/null
 +++ i/packages/positronic-goal/src/store.ts
-@@ -0,0 +1,636 @@
-+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises"
+@@ -0,0 +1,655 @@
++import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 +import { basename, dirname, join } from "node:path"
 +import { Effect, Schema, Semaphore } from "effect"
++import { FileLock } from "@positronic/platform/file-lock"
 +import {
 +  activeGoalContext,
 +  DEFAULT_LIMITS,
@@ -3492,7 +3494,6 @@ index 0000000000000000000000000000000000000000..422781a40d37105e4ee955842d20eb38
 +} from "./schema"
 +import * as Paths from "./paths"
 +
-+const LOCK_STALE_MS = 60_000
 +const LOCK_RETRIES = 500
 +
 +export interface CreateInput {
@@ -3989,28 +3990,47 @@ index 0000000000000000000000000000000000000000..422781a40d37105e4ee955842d20eb38
 +    return Effect.gen(function* () {
 +      const shard = yield* self.pathFor(sessionID)
 +      const path = `${shard}.lock`
-+      yield* Effect.tryPromise({
++      const token = `${process.pid}\n${crypto.randomUUID()}\n`
++      const acquire = Effect.tryPromise({
 +        try: async () => {
 +          await mkdir(dirname(path), { recursive: true, mode: 0o700 })
 +          for (let attempt = 0; attempt < LOCK_RETRIES; attempt += 1) {
 +            try {
-+              await writeFile(path, `${process.pid}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" })
++              await writeFile(path, token, { encoding: "utf8", mode: 0o600, flag: "wx" })
 +              return
 +            } catch (cause) {
 +              if (!isAlreadyExists(cause)) throw cause
 +            }
-+            const details = await stat(path).catch(() => undefined)
-+            if (details && Date.now() - details.mtimeMs > LOCK_STALE_MS) await rm(path, { force: true })
++            const owner = await readFile(path, "utf8").catch((cause: NodeJS.ErrnoException) => {
++              if (cause.code === "ENOENT") return undefined
++              throw cause
++            })
++            const pidText = owner?.split("\n")[0]
++            const pid = pidText && /^\d+$/.test(pidText) ? Number(pidText) : 0
++            const dead = pid > 0 && Number.isSafeInteger(pid) && (() => {
++              try { process.kill(pid, 0); return false }
++              catch (cause) { return (cause as NodeJS.ErrnoException).code === "ESRCH" }
++            })()
++            if (dead && await readFile(path, "utf8").catch(() => undefined) === owner) {
++              await rm(path, { force: true })
++              continue
++            }
 +            await Bun.sleep(10)
 +          }
 +          throw new Error("timed out waiting for goal lock")
 +        },
 +        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
 +      })
-+      return yield* Effect.ensuring(
-+        effect,
-+        Effect.promise(() => rm(path, { force: true })).pipe(Effect.catch(() => Effect.void)),
-+      )
++      const release = Effect.tryPromise({
++        try: async () => {
++          if (await readFile(path, "utf8").catch(() => undefined) === token) await rm(path, { force: true })
++        },
++        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
++      })
++      return yield* FileLock.withLock(dirname(path), `${basename(path)}.guard`,
++        Effect.acquireUseRelease(acquire, () => effect, () => release.pipe(Effect.orDie)), LOCK_RETRIES,
++      ).pipe(Effect.mapError((error) => error instanceof FileLock.Error
++        ? new GoalError({ reason: "io", path, message: error.message }) : error))
 +    })
 +  }
 +
@@ -4313,12 +4333,12 @@ index 0000000000000000000000000000000000000000..c75136db7d93308ece493137e53627fd
 \ No newline at end of file
 diff --git c/packages/positronic-goal/test/store.test.ts i/packages/positronic-goal/test/store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..37e6799995feb59af8f591c71084fe8a89d5db39
+index 0000000000000000000000000000000000000000..063be54c23d329ae31f9a52b484fb9630c7f8b4f
 --- /dev/null
 +++ i/packages/positronic-goal/test/store.test.ts
-@@ -0,0 +1,522 @@
+@@ -0,0 +1,561 @@
 +import { describe, expect, test } from "bun:test"
-+import { mkdtemp } from "node:fs/promises"
++import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
 +import { tmpdir } from "node:os"
 +import { Effect } from "effect"
@@ -4400,6 +4420,45 @@ index 0000000000000000000000000000000000000000..37e6799995feb59af8f591c71084fe8a
 +    const results = await Promise.allSettled([create(first), create(second)])
 +    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
 +    expect(await Effect.runPromise(first.read("session-1"))).toBeDefined()
++  })
++
++  test("does not steal an old lock held by a live process", async () => {
++    const home = await mkdtemp(join(tmpdir(), "positronic-goal-live-lock-"))
++    const directory = join(home, "goals")
++    const path = join(directory, "session-1.json.lock")
++    await mkdir(directory)
++    await writeFile(path, `${process.pid}\n`)
++    const old = new Date(Date.now() - 120_000)
++    await utimes(path, old, old)
++    const goalStore = new GoalStore({ home })
++    const pending = create(goalStore)
++    expect(await Promise.race([pending.then(() => "created"), Bun.sleep(100).then(() => "waiting")])).toBe("waiting")
++    expect(await readFile(path, "utf8")).toBe(`${process.pid}\n`)
++    await rm(path)
++    expect((await pending).status).toBe("active")
++  })
++
++  test("recovers a legacy lock only after its owner has exited", async () => {
++    const home = await mkdtemp(join(tmpdir(), "positronic-goal-dead-lock-"))
++    const directory = join(home, "goals")
++    const exited = Bun.spawn({ cmd: [process.execPath, "-e", ""], stdout: "ignore", stderr: "ignore" })
++    await exited.exited
++    await mkdir(directory)
++    await writeFile(join(directory, "session-1.json.lock"), `${exited.pid}\n`)
++    expect((await create(new GoalStore({ home }))).status).toBe("active")
++  })
++
++  test("serializes goal creation across separate processes", async () => {
++    const home = await mkdtemp(join(tmpdir(), "positronic-goal-process-lock-"))
++    const script = `import { GoalStore } from "./src/store"; import { Effect } from "effect";
++      const store = new GoalStore({ home: process.argv[1] });
++      await Effect.runPromise(store.create({sessionID:"session-1", projectKey:"key", projectPath:"/tmp/project", displayName:"Project", objective:"work"}));`
++    const run = () => Bun.spawn({ cmd: [process.execPath, "-e", script, home], cwd: join(import.meta.dir, ".."), stdout: "ignore", stderr: "ignore" })
++    const first = run()
++    const second = run()
++    const exits = await Promise.all([first.exited, second.exited])
++    expect(exits.toSorted()).toEqual([0, 1])
++    expect((await Effect.runPromise(new GoalStore({ home }).read("session-1")))?.status).toBe("active")
 +  })
 +
 +  test("pauses and resumes a goal", async () => {

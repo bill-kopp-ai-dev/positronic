@@ -391,7 +391,7 @@ export function createRoutes(
     Layer.provide(locationLayer),
     Layer.provide(PtyEnvironment.layer),
     Layer.provide(
-      AppNodeBuilderV1.build(LayerNode.group([SessionV2.node, SessionDelegation.node, ShellSupervisor.node]), [
+      AppNodeBuilderV1.build(LayerNode.group([SessionV2.node, SessionDelegation.node, SessionExecution.node, ShellSupervisor.node]), [
         [LocationServiceMap.node, locationServiceMapV2],
         [SessionExecution.node, SessionExecutionLocal.node],
       ]),

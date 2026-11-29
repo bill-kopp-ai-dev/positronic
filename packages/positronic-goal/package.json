@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "private": true,
-  "description": "alternative-positronic \u2014 durable, evidence-gated session goals",
+  "description": "alternative-positronic — durable, evidence-gated session goals",
   "scripts": {
     "typecheck": "tsgo --noEmit",
     "test": "bun test --timeout 30000 --only-failures"
@@ -15,10 +15,11 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@positronic/projects": "workspace:*",
-    "effect": "catalog:",
     "@positronic/opencode-core": "workspace:*",
-    "@positronic/runtime": "workspace:*"
+    "@positronic/platform": "workspace:*",
+    "@positronic/projects": "workspace:*",
+    "@positronic/runtime": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",

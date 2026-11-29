@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { Effect } from "effect"
@@ -81,6 +81,45 @@ describe("GoalStore", () => {
     const results = await Promise.allSettled([create(first), create(second)])
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
     expect(await Effect.runPromise(first.read("session-1"))).toBeDefined()
+  })
+
+  test("does not steal an old lock held by a live process", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-live-lock-"))
+    const directory = join(home, "goals")
+    const path = join(directory, "session-1.json.lock")
+    await mkdir(directory)
+    await writeFile(path, `${process.pid}\n`)
+    const old = new Date(Date.now() - 120_000)
+    await utimes(path, old, old)
+    const goalStore = new GoalStore({ home })
+    const pending = create(goalStore)
+    expect(await Promise.race([pending.then(() => "created"), Bun.sleep(100).then(() => "waiting")])).toBe("waiting")
+    expect(await readFile(path, "utf8")).toBe(`${process.pid}\n`)
+    await rm(path)
+    expect((await pending).status).toBe("active")
+  })
+
+  test("recovers a legacy lock only after its owner has exited", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-dead-lock-"))
+    const directory = join(home, "goals")
+    const exited = Bun.spawn({ cmd: [process.execPath, "-e", ""], stdout: "ignore", stderr: "ignore" })
+    await exited.exited
+    await mkdir(directory)
+    await writeFile(join(directory, "session-1.json.lock"), `${exited.pid}\n`)
+    expect((await create(new GoalStore({ home }))).status).toBe("active")
+  })
+
+  test("serializes goal creation across separate processes", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-process-lock-"))
+    const script = `import { GoalStore } from "./src/store"; import { Effect } from "effect";
+      const store = new GoalStore({ home: process.argv[1] });
+      await Effect.runPromise(store.create({sessionID:"session-1", projectKey:"key", projectPath:"/tmp/project", displayName:"Project", objective:"work"}));`
+    const run = () => Bun.spawn({ cmd: [process.execPath, "-e", script, home], cwd: join(import.meta.dir, ".."), stdout: "ignore", stderr: "ignore" })
+    const first = run()
+    const second = run()
+    const exits = await Promise.all([first.exited, second.exited])
+    expect(exits.toSorted()).toEqual([0, 1])
+    expect((await Effect.runPromise(new GoalStore({ home }).read("session-1")))?.status).toBe("active")
   })
 
   test("pauses and resumes a goal", async () => {

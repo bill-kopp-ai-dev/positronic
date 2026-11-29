@@ -1,6 +1,7 @@
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { Effect, Schema, Semaphore } from "effect"
+import { FileLock } from "@positronic/platform/file-lock"
 import {
   activeGoalContext,
   DEFAULT_LIMITS,
@@ -19,7 +20,6 @@ import {
 } from "./schema"
 import * as Paths from "./paths"
 
-const LOCK_STALE_MS = 60_000
 const LOCK_RETRIES = 500
 
 export interface CreateInput {
@@ -516,28 +516,47 @@ export class GoalStore {
     return Effect.gen(function* () {
       const shard = yield* self.pathFor(sessionID)
       const path = `${shard}.lock`
-      yield* Effect.tryPromise({
+      const token = `${process.pid}\n${crypto.randomUUID()}\n`
+      const acquire = Effect.tryPromise({
         try: async () => {
           await mkdir(dirname(path), { recursive: true, mode: 0o700 })
           for (let attempt = 0; attempt < LOCK_RETRIES; attempt += 1) {
             try {
-              await writeFile(path, `${process.pid}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" })
+              await writeFile(path, token, { encoding: "utf8", mode: 0o600, flag: "wx" })
               return
             } catch (cause) {
               if (!isAlreadyExists(cause)) throw cause
             }
-            const details = await stat(path).catch(() => undefined)
-            if (details && Date.now() - details.mtimeMs > LOCK_STALE_MS) await rm(path, { force: true })
+            const owner = await readFile(path, "utf8").catch((cause: NodeJS.ErrnoException) => {
+              if (cause.code === "ENOENT") return undefined
+              throw cause
+            })
+            const pidText = owner?.split("\n")[0]
+            const pid = pidText && /^\d+$/.test(pidText) ? Number(pidText) : 0
+            const dead = pid > 0 && Number.isSafeInteger(pid) && (() => {
+              try { process.kill(pid, 0); return false }
+              catch (cause) { return (cause as NodeJS.ErrnoException).code === "ESRCH" }
+            })()
+            if (dead && await readFile(path, "utf8").catch(() => undefined) === owner) {
+              await rm(path, { force: true })
+              continue
+            }
             await Bun.sleep(10)
           }
           throw new Error("timed out waiting for goal lock")
         },
         catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
       })
-      return yield* Effect.ensuring(
-        effect,
-        Effect.promise(() => rm(path, { force: true })).pipe(Effect.catch(() => Effect.void)),
-      )
+      const release = Effect.tryPromise({
+        try: async () => {
+          if (await readFile(path, "utf8").catch(() => undefined) === token) await rm(path, { force: true })
+        },
+        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+      })
+      return yield* FileLock.withLock(dirname(path), `${basename(path)}.guard`,
+        Effect.acquireUseRelease(acquire, () => effect, () => release.pipe(Effect.orDie)), LOCK_RETRIES,
+      ).pipe(Effect.mapError((error) => error instanceof FileLock.Error
+        ? new GoalError({ reason: "io", path, message: error.message }) : error))
     })
   }
 

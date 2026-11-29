@@ -1120,7 +1120,7 @@ index 873abd834938ac1a03d705600a823b3836e06926..9cbc8608ec1ced56365c906ea358e9a8
      const workspaceID = url.pathname.startsWith("/api/")
        ? selectedV2WorkspaceID(url, session?.workspaceID)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/server.ts i/packages/opencode/src/server/routes/instance/httpapi/server.ts
-index fb9d2db65621540a514786f2061714f16b6c766c..6f37aeef18cea41f6d3aec1af3520672e9d52ed9 100644
+index fb9d2db65621540a514786f2061714f16b6c766c..f089fd61016e1a9cd9df5a468ce2291f58ad8211 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/server.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/server.ts
 @@ -1,3 +1,8 @@
@@ -1302,7 +1302,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..6f37aeef18cea41f6d3aec1af3520672
      Layer.provide(PtyEnvironment.layer),
      Layer.provide(
 -      AppNodeBuilderV1.build(SessionV2.node, [
-+      AppNodeBuilderV1.build(LayerNode.group([SessionV2.node, SessionDelegation.node, ShellSupervisor.node]), [
++      AppNodeBuilderV1.build(LayerNode.group([SessionV2.node, SessionDelegation.node, SessionExecution.node, ShellSupervisor.node]), [
          [LocationServiceMap.node, locationServiceMapV2],
          [SessionExecution.node, SessionExecutionLocal.node],
        ]),
