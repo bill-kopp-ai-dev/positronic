@@ -41,6 +41,16 @@ describe("SeedTemplates", () => {
     expect(onDisk).toBe(edited)
   })
 
+  test("concurrent seeds never replace the winning content", async () => {
+    const home = await makeHome()
+    const results = await Promise.all([
+      SeedTemplates.seedSkill(home, SKILL, CONTENT),
+      SeedTemplates.seedSkill(home, SKILL, "other content"),
+    ])
+    expect(results.map((result) => result.outcome).toSorted()).toEqual(["created", "skipped"])
+    expect(await readFile(results[0]!.path, "utf8")).toBe(results[0]!.outcome === "created" ? CONTENT : "other content")
+  })
+
   test("seedSkill rejects a relative home and an invalid skill name", async () => {
     await expect(SeedTemplates.seedSkill("./relative", SKILL, CONTENT)).rejects.toThrow(/absolute/i)
     await expect(SeedTemplates.seedSkill("/tmp/positronic-bad-home", "../../../etc/passwd", CONTENT)).rejects.toThrow(

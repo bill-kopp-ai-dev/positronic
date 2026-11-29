@@ -113,7 +113,13 @@ export async function seedSkill(home: string, skill: string, content: string): P
   await ensureRoot(safeHome)
   await mkdir(dirname(destination), { recursive: true, mode: DIRECTORY_MODE })
   await chmod(dirname(destination), DIRECTORY_MODE)
-  await writeFile(destination, content, { mode: FILE_MODE })
+  try {
+    await writeFile(destination, content, { mode: FILE_MODE, flag: "wx" })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+      return { skill: name, outcome: "skipped", path: destination }
+    throw error
+  }
   await chmod(destination, FILE_MODE)
   return { skill: name, outcome: "created", path: destination }
 }

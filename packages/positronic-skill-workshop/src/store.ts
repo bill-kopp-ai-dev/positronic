@@ -391,7 +391,7 @@ export class WorkshopStore {
       const canonical = yield* Effect.try({
         try: () =>
           proposal.scope === "global"
-            ? Paths.globalSkillDirectory(self.home, proposal.name)
+            ? dirname(Paths.globalSkillDirectory(self.home, proposal.name))
             : Paths.projectSkillDirectory(proposal.projectPath ?? "", proposal.name),
         catch: (cause) => new WorkshopError({ reason: "corrupt-staging", message: message(cause) }),
       })
