@@ -51,6 +51,22 @@ describe("SeedTemplates", () => {
     expect(await readFile(results[0]!.path, "utf8")).toBe(results[0]!.outcome === "created" ? CONTENT : "other content")
   })
 
+  test("concurrent upgrades from the same preview preserve the winning version and its backup", async () => {
+    const home = await makeHome()
+    const seeded = await SeedTemplates.seedSkill(home, SKILL, CONTENT)
+    const preview = await SeedTemplates.upgradeDiff(home, SKILL, "first")
+    const results = await Promise.allSettled([
+      SeedTemplates.upgradeSkill(home, SKILL, "first", { confirm: true, expectedCurrentHash: preview.currentHash }),
+      SeedTemplates.upgradeSkill(home, SKILL, "second", { confirm: true, expectedCurrentHash: preview.currentHash }),
+    ])
+    const winners = results.filter((result) => result.status === "fulfilled")
+    expect(winners).toHaveLength(1)
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
+    const winner = winners[0]!.value
+    expect(await readFile(seeded.path, "utf8")).toBe(results[0]!.status === "fulfilled" ? "first" : "second")
+    expect(await readFile(winner.backupPath!, "utf8")).toBe(CONTENT)
+  })
+
   test("seedSkill rejects a relative home and an invalid skill name", async () => {
     await expect(SeedTemplates.seedSkill("./relative", SKILL, CONTENT)).rejects.toThrow(/absolute/i)
     await expect(SeedTemplates.seedSkill("/tmp/positronic-bad-home", "../../../etc/passwd", CONTENT)).rejects.toThrow(

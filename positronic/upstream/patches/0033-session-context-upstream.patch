@@ -903,7 +903,7 @@ index 66832750fd65007941f881c0feeb1081738c7ff3..8c3076f5a6aa64feccb87336cfa69d0e
      id: SessionSchema.ID.make(row.id),
      projectID: ProjectV2.ID.make(row.project_id),
 diff --git c/packages/core/src/session/input.ts i/packages/core/src/session/input.ts
-index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..cc32355bbb42d3d3e69ac64915e787a7afcf2342 100644
+index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..bd1f446205f1c11af622c0e704f8901c628b33a4 100644
 --- c/packages/core/src/session/input.ts
 +++ i/packages/core/src/session/input.ts
 @@ -1,8 +1,8 @@
@@ -1106,7 +1106,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..cc32355bbb42d3d3e69ac64915e787a7
        })
        .pipe(
          Effect.catchDefect((defect) =>
-@@ -239,7 +339,61 @@ const publish = Effect.fn("SessionInput.publish")(function* (
+@@ -239,7 +339,67 @@ const publish = Effect.fn("SessionInput.publish")(function* (
          ),
        )
    }
@@ -1157,7 +1157,13 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..cc32355bbb42d3d3e69ac64915e787a7
 +) {
 +  const row = yield* find(db, input.id)
 +  if (!row || row.sessionID !== input.sessionID || row.promotedSeq !== undefined || row.disposition !== undefined) return row
-+  yield* events.publish(SessionEvent.PromptDispositioned, { ...input, messageID: input.id, timestamp: yield* DateTime.now })
++  yield* events
++    .publish(SessionEvent.PromptDispositioned, { ...input, messageID: input.id, timestamp: yield* DateTime.now })
++    .pipe(
++      Effect.catchDefect((defect) =>
++        defect instanceof LifecycleConflict ? Effect.void : Effect.die(defect),
++      ),
++    )
 +  return yield* find(db, input.id)
 +})
 +
@@ -1169,7 +1175,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..cc32355bbb42d3d3e69ac64915e787a7
  })
  
  export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
-@@ -255,6 +409,7 @@ export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
+@@ -255,6 +415,7 @@ export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
        and(
          eq(SessionInputTable.session_id, sessionID),
          isNull(SessionInputTable.promoted_seq),
@@ -1177,7 +1183,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..cc32355bbb42d3d3e69ac64915e787a7
          eq(SessionInputTable.delivery, "steer"),
          lte(SessionInputTable.admitted_seq, cutoff),
        ),
-@@ -277,6 +432,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
+@@ -277,6 +438,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
        and(
          eq(SessionInputTable.session_id, sessionID),
          isNull(SessionInputTable.promoted_seq),
@@ -1185,7 +1191,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..cc32355bbb42d3d3e69ac64915e787a7
          eq(SessionInputTable.delivery, "queue"),
        ),
      )
-@@ -284,5 +440,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
+@@ -284,5 +446,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
      .limit(1)
      .get()
      .pipe(Effect.orDie)
@@ -1248,7 +1254,7 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..a464f62ebb03f128dd12f18df6790eb3
                }),
              )
 diff --git c/packages/core/src/session/projector.ts i/packages/core/src/session/projector.ts
-index 792067017d14739f3d16ff1611c8d03b4ef247d7..78d5ec8d0346a0b62ba106bc664c3f6ace1c3665 100644
+index 792067017d14739f3d16ff1611c8d03b4ef247d7..e17c94709464e7ee19c60791f32111598534412a 100644
 --- c/packages/core/src/session/projector.ts
 +++ i/packages/core/src/session/projector.ts
 @@ -1,6 +1,6 @@
@@ -1431,7 +1437,7 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..78d5ec8d0346a0b62ba106bc664c3f6a
            timeCreated: event.data.timestamp,
            promotedSeq: event.durable.seq,
          })
-@@ -368,11 +475,38 @@ const layer = Layer.effectDiscard(
+@@ -368,11 +475,50 @@ const layer = Layer.effectDiscard(
            sessionID: event.data.sessionID,
            prompt: event.data.prompt,
            delivery: event.data.delivery,
@@ -1442,9 +1448,21 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..78d5ec8d0346a0b62ba106bc664c3f6a
      )
 +    yield* events.project(SessionEvent.PromptDispositioned, (event) =>
 +      Effect.gen(function* () {
-+        yield* db.update(SessionInputTable).set({ disposition: event.data.disposition }).where(
-+          and(eq(SessionInputTable.id, event.data.messageID), eq(SessionInputTable.session_id, event.data.sessionID), isNull(SessionInputTable.promoted_seq)),
-+        ).run().pipe(Effect.orDie)
++        const updated = yield* db
++          .update(SessionInputTable)
++          .set({ disposition: event.data.disposition })
++          .where(
++            and(
++              eq(SessionInputTable.id, event.data.messageID),
++              eq(SessionInputTable.session_id, event.data.sessionID),
++              isNull(SessionInputTable.promoted_seq),
++              isNull(SessionInputTable.disposition),
++            ),
++          )
++          .returning({ id: SessionInputTable.id })
++          .get()
++          .pipe(Effect.orDie)
++        if (!updated) return yield* Effect.die(new SessionInput.LifecycleConflict({ id: event.data.messageID }))
 +      }),
 +    )
 +    // LIKE treats "_" as a single-character wildcard and every other character
@@ -1470,7 +1488,7 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..78d5ec8d0346a0b62ba106bc664c3f6a
      yield* events.project(SessionEvent.Synthetic, (event) => run(db, event))
      yield* events.project(SessionEvent.Shell.Started, (event) => run(db, event))
      yield* events.project(SessionEvent.Shell.Ended, (event) => run(db, event))
-@@ -424,6 +558,18 @@ const layer = Layer.effectDiscard(
+@@ -424,6 +570,18 @@ const layer = Layer.effectDiscard(
            .get()
            .pipe(Effect.orDie)
          if (!boundary) return yield* Effect.die(`Revert boundary message not found: ${event.data.messageID}`)
@@ -2695,7 +2713,7 @@ index 7ebcd97314e202cf0d341b7bc155aee372dd078b..6a3527076bd3845709562201127d02e1
 +  )
  })
 diff --git c/packages/core/test/session-prompt.test.ts i/packages/core/test/session-prompt.test.ts
-index c6bc9430b3ac0467db3e00d437d2b321ad963e47..298e2a427fdbeb81d40935a6be5feced9397e386 100644
+index c6bc9430b3ac0467db3e00d437d2b321ad963e47..35c005b87f29bc71eae665da594fbd4cb8dfe070 100644
 --- c/packages/core/test/session-prompt.test.ts
 +++ i/packages/core/test/session-prompt.test.ts
 @@ -16,6 +16,7 @@ import { SessionMessage } from "@opencode-ai/core/session/message"
@@ -2742,7 +2760,7 @@ index c6bc9430b3ac0467db3e00d437d2b321ad963e47..298e2a427fdbeb81d40935a6be5feced
    it.effect("exposes the execution registry", () =>
      Effect.gen(function* () {
        activeSessions.add(sessionID)
-@@ -269,6 +292,69 @@ describe("SessionV2.prompt", () => {
+@@ -269,6 +292,106 @@ describe("SessionV2.prompt", () => {
      }),
    )
  
@@ -2786,6 +2804,43 @@ index c6bc9430b3ac0467db3e00d437d2b321ad963e47..298e2a427fdbeb81d40935a6be5feced
 +    }),
 +  )
 +
++  it.effect("does not record a disposition when promotion wins the race", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const events = yield* EventV2.Service
++      const { db } = yield* Database.Service
++      const message = yield* session.prompt({
++        sessionID,
++        prompt: Prompt.make({ text: "Already running" }),
++        resume: false,
++      })
++      const racingEvents = new Proxy(events, {
++        get(target, property) {
++          if (property !== "publish") return Reflect.get(target, property)
++          return ((definition, data, options) =>
++            definition.type === SessionEvent.PromptDispositioned.type
++              ? SessionInput.promoteSteers(db, events, sessionID, Number.MAX_SAFE_INTEGER).pipe(
++                  Effect.andThen(events.publish(definition, data, options)),
++                )
++              : events.publish(definition, data, options)) satisfies EventV2.Interface["publish"]
++        },
++      })
++
++      const result = yield* SessionInput.dispose(db, racingEvents, {
++        sessionID,
++        id: message.id,
++        disposition: "blocked",
++        reason: "authorization changed",
++      })
++
++      expect(result?.promotedSeq).toBeNumber()
++      expect(result?.disposition).toBeUndefined()
++      expect(yield* eventCount(SessionEvent.PromptDispositioned.type)).toBe(0)
++      expect(yield* session.messages({ sessionID })).toHaveLength(1)
++    }),
++  )
++
 +  it.effect("selects one scheduled origin per provider turn", () =>
 +    Effect.gen(function* () {
 +      yield* setup
@@ -2812,7 +2867,7 @@ index c6bc9430b3ac0467db3e00d437d2b321ad963e47..298e2a427fdbeb81d40935a6be5feced
    it.effect("wakes execution when an exact prompt retry recovers a committed message", () =>
      Effect.gen(function* () {
        yield* setup
-@@ -365,7 +451,8 @@ describe("SessionV2.prompt", () => {
+@@ -365,7 +488,8 @@ describe("SessionV2.prompt", () => {
        const { db } = yield* Database.Service
        const session = yield* SessionV2.Service
        const events = yield* EventV2.Service
@@ -2822,7 +2877,7 @@ index c6bc9430b3ac0467db3e00d437d2b321ad963e47..298e2a427fdbeb81d40935a6be5feced
  
        yield* Effect.all(
          [
-@@ -376,7 +463,7 @@ describe("SessionV2.prompt", () => {
+@@ -376,7 +500,7 @@ describe("SessionV2.prompt", () => {
        )
  
        expect(yield* eventCount(EventV2.versionedType(SessionEvent.Prompted.type, 1))).toBe(1)

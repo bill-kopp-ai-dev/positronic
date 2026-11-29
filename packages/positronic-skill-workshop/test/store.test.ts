@@ -70,6 +70,19 @@ describe("WorkshopStore", () => {
     ])
   })
 
+  test("reads and approves a legacy version 1 proposal", async () => {
+    const { home, workshop } = await store()
+    const proposal = await propose(workshop)
+    const path = join(home, "agents", "agent-1", "workshop", proposal.id, "proposal.json")
+    await writeFile(path, JSON.stringify({
+      schemaVersion: 1, id: proposal.id, agentID: proposal.agentID, name: proposal.name,
+      scope: "global", status: "staged", createdAt: proposal.createdAt,
+    }))
+    expect((await Effect.runPromise(workshop.inspect({ agentID: "agent-1", proposalID: proposal.id }))).operation).toBe("create")
+    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }))
+    expect(await readFile(join(home, "global-skills", proposal.name, "SKILL.md"), "utf8")).toBe(proposal.content)
+  })
+
   test("approves a project skill only at the requested project path", async () => {
     const { home, workshop } = await store()
     const projectPath = join(home, "projects", "demo")

@@ -1,6 +1,8 @@
-import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
+import { chmod, link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { createHash, randomUUID } from "node:crypto"
-import { dirname, isAbsolute, relative, resolve } from "node:path"
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path"
+import { FileLock } from "@positronic/platform/file-lock"
+import { Effect } from "effect"
 import { assertSkillName, globalSkillDirectory, globalSkillsRoot } from "./paths"
 import { InstallationChannel } from "@positronic/opencode-core/installation/version"
 
@@ -246,21 +248,35 @@ export async function upgradeSkill(
     throw new Error("installed skill changed since preview; request a new diff")
   }
   const safeHome = assertSafeHome(home)
-  const current = await readIfExists(diff.path)
-  if ((current === null ? null : contentHash(current)) !== options.expectedCurrentHash) {
-    throw new Error("installed skill changed since preview; request a new diff")
-  }
   await ensureRoot(safeHome)
   await mkdir(dirname(diff.path), { recursive: true, mode: DIRECTORY_MODE })
   await chmod(dirname(diff.path), DIRECTORY_MODE)
-  const backupPath = current === null ? undefined : `${diff.path}.backup-${Date.now()}-${randomUUID()}`
-  if (backupPath) {
-    await copyFile(diff.path, backupPath)
-    await chmod(backupPath, FILE_MODE)
-  }
-  await writeFile(diff.path, proposed, { mode: FILE_MODE })
-  await chmod(diff.path, FILE_MODE)
-  return { ...diff, applied: true, outcome: "created", ...(backupPath ? { backupPath } : {}) }
+  const skillDirectory = dirname(diff.path)
+  return Effect.runPromise(FileLock.withLock(dirname(skillDirectory), `.${basename(skillDirectory)}.lock`, Effect.tryPromise({
+    try: async () => {
+      const current = await readIfExists(diff.path)
+      if ((current === null ? null : contentHash(current)) !== options.expectedCurrentHash)
+        throw new Error("installed skill changed since preview; request a new diff")
+      const backupPath = current === null ? undefined : `${diff.path}.backup-${Date.now()}-${randomUUID()}`
+      if (backupPath) await writeFile(backupPath, current!, { mode: FILE_MODE, flag: "wx" })
+      const temporary = `${diff.path}.${randomUUID()}.tmp`
+      try {
+        await writeFile(temporary, proposed, { mode: FILE_MODE, flag: "wx" })
+        const latest = await readIfExists(diff.path)
+        if ((latest === null ? null : contentHash(latest)) !== options.expectedCurrentHash)
+          throw new Error("installed skill changed since preview; request a new diff")
+        if (current === null) {
+          await link(temporary, diff.path)
+        } else {
+          await rename(temporary, diff.path)
+        }
+      } finally {
+        await rm(temporary, { force: true })
+      }
+      return { ...diff, applied: true, outcome: "created" as const, ...(backupPath ? { backupPath } : {}) }
+    },
+    catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
+  })))
 }
 
 function contentHash(content: string): string {

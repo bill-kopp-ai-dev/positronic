@@ -281,7 +281,10 @@ export class WorkshopStore {
               message: `skill ${proposal.name} does not exist at its canonical approval destination`,
             })
           }
-          yield* self.remove(destination)
+          yield* Effect.tryPromise({
+            try: () => rm(destination, { recursive: true }),
+            catch: (cause) => io(destination, cause),
+          })
           return
         }
       }
@@ -370,7 +373,7 @@ export class WorkshopStore {
       const decoded = yield* decodeMetadata(value, path)
       if ((decoded as { schemaVersion?: unknown }).schemaVersion === 1) {
         const promoted = promoteLegacy(decoded as unknown as Parameters<typeof promoteLegacy>[0])
-        yield* self.writeFile(path, JSON.stringify(promoted, null, 2) + "\n")
+        yield* self.writeAtomically(path, JSON.stringify(promoted, null, 2) + "\n")
         return promoted
       }
       return decoded

@@ -25290,13 +25290,15 @@ index 0000000000000000000000000000000000000000..b75ba633855b151e22e840eaa55d2469
 +export * as Schema from "./schema"
 diff --git c/packages/positronic-skill-workshop/src/seed-templates.ts i/packages/positronic-skill-workshop/src/seed-templates.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d4d65d58226cb08cf6b059c93eb063953338f64
+index 0000000000000000000000000000000000000000..b3821e54f4c475d126ee64baff0d9b042d9509fc
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/src/seed-templates.ts
-@@ -0,0 +1,357 @@
-+import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
+@@ -0,0 +1,379 @@
++import { chmod, link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 +import { createHash, randomUUID } from "node:crypto"
-+import { dirname, isAbsolute, relative, resolve } from "node:path"
++import { basename, dirname, isAbsolute, relative, resolve } from "node:path"
++import { FileLock } from "@positronic/platform/file-lock"
++import { Effect } from "effect"
 +import { assertSkillName, globalSkillDirectory, globalSkillsRoot } from "./paths"
 +import { InstallationChannel } from "@positronic/opencode-core/installation/version"
 +
@@ -25409,7 +25411,13 @@ index 0000000000000000000000000000000000000000..1d4d65d58226cb08cf6b059c93eb0639
 +  await ensureRoot(safeHome)
 +  await mkdir(dirname(destination), { recursive: true, mode: DIRECTORY_MODE })
 +  await chmod(dirname(destination), DIRECTORY_MODE)
-+  await writeFile(destination, content, { mode: FILE_MODE })
++  try {
++    await writeFile(destination, content, { mode: FILE_MODE, flag: "wx" })
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code === "EEXIST")
++      return { skill: name, outcome: "skipped", path: destination }
++    throw error
++  }
 +  await chmod(destination, FILE_MODE)
 +  return { skill: name, outcome: "created", path: destination }
 +}
@@ -25536,21 +25544,35 @@ index 0000000000000000000000000000000000000000..1d4d65d58226cb08cf6b059c93eb0639
 +    throw new Error("installed skill changed since preview; request a new diff")
 +  }
 +  const safeHome = assertSafeHome(home)
-+  const current = await readIfExists(diff.path)
-+  if ((current === null ? null : contentHash(current)) !== options.expectedCurrentHash) {
-+    throw new Error("installed skill changed since preview; request a new diff")
-+  }
 +  await ensureRoot(safeHome)
 +  await mkdir(dirname(diff.path), { recursive: true, mode: DIRECTORY_MODE })
 +  await chmod(dirname(diff.path), DIRECTORY_MODE)
-+  const backupPath = current === null ? undefined : `${diff.path}.backup-${Date.now()}-${randomUUID()}`
-+  if (backupPath) {
-+    await copyFile(diff.path, backupPath)
-+    await chmod(backupPath, FILE_MODE)
-+  }
-+  await writeFile(diff.path, proposed, { mode: FILE_MODE })
-+  await chmod(diff.path, FILE_MODE)
-+  return { ...diff, applied: true, outcome: "created", ...(backupPath ? { backupPath } : {}) }
++  const skillDirectory = dirname(diff.path)
++  return Effect.runPromise(FileLock.withLock(dirname(skillDirectory), `.${basename(skillDirectory)}.lock`, Effect.tryPromise({
++    try: async () => {
++      const current = await readIfExists(diff.path)
++      if ((current === null ? null : contentHash(current)) !== options.expectedCurrentHash)
++        throw new Error("installed skill changed since preview; request a new diff")
++      const backupPath = current === null ? undefined : `${diff.path}.backup-${Date.now()}-${randomUUID()}`
++      if (backupPath) await writeFile(backupPath, current!, { mode: FILE_MODE, flag: "wx" })
++      const temporary = `${diff.path}.${randomUUID()}.tmp`
++      try {
++        await writeFile(temporary, proposed, { mode: FILE_MODE, flag: "wx" })
++        const latest = await readIfExists(diff.path)
++        if ((latest === null ? null : contentHash(latest)) !== options.expectedCurrentHash)
++          throw new Error("installed skill changed since preview; request a new diff")
++        if (current === null) {
++          await link(temporary, diff.path)
++        } else {
++          await rename(temporary, diff.path)
++        }
++      } finally {
++        await rm(temporary, { force: true })
++      }
++      return { ...diff, applied: true, outcome: "created" as const, ...(backupPath ? { backupPath } : {}) }
++    },
++    catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
++  })))
 +}
 +
 +function contentHash(content: string): string {
@@ -25779,10 +25801,10 @@ index 0000000000000000000000000000000000000000..1da0de73f65b07f9a1cc6f877b9e48ac
 +export * as Manage from "./manage"
 diff --git c/packages/positronic-skill-workshop/src/store.ts i/packages/positronic-skill-workshop/src/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..336f9a398eed35bab438f83b3e851ca98d964e24
+index 0000000000000000000000000000000000000000..5e49ee061d1ebaff92c76d493448e4f53fd49e29
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/src/store.ts
-@@ -0,0 +1,797 @@
+@@ -0,0 +1,800 @@
 +import { FileLock } from "@positronic/platform/file-lock"
 +import { createHash } from "node:crypto"
 +import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
@@ -26066,7 +26088,10 @@ index 0000000000000000000000000000000000000000..336f9a398eed35bab438f83b3e851ca9
 +              message: `skill ${proposal.name} does not exist at its canonical approval destination`,
 +            })
 +          }
-+          yield* self.remove(destination)
++          yield* Effect.tryPromise({
++            try: () => rm(destination, { recursive: true }),
++            catch: (cause) => io(destination, cause),
++          })
 +          return
 +        }
 +      }
@@ -26155,7 +26180,7 @@ index 0000000000000000000000000000000000000000..336f9a398eed35bab438f83b3e851ca9
 +      const decoded = yield* decodeMetadata(value, path)
 +      if ((decoded as { schemaVersion?: unknown }).schemaVersion === 1) {
 +        const promoted = promoteLegacy(decoded as unknown as Parameters<typeof promoteLegacy>[0])
-+        yield* self.writeFile(path, JSON.stringify(promoted, null, 2) + "\n")
++        yield* self.writeAtomically(path, JSON.stringify(promoted, null, 2) + "\n")
 +        return promoted
 +      }
 +      return decoded
@@ -26176,7 +26201,7 @@ index 0000000000000000000000000000000000000000..336f9a398eed35bab438f83b3e851ca9
 +      const canonical = yield* Effect.try({
 +        try: () =>
 +          proposal.scope === "global"
-+            ? Paths.globalSkillDirectory(self.home, proposal.name)
++            ? dirname(Paths.globalSkillDirectory(self.home, proposal.name))
 +            : Paths.projectSkillDirectory(proposal.projectPath ?? "", proposal.name),
 +        catch: (cause) => new WorkshopError({ reason: "corrupt-staging", message: message(cause) }),
 +      })
@@ -26912,10 +26937,10 @@ index 0000000000000000000000000000000000000000..ead8e62f86d47a3026592716471f99e2
 +})
 diff --git c/packages/positronic-skill-workshop/test/seed-templates.test.ts i/packages/positronic-skill-workshop/test/seed-templates.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d25715c7397528038dde9435ee893c07e093703
+index 0000000000000000000000000000000000000000..1734aa101d5a61c3e8987155c3fec3267e64f098
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/test/seed-templates.test.ts
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,265 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises"
 +import { dirname, join } from "node:path"
@@ -26957,6 +26982,32 @@ index 0000000000000000000000000000000000000000..6d25715c7397528038dde9435ee893c0
 +    expect(result.outcome).toBe("skipped")
 +    const onDisk = await readFile(result.path, "utf8")
 +    expect(onDisk).toBe(edited)
++  })
++
++  test("concurrent seeds never replace the winning content", async () => {
++    const home = await makeHome()
++    const results = await Promise.all([
++      SeedTemplates.seedSkill(home, SKILL, CONTENT),
++      SeedTemplates.seedSkill(home, SKILL, "other content"),
++    ])
++    expect(results.map((result) => result.outcome).toSorted()).toEqual(["created", "skipped"])
++    expect(await readFile(results[0]!.path, "utf8")).toBe(results[0]!.outcome === "created" ? CONTENT : "other content")
++  })
++
++  test("concurrent upgrades from the same preview preserve the winning version and its backup", async () => {
++    const home = await makeHome()
++    const seeded = await SeedTemplates.seedSkill(home, SKILL, CONTENT)
++    const preview = await SeedTemplates.upgradeDiff(home, SKILL, "first")
++    const results = await Promise.allSettled([
++      SeedTemplates.upgradeSkill(home, SKILL, "first", { confirm: true, expectedCurrentHash: preview.currentHash }),
++      SeedTemplates.upgradeSkill(home, SKILL, "second", { confirm: true, expectedCurrentHash: preview.currentHash }),
++    ])
++    const winners = results.filter((result) => result.status === "fulfilled")
++    expect(winners).toHaveLength(1)
++    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
++    const winner = winners[0]!.value
++    expect(await readFile(seeded.path, "utf8")).toBe(results[0]!.status === "fulfilled" ? "first" : "second")
++    expect(await readFile(winner.backupPath!, "utf8")).toBe(CONTENT)
 +  })
 +
 +  test("seedSkill rejects a relative home and an invalid skill name", async () => {
@@ -27157,10 +27208,10 @@ index 0000000000000000000000000000000000000000..6d25715c7397528038dde9435ee893c0
 +})
 diff --git c/packages/positronic-skill-workshop/test/store.test.ts i/packages/positronic-skill-workshop/test/store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e17dbb120170e6a1d479fb37a6552a6f2f42277a
+index 0000000000000000000000000000000000000000..6c1a6e82d6c7888ae1931ad0fc74edb3b773bd1c
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/test/store.test.ts
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,233 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -27231,6 +27282,19 @@ index 0000000000000000000000000000000000000000..e17dbb120170e6a1d479fb37a6552a6f
 +      join(home, "skills"),
 +      join(home, "global-skills"),
 +    ])
++  })
++
++  test("reads and approves a legacy version 1 proposal", async () => {
++    const { home, workshop } = await store()
++    const proposal = await propose(workshop)
++    const path = join(home, "agents", "agent-1", "workshop", proposal.id, "proposal.json")
++    await writeFile(path, JSON.stringify({
++      schemaVersion: 1, id: proposal.id, agentID: proposal.agentID, name: proposal.name,
++      scope: "global", status: "staged", createdAt: proposal.createdAt,
++    }))
++    expect((await Effect.runPromise(workshop.inspect({ agentID: "agent-1", proposalID: proposal.id }))).operation).toBe("create")
++    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }))
++    expect(await readFile(join(home, "global-skills", proposal.name, "SKILL.md"), "utf8")).toBe(proposal.content)
 +  })
 +
 +  test("approves a project skill only at the requested project path", async () => {
