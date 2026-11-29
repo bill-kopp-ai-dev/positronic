@@ -2,6 +2,7 @@ import type { Argv, InferredOptionTypes } from "yargs"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 import type { Config } from "@/config/config"
 import { Effect } from "effect"
+import { CliError } from "./effect-cmd"
 
 const options = {
   port: {
@@ -55,8 +56,28 @@ function networkArgs() {
 
 export const resolveNetworkOptions = Effect.fn("Cli.resolveNetworkOptions")(function* (args: NetworkOptions) {
   const { Config } = yield* Effect.promise(() => import("@/config/config"))
-  const config = yield* Config.Service.use((cfg) => cfg.getGlobal())
+  const config = yield* Config.Service.use((cfg) => cfg.getStartupStrict()).pipe(
+    Effect.mapError(
+      (error) =>
+        new CliError({
+          message: `Invalid startup configuration: ${error instanceof Error ? error.message : String(error)}`,
+        }),
+    ),
+  )
   return resolveNetworkOptionsNoConfig(args, config)
+})
+
+export const listenServer = Effect.fn("Cli.listenServer")(function* (
+  options: ReturnType<typeof resolveNetworkOptionsNoConfig>,
+) {
+  const { Server } = yield* Effect.promise(() => import("@/server/server"))
+  return yield* Effect.tryPromise({
+    try: () => Server.listen(options),
+    catch: (cause) =>
+      new CliError({
+        message: `Server startup failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+      }),
+  })
 })
 
 export function resolveNetworkOptionsNoConfig(args: NetworkOptions, config?: ConfigV1.Info) {

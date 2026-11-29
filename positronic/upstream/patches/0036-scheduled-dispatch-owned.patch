@@ -864,7 +864,7 @@ index 0000000000000000000000000000000000000000..dbe16fed10c154f076f5672495057d99
 +export * as GoalIdleBoundary from "./goal-idle-boundary"
 diff --git c/packages/opencode/src/positronic/goal-review.ts i/packages/opencode/src/positronic/goal-review.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f57388e640e8c67ebca1fac7388de2a32c8e4391
+index 0000000000000000000000000000000000000000..e068aee59840b74920a4952fd16459c88cc2b494
 --- /dev/null
 +++ i/packages/opencode/src/positronic/goal-review.ts
 @@ -0,0 +1,406 @@
@@ -1206,7 +1206,7 @@ index 0000000000000000000000000000000000000000..f57388e640e8c67ebca1fac7388de2a3
 +  const key = `review:${receipt.decisionID}`
 +  const recorded = goal.usageKeys?.includes(key) ?? false
 +  return Effect.gen(function* () {
-+    if (recorded) yield* account(sessionID, receipt.decisionID, receipt.usage?.tokens ?? 0, ports)
++    if (!recorded && receipt.usage) yield* account(sessionID, receipt.decisionID, receipt.usage.tokens, ports)
 +    yield* ports.saveReview(sessionID, { ...receipt, state: "uncertain", reason: "unsettled" }).pipe(
 +      Effect.catch(() => Effect.void),
 +    )
@@ -2243,10 +2243,10 @@ index 0000000000000000000000000000000000000000..c989bb066c2c8ecb47156c0cd2f48744
 +})
 diff --git c/packages/opencode/test/positronic/goal-review.test.ts i/packages/opencode/test/positronic/goal-review.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..662f6dbe2e6931a4a82cde0d4352e03cd92ec055
+index 0000000000000000000000000000000000000000..93ef64c36e39b5a29356efe4545957e40b7dffe2
 --- /dev/null
 +++ i/packages/opencode/test/positronic/goal-review.test.ts
-@@ -0,0 +1,524 @@
+@@ -0,0 +1,547 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -2705,6 +2705,29 @@ index 0000000000000000000000000000000000000000..662f6dbe2e6931a4a82cde0d4352e03c
 +    expect(after?.progress.tokens).toBe(before?.progress.tokens)
 +    expect(after?.usageKeys?.filter((key) => key === "review:goaldecused")).toHaveLength(1)
 +    expect(after?.review?.state).toBe("uncertain")
++  })
++
++  test("recovers the usage saved in a started receipt when accounting did not finish", async () => {
++    const { store } = await openedStore()
++    const goal = await Effect.runPromise(store.read("ses_review"))
++    await Effect.runPromise(
++      store.saveReview("ses_review", {
++        decisionID: "goaldecpendingusage",
++        goalID: goal!.id,
++        revision: goal!.revision,
++        state: "started",
++        usage: { turns: 1, tokens: 9, operationID: "goaldecpendingusage", kind: "review" },
++      }),
++    )
++    const { ports } = harness(store, JSON.stringify({ kind: "continue" }))
++
++    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
++    expect(await Effect.runPromise(recoverReview("ses_review", ports))).toBe(false)
++
++    const recovered = await Effect.runPromise(store.read("ses_review"))
++    expect(recovered?.progress.tokens).toBe(9)
++    expect(recovered?.usageKeys?.filter((key) => key === "review:goaldecpendingusage")).toHaveLength(1)
++    expect(recovered?.review?.state).toBe("uncertain")
 +  })
 +
 +  test("readmits one decided continue and wakes one pending admission", async () => {
@@ -6686,7 +6709,7 @@ index 0000000000000000000000000000000000000000..ee220129081946bc53ac865e37944ba0
 +export * as Schema from "./schema"
 diff --git c/packages/positronic-schedule/src/service.ts i/packages/positronic-schedule/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d3b073982ef9a96c77526056375ca83a2a09d76
+index 0000000000000000000000000000000000000000..d72340fcea7ba807ec29c874e24562aa4308608a
 --- /dev/null
 +++ i/packages/positronic-schedule/src/service.ts
 @@ -0,0 +1,291 @@
@@ -6924,7 +6947,7 @@ index 0000000000000000000000000000000000000000..6d3b073982ef9a96c77526056375ca83
 +   * Counts the runs of a schedule. The history read is bounded, so the
 +   * consumer of the history declares what the bound left out.
 +   *
-+   * @capability experimental.positronic.schedule.history
++   * @capability experimental.positronic.schedule.run-count
 +   * @invoker operator
 +   * @input { scheduleID: string }
 +   * @output number

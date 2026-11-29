@@ -39,10 +39,10 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
 diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
-index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89b1734179 100644
+index 6852311f9e845639027804d8d18c7b3c23475b6e..92b8e81b810281f1a20bd6c3e42aa9154c1ea440 100644
 --- c/packages/tui/src/app.tsx
 +++ i/packages/tui/src/app.tsx
-@@ -86,6 +86,12 @@ import * as TuiAudio from "./audio"
+@@ -86,6 +86,15 @@ import * as TuiAudio from "./audio"
  import { win32DisableProcessedInput, win32FlushInputBuffer } from "./terminal-win32"
  import { destroyRenderer } from "./util/renderer"
  import { cliErrorMessage, errorFormat } from "./util/error"
@@ -52,10 +52,13 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
 +import { createProjectIndicator } from "./feature-plugins/positronic/project-indicator/store"
 +import { projectIndicatorSlots } from "./feature-plugins/positronic/project-indicator"
 +import { HomeSessionDestinationProvider, useHomeSessionDestination } from "./routes/home/session-destination"
++import { SessionTabsProvider, useSessionTabs } from "./context/session-tabs"
++import { SessionTabs } from "./component/session-tabs"
++import { PromptDraftProvider } from "./prompt/draft"
  
  registerOpencodeSpinner()
  
-@@ -146,6 +152,7 @@ export type TuiInput = {
+@@ -146,6 +155,7 @@ export type TuiInput = {
    onSnapshot?: () => Promise<string[]>
    directory?: string
    fetch?: typeof fetch
@@ -63,7 +66,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
    headers?: RequestInit["headers"]
    events?: EventSource
    pluginHost: TuiPluginHost
-@@ -251,7 +258,11 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+@@ -251,7 +261,11 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                  destroyRenderer(renderer)
                }}
              >
@@ -76,7 +79,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
                  <ErrorBoundary fallback={(error, reset) => <ErrorComponent error={error} reset={reset} mode={mode} />}>
                    <TuiPathsProvider
                      value={{
-@@ -302,36 +313,40 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+@@ -302,36 +316,44 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                            headers={input.headers}
                                            events={input.events}
                                          >
@@ -117,26 +120,30 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
 +                                                  <DataProvider>
 +                                                    <ThemeProvider mode={mode}>
 +                                                      <HomeSessionDestinationProvider>
-+                                                        <LocalProvider>
-+                                                          <PromptStashProvider>
-+                                                            <DialogProvider>
-+                                                              <FrecencyProvider>
-+                                                                <PromptHistoryProvider>
-+                                                                  <PromptRefProvider>
-+                                                                    <EditorContextProvider>
-+                                                                      <LocationProvider>
-+                                                                        <App
-+                                                                          onSnapshot={input.onSnapshot}
-+                                                                          pluginHost={input.pluginHost}
-+                                                                        />
-+                                                                      </LocationProvider>
-+                                                                    </EditorContextProvider>
-+                                                                  </PromptRefProvider>
-+                                                                </PromptHistoryProvider>
-+                                                              </FrecencyProvider>
-+                                                            </DialogProvider>
-+                                                          </PromptStashProvider>
-+                                                        </LocalProvider>
++                                                        <PromptDraftProvider>
++                                                          <SessionTabsProvider>
++                                                            <LocalProvider>
++                                                              <PromptStashProvider>
++                                                                <DialogProvider>
++                                                                  <FrecencyProvider>
++                                                                    <PromptHistoryProvider>
++                                                                      <PromptRefProvider>
++                                                                        <EditorContextProvider>
++                                                                          <LocationProvider>
++                                                                            <App
++                                                                              onSnapshot={input.onSnapshot}
++                                                                              pluginHost={input.pluginHost}
++                                                                            />
++                                                                          </LocationProvider>
++                                                                        </EditorContextProvider>
++                                                                      </PromptRefProvider>
++                                                                    </PromptHistoryProvider>
++                                                                  </FrecencyProvider>
++                                                                </DialogProvider>
++                                                            </PromptStashProvider>
++                                                            </LocalProvider>
++                                                          </SessionTabsProvider>
++                                                        </PromptDraftProvider>
 +                                                      </HomeSessionDestinationProvider>
 +                                                    </ThemeProvider>
 +                                                  </DataProvider>
@@ -147,7 +154,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
                                          </SDKProvider>
                                        </PluginRuntimeProvider>
                                      </TuiConfigProvider>
-@@ -376,6 +391,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -376,6 +398,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const keymap = useOpencodeKeymap()
    const event = useEvent()
    const sdk = useSDK()
@@ -155,11 +162,12 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
    const toast = useToast()
    const themeState = useTheme()
    const { theme, mode, setMode, locked, lock, unlock } = themeState
-@@ -386,6 +402,17 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -386,6 +409,18 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const pluginRuntime = usePluginRuntime()
    const attention = createTuiAttention({ renderer, config: tuiConfig, kv })
    const clipboard = useClipboard()
 +  const homeSessionDestination = useHomeSessionDestination()
++  const sessionTabs = useSessionTabs()
 +
 +  createEffect(() => {
 +    const current = route.data
@@ -173,7 +181,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
  
    const api = createTuiApi(
      createTuiApiAdapters({
-@@ -406,6 +433,35 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -406,6 +441,35 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
        Slot: pluginRuntime.Slot,
      }),
    )
@@ -209,7 +217,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
    const [ready, setReady] = createSignal(false)
    props.pluginHost
      .start({
-@@ -456,24 +512,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -456,24 +520,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
  
      if (route.data.type === "home") {
@@ -238,7 +246,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
      }
    })
  
-@@ -489,7 +545,6 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -489,7 +553,6 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
              message: `Invalid model format: ${args.model}`,
              duration: 3000,
            })
@@ -246,7 +254,20 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
        }
        if (args.sessionID && !args.fork) {
          route.navigate({
-@@ -569,6 +624,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -560,6 +623,12 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+   })
+   const appCommands = createMemo(() =>
+     [
++      {
++        name: "app.toggle.session_tabs",
++        title: "Toggle session tabs",
++        category: "Session",
++        run: () => sessionTabs.setEnabled((value) => !value),
++      },
+       {
+         name: COMMAND_PALETTE_COMMAND,
+         title: "Show command palette",
+@@ -569,6 +638,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
            dialog.replace(() => <CommandPaletteDialog />)
          },
        },
@@ -260,7 +281,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
        {
          name: "session.list",
          title: "Switch session",
-@@ -588,6 +650,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -588,6 +664,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
          slashName: "new",
          slashAliases: ["clear"],
          run: () => {
@@ -268,7 +289,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
            route.navigate({
              type: "home",
            })
-@@ -708,7 +771,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -708,7 +785,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
          title: "Variant cycle",
          category: "Agent",
          run: () => {
@@ -277,7 +298,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
          },
        },
        {
-@@ -872,8 +935,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -872,8 +949,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
          category: "System",
          hidden: true,
          enabled: process.platform !== "win32",
@@ -288,7 +309,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
            process.once("SIGCONT", () => renderer.resume())
            process.kill(0, "SIGTSTP")
          },
-@@ -965,6 +1028,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -965,6 +1042,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      commands: appCommands(),
    }))
  
@@ -299,7 +320,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
    useBindings(() => ({
      mode: OPENCODE_BASE_MODE,
      bindings: tuiConfig.keybinds.gather("app", appBindingCommands),
-@@ -1072,7 +1139,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1072,7 +1153,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      await DialogAlert.show(
        dialog,
        "Update Complete",
@@ -308,7 +329,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
      )
  
      void exit()
-@@ -1081,6 +1148,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1081,6 +1162,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const plugin = createMemo(() => {
      if (!ready()) return
      if (route.data.type !== "plugin") return
@@ -317,6 +338,14 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..e8c36520aba2595cf0f5e59aaa54cc89
      const render = pluginRuntime.routes.get(route.data.id)
      if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
      return render({ params: route.data.data })
+@@ -1111,6 +1194,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+       </Show>
+       <Show when={ready()}>
+         <box flexGrow={1} minHeight={0} flexDirection="column">
++          <SessionTabs />
+           <Switch>
+             <Match when={route.data.type === "home"}>
+               <Home />
 diff --git c/packages/tui/src/component/dialog-mcp.tsx i/packages/tui/src/component/dialog-mcp.tsx
 index c48c0f8ee188605c4986ef0e1d2e20ded0d8ba61..aae2115d41968fc592019d11abd402e8c7728c6a 100644
 --- c/packages/tui/src/component/dialog-mcp.tsx
@@ -1020,10 +1049,10 @@ index 099fa9d83eb71edda0af9907a783233216affdab..e809eda7a2d68d5226485e99f4daae3d
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd9e99b15d 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..527d3891e17fbb656a71646af2fd60ed38b20ba2 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
-@@ -24,15 +24,19 @@ import { useSDK } from "../../context/sdk"
+@@ -24,16 +24,22 @@ import { useSDK } from "../../context/sdk"
  import { useRoute } from "../../context/route"
  import { useProject } from "../../context/project"
  import { useSync } from "../../context/sync"
@@ -1043,9 +1072,12 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
 +import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
 +import { usePlacement } from "../../context/placement"
  import { usePromptStash } from "../../prompt/stash"
++import { usePromptDraft } from "../../prompt/draft"
++import { useSessionTabs } from "../../context/session-tabs"
  import { DialogStash } from "../dialog-stash"
  import { type AutocompleteRef, Autocomplete } from "./autocomplete"
-@@ -51,15 +55,29 @@ import { createFadeIn } from "../../util/signal"
+ import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
+@@ -51,15 +57,29 @@ import { createFadeIn } from "../../util/signal"
  import { DialogSkill } from "../dialog-skill"
  import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
  import { useArgs } from "../../context/args"
@@ -1076,7 +1108,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
  export type PromptProps = {
    sessionID?: string
    visible?: boolean
-@@ -145,6 +163,7 @@ export function Prompt(props: PromptProps) {
+@@ -145,6 +165,7 @@ export function Prompt(props: PromptProps) {
    let anchor: BoxRenderable
    const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
  
@@ -1084,7 +1116,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -153,15 +172,19 @@ export function Prompt(props: PromptProps) {
+@@ -153,16 +174,22 @@ export function Prompt(props: PromptProps) {
    const terminalEnvironment = useTuiTerminalEnvironment()
    const clipboard = useClipboard()
    const sdk = useSDK()
@@ -1102,9 +1134,12 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
 +  const historyNavigation = createHistoryNavigation(history.entries)
 +  const promptAdmission = createPromptAdmission<ReturnType<typeof preparePromptPayload>, PromptInfo>()
    const stash = usePromptStash()
++  const drafts = usePromptDraft()
++  const tabs = useSessionTabs()
    const keymap = useOpencodeKeymap()
    const agentShortcut = useCommandShortcut("agent.cycle")
-@@ -209,6 +232,12 @@ export function Prompt(props: PromptProps) {
+   const paletteShortcut = useCommandShortcut("command.palette.show")
+@@ -209,6 +236,12 @@ export function Prompt(props: PromptProps) {
    const [auto, setAuto] = createSignal<AutocompleteRef>()
    const workspace = usePromptWorkspace(props.sessionID)
    const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
@@ -1117,7 +1152,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -232,6 +261,7 @@ export function Prompt(props: PromptProps) {
+@@ -232,6 +265,7 @@ export function Prompt(props: PromptProps) {
    const agentStyleId = syntax().getStyleId("extmark.agent")!
    const pasteStyleId = syntax().getStyleId("extmark.paste")!
    let promptPartTypeId = 0
@@ -1125,7 +1160,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
    const event = useEvent()
  
    event.on("tui.prompt.append", (evt, { workspace }) => {
-@@ -241,7 +271,6 @@ export function Prompt(props: PromptProps) {
+@@ -241,7 +275,6 @@ export function Prompt(props: PromptProps) {
      setTimeout(() => {
        // setTimeout is a workaround and needs to be addressed properly
        if (!input || input.isDestroyed) return
@@ -1133,8 +1168,34 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
        input.gotoBufferEnd()
        renderer.requestRender()
      }, 0)
-@@ -300,8 +329,10 @@ export function Prompt(props: PromptProps) {
+@@ -298,10 +331,36 @@ export function Prompt(props: PromptProps) {
+     interrupt: 0,
+   })
  
++  onMount(() => {
++    if (!props.sessionID || !tabs.enabled()) return
++    const draft = drafts.get(props.sessionID)
++    if (!draft || !input || input.isDestroyed) return
++    setStore("prompt", draft.prompt)
++    setStore("mode", draft.mode)
++    input.setText(draft.prompt.input)
++    restoreExtmarksFromParts(draft.prompt.parts)
++    input.cursorOffset = draft.cursor
++  })
++
++  onCleanup(() => {
++    if (!props.sessionID) return
++    if (!tabs.enabled()) {
++      drafts.clear(props.sessionID)
++      return
++    }
++    drafts.save(props.sessionID, {
++      prompt: { ...structuredClone(unwrap(store.prompt)), input: input?.plainText ?? store.prompt.input },
++      mode: store.mode,
++      cursor: input?.cursorOffset ?? 0,
++    })
++  })
++
    createEffect(
      on(
 -      () => props.sessionID,
@@ -1145,7 +1206,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
          setStore("placeholder", randomIndex(list().length))
        },
        { defer: true },
-@@ -315,7 +346,7 @@ export function Prompt(props: PromptProps) {
+@@ -315,7 +374,7 @@ export function Prompt(props: PromptProps) {
      const msg = lastUserMessage()
  
      if (sessionID !== syncedSessionID) {
@@ -1154,7 +1215,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
  
        syncedSessionID = sessionID
  
-@@ -324,10 +355,6 @@ export function Prompt(props: PromptProps) {
+@@ -324,10 +383,6 @@ export function Prompt(props: PromptProps) {
        if (msg.agent && isPrimaryAgent) {
          // Keep command line --agent if specified.
          if (!args.agent) local.agent.set(msg.agent)
@@ -1165,7 +1226,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
        }
      }
    })
-@@ -429,17 +456,12 @@ export function Prompt(props: PromptProps) {
+@@ -429,17 +484,12 @@ export function Prompt(props: PromptProps) {
            dialog.clear()
  
            // replace summarized text parts with the actual text
@@ -1186,7 +1247,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
              renderer,
              value,
              cwd:
-@@ -447,60 +469,14 @@ export function Prompt(props: PromptProps) {
+@@ -447,60 +497,14 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -1251,7 +1312,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
  
            setStore("prompt", {
              input: normalized,
-@@ -509,7 +485,7 @@ export function Prompt(props: PromptProps) {
+@@ -509,7 +513,7 @@ export function Prompt(props: PromptProps) {
              parts: updatedNonTextParts,
            })
            restoreExtmarksFromParts(updatedNonTextParts)
@@ -1260,7 +1321,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
          },
        },
        {
-@@ -599,6 +575,8 @@ export function Prompt(props: PromptProps) {
+@@ -599,6 +603,8 @@ export function Prompt(props: PromptProps) {
        input.gotoBufferEnd()
      },
      reset() {
@@ -1269,7 +1330,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
        input.clear()
        input.extmarks.clear()
        setStore("prompt", {
-@@ -657,6 +635,7 @@ export function Prompt(props: PromptProps) {
+@@ -657,6 +663,7 @@ export function Prompt(props: PromptProps) {
  
    function restoreExtmarksFromParts(parts: PromptInfo["parts"]) {
      input.extmarks.clear()
@@ -1277,7 +1338,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
      setStore("extmarkToPartIndex", new Map())
  
      parts.forEach((part, partIndex) => {
-@@ -701,36 +680,14 @@ export function Prompt(props: PromptProps) {
+@@ -701,36 +708,14 @@ export function Prompt(props: PromptProps) {
  
    function syncExtmarksWithPromptParts() {
      const allExtmarks = input.extmarks.getAllForTypeId(promptPartTypeId)
@@ -1321,7 +1382,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
    }
  
    const stashCommands = createMemo(() =>
-@@ -877,13 +834,16 @@ export function Prompt(props: PromptProps) {
+@@ -877,13 +862,16 @@ export function Prompt(props: PromptProps) {
                return false
              }
  
@@ -1344,7 +1405,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
            },
          },
        ],
-@@ -913,13 +873,16 @@ export function Prompt(props: PromptProps) {
+@@ -913,13 +901,16 @@ export function Prompt(props: PromptProps) {
                return false
              }
  
@@ -1367,7 +1428,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
            },
          },
        ],
-@@ -958,6 +921,90 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +949,90 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -1458,7 +1519,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -965,8 +1012,12 @@ export function Prompt(props: PromptProps) {
+@@ -965,8 +1040,12 @@ export function Prompt(props: PromptProps) {
        void exit()
        return true
      }
@@ -1472,7 +1533,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
        void promptModelWarning()
        return false
      }
-@@ -987,76 +1038,128 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1066,128 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
@@ -1649,7 +1710,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1068,17 +1171,15 @@ export function Prompt(props: PromptProps) {
+@@ -1068,17 +1199,15 @@ export function Prompt(props: PromptProps) {
          command: inputText,
        })
        setStore("mode", "normal")
@@ -1672,7 +1733,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,57 +1192,82 @@ export function Prompt(props: PromptProps) {
+@@ -1091,57 +1220,82 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -1788,7 +1849,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
      if (finishMoveProgress) move.finishSubmit()
      return true
    }
-@@ -1164,17 +1290,7 @@ export function Prompt(props: PromptProps) {
+@@ -1164,17 +1318,7 @@ export function Prompt(props: PromptProps) {
      setStore(
        produce((draft) => {
          const partIndex = draft.prompt.parts.length
@@ -1807,7 +1868,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
          draft.extmarkToPartIndex.set(extmarkId, partIndex)
        }),
      )
-@@ -1216,7 +1332,6 @@ export function Prompt(props: PromptProps) {
+@@ -1216,7 +1360,6 @@ export function Prompt(props: PromptProps) {
  
      setTimeout(() => {
        if (!input || input.isDestroyed) return
@@ -1815,7 +1876,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
        renderer.requestRender()
      }, 0)
    }
-@@ -1270,6 +1385,8 @@ export function Prompt(props: PromptProps) {
+@@ -1270,6 +1413,8 @@ export function Prompt(props: PromptProps) {
    }
  
    function clearPrompt() {
@@ -1824,7 +1885,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
      if (store.prompt.input.trim().length >= DRAFT_RETENTION_MIN_CHARS || store.prompt.parts.length > 0) {
        history.append({
          ...store.prompt,
-@@ -1421,7 +1538,11 @@ export function Prompt(props: PromptProps) {
+@@ -1421,7 +1566,11 @@ export function Prompt(props: PromptProps) {
                ref={(r: TextareaRenderable) => {
                  input = r
                  Object.assign(r, {
@@ -1837,7 +1898,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c7c2730a42c804044fb2b0a3ccff67bd
                  })
                  setInputTarget(r)
                  if (promptPartTypeId === 0) {
-@@ -1714,3 +1835,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1863,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -2635,7 +2696,7 @@ index d73a17e7ecda4c89ae291fe887d70c112f251be7..d48c8870bfd750043742632523a677cd
  
      async function syncWorkspace() {
 diff --git c/packages/tui/src/context/route.tsx i/packages/tui/src/context/route.tsx
-index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..846d2a23232dd1ea334c76a694a71e6facab837e 100644
+index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..e300e266bdd68b439daa68663ffb361df0476804 100644
 --- c/packages/tui/src/context/route.tsx
 +++ i/packages/tui/src/context/route.tsx
 @@ -22,6 +22,21 @@ export type PluginRoute = {
@@ -2660,7 +2721,7 @@ index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..846d2a23232dd1ea334c76a694a71e6f
  export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
    name: "Route",
    init: (props: { initialRoute?: Route }) => {
-@@ -30,12 +45,14 @@ export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
+@@ -30,12 +45,16 @@ export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
        props.initialRoute ?? initialRoute(startup.initialRoute) ?? { type: "home" },
      )
  
@@ -2671,8 +2732,9 @@ index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..846d2a23232dd1ea334c76a694a71e6f
          return store
        },
        navigate(route: Route) {
--        setStore(reconcile(route))
-+        if (guards.allows(route)) setStore(reconcile(route))
++        if (!guards.allows(route)) return false
+         setStore(reconcile(route))
++        return true
        },
      }
    },
@@ -4860,13 +4922,20 @@ index 4c22942ea897cf3ace1857fe2135e176d0ce594f..4af046dab7688c9b04275b05add53a26
    return width
  }
 diff --git c/packages/tui/src/prompt/history.tsx i/packages/tui/src/prompt/history.tsx
-index e795d11da48bd767705391db8bb93f08cbc780b0..22dcd6e3c310503bd6c167ac7cbb809d6e326ab8 100644
+index e795d11da48bd767705391db8bb93f08cbc780b0..fc7d3c569564fb4c0a2b192a7bea20d6c7e9fedb 100644
 --- c/packages/tui/src/prompt/history.tsx
 +++ i/packages/tui/src/prompt/history.tsx
-@@ -46,6 +46,27 @@ export function isDuplicateEntry(previous: PromptInfo | undefined, next: PromptI
+@@ -46,6 +46,34 @@ export function isDuplicateEntry(previous: PromptInfo | undefined, next: PromptI
    return JSON.stringify(previous) === JSON.stringify(next)
  }
  
++export function mergePromptHistory(loaded: readonly PromptInfo[], appended: readonly PromptInfo[]) {
++  return [...loaded, ...appended].reduce<PromptInfo[]>((history, entry) => {
++    if (!isDuplicateEntry(history.at(-1), entry)) history.push(entry)
++    return history
++  }, []).slice(-MAX_HISTORY_ENTRIES)
++}
++
 +export function createHistoryNavigation(entries: () => readonly PromptInfo[]) {
 +  let index = 0
 +  let draft: { prompt: PromptInfo; cursor: number } | undefined
@@ -4891,7 +4960,22 @@ index e795d11da48bd767705391db8bb93f08cbc780b0..22dcd6e3c310503bd6c167ac7cbb809d
  export const { use: usePromptHistory, provider: PromptHistoryProvider } = createSimpleContext({
    name: "PromptHistory",
    init: () => {
-@@ -61,31 +82,14 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
+@@ -53,39 +81,26 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
+     const historyPath = path.join(paths.state, "prompt-history.jsonl")
+     onMount(async () => {
+       const lines = parsePromptHistory(await readText(historyPath).catch(() => ""))
+-      setStore("history", lines)
++      // A prompt can be submitted while the initial read is in flight. Keep
++      // those entries instead of replacing the in-memory history with the
++      // older file snapshot when it completes.
++      const history = mergePromptHistory(lines, store.history)
++      setStore("history", history)
+ 
+       // Rewrite valid retained entries to self-heal corruption and enforce the limit.
+-      if (lines.length > 0)
+-        writeText(historyPath, lines.map((line) => JSON.stringify(line)).join("\n") + "\n").catch(() => {})
++      if (history.length > 0)
++        writeText(historyPath, history.map((line) => JSON.stringify(line)).join("\n") + "\n").catch(() => {})
      })
  
      const [store, setStore] = createStore({
@@ -4924,7 +5008,7 @@ index e795d11da48bd767705391db8bb93f08cbc780b0..22dcd6e3c310503bd6c167ac7cbb809d
            return
          }
          let trimmed = false
-@@ -96,7 +100,6 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
+@@ -96,7 +111,6 @@ export const { use: usePromptHistory, provider: PromptHistoryProvider } = create
                draft.history = draft.history.slice(-MAX_HISTORY_ENTRIES)
                trimmed = true
              }
@@ -7866,20 +7950,28 @@ index d1cf3c7dfc2af1c548598bd6c9fc8bdf6f6a3c04..13bb71bb7568e61b4d61cd960504601d
      if (url.pathname === "/vcs") return json({ branch: "main" })
      throw new Error(`unexpected request: ${url.pathname}`)
 diff --git c/packages/tui/test/prompt/history.test.ts i/packages/tui/test/prompt/history.test.ts
-index ebd3660d405570dfb052cb6871a8d9cb959a0156..fa6ba13de09b5e96ae0769fb76201f0e5df2fe26 100644
+index ebd3660d405570dfb052cb6871a8d9cb959a0156..05b0c30e088dd9042edc83432a20b327c2bc6b86 100644
 --- c/packages/tui/test/prompt/history.test.ts
 +++ i/packages/tui/test/prompt/history.test.ts
 @@ -1,5 +1,5 @@
  import { describe, expect, test } from "bun:test"
 -import { isDuplicateEntry, MAX_HISTORY_ENTRIES, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
-+import { createHistoryNavigation, isDuplicateEntry, MAX_HISTORY_ENTRIES, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
++import { createHistoryNavigation, isDuplicateEntry, MAX_HISTORY_ENTRIES, mergePromptHistory, parsePromptHistory, type PromptInfo } from "../../src/prompt/history"
  
  const entry = (input: string, parts: PromptInfo["parts"] = []): PromptInfo => ({ input, parts })
  
-@@ -36,4 +36,34 @@ describe("prompt history", () => {
+@@ -36,4 +36,42 @@ describe("prompt history", () => {
      ])
      expect(isDuplicateEntry(a, b)).toBe(false)
    })
++
++  test("keeps entries appended while the initial history read is in flight", () => {
++    expect(mergePromptHistory([entry("saved")], [entry("new")])).toEqual([entry("saved"), entry("new")])
++  })
++
++  test("dedupes an entry already present in the file snapshot", () => {
++    expect(mergePromptHistory([entry("saved")], [entry("saved")])).toEqual([entry("saved")])
++  })
 +
 +  for (const mode of ["normal", "shell"] as const) {
 +    test(`restores a ${mode} draft, including parts, when it matches history`, () => {

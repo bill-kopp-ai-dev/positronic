@@ -147,22 +147,72 @@ index 605bcd63cf979cf25a3423560c4a8ea93c380f9f..351413bdb6375dc10a04dec857ffce41
      Effect.gen(function* () {
        const catalog = yield* Catalog.Service
 diff --git c/packages/opencode/src/config/config.ts i/packages/opencode/src/config/config.ts
-index 9e10b67fe703609a3ccf243ebe1801bf338961d3..632d45cdcba3b72848aa005e993343c80de6f084 100644
+index 9e10b67fe703609a3ccf243ebe1801bf338961d3..0d641cdbb11b19c6aece65c51a97d03e9574904a 100644
 --- c/packages/opencode/src/config/config.ts
 +++ i/packages/opencode/src/config/config.ts
-@@ -125,6 +125,7 @@ type State = {
+@@ -125,6 +125,8 @@ type State = {
  export interface Interface {
    readonly get: () => Effect.Effect<Info>
    readonly getGlobal: () => Effect.Effect<Info>
 +  readonly getGlobalStrict: () => Effect.Effect<Info, unknown>
++  readonly getStartupStrict: () => Effect.Effect<Info, unknown>
    readonly getConsoleState: () => Effect.Effect<ConsoleState>
    readonly update: (config: Info) => Effect.Effect<void>
    readonly updateGlobal: (config: Info) => Effect.Effect<{ info: Info; changed: boolean }>
-@@ -682,6 +683,7 @@ const layer = Layer.effect(
+@@ -292,6 +294,47 @@ const layer = Layer.effect(
+       return result
+     })
+ 
++    const loadStartup = Effect.fnUntraced(function* () {
++      let result = yield* loadGlobal()
++
++      if (Flag.OPENCODE_CONFIG) {
++        result = mergeConfig(result, yield* loadFile(Flag.OPENCODE_CONFIG))
++      }
++
++      if (Flag.OPENCODE_CONFIG_DIR) {
++        for (const file of ["opencode.json", "opencode.jsonc"]) {
++          result = mergeConfig(result, yield* loadFile(path.join(Flag.OPENCODE_CONFIG_DIR, file)))
++        }
++      }
++
++      if (process.env.OPENCODE_CONFIG_CONTENT) {
++        result = mergeConfig(
++          result,
++          yield* loadConfig(process.env.OPENCODE_CONFIG_CONTENT, {
++            dir: process.cwd(),
++            source: "OPENCODE_CONFIG_CONTENT",
++          }),
++        )
++      }
++
++      const managedDir = ConfigManaged.managedConfigDir()
++      if (existsSync(managedDir)) {
++        for (const file of ["opencode.json", "opencode.jsonc"]) {
++          result = mergeConfig(result, yield* loadFile(path.join(managedDir, file)))
++        }
++      }
++
++      const managed = yield* Effect.promise(() => ConfigManaged.readManagedPreferences())
++      if (!managed) return result
++      return mergeConfig(
++        result,
++        yield* loadConfig(managed.text, {
++          dir: path.dirname(managed.source),
++          source: managed.source,
++        }),
++      )
++    })
++
+     const [cachedGlobal, invalidateGlobal] = yield* Effect.cachedInvalidateWithTTL(
+       loadGlobal().pipe(
+         Effect.tapError((error) =>
+@@ -682,6 +725,8 @@ const layer = Layer.effect(
      return Service.of({
        get,
        getGlobal,
 +      getGlobalStrict: loadGlobal,
++      getStartupStrict: loadStartup,
        getConsoleState,
        update,
        updateGlobal,
@@ -334,3 +384,52 @@ index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..b6fcbfdc7635a32fcce3a7f4edfa4aac
 +export const node = LayerNode.make({ service: Service, layer: layer, deps: [EventV2Bridge.node, Policy.node] })
  
  export * as Permission from "."
+diff --git c/packages/opencode/test/config/config.test.ts i/packages/opencode/test/config/config.test.ts
+index 8d5baede50fdb357619c6564942047eabc84275a..f8bce2194a02d4fd86dca4d05f641d09fff8b252 100644
+--- c/packages/opencode/test/config/config.test.ts
++++ i/packages/opencode/test/config/config.test.ts
+@@ -338,6 +338,44 @@ it.effect("does not create global config when OPENCODE_CONFIG_DIR is set", () =>
+   }),
+ )
+ 
++it.effect("loads startup config in global, file, directory, content, and managed precedence", () =>
++  Effect.gen(function* () {
++    const explicit = yield* tmpdirScoped()
++    const configDir = yield* tmpdirScoped()
++    yield* writeConfigEffect(explicit, schemaConfig({ username: "file", server: { port: 4101 } }))
++    yield* writeConfigEffect(configDir, schemaConfig({ username: "directory", server: { port: 4102 } }))
++    yield* writeManagedSettingsEffect({ username: "managed" })
++
++    yield* withGlobalConfig({ config: { username: "global", server: { hostname: "127.0.0.1" } } }, ({ dir }) =>
++      withProcessEnvs(
++        {
++          OPENCODE_CONFIG: path.join(explicit, "opencode.json"),
++          OPENCODE_CONFIG_DIR: configDir,
++          OPENCODE_CONFIG_CONTENT: JSON.stringify({ username: "content", server: { port: 4103 } }),
++        },
++        Effect.gen(function* () {
++          const config = yield* Config.use.getStartupStrict()
++          expect(config.username).toBe("managed")
++          expect(config.server).toMatchObject({ hostname: "127.0.0.1", port: 4103 })
++          expect(yield* FSUtil.use.existsSafe(path.join(dir, "opencode.jsonc"))).toBe(false)
++        }),
++      ),
++    )
++  }),
++)
++
++it.effect("fails startup config when explicit content is invalid", () =>
++  withGlobalConfig({}, () =>
++    withProcessEnv(
++      "OPENCODE_CONFIG_CONTENT",
++      "{invalid",
++      Effect.gen(function* () {
++        expect(Exit.isFailure(yield* Effect.exit(Config.use.getStartupStrict()))).toBeTrue()
++      }),
++    ),
++  ),
++)
++
+ it.instance(
+   "loads JSON config file",
+   Effect.gen(function* () {

@@ -4,7 +4,7 @@ import { FileLock } from "@opencode-ai/core/file-lock"
 import { Paths } from "@positronic/projects"
 import { join } from "node:path"
 import { McpDocker } from "@positronic/mcp-docker"
-import { withNetworkOptions, resolveNetworkOptions } from "../network"
+import { listenServer, withNetworkOptions, resolveNetworkOptions } from "../network"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "../../server/global-lifecycle"
 
@@ -27,12 +27,11 @@ export const ServeCommand = effectCmd({
         })
         if (recovered.some((run) => run.status === "ambiguous"))
           return yield* new CliError({ message: "MCP ownership is ambiguous; inspect private execution records" })
-        const { Server } = yield* Effect.promise(() => import("../../server/server"))
         if (!Flag.OPENCODE_SERVER_PASSWORD) {
           console.log("Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.")
         }
         const opts = yield* resolveNetworkOptions(args)
-        const server = yield* Effect.promise(() => Server.listen(opts))
+        const server = yield* listenServer(opts)
         console.log(`opencode server listening on ${server.url}`)
 
         yield* Effect.callback<void>((resume) => {
@@ -52,7 +51,14 @@ export const ServeCommand = effectCmd({
       Effect.mapError((cause) =>
         cause instanceof CliError
           ? cause
-          : new CliError({ message: "Another server owns this HOME, or its ownership cannot be verified" }),
+          : cause instanceof FileLock.Error
+            ? new CliError({
+                message:
+                  cause.reason === "busy"
+                    ? "Another server owns this HOME, or its ownership cannot be verified"
+                    : `Cannot acquire or release the HOME lock: ${cause.message}`,
+              })
+            : new CliError({ message: `Server startup failed: ${String(cause)}` }),
       ),
     )
   }),

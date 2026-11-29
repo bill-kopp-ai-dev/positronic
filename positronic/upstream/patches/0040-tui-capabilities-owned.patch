@@ -60,6 +60,44 @@ index 0000000000000000000000000000000000000000..eba44657d19c71127345aa8f0aa72056
 +  if (!input.openSession || rows.some((row) => row.id === input.openSession!.id)) return rows
 +  return [...rows, input.openSession]
 +}
+diff --git c/packages/tui/src/component/session-tabs.tsx i/packages/tui/src/component/session-tabs.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c58da3f76d36b14dda40b92b8b47e12f24c5c58
+--- /dev/null
++++ i/packages/tui/src/component/session-tabs.tsx
+@@ -0,0 +1,32 @@
++import { For, Show } from "solid-js"
++import { useRoute } from "../context/route"
++import { useSessionTabs } from "../context/session-tabs"
++import { useTheme } from "../context/theme"
++
++export function SessionTabs() {
++  const route = useRoute()
++  const tabs = useSessionTabs()
++  const { theme } = useTheme()
++  return (
++    <Show when={tabs.enabled() && tabs.tabs().length > 0}>
++      <box flexDirection="row" flexShrink={0} backgroundColor={theme.backgroundElement} paddingLeft={1} paddingRight={1}>
++        <For each={tabs.tabs()}>
++          {(tab) => (
++            <box
++              flexDirection="row"
++              paddingLeft={1}
++              paddingRight={1}
++              backgroundColor={route.data.type === "session" && route.data.sessionID === tab.id ? theme.background : undefined}
++              onMouseDown={() => void tabs.open(tab.id)}
++            >
++              <text fg={theme.text}>{tab.title}</text>
++              <text fg={theme.textMuted} onMouseDown={(event: { stopPropagation(): void }) => { event.stopPropagation(); tabs.close(tab.id) }}>
++                {" ×"}
++              </text>
++            </box>
++          )}
++        </For>
++      </box>
++    </Show>
++  )
++}
 diff --git c/packages/tui/src/context/placement.tsx i/packages/tui/src/context/placement.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..1bf4dae6f611da2eb072ed41afe465ac697f06fe
@@ -85,6 +123,149 @@ index 0000000000000000000000000000000000000000..1bf4dae6f611da2eb072ed41afe465ac
 +      close: async (sessionID: string, revision?: number) => { const result = await client.close(sessionID, revision); publish(sessionID); return result },
 +      transition: async (input: Parameters<PlacementClient["transition"]>[0]) => { const result = await client.transition(input); publish(input.sessionID); return result },
 +      receipt: async (sessionID: string, requestID: string) => { const result = await client.receipt(sessionID, requestID); publish(sessionID); return result },
++    }
++  },
++})
+diff --git c/packages/tui/src/context/session-tabs.tsx i/packages/tui/src/context/session-tabs.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..f7be730b0ec88bb69c4b455af737e7f3cbdefb53
+--- /dev/null
++++ i/packages/tui/src/context/session-tabs.tsx
+@@ -0,0 +1,137 @@
++import { batch, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
++import { createStore } from "solid-js/store"
++import { createSimpleContext } from "./helper"
++import { useEvent } from "./event"
++import { useKV } from "./kv"
++import { useRoute } from "./route"
++import { useSDK } from "./sdk"
++import { useSync } from "./sync"
++import { usePromptDraft } from "../prompt/draft"
++import { loadOpenSession } from "../util/session-reference"
++
++export const SESSION_TAB_LIMIT = 5
++
++export function nextSessionTab(ids: string[], active: string) {
++  const index = ids.indexOf(active)
++  if (index === -1) return undefined
++  return ids[index + 1] ?? ids[index - 1]
++}
++
++export function touchSessionTab(ids: string[], sessionID: string, limit = SESSION_TAB_LIMIT) {
++  return [...ids.filter((id) => id !== sessionID), sessionID].slice(-limit)
++}
++
++export function removeSessionTab(ids: string[], sessionID: string) {
++  return ids.filter((id) => id !== sessionID)
++}
++
++export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimpleContext({
++  name: "SessionTabs",
++  init: () => {
++    const kv = useKV()
++    const route = useRoute()
++    const sync = useSync()
++    const sdk = useSDK()
++    const event = useEvent()
++    const drafts = usePromptDraft()
++    const [store, setStore] = createStore({ ids: [] as string[] })
++    const [enabled, setEnabled] = kv.signal("session_tabs_enabled", false)
++    const [inaccessible, setInaccessible] = createSignal(new Set<string>())
++
++    createEffect(() => {
++      if (enabled() || store.ids.length === 0) return
++      store.ids.forEach((id) => drafts.clear(id))
++      setStore("ids", [])
++    })
++
++    createEffect(() => {
++      if (!enabled() || route.data.type !== "session") return
++      const sessionID = route.data.sessionID
++      if (inaccessible().has(sessionID)) return
++      const next = touchSessionTab(store.ids, sessionID)
++      if (next.every((id, index) => id === store.ids[index]) && next.length === store.ids.length) return
++      store.ids.filter((id) => !next.includes(id)).forEach((id) => drafts.clear(id))
++      setStore("ids", next)
++    })
++
++    const tabs = createMemo(() =>
++      store.ids.map((id) => ({ id, title: sync.session.get(id)?.title ?? id })),
++    )
++
++    const remove = (sessionID: string) => {
++      if (!store.ids.includes(sessionID)) return
++      batch(() => {
++        drafts.clear(sessionID)
++        setStore("ids", (ids) => removeSessionTab(ids, sessionID))
++      })
++    }
++
++    const invalidate = (sessionID: string) => {
++      setInaccessible((ids) => new Set(ids).add(sessionID))
++      remove(sessionID)
++    }
++
++    onCleanup(event.on("session.deleted", (event) => invalidate(event.properties.info.id)))
++    onCleanup(
++      event.on("session.updated", (event) => {
++        if (event.properties.info.time.archived !== undefined) {
++          invalidate(event.properties.info.id)
++          return
++        }
++        if (inaccessible().has(event.properties.info.id)) {
++          setInaccessible((ids) => {
++            const next = new Set(ids)
++            next.delete(event.properties.info.id)
++            return next
++          })
++        }
++      }),
++    )
++
++    return {
++      enabled,
++      setEnabled,
++      tabs,
++      async open(sessionID: string) {
++        const session = await loadOpenSession({
++          sessionID,
++          get: async (sessionID) => {
++            const result = await sdk.client.session.get({ sessionID }, { throwOnError: true })
++            return { data: result.data }
++          },
++        })
++        if (!session) {
++          invalidate(sessionID)
++          return false
++        }
++        if (inaccessible().has(sessionID)) {
++          setInaccessible((ids) => {
++            const next = new Set(ids)
++            next.delete(sessionID)
++            return next
++          })
++        }
++        if (!route.navigate({ type: "session", sessionID })) return false
++        if (enabled())
++          setStore("ids", (ids) => {
++            const next = touchSessionTab(ids, sessionID)
++            ids.filter((id) => !next.includes(id)).forEach((id) => drafts.clear(id))
++            return next
++          })
++        return true
++      },
++      close(sessionID: string) {
++        const next = nextSessionTab(store.ids, sessionID)
++        if (route.data.type === "session" && route.data.sessionID === sessionID) {
++          const destination = next ? { type: "session" as const, sessionID: next } : { type: "home" as const }
++          if (!route.navigate(destination)) return false
++        }
++        batch(() => {
++          drafts.clear(sessionID)
++          setStore("ids", (ids) => removeSessionTab(ids, sessionID))
++        })
++        return true
++      },
 +    }
 +  },
 +})
@@ -645,10 +826,10 @@ index 0000000000000000000000000000000000000000..1efb9dd43f4407f7c8e54e3ddc2fa3e2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/activity/layout.tsx i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..27edf0eab31157c55d55df67ad0b3c3d2301dc74
+index 0000000000000000000000000000000000000000..acec56807e8f45107695eafa14246cc066be69a8
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/activity/layout.tsx
-@@ -0,0 +1,446 @@
+@@ -0,0 +1,458 @@
 +/** @jsxImportSource @opentui/solid */
 +import { useTerminalDimensions } from "@opentui/solid"
 +import { createEffect, createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js"
@@ -661,6 +842,7 @@ index 0000000000000000000000000000000000000000..27edf0eab31157c55d55df67ad0b3c3d
 +import { SOURCES, useActivityBindings, type ActivityBindingActions } from "./bindings"
 +import { scopeDetail, scopeKey, sourceState, workRow } from "./presentation"
 +import { actionFor, confirmedOutcome, goalWork, omittedByBound, workItems } from "./work"
++import { loadOpenSession } from "../../../util/session-reference"
 +import type {
 +  ActivityAction,
 +  ActivityEntry,
@@ -912,14 +1094,25 @@ index 0000000000000000000000000000000000000000..27edf0eab31157c55d55df67ad0b3c3d
 +   * child session, which lives in the same Location as the session the panel
 +   * reads. Everything else opens the workshop that owns the evidence.
 +   */
-+  const openSelected = () => {
++  const openSelected = async () => {
 +    const item = selected()
 +    if (source() === "goal") {
 +      openWorkshop("positronic.goal-workshop.open")
 +      return
 +    }
 +    if (item?.links.childSessionID) {
-+      props.api.route.navigate("session", { sessionID: item.links.childSessionID })
++      const session = await loadOpenSession({
++        sessionID: item.links.childSessionID,
++        get: async (sessionID) => {
++          const result = await props.api.client.session.get({ sessionID }, { throwOnError: true })
++          return { data: result.data }
++        },
++      })
++      if (!session) {
++        setNotice("The child session is unavailable.")
++        return
++      }
++      props.api.route.navigate("session", { sessionID: session.id })
 +      return
 +    }
 +    openWorkshop("positronic.schedule-workshop.open")
@@ -995,7 +1188,7 @@ index 0000000000000000000000000000000000000000..27edf0eab31157c55d55df67ad0b3c3d
 +    previous: () => select(-1),
 +    next: () => select(1),
 +    "focus.toggle": () => setFocus((current) => (current === "list" ? "detail" : "list")),
-+    open: openSelected,
++    open: () => void openSelected(),
 +    "action.cancel": () => {
 +      void runAction()
 +    },
@@ -20235,6 +20428,43 @@ index 0000000000000000000000000000000000000000..483dc57725d291e499326ed974dfdddc
 +    pending: () => pending,
 +  }
 +}
+diff --git c/packages/tui/src/prompt/draft.tsx i/packages/tui/src/prompt/draft.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f329743b736551293209f753185fbe393293049
+--- /dev/null
++++ i/packages/tui/src/prompt/draft.tsx
+@@ -0,0 +1,31 @@
++import { createStore, unwrap } from "solid-js/store"
++import { createSimpleContext } from "../context/helper"
++import type { PromptInfo } from "./history"
++
++export type PromptDraft = {
++  prompt: PromptInfo
++  mode: "normal" | "shell"
++  cursor: number
++}
++
++export const { use: usePromptDraft, provider: PromptDraftProvider } = createSimpleContext({
++  name: "PromptDraft",
++  init: () => {
++    const [store, setStore] = createStore<Record<string, PromptDraft>>({})
++    return {
++      get(sessionID: string) {
++        return store[sessionID]
++      },
++      clear(sessionID: string) {
++        setStore(sessionID, undefined!)
++      },
++      save(sessionID: string, draft: PromptDraft) {
++        if (!draft.prompt.input && draft.prompt.parts.length === 0) {
++          setStore(sessionID, undefined!)
++          return
++        }
++        setStore(sessionID, structuredClone(unwrap(draft)))
++      },
++    }
++  },
++})
 diff --git c/packages/tui/src/routes/projects-navigator.tsx i/packages/tui/src/routes/projects-navigator.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..c268981d13df67f4e8c047ea0c798d40245eef4b
@@ -22350,10 +22580,10 @@ index 0000000000000000000000000000000000000000..7fcace2136733aaa1a8cd68b109e2d87
 +}
 diff --git c/packages/tui/src/util/session-reference.ts i/packages/tui/src/util/session-reference.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5f989e3096f9c8cecd899aa8128199081b60ec6
+index 0000000000000000000000000000000000000000..9499b08bdf124082600a56634330f443d0907561
 --- /dev/null
 +++ i/packages/tui/src/util/session-reference.ts
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,36 @@
 +export function exactSessionID(search: string | undefined) {
 +  const value = search?.trim()
 +  if (!value?.startsWith("ses_") || value.length === 4) return
@@ -22377,6 +22607,18 @@ index 0000000000000000000000000000000000000000..b5f989e3096f9c8cecd899aa81281990
 +    (result) => (result.data?.id === sessionID ? result.data : undefined),
 +    () => undefined,
 +  )
++}
++
++/**
++ * A session reference is only a destination while the server still confirms
++ * it and it has not been archived. This keeps callers from reopening a stale
++ * tab or a child that left the current history.
++ */
++export function loadOpenSession<T extends { id: string; time?: { archived?: number } }>(input: {
++  sessionID: string
++  get: (sessionID: string) => Promise<{ data?: T }>
++}) {
++  return loadExactSession(input).then((session) => (session?.time?.archived === undefined ? session : undefined))
 +}
 diff --git c/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx i/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx
 new file mode 100644
@@ -23331,6 +23573,309 @@ index 0000000000000000000000000000000000000000..3e3d4762c7dd9cfa6f36473840de4150
 +    expect(local.model.parsed().model).toBe("beta")
 +  } finally {
 +    app.renderer.destroy()
++  }
++})
+diff --git c/packages/tui/test/context/session-tabs.test.tsx i/packages/tui/test/context/session-tabs.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..89971c2e6878d2ab20e404d9e74db59093818078
+--- /dev/null
++++ i/packages/tui/test/context/session-tabs.test.tsx
+@@ -0,0 +1,297 @@
++import { expect, test } from "bun:test"
++import { testRender } from "@opentui/solid"
++import { onMount } from "solid-js"
++import {
++  SESSION_TAB_LIMIT,
++  SessionTabsProvider,
++  nextSessionTab,
++  removeSessionTab,
++  touchSessionTab,
++  useSessionTabs,
++} from "../../src/context/session-tabs"
++import { ArgsProvider } from "../../src/context/args"
++import { ExitProvider } from "../../src/context/exit"
++import { KVProvider } from "../../src/context/kv"
++import { PermissionProvider } from "../../src/context/permission"
++import { ProjectProvider } from "../../src/context/project"
++import { PromptDraftProvider, usePromptDraft } from "../../src/prompt/draft"
++import { RouteProvider, useRoute } from "../../src/context/route"
++import { SDKProvider } from "../../src/context/sdk"
++import { SyncProvider } from "../../src/context/sync"
++import { createEventSource, createFetch, directory, wait } from "../cli/cmd/tui/sync-fixture"
++import { tmpdir } from "../fixture/fixture"
++import { loadOpenSession } from "../../src/util/session-reference"
++import { TestTuiContexts } from "../fixture/tui-environment"
++
++async function mountTabs(state: string) {
++  const calls: URL[] = []
++  const events = createEventSource()
++  const fetch = createFetch((url) => {
++    if (!url.pathname.startsWith("/session/ses_")) return
++    const sessionID = url.pathname.split("/")[2]
++    if (url.pathname === `/session/${sessionID}`) {
++      calls.push(url)
++      return Response.json({
++        id: sessionID,
++        slug: sessionID,
++        projectID: "proj_test",
++        title: sessionID,
++        time: { created: 1, updated: 1 },
++        version: "1",
++        directory,
++      })
++    }
++  })
++  let route!: ReturnType<typeof useRoute>
++  let tabs!: ReturnType<typeof useSessionTabs>
++  let ready!: () => void
++  const mounted = new Promise<void>((resolve) => {
++    ready = resolve
++  })
++  const app = await testRender(() => (
++    <TestTuiContexts paths={{ state }}>
++      <ArgsProvider>
++        <KVProvider>
++          <SDKProvider url="http://test" directory={directory} fetch={fetch.fetch} events={events.source}>
++            <PermissionProvider>
++              <ProjectProvider>
++                <ExitProvider exit={() => {}}>
++                  <SyncProvider>
++                    <RouteProvider>
++                      <PromptDraftProvider>
++                        <SessionTabsProvider>
++                          {(() => {
++                            route = useRoute()
++                            tabs = useSessionTabs()
++                            onMount(ready)
++                            return <box />
++                          })()}
++                        </SessionTabsProvider>
++                      </PromptDraftProvider>
++                    </RouteProvider>
++                  </SyncProvider>
++                </ExitProvider>
++              </ProjectProvider>
++            </PermissionProvider>
++          </SDKProvider>
++        </KVProvider>
++      </ArgsProvider>
++    </TestTuiContexts>
++  ))
++  await mounted
++  return { app, calls, emit: events.emit, route, tabs }
++}
++
++test("selects the following tab when the active tab closes", () => {
++  expect(nextSessionTab(["ses_a", "ses_b", "ses_c"], "ses_b")).toBe("ses_c")
++})
++
++test("selects the previous tab when the active tab is last", () => {
++  expect(nextSessionTab(["ses_a", "ses_b"], "ses_b")).toBe("ses_a")
++  expect(nextSessionTab(["ses_a"], "ses_a")).toBeUndefined()
++})
++
++test("keeps five most recently focused tab references", () => {
++  const opened = ["ses_a", "ses_b", "ses_c", "ses_d", "ses_e", "ses_f"].reduce(
++    (tabs, sessionID) => touchSessionTab(tabs, sessionID),
++    [] as string[],
++  )
++  expect(SESSION_TAB_LIMIT).toBe(5)
++  expect(opened).toEqual(["ses_b", "ses_c", "ses_d", "ses_e", "ses_f"])
++  expect(touchSessionTab(opened, "ses_c")).toEqual(["ses_b", "ses_d", "ses_e", "ses_f", "ses_c"])
++})
++
++test("removes a reference when the server says its session is unavailable", async () => {
++  expect(removeSessionTab(["ses_a", "ses_b"], "ses_a")).toEqual(["ses_b"])
++  expect(
++    await loadOpenSession({
++      sessionID: "ses_archived",
++      get: async () => ({ data: { id: "ses_archived", time: { archived: 1 } } }),
++    }),
++  ).toBeUndefined()
++  expect(
++    await loadOpenSession({
++      sessionID: "ses_removed",
++      get: () => Promise.reject(new Error("not found")),
++    }),
++  ).toBeUndefined()
++})
++
++test("keeps each non-empty composer capture by session", async () => {
++  let drafts!: ReturnType<typeof usePromptDraft>
++  let ready!: () => void
++  const mounted = new Promise<void>((resolve) => {
++    ready = resolve
++  })
++  const app = await testRender(() => (
++    <PromptDraftProvider>
++      {(() => {
++        drafts = usePromptDraft()
++        onMount(ready)
++        return <box />
++      })()}
++    </PromptDraftProvider>
++  ))
++  try {
++    await mounted
++    drafts.save("ses_a", { prompt: { input: "draft A", parts: [] }, mode: "normal", cursor: 3 })
++    drafts.save("ses_b", { prompt: { input: "draft B", parts: [] }, mode: "shell", cursor: 4 })
++    expect(drafts.get("ses_a")).toMatchObject({ prompt: { input: "draft A" }, mode: "normal", cursor: 3 })
++    expect(drafts.get("ses_b")).toMatchObject({ prompt: { input: "draft B" }, mode: "shell", cursor: 4 })
++    drafts.clear("ses_a")
++    expect(drafts.get("ses_a")).toBeUndefined()
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("keeps the current route when a navigation guard rejects a tab destination", async () => {
++  let route!: ReturnType<typeof useRoute>
++  let ready!: () => void
++  const mounted = new Promise<void>((resolve) => {
++    ready = resolve
++  })
++  const app = await testRender(() => (
++    <TestTuiContexts>
++      <RouteProvider initialRoute={{ type: "session", sessionID: "ses_a" }}>
++        {(() => {
++          route = useRoute()
++          onMount(ready)
++          return <box />
++        })()}
++      </RouteProvider>
++    </TestTuiContexts>
++  ))
++  try {
++    await mounted
++    const remove = route.guard(() => false)
++    expect(route.navigate({ type: "session", sessionID: "ses_b" })).toBe(false)
++    expect(route.data).toEqual({ type: "session", sessionID: "ses_a" })
++    remove()
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("recovers independently from moved, deleted, archived, and disabled tabs", async () => {
++  await using firstState = await tmpdir()
++  await using secondState = await tmpdir()
++  await Bun.write(`${firstState.path}/kv.json`, "{}")
++  await Bun.write(`${secondState.path}/kv.json`, "{}")
++  const first = await mountTabs(firstState.path)
++  const second = await mountTabs(secondState.path)
++  try {
++    first.tabs.setEnabled((value) => !value)
++    second.tabs.setEnabled((value) => !value)
++    expect(await first.tabs.open("ses_first")).toBe(true)
++    expect(await second.tabs.open("ses_second")).toBe(true)
++    expect(first.calls).toHaveLength(1)
++    expect(first.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_first"])
++    expect(second.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_second"])
++
++    first.emit({
++      directory,
++      project: "proj_test",
++      payload: {
++        id: "evt_moved",
++        type: "session.next.moved",
++        properties: { timestamp: 2, sessionID: "ses_first", location: { directory: "/projects/moved" } },
++      },
++    })
++    await wait(() => first.tabs.tabs().length === 1)
++    expect(first.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_first"])
++
++    first.emit({
++      directory,
++      project: "proj_test",
++      payload: {
++        id: "evt_deleted",
++        type: "session.deleted",
++        properties: {
++          sessionID: "ses_first",
++          info: {
++            id: "ses_first",
++            slug: "ses_first",
++            projectID: "proj_test",
++            directory,
++            title: "ses_first",
++            time: { created: 1, updated: 1 },
++            version: "1",
++          },
++        },
++      },
++    })
++    await wait(() => first.tabs.tabs().length === 0)
++    expect(second.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_second"])
++
++    second.emit({
++      directory,
++      project: "proj_test",
++      payload: {
++        id: "evt_archived",
++        type: "session.updated",
++        properties: {
++          sessionID: "ses_second",
++          info: {
++            id: "ses_second",
++            slug: "ses_second",
++            projectID: "proj_test",
++            directory,
++            title: "ses_second",
++            time: { created: 1, updated: 1, archived: 3 },
++            version: "1",
++          },
++        },
++      },
++    })
++    await wait(() => second.tabs.tabs().length === 0)
++    expect(second.route.data.type).toBe("session")
++
++    second.tabs.setEnabled((value) => !value)
++    expect(second.tabs.tabs()).toEqual([])
++  } finally {
++    first.app.renderer.destroy()
++    second.app.renderer.destroy()
++  }
++})
++
++test("does not restore an invalid active tab when another session is invalidated", async () => {
++  await using state = await tmpdir()
++  await Bun.write(`${state.path}/kv.json`, "{}")
++  const mounted = await mountTabs(state.path)
++  try {
++    mounted.tabs.setEnabled(() => true)
++    expect(await mounted.tabs.open("ses_a")).toBe(true)
++    expect(await mounted.tabs.open("ses_b")).toBe(true)
++    expect(mounted.tabs.tabs().map((tab) => tab.id)).toEqual(["ses_a", "ses_b"])
++
++    for (const sessionID of ["ses_b", "ses_a"]) {
++      mounted.emit({
++        directory,
++        project: "proj_test",
++        payload: {
++          id: `evt_deleted_${sessionID}`,
++          type: "session.deleted",
++          properties: {
++            sessionID,
++            info: {
++              id: sessionID,
++              slug: sessionID,
++              projectID: "proj_test",
++              directory,
++              title: sessionID,
++              time: { created: 1, updated: 1 },
++              version: "1",
++            },
++          },
++        },
++      })
++      await wait(() => !mounted.tabs.tabs().some((tab) => tab.id === sessionID))
++    }
++
++    expect(mounted.route.data).toEqual({ type: "session", sessionID: "ses_b" })
++    expect(mounted.tabs.tabs()).toEqual([])
++  } finally {
++    mounted.app.renderer.destroy()
 +  }
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/__fixtures__.ts i/packages/tui/test/feature-plugins/positronic/__fixtures__.ts
@@ -26010,10 +26555,10 @@ index 0000000000000000000000000000000000000000..df7a65f9025d6033adc653cf197de129
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4c93993e9f36e355685725cf6d8a8b3ee5443f06
+index 0000000000000000000000000000000000000000..eb0d45367dbe22255c3af0ea2bf89de8b47cc1dc
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/activity-panel.test.tsx
-@@ -0,0 +1,1292 @@
+@@ -0,0 +1,1297 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -26992,6 +27537,11 @@ index 0000000000000000000000000000000000000000..4c93993e9f36e355685725cf6d8a8b3e
 +        },
 +      },
 +      state: { session: new Map([[SESSION, { id: SESSION, directory: "/projects/demo" }]]) },
++      client: {
++        session: {
++          get: async ({ sessionID }: { sessionID: string }) => ({ data: { id: sessionID } }),
++        },
++      },
 +      keymap: { ...themeApi.keymap, dispatchCommand() { return { status: "handled" as const } } },
 +      request: async (path: string) => {
 +        if (path.includes("/goal/")) return new Response(JSON.stringify({}), { status: 200 })

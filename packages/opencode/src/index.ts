@@ -93,7 +93,7 @@ const cli = yargs(args)
     if (Installation.isImmutable()) {
       const { Config } = await import("./config/config")
       const { AppRuntime } = await import("./effect/app-runtime")
-      await AppRuntime.runPromise(Config.Service.use((config) => config.getGlobalStrict()))
+      await AppRuntime.runPromise(Config.Service.use((config) => config.getStartupStrict()))
     }
   })
   .usage("")

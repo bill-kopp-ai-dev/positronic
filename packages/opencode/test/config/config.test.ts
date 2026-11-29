@@ -338,6 +338,44 @@ it.effect("does not create global config when OPENCODE_CONFIG_DIR is set", () =>
   }),
 )
 
+it.effect("loads startup config in global, file, directory, content, and managed precedence", () =>
+  Effect.gen(function* () {
+    const explicit = yield* tmpdirScoped()
+    const configDir = yield* tmpdirScoped()
+    yield* writeConfigEffect(explicit, schemaConfig({ username: "file", server: { port: 4101 } }))
+    yield* writeConfigEffect(configDir, schemaConfig({ username: "directory", server: { port: 4102 } }))
+    yield* writeManagedSettingsEffect({ username: "managed" })
+
+    yield* withGlobalConfig({ config: { username: "global", server: { hostname: "127.0.0.1" } } }, ({ dir }) =>
+      withProcessEnvs(
+        {
+          OPENCODE_CONFIG: path.join(explicit, "opencode.json"),
+          OPENCODE_CONFIG_DIR: configDir,
+          OPENCODE_CONFIG_CONTENT: JSON.stringify({ username: "content", server: { port: 4103 } }),
+        },
+        Effect.gen(function* () {
+          const config = yield* Config.use.getStartupStrict()
+          expect(config.username).toBe("managed")
+          expect(config.server).toMatchObject({ hostname: "127.0.0.1", port: 4103 })
+          expect(yield* FSUtil.use.existsSafe(path.join(dir, "opencode.jsonc"))).toBe(false)
+        }),
+      ),
+    )
+  }),
+)
+
+it.effect("fails startup config when explicit content is invalid", () =>
+  withGlobalConfig({}, () =>
+    withProcessEnv(
+      "OPENCODE_CONFIG_CONTENT",
+      "{invalid",
+      Effect.gen(function* () {
+        expect(Exit.isFailure(yield* Effect.exit(Config.use.getStartupStrict()))).toBeTrue()
+      }),
+    ),
+  ),
+)
+
 it.instance(
   "loads JSON config file",
   Effect.gen(function* () {

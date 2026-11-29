@@ -13,8 +13,8 @@
 
 ### 1.1 Inicialização e configuração
 
-- [ ] Seguir launcher e bootstrap de `opencode serve` até a inicialização e o encerramento dos serviços. Revisar precedência entre flags, ambiente, arquivos globais e locais, defaults e configuração herdada. Conferir falhas parciais, cancelamento, isolamento por HOME e liberação de recursos.
-- [ ] Auditar fronteiras entre `schema`, `core`, `protocol`, `server`, `opencode-core`, `runtime` e `platform`. Conferir ciclos, duplicação de Effect, exports, resolução de dependências e coerência do lockfile.
+- [x] Seguir launcher e bootstrap de `opencode serve` até a inicialização e o encerramento dos serviços. Revisar precedência entre flags, ambiente, arquivos globais e locais, defaults e configuração herdada. Conferir falhas parciais, cancelamento, isolamento por HOME e liberação de recursos.
+- [x] Auditar fronteiras entre `schema`, `core`, `protocol`, `server`, `opencode-core`, `runtime` e `platform`. Conferir ciclos, duplicação de Effect, exports, resolução de dependências e coerência do lockfile.
 
 ### 1.2 Persistência e identidade
 
@@ -97,7 +97,7 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 | Parte e unidade | SHA e ambiente | Estado | Achado, decisão ou evidência |
 | --- | --- | --- | --- |
 | 0 — Inventário e baseline | Checkout `3c5cab990ab6e9d0d56e854d4ebe72625cc6f349`, Linux x86_64 | Concluído em 2026-11-29 | Inventário, limites do artefato, entradas e implantação de referência registrados abaixo. Achado `FR-0001` encaminhado à Parte 5. |
-| 1.1 — Inicialização, configuração e fronteiras | Checkout `20a93c5c55`, Linux x86_64, Bun 1.4.2 | Em andamento | Inspeção inicial e `FR-0002` e `FR-0003` abaixo. A revisão e as correções ainda não estão concluídas. |
+| 1.1 — Inicialização, configuração e fronteiras | Checkout baseado em `dd1dd7face`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0002`, `FR-0003` e `FR-0004` corrigidos; configuração, processo real, oito typechecks e catálogo verificados. |
 
 ### Revisão inicial da etapa 1.1 — 2026-11-29
 
@@ -105,10 +105,18 @@ O comando `serve` adquire `runtime/serve.lock` sob o HOME Positronic, tenta recu
 
 Na configuração por instância, a composição passa por configuração remota, arquivos globais, `OPENCODE_CONFIG`, arquivos de projeto, diretórios `.opencode` e `OPENCODE_CONFIG_DIR`, conteúdo de `OPENCODE_CONFIG_CONTENT`, organização ativa e configuração gerenciada; há regras específicas para plugins, permissões e concatenação de instruções. Para o listener, flags explícitas prevalecem sobre valores de `server` obtidos via `getGlobal()`, e as origens CORS são somadas. A precedência e os casos de erro ainda precisam ser verificados em fixtures.
 
-- `FR-0002`, aberto: `resolveNetworkOptions` usa apenas `Config.getGlobal()`, que lê os arquivos globais, enquanto `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` e `OPENCODE_CONFIG_CONTENT` são combinados no carregamento da instância. Assim, valores `server` fornecidos somente nessas fontes não chegam por esse caminho ao listener de `serve` ou `web`. Confirmar o contrato desejado e reproduzir a diferença em processo isolado antes de alterar a precedência, inclusive para configurações gerenciadas.
-- `FR-0003`, aberto: `python3 positronic/scripts/positronic-fork.py verify` falhou em `packages/opencode/src/positronic/goal-review.ts`, cujo conteúdo diverge do catálogo. Uma regeneração exploratória também incluiu alterações anteriores nas famílias de agenda e TUI, incluindo novos arquivos; ela foi desfeita. Auditar esses deltas e as ADRs das famílias antes de regenerar e validar novamente o catálogo. O resultado inicial não permite afirmar que as verificações posteriores de fronteiras passaram.
+- `FR-0002`, resolvido nesta etapa: `resolveNetworkOptions` usava apenas `Config.getGlobal()`, que não inclui `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` ou `OPENCODE_CONFIG_CONTENT`. O novo `getStartupStrict()` compõe configuração global, arquivo explícito, diretório explícito, conteúdo inline e configuração gerenciada nessa ordem, sem carregar projeto, plugins descobertos ou uma instância. `serve`, `web`, `acp` e a validação inicial da distribuição imutável usam essa leitura. Flags de rede explícitas continuam tendo a maior precedência.
+- `FR-0003`, resolvido nesta etapa: o catálogo foi regenerado depois da auditoria dos seis commits de session tabs posteriores à última atualização, da correção de goal usage e das famílias já atribuídas pelas ADRs 0034, 0036, 0037, 0040 e 0044. O catálogo passou a registrar 28 patches, 1.705 caminhos alterados e 7.476 fontes gerenciadas. `positronic-fork.py verify` voltou a passar com cobertura de ADR/teste e fronteiras.
 
-Os manifests examinados declaram Effect `4.0.0-beta.83` por catálogo ou peer dependency nos pacotes de fronteira; a identidade efetivamente resolvida, exports, ciclos e coerência integral do lockfile ainda precisam de conferência. Não houve alteração no código nem teste de runtime nesta inspeção inicial.
+### Conclusão da etapa 1.1 — 2026-11-29
+
+O percurso confirmado é `index.ts` → middleware e `AppRuntime` → `ServeCommand` → lock de `POSITRONIC_HOME/runtime` → recuperação MCP → resolução estrita da configuração de bootstrap → listener HTTP → espera por sinal → fechamento de conexões e websockets → descarte das instâncias → liberação do lock. O lock usa token, host, boot ID, PID e início do processo; proprietário vivo ou não verificável bloqueia a segunda autoridade, enquanto morte ou reutilização comprovada de PID permite recuperação. `Effect.acquireUseRelease`, os finalizers do listener e o descarte global cobrem sucesso, falha e interrupção.
+
+`FR-0004` foi descoberto e resolvido durante a verificação: rejeições de `Server.listen()` em `serve`, `web` e `acp` atravessavam `Effect.promise` como defeito. Em `serve`, qualquer falha tipada que alcançasse o mapeamento externo também podia ser rotulada como conflito de HOME. O helper `listenServer()` agora converte a rejeição em `CliError` com a causa de inicialização; o mapeamento de `serve` distingue lock ocupado, erro de I/O do lock e falha do servidor. Uma fixture com TLS parcial confirmou a mensagem e iniciou outro servidor no mesmo HOME logo depois, provando a liberação do lock após falha parcial.
+
+A direção observada permanece `schema` → `core` e `protocol` → `server`; `opencode-core`, `runtime` e `platform` dependem de `core`, sem dependência reversa para aplicação ou capabilities. Os manifests e imports não formam ciclo entre as sete fronteiras. Todos os exports explícitos apontam para arquivos existentes. O lockfile resolve uma única entrada `effect@4.0.0-beta.83`, igual ao catálogo e aos peers dos adapters; a listagem completa de dependências foi resolvida sem erro.
+
+Evidência no checkout: `config.test.ts` passou com 110 testes e 188 expectativas; `serve-process.test.ts` passou com 4 testes e 12 expectativas; as suítes ACP de configuração e lifecycle passaram com 10 testes e 67 expectativas. `bun typecheck` passou em `opencode`, `schema`, `core`, `protocol`, `server`, `opencode-core`, `runtime` e `platform`. Também passaram `positronic-fork.py verify`, `docs:capabilities:check`, a resolução dos exports explícitos e `git diff --check`. A release instalada não foi alterada; estes resultados qualificam o checkout e suas fixtures.
 
 ### Baseline da revisão — 2026-11-29
 

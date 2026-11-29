@@ -1,3 +1,33 @@
+diff --git c/packages/opencode/src/cli/cmd/acp.ts i/packages/opencode/src/cli/cmd/acp.ts
+index da47d9579578d273142d388e07e69306c2d84699..d60bbe2068379e2eac99d21443729fbc90ebf54a 100644
+--- c/packages/opencode/src/cli/cmd/acp.ts
++++ i/packages/opencode/src/cli/cmd/acp.ts
+@@ -3,7 +3,7 @@ import { effectCmd } from "../effect-cmd"
+ import { AgentSideConnection, ndJsonStream } from "@agentclientprotocol/sdk"
+ import { ServerAuth } from "@/server/auth"
+ import { createOpencodeClient } from "@opencode-ai/sdk/v2"
+-import { withNetworkOptions, resolveNetworkOptions } from "../network"
++import { listenServer, withNetworkOptions, resolveNetworkOptions } from "../network"
+ import { ACPProfile } from "@/acp/profile"
+ 
+ export const AcpCommand = effectCmd({
+@@ -17,12 +17,14 @@ export const AcpCommand = effectCmd({
+     })
+   },
+   handler: Effect.fn("Cli.acp")(function* (args) {
+-    const { Server } = yield* Effect.promise(() => import("@/server/server"))
+     const { ACP } = yield* Effect.promise(() => import("@/acp/agent"))
+     ACPProfile.mark("cli.acp.handler")
+     process.env.OPENCODE_CLIENT = "acp"
+     const opts = yield* resolveNetworkOptions(args)
+-    const server = yield* Effect.promise(() => ACPProfile.measure("cli.acp.server.listen", () => Server.listen(opts)))
++    const listenStarted = performance.now()
++    const server = yield* listenServer(opts).pipe(
++      Effect.ensuring(Effect.sync(() => ACPProfile.duration("cli.acp.server.listen", listenStarted))),
++    )
+ 
+     const sdk = createOpencodeClient({
+       baseUrl: `http://${server.hostname}:${server.port}`,
 diff --git c/packages/opencode/src/cli/cmd/attach.ts i/packages/opencode/src/cli/cmd/attach.ts
 index 6f5aea6a1248dc5cf511365082800cdc07fd53d6..369cd8150f46ca23db36be13c78d88d082ba2781 100644
 --- c/packages/opencode/src/cli/cmd/attach.ts
@@ -605,24 +635,25 @@ index e4fb315426fa8a560c2071a979b1e70bb6e68196..8f90efec1b26df1c53d8d2ce2b3a0cdb
    } catch {
      return RUN_THEME_FALLBACK
 diff --git c/packages/opencode/src/cli/cmd/serve.ts i/packages/opencode/src/cli/cmd/serve.ts
-index c0f62b3ca0714a74b6280f0f0197621ece8d9312..2fd2b3c6c25ebd6aeb123e55220a361770cae224 100644
+index c0f62b3ca0714a74b6280f0f0197621ece8d9312..f4fff9d531121978f7f323beda0d8084c1894d34 100644
 --- c/packages/opencode/src/cli/cmd/serve.ts
 +++ i/packages/opencode/src/cli/cmd/serve.ts
 @@ -1,7 +1,12 @@
  import { Effect } from "effect"
 -import { effectCmd } from "../effect-cmd"
+-import { withNetworkOptions, resolveNetworkOptions } from "../network"
 +import { CliError, effectCmd } from "../effect-cmd"
 +import { FileLock } from "@opencode-ai/core/file-lock"
 +import { Paths } from "@positronic/projects"
 +import { join } from "node:path"
 +import { McpDocker } from "@positronic/mcp-docker"
- import { withNetworkOptions, resolveNetworkOptions } from "../network"
++import { listenServer, withNetworkOptions, resolveNetworkOptions } from "../network"
  import { Flag } from "@opencode-ai/core/flag/flag"
 +import { disposeAllInstancesAndEmitGlobalDisposed } from "../../server/global-lifecycle"
  
  export const ServeCommand = effectCmd({
    command: "serve",
-@@ -11,14 +16,44 @@ export const ServeCommand = effectCmd({
+@@ -11,14 +16,50 @@ export const ServeCommand = effectCmd({
    // need for an ambient project InstanceContext at startup.
    instance: false,
    handler: Effect.fn("Cli.serve")(function* (args) {
@@ -644,12 +675,11 @@ index c0f62b3ca0714a74b6280f0f0197621ece8d9312..2fd2b3c6c25ebd6aeb123e55220a3617
 +        })
 +        if (recovered.some((run) => run.status === "ambiguous"))
 +          return yield* new CliError({ message: "MCP ownership is ambiguous; inspect private execution records" })
-+        const { Server } = yield* Effect.promise(() => import("../../server/server"))
 +        if (!Flag.OPENCODE_SERVER_PASSWORD) {
 +          console.log("Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.")
 +        }
 +        const opts = yield* resolveNetworkOptions(args)
-+        const server = yield* Effect.promise(() => Server.listen(opts))
++        const server = yield* listenServer(opts)
 +        console.log(`opencode server listening on ${server.url}`)
  
 -    yield* Effect.never
@@ -670,7 +700,14 @@ index c0f62b3ca0714a74b6280f0f0197621ece8d9312..2fd2b3c6c25ebd6aeb123e55220a3617
 +      Effect.mapError((cause) =>
 +        cause instanceof CliError
 +          ? cause
-+          : new CliError({ message: "Another server owns this HOME, or its ownership cannot be verified" }),
++          : cause instanceof FileLock.Error
++            ? new CliError({
++                message:
++                  cause.reason === "busy"
++                    ? "Another server owns this HOME, or its ownership cannot be verified"
++                    : `Cannot acquire or release the HOME lock: ${cause.message}`,
++              })
++            : new CliError({ message: `Server startup failed: ${String(cause)}` }),
 +      ),
 +    )
    }),
@@ -795,6 +832,77 @@ index 3c1604a0b8354c49fa06a93e825e4b11041cc5dd..17c8f3d4cec4cb5b6e19bd15ef984beb
      UI.empty()
      UI.println(UI.logo("  "))
      UI.empty()
+diff --git c/packages/opencode/src/cli/cmd/web.ts i/packages/opencode/src/cli/cmd/web.ts
+index 69a981aada493fa2089b015e3dd84aff9a6396ae..ab5805be5a6d0b2567e95c3e5a1c742cfd8ff908 100644
+--- c/packages/opencode/src/cli/cmd/web.ts
++++ i/packages/opencode/src/cli/cmd/web.ts
+@@ -1,7 +1,7 @@
+ import { Effect } from "effect"
+ import { UI } from "../ui"
+ import { effectCmd } from "../effect-cmd"
+-import { withNetworkOptions, resolveNetworkOptions } from "../network"
++import { listenServer, withNetworkOptions, resolveNetworkOptions } from "../network"
+ import { Flag } from "@opencode-ai/core/flag/flag"
+ import open from "open"
+ import { networkInterfaces } from "os"
+@@ -36,12 +36,11 @@ export const WebCommand = effectCmd({
+   // ambient project InstanceContext needed at startup.
+   instance: false,
+   handler: Effect.fn("Cli.web")(function* (args) {
+-    const { Server } = yield* Effect.promise(() => import("../../server/server"))
+     if (!Flag.OPENCODE_SERVER_PASSWORD) {
+       UI.println(UI.Style.TEXT_WARNING_BOLD + "!  OPENCODE_SERVER_PASSWORD is not set; server is unsecured.")
+     }
+     const opts = yield* resolveNetworkOptions(args)
+-    const server = yield* Effect.promise(() => Server.listen(opts))
++    const server = yield* listenServer(opts)
+     UI.empty()
+     UI.println(UI.logo("  "))
+     UI.empty()
+diff --git c/packages/opencode/src/cli/network.ts i/packages/opencode/src/cli/network.ts
+index 22040ed41015849f47dc39c0340e3e0986116e85..214a9de12133a5118178dc92654f6e0d985775f6 100644
+--- c/packages/opencode/src/cli/network.ts
++++ i/packages/opencode/src/cli/network.ts
+@@ -2,6 +2,7 @@ import type { Argv, InferredOptionTypes } from "yargs"
+ import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
+ import type { Config } from "@/config/config"
+ import { Effect } from "effect"
++import { CliError } from "./effect-cmd"
+ 
+ const options = {
+   port: {
+@@ -55,10 +56,30 @@ function networkArgs() {
+ 
+ export const resolveNetworkOptions = Effect.fn("Cli.resolveNetworkOptions")(function* (args: NetworkOptions) {
+   const { Config } = yield* Effect.promise(() => import("@/config/config"))
+-  const config = yield* Config.Service.use((cfg) => cfg.getGlobal())
++  const config = yield* Config.Service.use((cfg) => cfg.getStartupStrict()).pipe(
++    Effect.mapError(
++      (error) =>
++        new CliError({
++          message: `Invalid startup configuration: ${error instanceof Error ? error.message : String(error)}`,
++        }),
++    ),
++  )
+   return resolveNetworkOptionsNoConfig(args, config)
+ })
+ 
++export const listenServer = Effect.fn("Cli.listenServer")(function* (
++  options: ReturnType<typeof resolveNetworkOptionsNoConfig>,
++) {
++  const { Server } = yield* Effect.promise(() => import("@/server/server"))
++  return yield* Effect.tryPromise({
++    try: () => Server.listen(options),
++    catch: (cause) =>
++      new CliError({
++        message: `Server startup failed: ${cause instanceof Error ? cause.message : String(cause)}`,
++      }),
++  })
++})
++
+ export function resolveNetworkOptionsNoConfig(args: NetworkOptions, config?: ConfigV1.Info) {
+   const portExplicitlySet = hasArg("--port")
+   const hostnameExplicitlySet = hasArg("--hostname")
 diff --git c/packages/opencode/src/cli/tui/worker.ts i/packages/opencode/src/cli/tui/worker.ts
 index 4cf6b2d446b3c842c18b8567a7485a6aa7ed8ae9..b8e932b9a36e6e09e36eda227d0e3b38ea07244e 100644
 --- c/packages/opencode/src/cli/tui/worker.ts
@@ -1163,7 +1271,7 @@ index 057754cd9ef879d18efb5934232eec079732d817..e0f9bb46e537bb883ec088f872564a08
  
  export * as Command from "."
 diff --git c/packages/opencode/src/index.ts i/packages/opencode/src/index.ts
-index 13540a73a36fcb27f591011d9147c60073055b45..bd33ed449f3b8aa8f9a1667f1c0c7c87e08a94a7 100644
+index 13540a73a36fcb27f591011d9147c60073055b45..0c834bc0039dd143d4f3768cee882d0ac935a350 100644
 --- c/packages/opencode/src/index.ts
 +++ i/packages/opencode/src/index.ts
 @@ -1,3 +1,6 @@
@@ -1202,7 +1310,7 @@ index 13540a73a36fcb27f591011d9147c60073055b45..bd33ed449f3b8aa8f9a1667f1c0c7c87
 +    if (Installation.isImmutable()) {
 +      const { Config } = await import("./config/config")
 +      const { AppRuntime } = await import("./effect/app-runtime")
-+      await AppRuntime.runPromise(Config.Service.use((config) => config.getGlobalStrict()))
++      await AppRuntime.runPromise(Config.Service.use((config) => config.getStartupStrict()))
 +    }
    })
    .usage("")
@@ -1517,6 +1625,61 @@ index 4102dea1c9a55ce6d9cb08500baf8d0352971555..e3b0850c5c0d963b61b3925814ddd1ed
  }
  
  function expectRgba(color: unknown) {
+diff --git c/packages/opencode/test/cli/serve/serve-process.test.ts i/packages/opencode/test/cli/serve/serve-process.test.ts
+index 6dbea372b2cdcb3f931c1de221f06abc6163711b..b056b1018b8cc368778fbd7ce28ea60cb5172e7a 100644
+--- c/packages/opencode/test/cli/serve/serve-process.test.ts
++++ i/packages/opencode/test/cli/serve/serve-process.test.ts
+@@ -33,6 +33,50 @@ describe("opencode serve (subprocess)", () => {
+     60_000,
+   )
+ 
++  cliIt.live(
++    "uses startup config for network options and lets explicit flags win",
++    ({ opencode }) =>
++      Effect.gen(function* () {
++        yield* Effect.scoped(
++          Effect.gen(function* () {
++            const configured = yield* opencode.serve({
++              env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ server: { hostname: "0.0.0.0" } }) },
++            })
++            expect(configured.hostname).toBe("0.0.0.0")
++          }),
++        )
++
++        yield* Effect.scoped(
++          Effect.gen(function* () {
++            const explicit = yield* opencode.serve({
++              hostname: "127.0.0.1",
++              env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ server: { hostname: "0.0.0.0" } }) },
++            })
++            expect(explicit.hostname).toBe("127.0.0.1")
++          }),
++        )
++      }),
++    60_000,
++  )
++
++  cliIt.live(
++    "reports startup failures accurately and releases the HOME lock",
++    ({ opencode }) =>
++      Effect.gen(function* () {
++        const failed = yield* opencode.spawn(["serve", "--port", "0"], {
++          env: { POSITRONIC_TLS_CERT_FILE: "/fixture/missing-cert.pem" },
++        })
++        expect(failed.exitCode).not.toBe(0)
++        expect(failed.stderr).toContain("Server startup failed")
++        expect(failed.stderr).toContain("both POSITRONIC_TLS_CERT_FILE and POSITRONIC_TLS_KEY_FILE are required")
++        expect(failed.stderr).not.toContain("Another server owns this HOME")
++
++        const server = yield* opencode.serve()
++        expect(server.port).toBeGreaterThan(0)
++      }),
++    60_000,
++  )
++
+   // The scope-close finalizer must actually terminate the child. Without this
+   // test a regression in the kill path (e.g. a future refactor that forgets
+   // to wire the finalizer) would leak processes on every test run.
 diff --git c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts i/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
 index 3b6adeb30232495b242b70ba126b71cf37f110d4..4f154beac4bfa2f116c47c7c7bb128d7b4308aaf 100644
 --- c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts

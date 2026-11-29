@@ -33,6 +33,50 @@ describe("opencode serve (subprocess)", () => {
     60_000,
   )
 
+  cliIt.live(
+    "uses startup config for network options and lets explicit flags win",
+    ({ opencode }) =>
+      Effect.gen(function* () {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const configured = yield* opencode.serve({
+              env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ server: { hostname: "0.0.0.0" } }) },
+            })
+            expect(configured.hostname).toBe("0.0.0.0")
+          }),
+        )
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const explicit = yield* opencode.serve({
+              hostname: "127.0.0.1",
+              env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ server: { hostname: "0.0.0.0" } }) },
+            })
+            expect(explicit.hostname).toBe("127.0.0.1")
+          }),
+        )
+      }),
+    60_000,
+  )
+
+  cliIt.live(
+    "reports startup failures accurately and releases the HOME lock",
+    ({ opencode }) =>
+      Effect.gen(function* () {
+        const failed = yield* opencode.spawn(["serve", "--port", "0"], {
+          env: { POSITRONIC_TLS_CERT_FILE: "/fixture/missing-cert.pem" },
+        })
+        expect(failed.exitCode).not.toBe(0)
+        expect(failed.stderr).toContain("Server startup failed")
+        expect(failed.stderr).toContain("both POSITRONIC_TLS_CERT_FILE and POSITRONIC_TLS_KEY_FILE are required")
+        expect(failed.stderr).not.toContain("Another server owns this HOME")
+
+        const server = yield* opencode.serve()
+        expect(server.port).toBeGreaterThan(0)
+      }),
+    60_000,
+  )
+
   // The scope-close finalizer must actually terminate the child. Without this
   // test a regression in the kill path (e.g. a future refactor that forgets
   // to wire the finalizer) would leak processes on every test run.

@@ -4274,14 +4274,15 @@ index a0c43ed2c3409b9dcf2ef7b8b08cef49d8e39c75..9cde4de7e8e2a66944657208555fa63a
        },
        Effect.catch((e) =>
 diff --git c/packages/opencode/test/fixture/config.ts i/packages/opencode/test/fixture/config.ts
-index 71133521380ecb65c33f791f9db7cf184efdecb2..5d97e09e0574c7b5192fadab341bc254923d6286 100644
+index 71133521380ecb65c33f791f9db7cf184efdecb2..2502b275e0e019dd236000d9ee05a16ec6073ffd 100644
 --- c/packages/opencode/test/fixture/config.ts
 +++ i/packages/opencode/test/fixture/config.ts
-@@ -6,6 +6,7 @@ export function make(overrides: Partial<Config.Interface> = {}) {
+@@ -6,6 +6,8 @@ export function make(overrides: Partial<Config.Interface> = {}) {
    return Config.Service.of({
      get: () => Effect.succeed({}),
      getGlobal: () => Effect.succeed({}),
 +    getGlobalStrict: () => Effect.succeed({}),
++    getStartupStrict: () => Effect.succeed({}),
      getConsoleState: () => Effect.succeed(emptyConsoleState),
      update: () => Effect.void,
      updateGlobal: (config) => Effect.succeed({ info: config, changed: false }),

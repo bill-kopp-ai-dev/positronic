@@ -126,6 +126,7 @@ export interface Interface {
   readonly get: () => Effect.Effect<Info>
   readonly getGlobal: () => Effect.Effect<Info>
   readonly getGlobalStrict: () => Effect.Effect<Info, unknown>
+  readonly getStartupStrict: () => Effect.Effect<Info, unknown>
   readonly getConsoleState: () => Effect.Effect<ConsoleState>
   readonly update: (config: Info) => Effect.Effect<void>
   readonly updateGlobal: (config: Info) => Effect.Effect<{ info: Info; changed: boolean }>
@@ -291,6 +292,47 @@ const layer = Layer.effect(
       }
 
       return result
+    })
+
+    const loadStartup = Effect.fnUntraced(function* () {
+      let result = yield* loadGlobal()
+
+      if (Flag.OPENCODE_CONFIG) {
+        result = mergeConfig(result, yield* loadFile(Flag.OPENCODE_CONFIG))
+      }
+
+      if (Flag.OPENCODE_CONFIG_DIR) {
+        for (const file of ["opencode.json", "opencode.jsonc"]) {
+          result = mergeConfig(result, yield* loadFile(path.join(Flag.OPENCODE_CONFIG_DIR, file)))
+        }
+      }
+
+      if (process.env.OPENCODE_CONFIG_CONTENT) {
+        result = mergeConfig(
+          result,
+          yield* loadConfig(process.env.OPENCODE_CONFIG_CONTENT, {
+            dir: process.cwd(),
+            source: "OPENCODE_CONFIG_CONTENT",
+          }),
+        )
+      }
+
+      const managedDir = ConfigManaged.managedConfigDir()
+      if (existsSync(managedDir)) {
+        for (const file of ["opencode.json", "opencode.jsonc"]) {
+          result = mergeConfig(result, yield* loadFile(path.join(managedDir, file)))
+        }
+      }
+
+      const managed = yield* Effect.promise(() => ConfigManaged.readManagedPreferences())
+      if (!managed) return result
+      return mergeConfig(
+        result,
+        yield* loadConfig(managed.text, {
+          dir: path.dirname(managed.source),
+          source: managed.source,
+        }),
+      )
     })
 
     const [cachedGlobal, invalidateGlobal] = yield* Effect.cachedInvalidateWithTTL(
@@ -684,6 +726,7 @@ const layer = Layer.effect(
       get,
       getGlobal,
       getGlobalStrict: loadGlobal,
+      getStartupStrict: loadStartup,
       getConsoleState,
       update,
       updateGlobal,
