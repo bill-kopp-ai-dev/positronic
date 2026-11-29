@@ -55,8 +55,8 @@
 
 ### 4.1 Servidor e consumidores
 
-- [ ] Revisar Protocol, Server HttpApi, rotas legadas e Positronic, middleware, autenticação, seleção de Location, streaming de eventos e tratamento de erros. Conferir compatibilidade no fio, paginação, retomada de eventos, isolamento entre escopos e propagação de cancelamento.
-- [ ] Conferir `client`, SDK JS, `sdk-next`, plugins e consumidores usados pelo produto. Comparar schemas e respostas reais com tipos gerados. Verificar descoberta, mensagens de erro e códigos de saída da CLI.
+- [x] Revisar Protocol, Server HttpApi, rotas legadas e Positronic, middleware, autenticação, seleção de Location, streaming de eventos e tratamento de erros. Conferir compatibilidade no fio, paginação, retomada de eventos, isolamento entre escopos e propagação de cancelamento.
+- [x] Conferir `client`, SDK JS, `sdk-next`, plugins e consumidores usados pelo produto. Comparar schemas e respostas reais com tipos gerados. Verificar descoberta, mensagens de erro e códigos de saída da CLI.
 
 ### 4.2 TUI e integração com o servidor
 
@@ -104,6 +104,7 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 | 3.1 — Estado do agente e conhecimento | Checkout baseado em `c3bc25bd8c`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0008` a `FR-0013` tratados, com limites de concorrência e de recuperação documentados abaixo. |
 | 3.2 — Agenda, goals, heartbeat e jobs | Checkout baseado em `a4dbc6e75`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0014` a `FR-0018` corrigidos; relógio, locks, execução V2/legada e encerramento do supervisor têm regressões focadas. Qualificação de restart e release instalada continua nos Planos 15–19. |
 | 3.3 — MCP, Docker e ponte host | Checkout baseado em `c1f666081f`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0019` e `FR-0020` corrigidos; gestão, stdio, Global/Local, bridge, VCS, policy e manutenção verificados em fixtures. Entregas novas de catálogo e skill permanecem nos Planos 5 e 6. |
+| 4.1 — Servidor e consumidores | Checkout desta etapa, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0021` e `FR-0022` corrigidos. Contratos HTTP, autenticação, Location, eventos, clientes gerados e CLI conferidos no checkout; release instalada não foi qualificada. |
 
 ### Conclusão da etapa 3.3 — 2026-11-29
 
@@ -114,6 +115,16 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 - Ponte host: VCS preserva grant por projeto/repositório/ref, commit exato, FF e CAS remoto; retry exato e status não repetem efeito incerto. Policy exige decisão assinada ligada ao payload, revisão, writer lock, backup, reload e rollback. Manutenção separa build, scan, autorização e promoção, fixa snapshot/receita/imagem e mantém recibos duráveis. A descoberta sanitiza anúncios e não transforma token da ponte em autoridade de escrita. Nenhuma operação real de publicação, policy do host, imagem operacional ou deployment foi executada nesta etapa.
 - Evidência em checkout/fixtures: `packages/positronic-mcp-docker` passou 179 testes, 1.181 expectativas e `bun typecheck`; oito testes que exigem Engine/systemd host específicos permaneceram `skip`. O lote focado de `opencode` passou 178 testes e 805 expectativas; o teste de falha MCP persistente excedeu 5 s apenas durante as duas suítes pesadas concorrentes e passou isolado em 3,1 s com 131 expectativas. O Skill Workshop passou 17 testes e o template/asset `mcp-docker-workflow` permanecem byte-idênticos (`sha256 ea5606d…`). `docs:capabilities:check`, catálogo e `check:arch` passaram com 28 patches, 1.707 caminhos e 7.476 fontes.
 - Limites e encaminhamento: o Plano 5 continua responsável por decisões do owner, apps elegíveis, operações novas de atualização e qualificação instalada do catálogo; o índice vazio não foi artificialmente populado nesta revisão. O Plano 6 continua responsável pela futura redação/distribuição da skill e por preservar customizações instaladas. Esta etapa não alterou nem qualificou a release instalada, containers operacionais, Percival, credenciais, Engine ou HOME real.
+
+### Conclusão da etapa 4.1 — 2026-11-29
+
+- `FR-0021`, corrigido: `SessionV2.list` aceitava `subpath` no contrato e no cursor, mas não filtrava `session.path`. Duas sessões do mesmo projeto podiam aparecer juntas. A lista agora exige igualdade do subpath quando ele vem na consulta de projeto. Um `subpath` sem `project` na primeira página responde `InvalidRequestError`. O cursor de projeto continua carregando o subpath, então a página seguinte preserva o filtro.
+- `FR-0022`, corrigido: a busca de título em V2 e na lista legada interpolava o texto em `LIKE`, então `%` e `_` ampliavam o resultado. O padrão agora escapa `\`, `%` e `_` e declara `ESCAPE '\'`. O prefixo de `path` da lista legada usa o mesmo escape e conserva apenas o curinga final.
+- Protocol e Server HttpApi compartilham os grupos V2. A aplicação em `opencode` monta rotas raiz, eventos, PTY, instância e `ServerApi`. Autenticação de grupo cobre credencial, bearer e o token de operador; rotas públicas de UI ficam no middleware cru. PTY com ticket valida o ticket no connect. Location de sessão vem da linha persistida. Location geral usa `location[directory]`, `location[workspace]` ou os headers, com `cwd` do processo só como ausência desses dados.
+- Eventos SSE da instância filtram diretório e workspace, limitam a fila a 256 eventos e 1 MiB e encerram o assinante no overflow. O fluxo global documenta reconexão com reconstrução pelas APIs autoritativas. Não há `Last-Event-ID` no fio; a retomada durável continua em `EventV2.durable` e no replay de sync, com dono estrito. O cancelamento de uma conexão não desfaz um prompt já admitido: a execução segue o ciclo durável da sessão.
+- Erros públicos de schema e de cursor permanecem nos tipos declarados. Defeitos viram `Unknown` com referência, sem corpo interno. Paginação de sessão e de mensagem usa cursor opaco exclusivo; uma página seguinte vazia encerra a leitura.
+- `client` e o SDK JS já descreviam `subpath` e a busca. A mudança não altera o schema, então os arquivos gerados não foram reescritos. `sdk-next` compõe Client, Core e Server sem caminho próprio de HTTP. O plugin consome o mesmo contrato. A CLI registra os comandos do produto, inclusive os Positronic; argumento inválido e falha de handler saem com código 1, e `CliError` preserva o código informado. Cancelamento interativo não força código de erro.
+- Evidência no checkout, Linux x86_64 e Bun 1.4.2: o teste novo de filtro passou; o teste HTTP de cursor, workspace e `subpath` sem projeto passou com 18 expectativas; `bun typecheck` passou em `core`, `server` e `opencode`. O catálogo foi regenerado com 28 patches, 1.708 caminhos e 7.477 fontes. Nenhuma release instalada foi alterada.
 
 ### Revisão inicial da etapa 3.2 — 2026-11-29
 

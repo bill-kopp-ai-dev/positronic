@@ -1,5 +1,5 @@
 diff --git c/packages/core/src/session.ts i/packages/core/src/session.ts
-index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973cb9a6183 100644
+index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..d3e96c14e1469ac9561bc5aa2172f1a59c732711 100644
 --- c/packages/core/src/session.ts
 +++ i/packages/core/src/session.ts
 @@ -3,7 +3,7 @@ export * from "./session/schema"
@@ -7,7 +7,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
  import { DateTime, Effect, Layer, Schema, Context, Stream } from "effect"
  import { ListAnchor } from "@opencode-ai/schema/session"
 -import { and, asc, desc, eq, gt, like, lt, or, type SQL } from "drizzle-orm"
-+import { and, asc, desc, eq, gt, isNull, like, lt, or, type SQL } from "drizzle-orm"
++import { and, asc, desc, eq, gt, isNull, lt, or, sql, type SQL } from "drizzle-orm"
  import { ProjectV2 } from "./project"
  import { WorkspaceV2 } from "./workspace"
  import { ModelV2 } from "./model"
@@ -123,7 +123,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
    readonly shell: (input: {
      id?: EventV2.ID
      sessionID: SessionSchema.ID
-@@ -173,8 +214,8 @@ export interface Interface {
+@@ -173,14 +214,19 @@ export interface Interface {
        sessionID: SessionSchema.ID
        messageID: SessionMessage.ID
        files?: boolean
@@ -134,7 +134,18 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
      readonly commit: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
    }
  }
-@@ -189,6 +230,8 @@ const layer = Layer.effect(
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/v2/Session") {}
+ 
++function titleContains(search: string) {
++  const pattern = `%${search.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`
++  return sql`${SessionTable.title} LIKE ${pattern} ESCAPE '\\'`
++}
++
+ const layer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+@@ -189,6 +235,8 @@ const layer = Layer.effect(
      const events = yield* EventV2.Service
      const projects = yield* ProjectV2.Service
      const execution = yield* SessionExecution.Service
@@ -143,7 +154,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
      const store = yield* SessionStore.Service
      const locations = yield* LocationServiceMap.Service
      const decodeMessage = Schema.decodeUnknownEffect(SessionMessage.Message)
-@@ -204,11 +247,34 @@ const layer = Layer.effect(
+@@ -204,11 +252,34 @@ const layer = Layer.effect(
          ),
        )
  
@@ -179,7 +190,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
          const project = yield* projects.resolve(input.location.directory)
          yield* db
            .insert(ProjectTable)
-@@ -225,6 +291,7 @@ const layer = Layer.effect(
+@@ -225,6 +296,7 @@ const layer = Layer.effect(
            directory: input.location.directory,
            path: path.relative(project.directory, input.location.directory).replaceAll("\\", "/"),
            workspaceID: input.location.workspaceID ? WorkspaceV2.ID.make(input.location.workspaceID) : undefined,
@@ -187,7 +198,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
            title: `New session - ${new Date(now).toISOString()}`,
            agent: input.agent,
            model: input.model
-@@ -256,7 +323,7 @@ const layer = Layer.effect(
+@@ -256,7 +328,7 @@ const layer = Layer.effect(
                  )
              }),
            )
@@ -196,7 +207,17 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
          // TODO: Restore recorded sessions onto replacement synchronized workspaces in a future API slice.
          return yield* result.get(sessionID).pipe(Effect.orDie)
        }),
-@@ -289,7 +356,7 @@ const layer = Layer.effect(
+@@ -274,7 +346,8 @@ const layer = Layer.effect(
+         if ("directory" in input) conditions.push(eq(SessionTable.directory, input.directory))
+         if (input.workspaceID) conditions.push(eq(SessionTable.workspace_id, input.workspaceID))
+         if ("project" in input) conditions.push(eq(SessionTable.project_id, input.project))
+-        if (input.search) conditions.push(like(SessionTable.title, `%${input.search}%`))
++        if ("subpath" in input && input.subpath !== undefined) conditions.push(eq(SessionTable.path, input.subpath))
++        if (input.search) conditions.push(titleContains(input.search))
+         if (input.anchor) {
+           conditions.push(
+             order === "asc"
+@@ -289,7 +362,7 @@ const layer = Layer.effect(
            )
          }
          const query = db
@@ -205,7 +226,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
            .from(SessionTable)
            .where(conditions.length > 0 ? and(...conditions) : undefined)
            .orderBy(
-@@ -343,11 +410,103 @@ const layer = Layer.effect(
+@@ -343,11 +416,103 @@ const layer = Layer.effect(
          yield* result.get(sessionID)
          return yield* store.context(sessionID)
        }),
@@ -310,7 +331,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
          ).pipe(Stream.filter((event): event is SessionEvent.DurableEvent => isDurableSessionEvent(event))),
        history: Effect.fn("V2Session.history")(function* (input) {
          yield* result.get(input.sessionID)
-@@ -358,18 +517,42 @@ const layer = Layer.effect(
+@@ -358,18 +523,42 @@ const layer = Layer.effect(
          })
        }),
        prompt: Effect.fn("V2Session.prompt")((input) =>
@@ -355,7 +376,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
              }).pipe(
                Effect.catchDefect((defect) =>
                  defect instanceof SessionInput.LifecycleConflict
-@@ -382,8 +565,11 @@ const layer = Layer.effect(
+@@ -382,8 +571,11 @@ const layer = Layer.effect(
              if (input.resume !== false) yield* execution.wake(admitted.sessionID)
              return admitted
            }),
@@ -368,7 +389,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
        shell: Effect.fn("V2Session.shell")(function* () {
          return yield* new OperationUnavailableError({ operation: "shell" })
        }),
-@@ -392,6 +578,8 @@ const layer = Layer.effect(
+@@ -392,6 +584,8 @@ const layer = Layer.effect(
        }),
        switchAgent: Effect.fn("V2Session.switchAgent")(function* (input) {
          yield* result.get(input.sessionID)
@@ -377,7 +398,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
          yield* events.publish(SessionEvent.AgentSwitched, {
            sessionID: input.sessionID,
            messageID: SessionMessage.ID.create(),
-@@ -401,6 +589,8 @@ const layer = Layer.effect(
+@@ -401,6 +595,8 @@ const layer = Layer.effect(
        }),
        switchModel: Effect.fn("V2Session.switchModel")(function* (input) {
          const session = yield* result.get(input.sessionID)
@@ -386,7 +407,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
          if (
            session.model?.providerID === input.model.providerID &&
            session.model.id === input.model.id &&
-@@ -425,14 +615,22 @@ const layer = Layer.effect(
+@@ -425,14 +621,22 @@ const layer = Layer.effect(
        active: execution.active,
        resume: Effect.fn("V2Session.resume")(function* (sessionID) {
          yield* result.get(sessionID)
@@ -410,7 +431,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
            return yield* SessionRevert.stage({ session, messageID: input.messageID, files: input.files }).pipe(
              Effect.provideService(Database.Service, database),
              Effect.provideService(EventV2.Service, events),
-@@ -441,6 +639,8 @@ const layer = Layer.effect(
+@@ -441,6 +645,8 @@ const layer = Layer.effect(
          }),
          clear: Effect.fn("V2Session.revert.clear")(function* (sessionID) {
            const session = yield* result.get(sessionID)
@@ -419,7 +440,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..623bba344065728217e37c7df938c973
            yield* SessionRevert.clear(session).pipe(
              Effect.provideService(EventV2.Service, events),
              Effect.provide(locations.get(session.location)),
-@@ -479,6 +679,8 @@ export const node = makeGlobalNode({
+@@ -479,6 +685,8 @@ export const node = makeGlobalNode({
      EventV2.node,
      ProjectV2.node,
      SessionExecution.node,
@@ -4974,10 +4995,16 @@ index 5cefdd04a3f3bb712c67c1f89687644a633509d0..276266fccd6dbdea03964004ecfd5f69
  
  export * as SessionRunState from "./run-state"
 diff --git c/packages/opencode/src/session/session.ts i/packages/opencode/src/session/session.ts
-index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b59d82638 100644
+index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..e6dfafbf8b1334ac5fd4618dacdcfbc39e987704 100644
 --- c/packages/opencode/src/session/session.ts
 +++ i/packages/opencode/src/session/session.ts
-@@ -26,6 +26,7 @@ import { inArray } from "drizzle-orm"
+@@ -20,12 +20,12 @@ import { and } from "drizzle-orm"
+ import { gte } from "drizzle-orm"
+ import { isNull } from "drizzle-orm"
+ import { desc } from "drizzle-orm"
+-import { like } from "drizzle-orm"
+ import { sql } from "drizzle-orm"
+ import { inArray } from "drizzle-orm"
  import { lt } from "drizzle-orm"
  import { or } from "drizzle-orm"
  import type { SQL } from "drizzle-orm"
@@ -4985,7 +5012,7 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b
  import { PartTable, SessionTable } from "@opencode-ai/core/session/sql"
  import { ProjectTable } from "@opencode-ai/core/project/sql"
  import { MessageV2 } from "./message-v2"
-@@ -56,7 +57,49 @@ export function isDefaultTitle(title: string) {
+@@ -56,7 +56,49 @@ export function isDefaultTitle(title: string) {
  
  type SessionRow = typeof SessionTable.$inferSelect
  
@@ -5036,7 +5063,7 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b
    const summary =
      row.summary_additions !== null || row.summary_deletions !== null || row.summary_files !== null
        ? {
-@@ -299,7 +342,10 @@ export const MessagesInput = Schema.Struct({
+@@ -299,7 +341,10 @@ export const MessagesInput = Schema.Struct({
    sessionID: SessionID,
    limit: Schema.optional(NonNegativeInt),
  })
@@ -5047,7 +5074,7 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b
    directory?: string
    scope?: "project"
    path?: string
-@@ -308,9 +354,11 @@ export type ListInput = {
+@@ -308,9 +353,11 @@ export type ListInput = {
    start?: number
    search?: string
    limit?: number
@@ -5059,7 +5086,7 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b
    directory?: string
    roots?: boolean
    start?: number
-@@ -318,6 +366,7 @@ export type GlobalListInput = {
+@@ -318,6 +365,7 @@ export type GlobalListInput = {
    search?: string
    limit?: number
    archived?: boolean
@@ -5067,8 +5094,12 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b
  }
  
  export const Event = {
-@@ -561,18 +610,29 @@ const layer: Layer.Layer<
-       if (input?.search) conditions.push(like(SessionTable.title, `%${input.search}%`))
+@@ -558,21 +606,32 @@ const layer: Layer.Layer<
+       if (input?.roots) conditions.push(isNull(SessionTable.parent_id))
+       if (input?.start) conditions.push(gte(SessionTable.time_updated, input.start))
+       if (input?.cursor) conditions.push(lt(SessionTable.time_updated, input.cursor))
+-      if (input?.search) conditions.push(like(SessionTable.title, `%${input.search}%`))
++      if (input?.search) conditions.push(titleContains(input.search))
        if (!input?.archived) conditions.push(isNull(SessionTable.time_archived))
  
 -      const query =
@@ -5106,7 +5137,7 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b
        const ids = [...new Set(rows.map((row) => row.project_id))]
        const projects = new Map<string, ProjectInfo>()
        if (ids.length > 0) {
-@@ -614,6 +674,8 @@ const layer: Layer.Layer<
+@@ -614,6 +673,8 @@ const layer: Layer.Layer<
          )
  
          if (hasInstance) yield* cancelBackgroundJobs(background, sessionID)
@@ -5115,7 +5146,36 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..53f4caff5787fa08b81488f42bfd609b
          const kids = yield* children(sessionID)
          for (const child of kids) {
            yield* remove(child.id)
-@@ -993,18 +1055,30 @@ function listByProject(
+@@ -952,6 +1013,14 @@ const cancelBackgroundJobs = Effect.fn("Session.cancelBackgroundJobs")(function*
+   )
+ })
+ 
++function likeLiteral(value: string) {
++  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")
++}
++
++function titleContains(search: string) {
++  return sql`${SessionTable.title} LIKE ${"%" + likeLiteral(search) + "%"} ESCAPE '\\'`
++}
++
+ function listByProject(
+   db: Database.Interface["db"],
+   input: ListInput & {
+@@ -968,7 +1037,7 @@ function listByProject(
+     if (input.path) {
+       const conds = [
+         eq(SessionTable.path, input.path),
+-        like(SessionTable.path, sql.param(`${input.path}/%`, SessionTable.path)),
++        sql`${SessionTable.path} LIKE ${likeLiteral(input.path) + "/%"} ESCAPE '\\'`,
+       ]
+ 
+       conditions.push(
+@@ -989,22 +1058,34 @@ function listByProject(
+     conditions.push(gte(SessionTable.time_updated, input.start))
+   }
+   if (input.search) {
+-    conditions.push(like(SessionTable.title, `%${input.search}%`))
++    conditions.push(titleContains(input.search))
    }
  
    const limit = input.limit ?? 100

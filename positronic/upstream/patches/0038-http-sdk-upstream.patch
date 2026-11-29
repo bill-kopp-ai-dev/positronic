@@ -2313,7 +2313,7 @@ index c81b3b771b2400ffa7191b67330f1e03a4fea01d..9982148d0ad035d32390eedda450effa
          const session = yield* capture(() =>
            sdk.session.create({
 diff --git c/packages/opencode/test/server/httpapi-session.test.ts i/packages/opencode/test/server/httpapi-session.test.ts
-index 9d7643cb330906e2e49f4389c0d975cbc6ef94b9..7dae900dfee2d5a2c7d535206292b0c94c7b4a07 100644
+index 9d7643cb330906e2e49f4389c0d975cbc6ef94b9..477952a67bdbc7090101063eb7239900fa77ec29 100644
 --- c/packages/opencode/test/server/httpapi-session.test.ts
 +++ i/packages/opencode/test/server/httpapi-session.test.ts
 @@ -28,6 +28,7 @@ import { MessageID, PartID, SessionID, type SessionID as SessionIDType } from ".
@@ -2336,7 +2336,21 @@ index 9d7643cb330906e2e49f4389c0d975cbc6ef94b9..7dae900dfee2d5a2c7d535206292b0c9
  )
  const servedRoutes: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(
    HttpApiApp.routes,
-@@ -1087,4 +1091,43 @@ describe("session HttpApi", () => {
+@@ -466,6 +470,13 @@ describe("session HttpApi", () => {
+           message: "Invalid cursor",
+         })
+ 
++        const missingProject = yield* request(`/api/session?subpath=pkg`, { headers })
++        expect(missingProject.status).toBe(400)
++        expect(yield* responseJson(missingProject)).toMatchObject({
++          _tag: "InvalidRequestError",
++          field: "subpath",
++        })
++
+         const invalidWorkspace = yield* request(`/api/session?workspace=bad`, { headers })
+         expect(invalidWorkspace.status).toBe(400)
+         expect(yield* responseJson(invalidWorkspace)).toMatchObject({
+@@ -1087,4 +1098,43 @@ describe("session HttpApi", () => {
        }),
      { git: true, config: { formatter: false, lsp: false } },
    )
@@ -16158,10 +16172,31 @@ index c3f25ab0dfc395295f46637debe31960bec2cd29..9b3fe90b86933098551d22fe18419453
        )
    }),
 diff --git c/packages/server/src/handlers/session.ts i/packages/server/src/handlers/session.ts
-index 5b7d354b04fc32567e41582e6a8e74537be6e57d..49d4767a9ffc5b02c7dd21733476f42db614200f 100644
+index 5b7d354b04fc32567e41582e6a8e74537be6e57d..f2f0305ee832884d46ddbd0d885427c87c4ff6ec 100644
 --- c/packages/server/src/handlers/session.ts
 +++ i/packages/server/src/handlers/session.ts
-@@ -70,10 +70,13 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+@@ -6,6 +6,7 @@ import { SessionsCursor } from "@opencode-ai/protocol/groups/session"
+ import {
+   ConflictError,
+   InvalidCursorError,
++  InvalidRequestError,
+   MessageNotFoundError,
+   ServiceUnavailableError,
+   SessionNotFoundError,
+@@ -30,6 +31,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+                   Effect.mapError(() => new InvalidCursorError({ message: "Invalid cursor" })),
+                 )
+               : ctx.query
++          if ("subpath" in query && query.subpath !== undefined && !("project" in query)) {
++            return yield* new InvalidRequestError({
++              message: "subpath requires project",
++              field: "subpath",
++            })
++          }
+           const sessions = yield* session.list({
+             ...query,
+             workspaceID: query.workspace,
+@@ -70,10 +77,13 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
            return {
              data: yield* session.create({
                id: ctx.payload.id,
@@ -16176,7 +16211,7 @@ index 5b7d354b04fc32567e41582e6a8e74537be6e57d..49d4767a9ffc5b02c7dd21733476f42d
            }
          }),
        )
-@@ -165,6 +168,9 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+@@ -165,6 +175,9 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                      }),
                    ),
                  ),
@@ -16186,7 +16221,7 @@ index 5b7d354b04fc32567e41582e6a8e74537be6e57d..49d4767a9ffc5b02c7dd21733476f42d
                ),
            }
          }),
-@@ -239,6 +245,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+@@ -239,6 +252,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                      message: `Message not found: ${error.messageID}`,
                    }),
                ),
@@ -16197,7 +16232,7 @@ index 5b7d354b04fc32567e41582e6a8e74537be6e57d..49d4767a9ffc5b02c7dd21733476f42d
                Effect.catchTag("Snapshot.Error", (error) => {
                  const ref = `err_${crypto.randomUUID().slice(0, 8)}`
                  return Effect.logError("failed to stage session revert", { cause: error }).pipe(
-@@ -268,6 +278,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+@@ -268,6 +285,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                    message: `Session not found: ${error.sessionID}`,
                  }),
              ),

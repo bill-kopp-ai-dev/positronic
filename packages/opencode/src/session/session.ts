@@ -20,7 +20,6 @@ import { and } from "drizzle-orm"
 import { gte } from "drizzle-orm"
 import { isNull } from "drizzle-orm"
 import { desc } from "drizzle-orm"
-import { like } from "drizzle-orm"
 import { sql } from "drizzle-orm"
 import { inArray } from "drizzle-orm"
 import { lt } from "drizzle-orm"
@@ -607,7 +606,7 @@ const layer: Layer.Layer<
       if (input?.roots) conditions.push(isNull(SessionTable.parent_id))
       if (input?.start) conditions.push(gte(SessionTable.time_updated, input.start))
       if (input?.cursor) conditions.push(lt(SessionTable.time_updated, input.cursor))
-      if (input?.search) conditions.push(like(SessionTable.title, `%${input.search}%`))
+      if (input?.search) conditions.push(titleContains(input.search))
       if (!input?.archived) conditions.push(isNull(SessionTable.time_archived))
 
       const limit = input?.limit ?? 100
@@ -1014,6 +1013,14 @@ const cancelBackgroundJobs = Effect.fn("Session.cancelBackgroundJobs")(function*
   )
 })
 
+function likeLiteral(value: string) {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")
+}
+
+function titleContains(search: string) {
+  return sql`${SessionTable.title} LIKE ${"%" + likeLiteral(search) + "%"} ESCAPE '\\'`
+}
+
 function listByProject(
   db: Database.Interface["db"],
   input: ListInput & {
@@ -1030,7 +1037,7 @@ function listByProject(
     if (input.path) {
       const conds = [
         eq(SessionTable.path, input.path),
-        like(SessionTable.path, sql.param(`${input.path}/%`, SessionTable.path)),
+        sql`${SessionTable.path} LIKE ${likeLiteral(input.path) + "/%"} ESCAPE '\\'`,
       ]
 
       conditions.push(
@@ -1051,7 +1058,7 @@ function listByProject(
     conditions.push(gte(SessionTable.time_updated, input.start))
   }
   if (input.search) {
-    conditions.push(like(SessionTable.title, `%${input.search}%`))
+    conditions.push(titleContains(input.search))
   }
 
   const limit = input.limit ?? 100

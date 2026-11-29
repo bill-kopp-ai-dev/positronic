@@ -470,6 +470,13 @@ describe("session HttpApi", () => {
           message: "Invalid cursor",
         })
 
+        const missingProject = yield* request(`/api/session?subpath=pkg`, { headers })
+        expect(missingProject.status).toBe(400)
+        expect(yield* responseJson(missingProject)).toMatchObject({
+          _tag: "InvalidRequestError",
+          field: "subpath",
+        })
+
         const invalidWorkspace = yield* request(`/api/session?workspace=bad`, { headers })
         expect(invalidWorkspace.status).toBe(400)
         expect(yield* responseJson(invalidWorkspace)).toMatchObject({

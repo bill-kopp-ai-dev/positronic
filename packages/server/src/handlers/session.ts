@@ -6,6 +6,7 @@ import { SessionsCursor } from "@opencode-ai/protocol/groups/session"
 import {
   ConflictError,
   InvalidCursorError,
+  InvalidRequestError,
   MessageNotFoundError,
   ServiceUnavailableError,
   SessionNotFoundError,
@@ -30,6 +31,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                   Effect.mapError(() => new InvalidCursorError({ message: "Invalid cursor" })),
                 )
               : ctx.query
+          if ("subpath" in query && query.subpath !== undefined && !("project" in query)) {
+            return yield* new InvalidRequestError({
+              message: "subpath requires project",
+              field: "subpath",
+            })
+          }
           const sessions = yield* session.list({
             ...query,
             workspaceID: query.workspace,
