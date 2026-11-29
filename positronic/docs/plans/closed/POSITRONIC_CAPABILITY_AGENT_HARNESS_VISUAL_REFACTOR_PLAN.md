@@ -4,7 +4,7 @@
 - **Data:** 2026-10-16.
 - **Fase:** F2, refinamento da superfície do operador.
 - **Capability:** `experimental.positronic.agent.*`, `/agent-harness`.
-- **Base:** [plano funcional](./POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md), [contrato](../../../../docs/capabilities/agent.md), ADRs [0012](../decisions/0012-global-agent.md) e [0017](../decisions/0017-global-agent-runtime.md).
+- **Base:** [plano funcional](./POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md), [contrato](../../../../docs/reference/capabilities/agent.md), ADRs [0012](../decisions/0012-global-agent.md) e [0017](../decisions/0017-global-agent-runtime.md).
 
 ## 1. Contexto e objetivo
 

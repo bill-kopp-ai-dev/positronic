@@ -1117,7 +1117,7 @@ index 0000000000000000000000000000000000000000..2ab0edcf4531d5135fcc73a8c76a04d9
 +export * as Paths from "./paths"
 diff --git c/packages/positronic-global-agent/src/service.ts i/packages/positronic-global-agent/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b74691dbd1bc6051e834cd7675721ffc058ef0f7
+index 0000000000000000000000000000000000000000..679b98eb8a2cd393ffb6f37ebbd0ad512ffa2e5b
 --- /dev/null
 +++ i/packages/positronic-global-agent/src/service.ts
 @@ -0,0 +1,223 @@
@@ -1136,12 +1136,12 @@ index 0000000000000000000000000000000000000000..b74691dbd1bc6051e834cd7675721ffc
 +
 +export interface Interface {
 +  /**
-+   * Rele AGENTS.md, identity/SOUL.md e identity/USER.md em $POSITRONIC_HOME
-+   * (padrao $HOME/.positronic em dev e prod) a cada turno, inclusive sem projeto.
-+   * Injeta ate 8 KiB de notas autorizadas pelo provider da camada servidor,
-+   * ou somente a capsula do projeto ativo sem provider. Com scope global, usa o
-+   * journal global e nao injeta capsula de projeto. Nao injeta segredos ou
-+   * outros journals.
++   * Rereads AGENTS.md, identity/SOUL.md and identity/USER.md in $POSITRONIC_HOME
++   * (default $HOME/.positronic in dev and prod) each turn, including without a project.
++   * Injects up to 8 KiB of notes authorized by the server-layer provider, or only
++   * the active project capsule without a provider. Global scope uses the global
++   * journal and does not inject a project capsule. Secrets and other journals are
++   * not injected.
 +   * @capability experimental.positronic.agent.identity.read
 +   * @invoker system, operator
 +   * @input { scope?: "global", journal?: JournalProvider } (trusted host composition only)
@@ -4134,10 +4134,10 @@ index 0000000000000000000000000000000000000000..fcbdaab29fcc1dfa02ae58a90ee2c9da
 +export * as Paths from "./paths"
 diff --git c/packages/positronic-projects/src/registry.ts i/packages/positronic-projects/src/registry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3ae139dfd244cb0208d8db668964b3f1e529bbc7
+index 0000000000000000000000000000000000000000..1cee32d0d54e4fa7c1f71ca26f81f79e10809630
 --- /dev/null
 +++ i/packages/positronic-projects/src/registry.ts
-@@ -0,0 +1,1492 @@
+@@ -0,0 +1,1489 @@
 +import { Effect, Layer, Schema, Context, Semaphore, Option } from "effect"
 +import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 +import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
@@ -4291,8 +4291,8 @@ index 0000000000000000000000000000000000000000..3ae139dfd244cb0208d8db668964b3f1
 +    keyOrName: string,
 +  ) => Effect.Effect<{ projectKey: string; projectRoot: string }, RegistryErrorOrFs, Requirements>
 +  /**
-+   * Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e prod),
-+   * reportando capsulas ilegiveis em cada item sem interromper a listagem.
++   * Lists capsules in $POSITRONIC_PROJECTS/Projects (default $HOME/Projects in
++   * dev and prod), reporting unreadable capsules per item without stopping the list.
 +   *
 +   * @capability experimental.positronic.project.list
 +   * @invoker operator, agent
@@ -4331,25 +4331,22 @@ index 0000000000000000000000000000000000000000..3ae139dfd244cb0208d8db668964b3f1
 +   */
 +  readonly info: (projectKeyOrName: string) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
 +  /**
-+   * Cria uma capsula em $HOME/Projects/<name> por padrao, tanto em dev quanto em prod.
-+   * POSITRONIC_PROJECTS explicito substitui o diretorio pai: $POSITRONIC_PROJECTS/Projects/<name>.
-+   * Recusa diretorios existentes; nao importa, sobrescreve ou move repositorios automaticamente.
++   * Creates a capsule in $HOME/Projects/<name> by default in dev and prod.
++   * Explicit POSITRONIC_PROJECTS overrides the parent: $POSITRONIC_PROJECTS/Projects/<name>.
++   * Refuses existing directories; does not automatically import, overwrite or move repositories.
 +   *
-+   * Fase A da experiencia `/project-create`: cria a capsula e — desde
-+   * F3.2 — tambem inicializa um repositorio git dentro dela
-+   * (`Git.initGit`, fail-open). A customizacao interativa (display
-+   * name, description, trust, stack, verify, MCPs do projeto, local
-+   * skills, git state) acontece na Fase B conduzida pela skill global
-+   * `project-bootstrap` no mesmo turno do agente. O slash command
-+   * `/project-create $ARGUMENTS` delega a Fase B automaticamente; a CLI
-+   * `projects create [<name>]` aceita `--skip-bootstrap` para pular a
-+   * Fase B e `--bootstrap-only` para entrar na Fase B sem criar a
-+   * capsula. Para o git init, a CLI expoe `--skip-git`,
-+   * `--git-commit`, `--git-author-name`, `--git-author-email` e
-+   * `--git-branch`. O yargs trata `--no-X` como negacao implicita,
-+   * entao os flags publicos foram renomeados para `--skip-bootstrap` /
-+   * `--skip-git` (caveat documentado em
-+   * `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` item 6 e
++   * Phase A of `/project-create` creates the capsule and, since F3.2, also
++   * initializes a git repository in it (`Git.initGit`, fail-open). Interactive
++   * customization (display name, description, trust, stack, verify, project MCPs,
++   * local skills and git state) takes place in Phase B, led by the global
++   * `project-bootstrap` skill in the same agent turn. `/project-create $ARGUMENTS`
++   * automatically delegates Phase B; `projects create [<name>]` accepts
++   * `--skip-bootstrap` to skip Phase B and `--bootstrap-only` to enter Phase B
++   * without creating a capsule. For git init, the CLI exposes `--skip-git`,
++   * `--git-commit`, `--git-author-name`, `--git-author-email` and `--git-branch`.
++   * Yargs treats `--no-X` as implicit negation, so the public flags were renamed
++   * to `--skip-bootstrap` / `--skip-git` (see item 6 of
++   * `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` and
 +   * `POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md`).
 +   *
 +   * @capability experimental.positronic.project.create

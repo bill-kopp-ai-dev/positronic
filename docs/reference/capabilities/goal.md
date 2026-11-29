@@ -3,17 +3,17 @@
 
 Owner: `@positronic/goal`
 Registry namespace: `experimental.positronic.goal.*`
-ADR: [0009](../../positronic/docs/decisions/0009-goals.md)
-Source: [`packages/positronic-goal/src/service.ts`](../../packages/positronic-goal/src/service.ts)
+ADR: 0009
+Source: `packages/positronic-goal/src/service.ts`
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.goal.create`
 
 Creates the sole non-terminal goal allowed for a session.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `CreateGoalInput { sessionID, projectKeyOrName, objective, limits? }`
-- **Schema de output:** `Goal`
+- **Invoker:** `operator`
+- **Input schema:** `CreateGoalInput { sessionID, projectKeyOrName, objective, limits? }`
+- **Output schema:** `Goal`
 
 ```ts
 const goal = yield* goals.create({ sessionID: "ses_123", projectKeyOrName: "demo", objective: "Ship the release." })
@@ -23,9 +23,9 @@ const goal = yield* goals.create({ sessionID: "ses_123", projectKeyOrName: "demo
 
 Reads a session goal without changing its lifecycle or budget.
 
-- **Quem invoca:** `agent`, `system`
-- **Schema de input:** `{ sessionID: string }`
-- **Schema de output:** `Goal | undefined`
+- **Invoker:** `agent`, `system`
+- **Input schema:** `{ sessionID: string }`
+- **Output schema:** `Goal | undefined`
 
 ```ts
 const goal = yield* goals.read("ses_123")
@@ -35,9 +35,9 @@ const goal = yield* goals.read("ses_123")
 
 Replaces the objective and optionally the budget of a non-terminal session goal.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ sessionID: string, objective: string, budget?: GoalLimitsUpdate }`
-- **Schema de output:** `Goal`
+- **Invoker:** `operator`
+- **Input schema:** `{ sessionID: string, objective: string, budget?: GoalLimitsUpdate }`
+- **Output schema:** `Goal`
 
 ```ts
 const goal = yield* goals.edit("ses_123", "Ship the verified release.")
@@ -47,9 +47,9 @@ const goal = yield* goals.edit("ses_123", "Ship the verified release.")
 
 Pauses an active goal with an optional operator reason.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ sessionID: string, reason?: string }`
-- **Schema de output:** `Goal`
+- **Invoker:** `operator`
+- **Input schema:** `{ sessionID: string, reason?: string }`
+- **Output schema:** `Goal`
 
 ```ts
 const goal = yield* goals.pause("ses_123", "Waiting for approval.")
@@ -59,9 +59,9 @@ const goal = yield* goals.pause("ses_123", "Waiting for approval.")
 
 Resumes a paused, blocked, or budget-limited goal.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ sessionID: string }`
-- **Schema de output:** `Goal`
+- **Invoker:** `operator`
+- **Input schema:** `{ sessionID: string }`
+- **Output schema:** `Goal`
 
 ```ts
 const goal = yield* goals.resume("ses_123")
@@ -71,9 +71,9 @@ const goal = yield* goals.resume("ses_123")
 
 Deletes a session goal shard.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ sessionID: string }`
-- **Schema de output:** `boolean`
+- **Invoker:** `operator`
+- **Input schema:** `{ sessionID: string }`
+- **Output schema:** `boolean`
 
 ```ts
 const removed = yield* goals.clear("ses_123")
@@ -83,9 +83,9 @@ const removed = yield* goals.clear("ses_123")
 
 Completes an active goal only when structured evidence satisfies every criterion.
 
-- **Quem invoca:** `agent`
-- **Schema de input:** `{ sessionID: string, evidence: GoalEvidence }`
-- **Schema de output:** `Goal`
+- **Invoker:** `agent`
+- **Input schema:** `{ sessionID: string, evidence: GoalEvidence }`
+- **Output schema:** `Goal`
 
 ```ts
 const goal = yield* goals.complete("ses_123", evidence)
@@ -95,9 +95,9 @@ const goal = yield* goals.complete("ses_123", evidence)
 
 Marks an active goal blocked with a concrete external reason.
 
-- **Quem invoca:** `agent`
-- **Schema de input:** `{ sessionID: string, reason: string }`
-- **Schema de output:** `Goal`
+- **Invoker:** `agent`
+- **Input schema:** `{ sessionID: string, reason: string }`
+- **Output schema:** `Goal`
 
 ```ts
 const goal = yield* goals.block("ses_123", "The deployment window is closed.")

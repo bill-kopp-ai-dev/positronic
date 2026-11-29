@@ -2,7 +2,7 @@
 name: skills
 title: Skills management
 tldr: Skill Workshop + Skill Management split, with `/skill-*` slash
-  commands, `positronic skill …` CLI, a robust `/skill-workshop` TUI,
+  commands, `positronic skill …` CLI, the `/skill-workshop` TUI,
   and a uniform `--i-understand-this-is-global` policy.
 adr: 0018
 audience: operators
@@ -11,7 +11,7 @@ status: implemented
 
 # Skills management
 
-Skills in Positronic are split into two cooperating capabilities:
+Positronic provides two cooperating capabilities for skills:
 
 - **Skill Workshop** (`@positronic/skill-workshop`) — the staging area
   for agent-authored skills. Operators review and approve/reject
@@ -49,7 +49,7 @@ are removed, including from ACP command announcements.
 ## Asymmetric protection
 
 Every Global mutation goes through
-[`assertGlobalMutationAcknowledged`](../../packages/positronic-skill-workshop/src/protect.ts),
+`assertGlobalMutationAcknowledged`,
 which is the **last gate** in the service layer. Slash commands,
 CLI, TUI, and HTTP handlers cannot bypass it.
 
@@ -85,8 +85,7 @@ banner.
 - **Local Skills** — `<projectPath>/.positronic/skills/<name>/SKILL.md`.
 - **Staging** — `$POSITRONIC_HOME/agents/<agentID>/workshop/<proposalID>/`.
 
-Each proposal directory carries `proposal.json` (schema v2) and
-`SKILL.md` (the staged content). Approvals are atomic: temp + rename
+Each proposal directory carries `proposal.json` (schema v2); proposals with staged content also carry `SKILL.md`. Approvals are atomic: temp + rename
 so an interrupted approval never leaves a partial skill behind.
 
 ## Schema evolution
@@ -98,8 +97,6 @@ treated as `operation: "create"`.
 
 ## Related documents
 
-- [Execution plan (F4 — concluído)](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
-- [ADR 0018](../../positronic/docs/decisions/0018-skill-management.md)
-- [TUI for skills](../../positronic/docs/reference/tui/skills-TUI-layout.md)
-- [Skill Workshop TUI README](../../packages/tui/src/feature-plugins/positronic/skills/README.md)
-- [Service layer](../../packages/positronic-skill-workshop/src/service.ts)
+- [Skill management service contract](skill-manage.md)
+- [Skill Workshop service contract](workshop.md)
+- [Slash commands](../slash-commands.md)

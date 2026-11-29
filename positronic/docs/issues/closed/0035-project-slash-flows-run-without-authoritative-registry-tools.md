@@ -9,7 +9,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
 | Componentes | Registro de capabilities `experimental.positronic.project.*`, exposição de tools MCP/agent, templates de `/project-open` e `/projects-list`, contexto global de projetos, leitura do Journal por projeto |
-| Relações | [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [guia de slash commands](../../../../docs/guides/slash-commands.md); [capabilities de Project registry](../../../../docs/capabilities/project.md); [Issue 0036](./0036-project-commands-and-operational-containers-fail-after-issue-0035.md); [registro de qualificação](#critérios-de-resolução) |
+| Relações | [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [guia de slash commands](../../../../docs/reference/slash-commands.md); [capabilities de Project registry](../../../../docs/reference/capabilities/project.md); [Issue 0036](./0036-project-commands-and-operational-containers-fail-after-issue-0035.md); [registro de qualificação](#critérios-de-resolução) |
 
 ## Resumo
 

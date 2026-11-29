@@ -5,7 +5,7 @@
 - **Fase:** fechamento F2.3/F2.4/F2.5, com integração cognitiva no runtime.
 - **Owners:** `@positronic/memory-graphify`, `@positronic/memory-explorer`, `packages/opencode` e `@opencode-ai/tui`.
 - **Namespaces:** `experimental.positronic.memory.*` e `experimental.positronic.dream.*`.
-- **Contratos atuais:** [memory.md](../../../../docs/capabilities/memory.md), [dream.md](../../../../docs/capabilities/dream.md).
+- **Contratos atuais:** [memory.md](../../../../docs/reference/capabilities/memory.md), [dream.md](../../../../docs/reference/capabilities/dream.md).
 - **ADRs:** [0003](../decisions/0003-server-mode.md), [0013](../decisions/0013-skill-workshop.md), [0014](../decisions/0014-memory-graphify.md), [0015](../decisions/0015-dream-system.md), [0016](../decisions/0016-memory-explorer.md).
 - **Evidência de execução:** [relatório e capturas](../reports/POSITRONIC_MEMORY_DREAM_EXECUTION_2026-10-12.md), [operação](../MEMORY_DREAM.md).
 - **Referências:** [F2](./POSITRONIC_F2_EXECUTION_PLAN.md), [F3](./POSITRONIC_F3_EXECUTION_PLAN.md), [auditoria de desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md).

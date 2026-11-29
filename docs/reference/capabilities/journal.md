@@ -3,18 +3,18 @@
 
 Owner: `@positronic/journal`
 Registry namespace: `experimental.positronic.project.journal.*`
-ADRs: [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md), [0026](../../positronic/docs/decisions/0026-journal-maintenance-policy.md), [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
-Source: [`packages/positronic-journal/src/service.ts`](../../packages/positronic-journal/src/service.ts)
+ADRs: 0023, 0026, 0027
+Source: `packages/positronic-journal/src/service.ts`
 Runtime status: Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.
 
 ## `experimental.positronic.project.journal.note.read`
 
 Reads the exact authorized OKF document and CAS revision; content and provenance grants are both required. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `{ target: Note.Target, noteId: string, principal: Note.Principal }`
-- **Schema de output:** `Note.Detail`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `operator`, `agent`
+- **Input schema:** `{ target: Note.Target, noteId: string, principal: Note.Principal }`
+- **Output schema:** `Note.Detail`
+- **ADR:** 0023
 
 ```ts
 const note = yield* journal.noteRead(target, noteId, principal)
@@ -24,10 +24,10 @@ const note = yield* journal.noteRead(target, noteId, principal)
 
 Reads authorized journal maintenance events and retained aggregates with bounded pagination; excludes note bodies and request handles.
 
-- **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `{ target: Note.Target, noteId: string, query: Note.HistoryQuery, principal: Note.Principal }`
-- **Schema de output:** `Note.History`
-- **ADR:** [0026](../../positronic/docs/decisions/0026-journal-maintenance-policy.md)
+- **Invoker:** `operator`, `agent`
+- **Input schema:** `{ target: Note.Target, noteId: string, query: Note.HistoryQuery, principal: Note.Principal }`
+- **Output schema:** `Note.History`
+- **ADR:** 0026
 
 ```ts
 const history = yield* journal.noteHistory(target, noteId, { limit: 20 }, principal)
@@ -37,10 +37,10 @@ const history = yield* journal.noteHistory(target, noteId, { limit: 20 }, princi
 
 Lists authorized summaries with bounded pagination; counts and cursors exclude hidden notes. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
-- **Schema de output:** `Note.Page`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `operator`, `agent`
+- **Input schema:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
+- **Output schema:** `Note.Page`
+- **ADR:** 0023
 
 ```ts
 const page = yield* journal.noteList(target, { limit: 10 }, principal)
@@ -50,10 +50,10 @@ const page = yield* journal.noteList(target, { limit: 10 }, principal)
 
 Searches authorized note content with bounded pagination and current grants. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
-- **Schema de output:** `Note.Page`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `operator`, `agent`
+- **Input schema:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
+- **Output schema:** `Note.Page`
+- **ADR:** 0023
 
 ```ts
 const page = yield* journal.noteSearch(target, { text: "deploy" }, principal)
@@ -63,10 +63,10 @@ const page = yield* journal.noteSearch(target, { text: "deploy" }, principal)
 
 Commits one OKF note with a signed request handle. Origin and generated metadata are server-owned; Memory remains pending. Agents resolve through JournalAccess. Runtime append is limited to server-owned journalize-dream delegation under ADR 0025; HTTP/tools cannot supply it.
 
-- **Quem invoca:** `agent`, `runtime with journalize-dream delegation`
-- **Schema de input:** `{ target: Note.Target, input: Note.Append, principal: Note.Principal }`
-- **Schema de output:** `Note.Mutation`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `agent`, `runtime with journalize-dream delegation`
+- **Input schema:** `{ target: Note.Target, input: Note.Append, principal: Note.Principal }`
+- **Output schema:** `Note.Mutation`
+- **ADR:** 0023
 
 ```ts
 const result = yield* journal.noteAppend(target, { requestId, ifAbsent: true, input }, principal)
@@ -76,10 +76,10 @@ const result = yield* journal.noteAppend(target, { requestId, ifAbsent: true, in
 
 Replaces factual content with exact document CAS. Protection, lifecycle, origin and verification are not input fields. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `agent`
-- **Schema de input:** `{ target: Note.Target, noteId: string, input: Note.Update, principal: Note.Principal }`
-- **Schema de output:** `Note.Mutation`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `agent`
+- **Input schema:** `{ target: Note.Target, noteId: string, input: Note.Update, principal: Note.Principal }`
+- **Output schema:** `Note.Mutation`
+- **ADR:** 0023
 
 ```ts
 const result = yield* journal.noteUpdate(target, noteId, { requestId, expectedRevision, input }, principal)
@@ -89,10 +89,10 @@ const result = yield* journal.noteUpdate(target, noteId, { requestId, expectedRe
 
 Archives an unprotected note using exact CAS; preserves the logical identity and historical document. HTTP and CLI call this operation archive; no purge occurs. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ target: Note.Target, noteId: string, input: Note.Archive, principal: Note.Principal }`
-- **Schema de output:** `Note.Mutation`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `operator`
+- **Input schema:** `{ target: Note.Target, noteId: string, input: Note.Archive, principal: Note.Principal }`
+- **Output schema:** `Note.Mutation`
+- **ADR:** 0023
 
 ```ts
 const result = yield* journal.noteDelete(target, noteId, { requestId, expectedRevision, reason: "retire" }, principal)
@@ -102,10 +102,10 @@ const result = yield* journal.noteDelete(target, noteId, { requestId, expectedRe
 
 Renders a bounded Markdown index from authorized summaries, with continuation when required. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
-- **Schema de output:** `Note.Index`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `operator`, `agent`
+- **Input schema:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
+- **Output schema:** `Note.Index`
+- **ADR:** 0023
 
 ```ts
 const index = yield* journal.noteIndex(target, { limit: 10 }, principal)
@@ -115,10 +115,10 @@ const index = yield* journal.noteIndex(target, { limit: 10 }, principal)
 
 Measures authorized administrator storage, category coverage, reservations and pressure. Journal quota is enforced separately from observed Memory and shared project SQLite.
 
-- **Quem invoca:** `operator with target maintenance and global administrative grants`
-- **Schema de input:** `{ target: Note.Target, principal: Note.Principal }`
-- **Schema de output:** `Note.StorageStats with disk categories and partial coverage`
-- **ADR:** [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
+- **Invoker:** `operator with target maintenance and global administrative grants`
+- **Input schema:** `{ target: Note.Target, principal: Note.Principal }`
+- **Output schema:** `Note.StorageStats with disk categories and partial coverage`
+- **ADR:** 0027
 
 ```ts
 positronic journal note storage-stats global
@@ -128,10 +128,10 @@ positronic journal note storage-stats global
 
 Issues a signed handle bound to target and principal with a 30-day lifetime. The private journalize-dream delegation issues a deterministic non-expiring handle; its bounded durable intent cannot be collected into a new append. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`, `runtime with journalize-dream delegation`
-- **Schema de input:** `{ target: Note.Target, principal: Note.Principal }`
-- **Schema de output:** `Note.Handle`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `operator`, `agent`, `runtime with journalize-dream delegation`
+- **Input schema:** `{ target: Note.Target, principal: Note.Principal }`
+- **Output schema:** `Note.Handle`
+- **ADR:** 0023
 
 ```ts
 const handle = yield* journal.request(target, principal)
@@ -141,10 +141,10 @@ const handle = yield* journal.request(target, principal)
 
 Inspects an operation owned by the currently authorized principal. Callers use exactly one operation reference. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`, `runtime with journalize-dream delegation`
-- **Schema de input:** `{ target: Note.Target, query: { operationId?: string, requestId?: string }, principal: Note.Principal }`
-- **Schema de output:** `Note.Mutation`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md)
+- **Invoker:** `operator`, `agent`, `runtime with journalize-dream delegation`
+- **Input schema:** `{ target: Note.Target, query: { operationId?: string, requestId?: string }, principal: Note.Principal }`
+- **Output schema:** `Note.Mutation`
+- **ADR:** 0023
 
 ```ts
 const result = yield* journal.operation(target, { requestId }, principal)
@@ -154,35 +154,20 @@ const result = yield* journal.operation(target, { requestId }, principal)
 
 Applies a previously validated reconciliation against the live bundle store. The actor must already have `journal_maintenance` and `journal_append`; the Operation layer exposes this as `experimental.positronic.project.journal.reconcile` and requires the additional `journal_reconcile` capability grant on top of the operator maintenance rights. The applied document revision reported back to the caller is the bundle-store fingerprint of the re-serialized document (which contains the generated sources field), not the canonical manifest documentHash.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ input: import("./reconciliation").ApplyInput }`
-- **Schema de output:** `{ result: import("./reconciliation").ApplyResult }`
-- **ADR:** [0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md), [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
+- **Invoker:** `operator`
+- **Input schema:** `{ input: import("./reconciliation").ApplyInput }`
+- **Output schema:** `{ result: import("./reconciliation").ApplyResult }`
+- **ADR:** 0023, 0027
 
 ```ts
 const result = yield* journal.reconcile({ input })
 ```
 
 
-### Apresentação do Navigator (UX, 2026-10-16)
+### Navigator presentation (UX, 2026-10-16)
 
-O `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos
-metadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).
-O filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva
-o destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.
-Formulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,
-contagens da consulta e saúde estruturada preservam autorização, paginação,
-CAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.
-Ver [guia de operação e keymap](../guides/JOURNAL_MAINTENANCE.md#journal-navigator) e
-[evidências de UX](../../positronic/docs/plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).
+`/journal-navigator` presents read-only Markdown content before metadata, with Content (`[`), Activity (`]`), Technical (`i`) and OKF (`o`) tabs. The `Needs review` filter corresponds to `Pending Review`; the MOVE phrase retains the canonical target. `Ctrl+U` clears search; Enter/Esc when leaving editing preserve it. Forms use Tab/Shift+Tab for focus and arrows for values. Adaptive layout, query counts and structured health preserve authorization, pagination, CAS, typed confirmation and rereading between Restore and any later effect. The navigator applies authorization and concurrency checks to actions.
 
+### Limited quality assessment and errors (0026/0027)
 
-### Qualidade limitada e erros (0026/0027)
-
-Append/update retornam `contentAssessment` opcional (compatível com registros
-antigos): `no-signal|review-required`, regra `journal-quality-v1`, campos
-`body|description` e `factualVerification=not-assessed`. Suspeitas geram revisão
-`unsupported/pending` atômica e bloqueiam projeção. Um update não resolve
-revisões automaticamente. Erros das tools mostram reason/código conhecido e
-orientação, sem payload/token. Handles são copiados literalmente; retries
-preservam o payload. Ver plano de remediação 0026–0028 para evidências.
+Append/update return optional `contentAssessment` (compatible with old records): `no-signal|review-required`, rule `journal-quality-v1`, fields `body|description` and `factualVerification=not-assessed`. Suspicions atomically create an `unsupported/pending` review and block projection. An update does not automatically resolve reviews. Tool errors show the known reason/code and guidance without payload or token. Handles are copied literally; retries preserve the payload.

@@ -3,17 +3,17 @@
 
 Owner: `@positronic/skill-workshop`
 Registry namespace: `experimental.positronic.skill.*`
-ADR: [0018](../../positronic/docs/decisions/0018-skill-management.md)
-Source: [`packages/positronic-skill-workshop/src/manage.ts`](../../packages/positronic-skill-workshop/src/manage.ts)
+ADR: 0018
+Source: `packages/positronic-skill-workshop/src/manage.ts`
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.skill.list`
 
 Lists installed skills for one scope (`global` or `local`). - `global`: scans `$POSITRONIC_HOME/global-skills/` and the legacy `$POSITRONIC_HOME/skills/` root. - `local`: scans `<projectPath>/.positronic/skills/`. Never mutates.
 
-- **Quem invoca:** `operator-only`
-- **Schema de input:** `SkillListInput { scope: SkillScope, projectPath?: string }`
-- **Schema de output:** `readonly SkillSummary[]`
+- **Invoker:** `operator-only`
+- **Input schema:** `SkillListInput { scope: SkillScope, projectPath?: string }`
+- **Output schema:** `readonly SkillSummary[]`
 
 ```ts
 const skills = yield* manage.list({ scope: "global" })
@@ -23,9 +23,9 @@ const skills = yield* manage.list({ scope: "global" })
 
 Reads one installed skill's full SKILL.md content plus metadata.
 
-- **Quem invoca:** `operator-only`
-- **Schema de input:** `SkillShowInput { name, scope, projectPath? }`
-- **Schema de output:** `SkillFile`
+- **Invoker:** `operator-only`
+- **Input schema:** `SkillShowInput { name, scope, projectPath? }`
+- **Output schema:** `SkillFile`
 
 ```ts
 const skill = yield* manage.show({ name: "release-notes", scope: "global" })
@@ -35,9 +35,9 @@ const skill = yield* manage.show({ name: "release-notes", scope: "global" })
 
 Mutates an installed skill in place. - `scope: "local"` writes directly to `<projectPath>/.positronic/skills/<name>/SKILL.md` with an `expectedMtime` check. - `scope: "global"` stages an `update` proposal through `SkillWorkshop.propose`. The asymmetric protection guard runs in the proposal layer as well.
 
-- **Quem invoca:** `operator-only`
-- **Schema de input:** `SkillEditInput { name, scope, projectPath?, content, expectedMtime, acknowledgeGlobal? }`
-- **Schema de output:** `SkillFile`
+- **Invoker:** `operator-only`
+- **Input schema:** `SkillEditInput { name, scope, projectPath?, content, expectedMtime, acknowledgeGlobal? }`
+- **Output schema:** `SkillFile`
 
 ```ts
 const skill = yield* manage.edit({ name: "release-notes", scope: "local", projectPath, content, expectedMtime })
@@ -47,9 +47,9 @@ const skill = yield* manage.edit({ name: "release-notes", scope: "local", projec
 
 Removes an installed skill. - `scope: "local"` removes the directory atomically. - `scope: "global"` stages a `delete` proposal.
 
-- **Quem invoca:** `operator-only`
-- **Schema de input:** `SkillDeleteInput { name, scope, projectPath?, acknowledgeGlobal? }`
-- **Schema de output:** `DeletedSkill`
+- **Invoker:** `operator-only`
+- **Input schema:** `SkillDeleteInput { name, scope, projectPath?, acknowledgeGlobal? }`
+- **Output schema:** `DeletedSkill`
 
 ```ts
 const removed = yield* manage.delete({ name: "release-notes", scope: "global", acknowledgeGlobal: true })

@@ -3,18 +3,18 @@
 
 Owner: `@positronic/heartbeat`
 Registry namespace: `experimental.positronic.heartbeat.*`
-ADRs: [0019](../../positronic/docs/decisions/0019-heartbeat.md), [0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md), [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
-Source: [`packages/positronic-heartbeat/src/service.ts`](../../packages/positronic-heartbeat/src/service.ts)
+ADRs: 0019, 0025, 0027
+Source: `packages/positronic-heartbeat/src/service.ts`
 Runtime status: One global Heartbeat definition/session per HOME. The opt-in journalize-dream task runs within that dispatcher, with explicit source-session delegation, durable completion reservations/claims/checkpoints and idempotent Journal append. Local operator CLI configures the task; public HTTP Heartbeat set/pause/resume semantics are unchanged. Dream remains independently opt-in. J-16 adds disabled-by-default daily maintenance and weekly compaction review on the same admitted Heartbeat, per-source durable dry-runs/reports, action-scoped operator delegations and effective-cadence status. Compaction proposals remain pending-agent; retention preserves originals and Memory usage is observed separately from enforced Journal quota (ADR 0027).
 
 ## `experimental.positronic.heartbeat.set`
 
 Creates or replaces the host-global heartbeat.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `SetInput { everyMs, prompt }`
-- **Schema de output:** `WithNextRun`
-- **ADR:** [0019](../../positronic/docs/decisions/0019-heartbeat.md)
+- **Invoker:** `operator`
+- **Input schema:** `SetInput { everyMs, prompt }`
+- **Output schema:** `WithNextRun`
+- **ADR:** 0019
 
 ```ts
 yield* heartbeat.set({ everyMs: 900000, prompt: "Check pending work" })
@@ -24,10 +24,10 @@ yield* heartbeat.set({ everyMs: 900000, prompt: "Check pending work" })
 
 Gets the global heartbeat, or undefined when absent.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `WithNextRun | undefined`
-- **ADR:** [0019](../../positronic/docs/decisions/0019-heartbeat.md)
+- **Invoker:** `operator`
+- **Input schema:** `none`
+- **Output schema:** `WithNextRun | undefined`
+- **ADR:** 0019
 
 ```ts
 yield* heartbeat.get()
@@ -37,10 +37,10 @@ yield* heartbeat.get()
 
 Pauses the heartbeat while preserving its definition.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `WithNextRun`
-- **ADR:** [0019](../../positronic/docs/decisions/0019-heartbeat.md)
+- **Invoker:** `operator`
+- **Input schema:** `none`
+- **Output schema:** `WithNextRun`
+- **ADR:** 0019
 
 ```ts
 yield* heartbeat.pause()
@@ -50,10 +50,10 @@ yield* heartbeat.pause()
 
 Resumes the heartbeat with a new interval window.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `WithNextRun`
-- **ADR:** [0019](../../positronic/docs/decisions/0019-heartbeat.md)
+- **Invoker:** `operator`
+- **Input schema:** `none`
+- **Output schema:** `WithNextRun`
+- **ADR:** 0019
 
 ```ts
 yield* heartbeat.resume()
@@ -63,10 +63,10 @@ yield* heartbeat.resume()
 
 Removes the global definition while preserving run history.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `boolean`
-- **ADR:** [0019](../../positronic/docs/decisions/0019-heartbeat.md)
+- **Invoker:** `operator`
+- **Input schema:** `none`
+- **Output schema:** `boolean`
+- **ADR:** 0019
 
 ```ts
 yield* heartbeat.clear()
@@ -76,10 +76,10 @@ yield* heartbeat.clear()
 
 Lists recent global runs, including after the definition is cleared.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ limit?: number }`
-- **Schema de output:** `readonly Run[]`
-- **ADR:** [0019](../../positronic/docs/decisions/0019-heartbeat.md)
+- **Invoker:** `operator`
+- **Input schema:** `{ limit?: number }`
+- **Output schema:** `readonly Run[]`
+- **ADR:** 0019
 
 ```ts
 yield* heartbeat.history({ limit: 20 })
@@ -89,10 +89,10 @@ yield* heartbeat.history({ limit: 20 })
 
 Processes bounded completed Dream attempts inside the existing internal Heartbeat session; owns no Heartbeat control tool.
 
-- **Quem invoca:** `runtime`
-- **Schema de input:** `server-owned internal executionSessionID`
-- **Schema de output:** `task result { state: succeeded|failed|skipped, committed, skipped, suspended }`
-- **ADR:** [0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md)
+- **Invoker:** `runtime`
+- **Input schema:** `server-owned internal executionSessionID`
+- **Output schema:** `task result { state: succeeded|failed|skipped, committed, skipped, suspended }`
+- **ADR:** 0025
 
 ```ts
 yield* journal.dispatch(internalHeartbeatSessionID)
@@ -102,10 +102,10 @@ yield* journal.dispatch(internalHeartbeatSessionID)
 
 Configures an explicit session-scoped delegation and atomic backfill without replacing the global Heartbeat definition or enabling Dream. Local operator CLI only; no agent tool or HTTP payload conveys a delegation.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `Configure { expectedRevision, enabled, config: { sessionIDs, everyMs, batchSize, maxDurationMs, workerVersion, workerSkill }, backfill: none|available, acknowledgement? }`
-- **Schema de output:** `durable task configuration with activation frontier`
-- **ADR:** [0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md)
+- **Invoker:** `operator`
+- **Input schema:** `Configure { expectedRevision, enabled, config: { sessionIDs, everyMs, batchSize, maxDurationMs, workerVersion, workerSkill }, backfill: none|available, acknowledgement? }`
+- **Output schema:** `durable task configuration with activation frontier`
+- **ADR:** 0025
 
 ```ts
 yield* journal.configure({ expectedRevision: 0, enabled: true, config, backfill: "none", acknowledgement: "JOURNALIZE DREAM" })
@@ -115,10 +115,10 @@ yield* journal.configure({ expectedRevision: 0, enabled: true, config, backfill:
 
 Reads task configuration and bounded aggregate backlog/job status without source payloads.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `task | null, backlog counts/bytes, job counts, up to 50 suspended destination diagnostics without content`
-- **ADR:** [0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md)
+- **Invoker:** `operator`
+- **Input schema:** `none`
+- **Output schema:** `task | null, backlog counts/bytes, job counts, up to 50 suspended destination diagnostics without content`
+- **ADR:** 0025
 
 ```ts
 yield* journal.status()
@@ -128,10 +128,10 @@ yield* journal.status()
 
 Configures one opt-in maintenance task with source sessions, CAS revision, budgets and explicit action delegation. Local operator CLI only; never replaces the Heartbeat definition.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `Configure { task, expectedRevision, enabled, config, acknowledgement? }`
-- **Schema de output:** `durable Task with revision and next_due_at`
-- **ADR:** [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
+- **Invoker:** `operator`
+- **Input schema:** `Configure { task, expectedRevision, enabled, config, acknowledgement? }`
+- **Output schema:** `durable Task with revision and next_due_at`
+- **ADR:** 0027
 
 ```ts
 yield* service.configure({ task: "memory-maintenance", expectedRevision: 0, enabled: true, config, acknowledgement: "MEMORY MAINTENANCE" })
@@ -141,10 +141,10 @@ yield* service.configure({ task: "memory-maintenance", expectedRevision: 0, enab
 
 Runs only due maintenance tasks inside the admitted global Heartbeat. Freezes dry-runs before scoped mutations and persists per-source reports; compaction proposals remain pending-agent.
 
-- **Quem invoca:** `runtime`
-- **Schema de input:** `server-owned internal Heartbeat sessionID`
-- **Schema de output:** `bounded task states skipped|succeeded|pending|failed`
-- **ADR:** [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
+- **Invoker:** `runtime`
+- **Input schema:** `server-owned internal Heartbeat sessionID`
+- **Output schema:** `bounded task states skipped|succeeded|pending|failed`
+- **ADR:** 0027
 
 ```ts
 yield* service.dispatch(internalHeartbeatSessionID)
@@ -154,10 +154,10 @@ yield* service.dispatch(internalHeartbeatSessionID)
 
 Reads task settings, effective cadence and bounded per-source maintenance reports through the local operator CLI.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `tasks, nextDueAt, heartbeatEveryMs, effectiveMinimumMs and durable reports`
-- **ADR:** [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
+- **Invoker:** `operator`
+- **Input schema:** `none`
+- **Output schema:** `tasks, nextDueAt, heartbeatEveryMs, effectiveMinimumMs and durable reports`
+- **ADR:** 0027
 
 ```ts
 positronic heartbeat memory-maintenance status
@@ -167,10 +167,10 @@ positronic heartbeat memory-maintenance status
 
 Inventories administrator-only apparent/allocated disk usage with partial coverage, enforced Journal scope and separately observed Memory generations.
 
-- **Quem invoca:** `operator with global journal_maintenance allow`
-- **Schema de input:** `none`
-- **Schema de output:** `categorized usage, availableBytes, coverage=partial, memoryQuotaEnforced=false, retention`
-- **ADR:** [0027](../../positronic/docs/decisions/0027-journal-cadence-disk.md)
+- **Invoker:** `operator with global journal_maintenance allow`
+- **Input schema:** `none`
+- **Output schema:** `categorized usage, availableBytes, coverage=partial, memoryQuotaEnforced=false, retention`
+- **ADR:** 0027
 
 ```ts
 positronic heartbeat memory-maintenance disk

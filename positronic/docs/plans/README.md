@@ -67,7 +67,7 @@ Executar um plano por vez e, dentro dele, uma fase por vez. Os números identifi
 ## Arquivo e operação
 
 - [closed/](closed/) reúne planos concluídos ou encerrados no escopo documentado. [deprecated/](deprecated/) reúne planos substituídos ou descartados por decisão.
-- [Runbook P6](../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md): recuperação de instalação Docker P6 quando aplicável. Para escolher procedimentos, identifique primeiro a instalação e use o [índice de operação](../README.md#operar-e-recuperar).
+- [Runbook P6](../../../docs/legacy/docker-p6-recovery.md): recuperação de instalação Docker P6 quando aplicável. Para escolher procedimentos, identifique primeiro a instalação e use o [índice de operação](../README.md#operar-e-recuperar).
 - [Planos e evidências em `docs/` da raiz](../../../docs/): registros adicionais, incluindo Stage-2 e a migração OCI de 2026-11-05.
 
 ## Princípio de execução

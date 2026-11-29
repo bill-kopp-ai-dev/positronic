@@ -15,7 +15,7 @@
   existe) — esta TUI é uma camada de apresentação que consome as mesmas
   capabilities do CLI / slash command / HTTP.
 - **Stack de UI:** `@opentui/solid` (mesma stack que o resto da TUI do
-  opencode, ver [`ARCHITECTURE.md`](../../../../docs/architecture/ARCHITECTURE.md) §Topology).
+  opencode, ver [`ARCHITECTURE.md`](../../../../docs/concepts/architecture.md) §Topology).
 
 ## 0. Preview conceitual
 

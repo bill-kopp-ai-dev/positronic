@@ -654,7 +654,7 @@ completa e validada.
 
 ### 9.2. Procedimento
 
-O [runbook de P6](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md) detalha diagnóstico,
+O [runbook de P6](../../../../docs/legacy/docker-p6-recovery.md) detalha diagnóstico,
 restauração explícita e reconciliação do pedido. Não liberar a barreira nem
 editar o ledger para contornar uma falha de verificação.
 
@@ -746,7 +746,7 @@ diagnóstico e retomada seguros por estado; (3) implementar reconciliação manu
 auditável e limitada ao pedido e às evidências verificadas, sem repetir efeitos
 incertos; (4) ensaiar restauração, falhas, retomada e liberação em fixture; e
 (5) atualizar contratos e registro pai conforme as provas. As etapas 1–2 foram
-realizadas no [runbook](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md). Na etapa 3 foi
+realizadas no [runbook](../../../../docs/legacy/docker-p6-recovery.md). Na etapa 3 foi
 identificada uma lacuna: `needs-manual-recovery` não possui transições de saída,
 e o controlador retorna imediatamente nesse estado. A liberação manual da
 barreira deixaria o ledger ativo e não constitui recuperação. Não se declara

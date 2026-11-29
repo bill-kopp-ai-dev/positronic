@@ -80,4 +80,4 @@ Resultados e evidências: [baseline de F3.P](./POSITRONIC_F3_BASELINE_2026-10-19
 Na versão F3.A, o script `positronic/scripts/positronic-docker-build.py` materializava o registro
 por build e exigia gitlink/HEAD alinhados e fontes limpas no aceite. Builds
 `--allow-dirty` guardam patches/hashes e têm identificação própria. Ver
-[runtime OCI](../../../docs/guides/docker-runtime.md) e [relatório F3.A](./POSITRONIC_F3_DOCKER_2026-10-19.md).
+[runtime OCI](../guides/docker-runtime.md) e [relatório F3.A](./POSITRONIC_F3_DOCKER_2026-10-19.md).

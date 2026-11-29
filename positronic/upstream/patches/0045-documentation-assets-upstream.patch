@@ -1,5 +1,5 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..a9472814153c799edd927be06998bcbbd662d302 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..7c946281ad02df107c77888a5afb6d7c7a115711 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
 @@ -1,8 +1,248 @@
@@ -187,7 +187,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..a9472814153c799edd927be06998bcbb
 +  pending inbox inputs, jobs, leases, controller requests and barriers. Closing
 +  a TUI or seeing an empty status from only one runner does not prove drain.
 +  Reconcile uncertainty before proceeding. Use the existing host-owned update
-+  path and [P6 recovery runbook](docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
++  path and [P6 recovery runbook](docs/legacy/docker-p6-recovery.md)
 +  when applicable; do not create a competing controller or bypass its checks.
 +- Preserve a viable release, its configuration and affected host artifacts.
 +  A Compose backup or retained defective image is not tested rollback. Reuse
@@ -3262,7 +3262,7 @@ index f09358b1330b3999b2e434c071d12e4ddb59cc60..00000000000000000000000000000000
 -
 -**加入我們的社群** [飞书](https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=52ao9352-5623-4fa0-b7dd-3407c392c1af&qr_code=true) | [X.com](https://x.com/opencode)
 diff --git c/SECURITY.md i/SECURITY.md
-index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..a9cdcf2c9cdfe4e2df89f740d320579b734f3570 100644
+index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..6aa6430058fb798b7dfd770157566e68438da161 100644
 --- c/SECURITY.md
 +++ i/SECURITY.md
 @@ -1,47 +1,14 @@
@@ -3278,7 +3278,7 @@ index e7e59f4a27ac2bd2ed5005f8851dcb946c08f914..a9cdcf2c9cdfe4e2df89f740d320579b
 +## Fronteiras de confiança
  
 -## Threat Model
-+- O servidor `opencode serve` dá acesso às interfaces do agente. Proteja seu endereço e credenciais conforme o ambiente; no checkout, o servidor alerta quando `OPENCODE_SERVER_PASSWORD` não está definido. Consulte os [guias nativo](docs/guides/native-broker.md) e [OCI](docs/guides/docker-runtime.md) para a instalação aplicável.
++- O servidor `opencode serve` dá acesso às interfaces do agente. Proteja seu endereço e credenciais conforme o ambiente; no checkout, o servidor alerta quando `OPENCODE_SERVER_PASSWORD` não está definido. Consulte os [guias nativo](positronic/docs/guides/native-broker.md) e [OCI](positronic/docs/guides/docker-runtime.md) para a instalação aplicável.
 +- Acesso administrativo ao Docker Engine rootful pode conferir poderes equivalentes a root no host, inclusive quando o agente roda em container. Esse modelo e seus limites estão na [ADR 0055](positronic/docs/decisions/0055-trusted-host-docker-access.md); MCPs comuns não recebem o socket por consequência dessa autorização.
 +- Servidores MCP e provedores de modelo são componentes externos configurados pelo operador. Avalie sua origem, permissões, dados enviados e credenciais. O contrato de referências a arquivos de secrets MCP está na [ADR 0004-quater](positronic/docs/decisions/0004-quater-mcp-secret-file-references.md).
 +- Proteja o HOME do agente, backups, arquivos de configuração e credenciais. As instruções de operação e recuperação devem corresponder à instalação identificada; consulte o [README](README.md#instalação-e-operação).

@@ -180,7 +180,7 @@ version, release record and HOME.
   pending inbox inputs, jobs, leases, controller requests and barriers. Closing
   a TUI or seeing an empty status from only one runner does not prove drain.
   Reconcile uncertainty before proceeding. Use the existing host-owned update
-  path and [P6 recovery runbook](docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+  path and [P6 recovery runbook](docs/legacy/docker-p6-recovery.md)
   when applicable; do not create a competing controller or bypass its checks.
 - Preserve a viable release, its configuration and affected host artifacts.
   A Compose backup or retained defective image is not tested rollback. Reuse

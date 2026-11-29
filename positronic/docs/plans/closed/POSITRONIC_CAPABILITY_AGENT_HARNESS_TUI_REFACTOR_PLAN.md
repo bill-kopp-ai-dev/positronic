@@ -7,7 +7,7 @@
 - **Namespace:** `experimental.positronic.agent.*`, preservado.
 - **Entrada publica:** `/agent-harness`.
 - **Decisoes:** [ADR 0017](../decisions/0017-global-agent-runtime.md), [ADR 0012](../decisions/0012-global-agent.md) e [ADR 0003](../decisions/0003-server-mode.md).
-- **Contrato atual:** [agent.md](../../../../docs/capabilities/agent.md).
+- **Contrato atual:** [agent.md](../../../../docs/reference/capabilities/agent.md).
 - **Plano relacionado:** [GLOBAL_AGENT_HOME](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
 
 ## 1. Objetivo

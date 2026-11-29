@@ -13,12 +13,12 @@ const MAX_JOURNAL_BYTES = 8 * 1024
 
 export interface Interface {
   /**
-   * Rele AGENTS.md, identity/SOUL.md e identity/USER.md em $POSITRONIC_HOME
-   * (padrao $HOME/.positronic em dev e prod) a cada turno, inclusive sem projeto.
-   * Injeta ate 8 KiB de notas autorizadas pelo provider da camada servidor,
-   * ou somente a capsula do projeto ativo sem provider. Com scope global, usa o
-   * journal global e nao injeta capsula de projeto. Nao injeta segredos ou
-   * outros journals.
+   * Rereads AGENTS.md, identity/SOUL.md and identity/USER.md in $POSITRONIC_HOME
+   * (default $HOME/.positronic in dev and prod) each turn, including without a project.
+   * Injects up to 8 KiB of notes authorized by the server-layer provider, or only
+   * the active project capsule without a provider. Global scope uses the global
+   * journal and does not inject a project capsule. Secrets and other journals are
+   * not injected.
    * @capability experimental.positronic.agent.identity.read
    * @invoker system, operator
    * @input { scope?: "global", journal?: JournalProvider } (trusted host composition only)

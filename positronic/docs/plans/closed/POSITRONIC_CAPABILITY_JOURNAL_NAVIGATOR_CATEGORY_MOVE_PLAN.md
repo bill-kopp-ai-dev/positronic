@@ -5,7 +5,7 @@
 - **Responsaveis:** `@positronic/journal` (planejador puro), `packages/tui` (menu e coordenacao cliente). Backend, CLI e transporte HTTP existentes permanecem sem alteracao de contrato.
 - **Decisoes do operador:** composicao no cliente; entrada em Pending Review sempre via flag; tecla `m` abre o menu.
 - **Capability:** reuso de `experimental.positronic.project.journal.note.*`, sem nova capability, grant, rota HTTP ou campo de `Note.Detail`.
-- **Referencias:** [capability Journal](../../../../docs/capabilities/journal.md), [plano principal](./POSITRONIC_CAPABILITY_JOURNAL_PLAN.md), [contrato operacional](../JOURNAL_MAINTENANCE.md), ADRs [0023](../decisions/0023-journal-okf-foundation.md), [0024](../decisions/0024-journal-memory-source.md), [0026](../decisions/0026-journal-maintenance-policy.md), [0027](../decisions/0027-journal-cadence-disk.md) e [0028](../decisions/0028-journal-operational-contract.md).
+- **Referencias:** [capability Journal](../../../../docs/reference/capabilities/journal.md), [plano principal](./POSITRONIC_CAPABILITY_JOURNAL_PLAN.md), [contrato operacional](../JOURNAL_MAINTENANCE.md), ADRs [0023](../decisions/0023-journal-okf-foundation.md), [0024](../decisions/0024-journal-memory-source.md), [0026](../decisions/0026-journal-maintenance-policy.md), [0027](../decisions/0027-journal-cadence-disk.md) e [0028](../decisions/0028-journal-operational-contract.md).
 - **ADR:** nenhuma nova ADR e considerada existente ou aceita. `0029` esta livre no indice atual, mas sua alocacao deve ser reconferida se uma decisao arquitetural nova for necessaria; ver D.1.
 
 ## 0. Contexto e objetivo

@@ -44,7 +44,7 @@
 - **Escopo:** substituir a direção de runtime Docker MCP Gateway pela gestão Positronic, liberar o uso de imagens construídas no Docker Engine local e entregar instalação, ativação, configuração, atribuição a projetos e exclusão pela TUI.
 - **Decisão arquitetural:** [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md), substituindo a direção da [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md).
 - **Melhoria planejada:** [Transições de escopo guiadas pela TUI](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md), cobrindo seleção de projetos locais, prévia e aplicação segura no backend.
-- **Baseline:** [capability atual](../../../../docs/capabilities/mcp-docker.md), [ADR 0004](../decisions/0004-mcp-docker-direct.md), [plano F5](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md), [migração F5](./POSITRONIC_F5_MIGRATION.md), [TUI atual](./POSITRONIC_MCP_TUI_SURFACE.md), [Percival Bench](./POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) e [revisão estratégica](../reports/POSITRONIC_MCP_STRATEGY_REVIEW_2026-10-01.md).
+- **Baseline:** [capability atual](../../../../docs/reference/capabilities/mcp-docker.md), [ADR 0004](../decisions/0004-mcp-docker-direct.md), [plano F5](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md), [migração F5](./POSITRONIC_F5_MIGRATION.md), [TUI atual](./POSITRONIC_MCP_TUI_SURFACE.md), [Percival Bench](./POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) e [revisão estratégica](../reports/POSITRONIC_MCP_STRATEGY_REVIEW_2026-10-01.md).
 
 ## 1. Objetivo e decisão de escopo
 

@@ -253,6 +253,6 @@ The HTTP surface is covered in `packages/positronic-projects/test/`:
 - [Plan formal](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 - [Wireframes by state](../../../../../../positronic/docs/reference/tui/projects-TUI-layout.md)
 - [ASCII preview](../../../../../../positronic/docs/reference/tui/projects-TUI-preview.txt)
-- [Capability document](../../../../../../docs/capabilities/project.md)
+- [Capability document](../../../../../../docs/reference/capabilities/project.md)
 - [ADR 0007 — Projects registry](../../../../../../positronic/docs/decisions/0007-projects-registry.md)
 - [TEST-GUIDE §TUI de projetos](../../../../../../TEST-GUIDE.md#tui-de-projetos-entrada-e-smoke)

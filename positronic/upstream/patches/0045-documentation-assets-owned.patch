@@ -511,7 +511,7 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..811b4dcf786945cd061735e8701e7f703ce24162
+index 0000000000000000000000000000000000000000..d451fa0e75b6abc2889f3b659e4a5465dbfcbe97
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/README.md
 @@ -0,0 +1,334 @@
@@ -843,7 +843,7 @@ index 0000000000000000000000000000000000000000..811b4dcf786945cd061735e8701e7f70
 +are refused rather than removed. P6 fixtures use temporary services only;
 +permanent installation belongs to P7.
 +
-+The [P6 recovery runbook](../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
++The [P6 recovery runbook](../../docs/legacy/docker-p6-recovery.md)
 +describes diagnosis and restart of supported states. `needs-manual-recovery`
 +requires an explicit host operator: the controller can restore once when no
 +restore intent exists, then reconcile only after verifying the retained snapshot,
@@ -1006,7 +1006,7 @@ index 0000000000000000000000000000000000000000..e1a123e377577068aefc8dadc2bd9523
 +[ADR 0010](../../positronic/docs/decisions/0010-schedules.md).
 diff --git c/packages/positronic-skill-workshop/README.md i/packages/positronic-skill-workshop/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..13cbb632bc3993e6f4216ae43167878e8ccc9805
+index 0000000000000000000000000000000000000000..d9b52470aa980e4807d1453c7fde3dabdf796f5b
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/README.md
 @@ -0,0 +1,219 @@
@@ -1071,8 +1071,8 @@ index 0000000000000000000000000000000000000000..13cbb632bc3993e6f4216ae43167878e
 +e geradas pelos scripts:
 +
 +- `bun run docs:capabilities:skills` regenera
-+  `docs/capabilities/skill-workshop.md` e
-+  `docs/capabilities/skill-manage.md`.
++  `docs/reference/capabilities/skill-workshop.md` e
++  `docs/reference/capabilities/skill-manage.md`.
 +- `bun run docs:capabilities` (gerador principal, alvo do plano F4 §3.2)
 +  ainda tem bugs preexistentes em outras fontes e não roda limpo.
 +
@@ -2838,7 +2838,7 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  workshop is the operator-directed surface.
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/README.md i/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..4e6f2b02e28308b245611c075fb8f90226649b8c
+index 0000000000000000000000000000000000000000..c54d450018e1b74d5d048ce18ba76968c2994526
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/README.md
 @@ -0,0 +1,258 @@
@@ -3097,7 +3097,7 @@ index 0000000000000000000000000000000000000000..4e6f2b02e28308b245611c075fb8f902
 +- [Plan formal](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 +- [Wireframes by state](../../../../../../positronic/docs/reference/tui/projects-TUI-layout.md)
 +- [ASCII preview](../../../../../../positronic/docs/reference/tui/projects-TUI-preview.txt)
-+- [Capability document](../../../../../../docs/capabilities/project.md)
++- [Capability document](../../../../../../docs/reference/capabilities/project.md)
 +- [ADR 0007 — Projects registry](../../../../../../positronic/docs/decisions/0007-projects-registry.md)
 +- [TEST-GUIDE §TUI de projetos](../../../../../../TEST-GUIDE.md#tui-de-projetos-entrada-e-smoke)
 diff --git c/packages/tui/src/feature-plugins/positronic/skills/README.md i/packages/tui/src/feature-plugins/positronic/skills/README.md

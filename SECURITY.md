@@ -4,7 +4,7 @@ O Positronic executa tarefas com as permissões e credenciais disponibilizadas a
 
 ## Fronteiras de confiança
 
-- O servidor `opencode serve` dá acesso às interfaces do agente. Proteja seu endereço e credenciais conforme o ambiente; no checkout, o servidor alerta quando `OPENCODE_SERVER_PASSWORD` não está definido. Consulte os [guias nativo](docs/guides/native-broker.md) e [OCI](docs/guides/docker-runtime.md) para a instalação aplicável.
+- O servidor `opencode serve` dá acesso às interfaces do agente. Proteja seu endereço e credenciais conforme o ambiente; no checkout, o servidor alerta quando `OPENCODE_SERVER_PASSWORD` não está definido. Consulte os [guias nativo](positronic/docs/guides/native-broker.md) e [OCI](positronic/docs/guides/docker-runtime.md) para a instalação aplicável.
 - Acesso administrativo ao Docker Engine rootful pode conferir poderes equivalentes a root no host, inclusive quando o agente roda em container. Esse modelo e seus limites estão na [ADR 0055](positronic/docs/decisions/0055-trusted-host-docker-access.md); MCPs comuns não recebem o socket por consequência dessa autorização.
 - Servidores MCP e provedores de modelo são componentes externos configurados pelo operador. Avalie sua origem, permissões, dados enviados e credenciais. O contrato de referências a arquivos de secrets MCP está na [ADR 0004-quater](positronic/docs/decisions/0004-quater-mcp-secret-file-references.md).
 - Proteja o HOME do agente, backups, arquivos de configuração e credenciais. As instruções de operação e recuperação devem corresponder à instalação identificada; consulte o [README](README.md#instalação-e-operação).

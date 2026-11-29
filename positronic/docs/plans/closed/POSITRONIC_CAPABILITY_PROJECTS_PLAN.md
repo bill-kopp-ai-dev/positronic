@@ -5,7 +5,7 @@
 - **Owner:** `@positronic/projects`
 - **Capability namespace:** `experimental.positronic.project.*`
 - **ADR vigente:** [0007 — Projects registry](../decisions/0007-projects-registry.md)
-- **Capability document:** [`../capabilities/project.md`](../../../../docs/capabilities/project.md)
+- **Capability document:** [`../capabilities/project.md`](../../../../docs/reference/capabilities/project.md)
 - **Plano de fase:** [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
 - **Pendência delegada:** ver [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](../POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R2 (`orphans()`)**. R1 concluída; ver atualização do item 3 abaixo.
 
@@ -61,7 +61,7 @@ Itens já implementados e aceitos:
 - [x] Rota TUI `/projects` com listagem por capsule + indicador de open
       + trust.
 - [x] Rota HTTP `/experimental/positronic/projects`.
-- [x] Capability document [`docs/capabilities/project.md`](../../../../docs/capabilities/project.md)
+- [x] Capability document [`docs/capabilities/project.md`](../../../../docs/reference/capabilities/project.md)
       regenerável via `bun run docs:capabilities`.
 - [x] Testes `paths.test.ts`, `capsule.test.ts`, `registry.test.ts` em
       `packages/positronic-projects/test/`.

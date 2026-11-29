@@ -2,18 +2,18 @@
 
 > Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
 > Os resultados abaixo conservam suas datas e não qualificam o código atual.
-> Registro de execução concluída: [Stage-2](../../positronic/docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
-> A [ADR 0057](../../positronic/docs/decisions/0057-native-agent-runtime.md) define o agente nativo
+> Registro de execução concluída: [Stage-2](../plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> A [ADR 0057](../decisions/0057-native-agent-runtime.md) define o agente nativo
 > como alvo. Os contratos de Journal e as condições de recuperação aqui
 > descritos continuam relevantes; a qualificação na nova instalação está pendente.
 
 
-Contrato privado conferido em 2026-10-15, sob a [ADR 0028](../../positronic/docs/decisions/0028-journal-operational-contract.md).
+Contrato privado conferido em 2026-10-15, sob a [ADR 0028](../decisions/0028-journal-operational-contract.md).
 Consolida as ADRs 0023–0027 e descreve o código entregue até J-16. Não libera
-produção ou conversão do HOME. O [plano Journal arquivado](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
-preserva os gates históricos; a [ADR 0030](../../positronic/docs/decisions/0030-journal-retention-and-purge-policy.md)
+produção ou conversão do HOME. O [plano Journal arquivado](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
+preserva os gates históricos; a [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md)
 registra a decisão posterior de retenção. A qualificação da transição nativa
-é acompanhada em [F5](../../positronic/docs/plans/closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md).
+é acompanhada em [F5](../plans/closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md).
 
 ## Fonte e autoridade
 
@@ -343,7 +343,7 @@ leitura, mas não habilita ações.
 
 ## Evidência e pendências
 
-O [relatório J-16](../../positronic/docs/plans/closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
+O [relatório J-16](../plans/closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
 testes privados de restart, claims/fencing, quotas, retenção, Graphify/SQLite e
 smoke do Heartbeat real com provider fake em HOME temporário. O teste não mede
 qualidade semântica de síntese nem economia física. J-17 foi conferida por leitura
@@ -355,17 +355,17 @@ ADR 0030 posterior define retenção sem purge físico; não interprete a lista
 histórica como autorização para apagar dados ou como uma decisão pendente.
 Navigator J-18–J-21/G5 foi validado em HOME isolado com
 renderer OpenTUI e servidor HTTP autenticado por tokens de fixture; ver
-[relatório](../../positronic/docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
+[relatório](../reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
 Atualizar decisões e evidências antes de ativar cada gate. Nenhuma automação,
 conversão ou coleta física foi habilitada no HOME real nesta ratificação.
 
-Fontes de implementação: [CLI Heartbeat](../../packages/opencode/src/cli/cmd/positronic-heartbeat.ts),
-[CLI notas](../../packages/opencode/src/cli/cmd/positronic-journal-note.ts),
-[TaskStore](../../packages/opencode/src/heartbeat/task-store.ts),
-[dispatcher](../../packages/opencode/src/positronic/journal/maintenance-dispatcher.ts),
-[runtime](../../packages/opencode/src/positronic/journal/maintenance-runtime.ts),
-[JournalAccess](../../packages/opencode/src/positronic/journal/access.ts),
-[disco](../../packages/positronic-journal/src/disk.ts).
+Fontes de implementação: [CLI Heartbeat](../../../packages/opencode/src/cli/cmd/positronic-heartbeat.ts),
+[CLI notas](../../../packages/opencode/src/cli/cmd/positronic-journal-note.ts),
+[TaskStore](../../../packages/opencode/src/heartbeat/task-store.ts),
+[dispatcher](../../../packages/opencode/src/positronic/journal/maintenance-dispatcher.ts),
+[runtime](../../../packages/opencode/src/positronic/journal/maintenance-runtime.ts),
+[JournalAccess](../../../packages/opencode/src/positronic/journal/access.ts),
+[disco](../../../packages/positronic-journal/src/disk.ts).
 
 ## Diagnóstico de projeção Memory — issue 0013
 
@@ -392,4 +392,4 @@ intenção e mostra sua cobertura. Página e índice agregam apenas os itens dev
 portanto seus indicadores não certificam o bundle inteiro. Diagnósticos não contêm
 corpos nem mensagens arbitrárias do backend.
 
-Detalhes e resultados estão no [plano de correção arquivado](../../positronic/docs/plans/closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
+Detalhes e resultados estão no [plano de correção arquivado](../plans/closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).

@@ -1796,7 +1796,7 @@ lista de notas ou sessão conjunta que não tenham sido fornecidas.
     documentada) **antes** do replay. A decisão está autorizada; a execução
     e seu resultado não estão comprovados neste plano.
   - Operação: aplicar
-    [`journal.noteDelete`](../../../../docs/capabilities/journal.md),
+    [`journal.noteDelete`](../../../../docs/reference/capabilities/journal.md),
     que é **tombstone arquivável reversível** (não é purge físico).
     Conforme a capability vigente: "Archives an unprotected note
     using exact CAS; preserves the logical identity and historical

@@ -5,7 +5,7 @@
 - **Owner:** `@positronic/projects`
 - **Capability namespace:** `experimental.positronic.project.delete` (novo)
 - **ADR vigente:** [0007 — Projects registry](../decisions/0007-projects-registry.md)
-- **Capability document:** [`../capabilities/project.md`](../../../../docs/capabilities/project.md)
+- **Capability document:** [`../capabilities/project.md`](../../../../docs/reference/capabilities/project.md)
 - **Plano de fase:** complementar a [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) (espaço deixado pelo §6 "Gaps persistidos") e a [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
 
 ## 1. Contexto e motivação
@@ -525,7 +525,7 @@ project WAL. Cannot be undone.
   fase de execução.
 - [decisions/0007-projects-registry.md](../decisions/0007-projects-registry.md) —
   ADR vigente.
-- [capabilities/project.md](../../../../docs/capabilities/project.md) — capability
+- [capabilities/project.md](../../../../docs/reference/capabilities/project.md) — capability
   document (regenerável).
 - [TUIs/projects-TUI.md](../../reference/tui/projects-TUI.md) — design original
   da TUI (referência).

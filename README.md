@@ -6,11 +6,31 @@ O servidor `opencode serve` é a autoridade das sessões; a TUI conecta-se ao se
 
 ## O que há no checkout
 
-O código inclui registro de projetos, sessões, journal, objetivos e tarefas agendadas, memória, skills e gerenciamento de servidores MCP. A TUI oferece rotas para esses fluxos; o [índice de capabilities](docs/capabilities/README.md) e os documentos de cada componente descrevem suas interfaces. Disponibilidade em uma instalação depende da release, configuração, permissões e serviços ativos; a presença de código não comprova qualificação de distribuição geral.
+O código inclui registro de projetos, sessões, journal, objetivos e tarefas agendadas, memória, skills e gerenciamento de servidores MCP. A TUI oferece rotas para esses fluxos; o [índice de capabilities](docs/reference/capabilities/README.md) e os documentos de cada componente descrevem suas interfaces. Disponibilidade em uma instalação depende da release, configuração, permissões e serviços ativos; a presença de código não comprova qualificação de distribuição geral.
 
-Para o Journal Navigator, use `/journal-navigator` ou `/journal`; o [guia de manutenção](docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator) descreve as teclas, permissões e condições de recuperação. Os [planos](positronic/docs/plans/README.md) e relatórios vinculados registram resultados e limites por ambiente e data.
+Para o Journal Navigator, use `/journal-navigator` ou `/journal`; o [guia de manutenção](positronic/docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator) descreve as teclas, permissões e condições de recuperação. Os [planos](positronic/docs/plans/README.md) e relatórios vinculados registram resultados e limites por ambiente e data.
 
 A documentação pública do projeto está em [`docs/`](docs/README.md). Os registros de desenvolvimento do Positronic, incluindo ADRs, planos, relatórios e evidências, permanecem em [`positronic/docs/`](positronic/docs/README.md).
+
+## Estrutura da documentação pública
+
+```text
+docs/
+├── README.md
+├── getting-started/       # requisitos, instalação e primeira sessão
+├── concepts/
+│   ├── architecture.md
+│   └── security-and-trust.md
+├── guides/
+│   ├── configuration.md
+│   └── mcp.md
+├── reference/
+│   ├── slash-commands.md
+│   └── capabilities/
+├── troubleshooting/       # a preparar
+└── legacy/
+    └── docker-p6-recovery.md
+```
 
 ## Desenvolver
 
@@ -18,8 +38,8 @@ O projeto usa Bun **1.4.2** e um único lockfile para os workspaces. Consulte [C
 
 ## Instalação e operação
 
-- [Guia nativo](docs/guides/native-broker.md) e [procedimento de release nativa](AGENTS.md#native-release-build-and-installation): para uma instalação confirmada como nativa.
-- [Guia OCI](docs/guides/docker-runtime.md) e [procedimentos para instalações OCI existentes](AGENTS.md#existing-oci-deployments-and-docker-mcp-operations): para uma instalação que executa o agente em container. O [runbook P6](docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md) cobre recuperação quando aplicável.
+- [Guia nativo](positronic/docs/guides/native-broker.md) e [procedimento de release nativa](AGENTS.md#native-release-build-and-installation): para uma instalação confirmada como nativa.
+- [Guia OCI](positronic/docs/guides/docker-runtime.md) e [procedimentos para instalações OCI existentes](AGENTS.md#existing-oci-deployments-and-docker-mcp-operations): para uma instalação que executa o agente em container. O [runbook P6](docs/legacy/docker-p6-recovery.md) cobre recuperação quando aplicável.
 - [Segurança](SECURITY.md): fronteiras de confiança e situação do canal de divulgação.
 
 As instruções de implantação pressupõem identificação da instalação e preservação de HOME, credenciais e recuperação. A qualificação de uma fixture ou de uma release datada não estabelece o estado atual de uma instalação.

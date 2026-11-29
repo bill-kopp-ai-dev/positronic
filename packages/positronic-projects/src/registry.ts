@@ -151,8 +151,8 @@ export interface Interface {
     keyOrName: string,
   ) => Effect.Effect<{ projectKey: string; projectRoot: string }, RegistryErrorOrFs, Requirements>
   /**
-   * Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e prod),
-   * reportando capsulas ilegiveis em cada item sem interromper a listagem.
+   * Lists capsules in $POSITRONIC_PROJECTS/Projects (default $HOME/Projects in
+   * dev and prod), reporting unreadable capsules per item without stopping the list.
    *
    * @capability experimental.positronic.project.list
    * @invoker operator, agent
@@ -191,25 +191,22 @@ export interface Interface {
    */
   readonly info: (projectKeyOrName: string) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
   /**
-   * Cria uma capsula em $HOME/Projects/<name> por padrao, tanto em dev quanto em prod.
-   * POSITRONIC_PROJECTS explicito substitui o diretorio pai: $POSITRONIC_PROJECTS/Projects/<name>.
-   * Recusa diretorios existentes; nao importa, sobrescreve ou move repositorios automaticamente.
+   * Creates a capsule in $HOME/Projects/<name> by default in dev and prod.
+   * Explicit POSITRONIC_PROJECTS overrides the parent: $POSITRONIC_PROJECTS/Projects/<name>.
+   * Refuses existing directories; does not automatically import, overwrite or move repositories.
    *
-   * Fase A da experiencia `/project-create`: cria a capsula e — desde
-   * F3.2 — tambem inicializa um repositorio git dentro dela
-   * (`Git.initGit`, fail-open). A customizacao interativa (display
-   * name, description, trust, stack, verify, MCPs do projeto, local
-   * skills, git state) acontece na Fase B conduzida pela skill global
-   * `project-bootstrap` no mesmo turno do agente. O slash command
-   * `/project-create $ARGUMENTS` delega a Fase B automaticamente; a CLI
-   * `projects create [<name>]` aceita `--skip-bootstrap` para pular a
-   * Fase B e `--bootstrap-only` para entrar na Fase B sem criar a
-   * capsula. Para o git init, a CLI expoe `--skip-git`,
-   * `--git-commit`, `--git-author-name`, `--git-author-email` e
-   * `--git-branch`. O yargs trata `--no-X` como negacao implicita,
-   * entao os flags publicos foram renomeados para `--skip-bootstrap` /
-   * `--skip-git` (caveat documentado em
-   * `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` item 6 e
+   * Phase A of `/project-create` creates the capsule and, since F3.2, also
+   * initializes a git repository in it (`Git.initGit`, fail-open). Interactive
+   * customization (display name, description, trust, stack, verify, project MCPs,
+   * local skills and git state) takes place in Phase B, led by the global
+   * `project-bootstrap` skill in the same agent turn. `/project-create $ARGUMENTS`
+   * automatically delegates Phase B; `projects create [<name>]` accepts
+   * `--skip-bootstrap` to skip Phase B and `--bootstrap-only` to enter Phase B
+   * without creating a capsule. For git init, the CLI exposes `--skip-git`,
+   * `--git-commit`, `--git-author-name`, `--git-author-email` and `--git-branch`.
+   * Yargs treats `--no-X` as implicit negation, so the public flags were renamed
+   * to `--skip-bootstrap` / `--skip-git` (see item 6 of
+   * `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` and
    * `POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md`).
    *
    * @capability experimental.positronic.project.create

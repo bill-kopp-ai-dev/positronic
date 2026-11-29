@@ -59,8 +59,8 @@ Capabilities são declaradas via TSDoc `@capability` nas interfaces Effect
 e geradas pelos scripts:
 
 - `bun run docs:capabilities:skills` regenera
-  `docs/capabilities/skill-workshop.md` e
-  `docs/capabilities/skill-manage.md`.
+  `docs/reference/capabilities/skill-workshop.md` e
+  `docs/reference/capabilities/skill-manage.md`.
 - `bun run docs:capabilities` (gerador principal, alvo do plano F4 §3.2)
   ainda tem bugs preexistentes em outras fontes e não roda limpo.
 

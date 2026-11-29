@@ -30,8 +30,8 @@ use normal tools and permissions.
 | Slash commands | `/heartbeat every 15m Check pending work`, `/hb status` |
 | TUI | `/heartbeat-monitor` or the Heartbeats tab in `/schedule-workshop` |
 
-The TUI works without an active conversation. Its empty state offers the
-editable OpenClaw 30m and Hermes 15m presets. Both routes manage the same
+The TUI works without an active conversation. Its empty state offers editable
+OpenClaw 30-minute and Hermes 15-minute presets. Both routes manage the same
 host-global definition.
 
 ## HTTP API
@@ -75,6 +75,4 @@ with SQLite. Configure a new global prompt explicitly using the CLI or TUI;
 review any old session-specific wording before using it globally. The server
 prints a warning when it finds legacy Markdown definitions.
 
-See the [ADR](../../positronic/docs/decisions/0019-heartbeat.md), [global implementation
-plan](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md), and
-[generated service contract](./heartbeat.md).
+See the [generated service contract](heartbeat.md).

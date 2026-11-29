@@ -1063,7 +1063,7 @@ por `/journal-add` ao agente. Não há purge/editor ou compactação textual na 
 O [relatório J-19–J-21](positronic/docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md)
 registra renderer 60x20, 80x24, 100x24, 120x36, 140x60, Unicode/notas longas,
 corpus de 2000 itens, mouse/teclado e integração TCP autenticada com HOME
-isolado. O [contrato de manutenção](docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator)
+isolado. O [contrato de manutenção](positronic/docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator)
 contém o keymap completo e as restrições.
 
 Para validar o transporte local completo, execute
@@ -1177,7 +1177,7 @@ configurações, revisões e transições. Instalações novas começam desativa
 **Como usar:** use a TUI `/mcp` ou `positronic mcp server` e confira o ID e a
 revisão antes de cada alteração. Configurações de projeto são lógicas; tokens
 da instalação não isolam operadores humanos. Valores de ambiente não aparecem
-em inspect ou previews. Veja [modelo de acesso](docs/operator-model.md).
+em inspect ou previews. Veja [modelo de acesso](docs/concepts/security-and-trust.md).
 
 **Subcomandos:**
 
@@ -1878,5 +1878,5 @@ concorrência, cancelamento pré-CID e recuperação com Engine indisponível.
 O segundo usa HTTP real do binário compilado para refresh, disable/delete,
 exclusão de outra autoridade e restart após crash. Ambos usam recursos
 sintéticos próprios. Não chamar os seis MCPs fixos nanobot como cleanup.
-Boot/reboot e TUI humana têm aceites separados; o [runbook nativo](docs/guides/native-broker.md)
+Boot/reboot e TUI humana têm aceites separados; o [runbook nativo](positronic/docs/guides/native-broker.md)
 descreve operação e rollback.

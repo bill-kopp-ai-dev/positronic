@@ -1,23 +1,49 @@
-# Documentação pública do Positronic
+# Positronic public documentation
 
-Esta árvore contém a documentação pública do projeto. A apresentação e os caminhos de instalação estão no [README](../README.md). As decisões, planos, relatórios e evidências de desenvolvimento ficam em [positronic/docs](../positronic/docs/README.md).
+This tree organizes documentation by task. [Architecture](concepts/architecture.md) describes the product and its status. It describes the checkout and its supported interfaces; availability and behavior depend on the installed release and its configuration.
 
-## Referência do produto
+```text
+docs/
+├── README.md
+├── getting-started/
+│   ├── requirements.md
+│   ├── installation.md
+│   └── first-session.md
+├── concepts/
+│   ├── architecture.md
+│   └── security-and-trust.md
+├── guides/
+│   ├── configuration.md
+│   └── mcp.md             # MCP mounts
+├── reference/
+│   ├── slash-commands.md
+│   └── capabilities/      # technical contracts
+├── troubleshooting/       # diagnosis (planned)
+└── legacy/
+    └── docker-p6-recovery.md
+```
 
-- [Modelo de operação e confiança](operator-model.md)
-- [Arquitetura](architecture/ARCHITECTURE.md)
-- [Contratos de capabilities](capabilities/README.md)
-- [Guias de instalação e operação](#operar-e-recuperar)
+## Get started
 
-## Operar e recuperar
+- [Requirements](getting-started/requirements.md)
+- [Install a native release](getting-started/installation.md)
+- [First session](getting-started/first-session.md)
+- [Configuration](guides/configuration.md)
 
-- [Journal](guides/JOURNAL_MAINTENANCE.md)
-- [Comandos de barra](guides/slash-commands.md)
-- [Instalação nativa](guides/native-broker.md)
-- [Instalação OCI](guides/docker-runtime.md)
-- [Montagens MCP](guides/MCP_BIND_MOUNTS.md)
-- [Recuperação P6](guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+## Learn
 
-## Limites
+- [Architecture](concepts/architecture.md)
+- [Operator and trust model](concepts/security-and-trust.md)
 
-Esta documentação descreve o produto e procedimentos publicáveis. Registros internos de execução e decisões de desenvolvimento são mantidos em `positronic/docs/`.
+<a id="operar-e-recuperar"></a>
+## Operate and recover
+
+- [MCP mounts](guides/mcp.md)
+- [Legacy P6 recovery](legacy/docker-p6-recovery.md), only for identified P6 Docker installations
+
+## Reference
+
+- [Slash commands](reference/slash-commands.md)
+- [Capability contracts](reference/capabilities/README.md)
+
+Troubleshooting guides are planned. The capability reference describes service contracts from the checkout; verify behavior against the installed release and its configuration.

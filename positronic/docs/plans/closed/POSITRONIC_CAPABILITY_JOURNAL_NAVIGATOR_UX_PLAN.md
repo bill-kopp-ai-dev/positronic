@@ -30,7 +30,7 @@ Achados:
 
 ## 2. Referências e contrato atual
 
-- [Contrato Journal](../../../../docs/capabilities/journal.md).
+- [Contrato Journal](../../../../docs/reference/capabilities/journal.md).
 - [Guia de manutenção](../JOURNAL_MAINTENANCE.md).
 - [ADR 0028](../decisions/0028-journal-operational-contract.md).
 - [Plano de mover categorias](./POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md).

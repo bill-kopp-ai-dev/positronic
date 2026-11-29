@@ -752,9 +752,9 @@ a F4).
 - [POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](../TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md) — referência TUI
 - [projects-TUI-layout.md](../TUIs/projects-TUI-layout.md) — wireframes referência
 - [skills-TUI-layout.md](../TUIs/skills-TUI-layout.md) — wireframes da TUI de Skills
-- [docs/capabilities/skills.md](../../../../docs/capabilities/skills.md) — overview da capability
-- [docs/capabilities/skill-workshop.md](../../../../docs/capabilities/skill-workshop.md) — gerado pelo script
-- [docs/capabilities/skill-manage.md](../../../../docs/capabilities/skill-manage.md) — gerado pelo script
+- [docs/capabilities/skills.md](../../../../docs/reference/capabilities/skills.md) — overview da capability
+- [docs/capabilities/skill-workshop.md](../../../../docs/reference/capabilities/skill-workshop.md) — gerado pelo script
+- [docs/capabilities/skill-manage.md](../../../../docs/reference/capabilities/skill-manage.md) — gerado pelo script
 - [TEST-GUIDE.md](../../../TEST-GUIDE.md) — guia operacional (parcial)
 - [AGENTS.md](../../AGENTS.md) — convenções do projeto (não existe no superprojeto)
 - [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](../POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) — plano agregador (2026-10-17); contém **R8** (ADR 0029 aceita + regressão entregue)

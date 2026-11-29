@@ -254,7 +254,7 @@ A etapa decide forma; não implementa.
 
 - [ ] Adendar a ADR 0052 com o fato de que o `pblabs-mcp-index` passou a ter
       remote público, mantendo inalterado o contrato de consumo local e pinado.
-- [ ] Atualizar [`mcp-docker.md`](../../../docs/capabilities/mcp-docker.md) quando a
+- [ ] Atualizar [`mcp-docker.md`](../../../docs/reference/capabilities/mcp-docker.md) quando a
       superfície nova alterar as capacidades declaradas, e rodar
       `bun run docs:capabilities:check`.
 - [ ] Atualizar a linha do plano 5 no

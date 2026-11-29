@@ -116,7 +116,7 @@ quota; Memory/gerações/SQLite compartilhado são observados separadamente, sem
 hard limit conjunto. Saturação por dados protegidos bloqueia crescimento e
 alerta, sem descarte. Coleta futura de gerações é responsabilidade Memory,
 respeita leases e depende da política/gate pertinente; nenhum purge é aprovado.
-O [contrato operacional](../../../docs/guides/JOURNAL_MAINTENANCE.md) registra comandos reais,
+O [contrato operacional](../guides/JOURNAL_MAINTENANCE.md) registra comandos reais,
 pause/revogação, estados e limites de backup/restore. Ratificação documental
 não ativa produção nem certifica restauração integral ou síntese semântica.
 

@@ -127,7 +127,7 @@ Reusar os registros e contratos relacionados:
 - [Workflow Docker/MCP](../06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md):
   distribuição da skill incorporada a D4, sem execução concorrente.
 - [Controller existente](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md) e
-  [runbook de recuperação](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md):
+  [runbook de recuperação](../../../../docs/legacy/docker-p6-recovery.md):
   caminho de implantação/rollback a preparar em D5 e executar em V1.
 
 ## 4. Evidência existente e migração das pendências
@@ -366,7 +366,7 @@ anteriores foi retirado por Bill em §13.
   conferindo release, configuração, socket, alvo e digests da release anterior;
   não submete o pedido. Geração/configuração do controller e da unit foram
   exercitadas em diretórios temporários com Bun 1.3.14; o corte e a recuperação
-  usam o controller e o [runbook P6](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md).
+  usam o controller e o [runbook P6](../../../../docs/legacy/docker-p6-recovery.md).
 - [x] Checks locais cobrem timeout, indisponibilidade, IDs, ausência de retry,
   identidade divergente, manifesto alterado, configuração/artefatos inválidos,
   geração da unit e cleanup após falhas injetadas. Esses checks não substituem
@@ -438,7 +438,7 @@ JSONL e do ledger. A troca pode encerrar a própria conexão; um resultado
 incerto exige observar o mesmo pedido, nunca reenviar. Confirmar estado terminal,
 identidade, Engine, saúde, barreira, HOME, bridge e skill. Se necessário, seguir
 as condições e os comandos `--manual-restore` e `--manual-reconcile` do
-[runbook P6](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md), usando o mesmo request ID;
+[runbook P6](../../../../docs/legacy/docker-p6-recovery.md), usando o mesmo request ID;
 restauração incerta não é repetida. O controller exige pré-configuração válida
 para captura anterior e autoridade de deployment; a ausência bloqueia V1.
 

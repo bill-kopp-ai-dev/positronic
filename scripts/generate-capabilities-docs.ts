@@ -11,7 +11,7 @@ type Capability = {
 }
 
 const repositoryRoot = resolve(import.meta.dir, "..")
-const outputDirectory = join(repositoryRoot, "docs", "capabilities")
+const outputDirectory = join(repositoryRoot, "docs", "reference", "capabilities")
 const check = Bun.argv.includes("--check")
 
 const sources = [
@@ -21,7 +21,7 @@ const sources = [
     owner: "@positronic/projects",
     title: "Project registry capabilities",
     appendix:
-      "\n\n### Seleção por sessão e apresentação do operador\n\nA seleção do operador (`project.open`/`project.close`) é distinta do vínculo efetivo de uma sessão. A TUI usa `GET /experimental/positronic/sessions/:sessionID/project` para ler o estado autoritativo e `POST` para selecionar uma cápsula ou fechar explicitamente em `global`, sempre com `requestID` estável e `expectedRevision`. A troca preserva o mesmo `sessionID` e histórico, atualiza `location`, `projectID`, subpath e revisão atomicamente, e só confirma o Journal depois do commit.\n\n`/project-open <name|key|path>` mantém o input quando a seleção falha; reporta `session-busy`, conflito de revisão, `project-not-found`, `project-unavailable`, `registry-unavailable` ou falha de persistência sem inventar sucesso. No Navigator originado do Chat, Enter confirma primeiro o placement da sessão e só depois abre o mesmo projeto na seleção global do operador; falha posterior é resultado parcial. Na Home do Navigator, a abertura global confirmada precede o destino local da próxima sessão. `/project-close` torna a localização global explícita na conversa e limpa apenas o destino local na Home, sem apagar a seleção global. Na Home, o destino é apenas a seleção da próxima sessão até a criação; no Chat, o indicador consulta o vínculo da sessão atual. Respostas perdidas de placement são reconciliadas pelo recibo; resposta perdida da abertura global é reconciliada pela seleção efetiva antes de reenvio, e respostas atrasadas de outro chat são descartadas.\n\nA resolução de localização usa a cápsula registrada e `ProjectV2`, inclusive worktrees válidos; cápsula removida, symlink, path fora do registry ou identidade divergente resulta em indisponibilidade explícita, sem fallback para outro projeto. Selecionar uma sessão não amplia grants, não transfere sockets a MCPs e não altera a seleção de outra sessão.\n",
+      "\n\n### Session selection and operator presentation\n\nThe operator selection (`project.open`/`project.close`) is distinct from a session's effective binding. The TUI uses `GET /experimental/positronic/sessions/:sessionID/project` to read authoritative state and `POST` to select a capsule or explicitly close to `global`, always with a stable `requestID` and `expectedRevision`. Switching preserves the same `sessionID` and history, atomically updates `location`, `projectID`, subpath and revision, and confirms Journal only after commit.\n\n`/project-open <name|key|path>` retains input when selection fails; it reports `session-busy`, revision conflict, `project-not-found`, `project-unavailable`, `registry-unavailable` or persistence failure without inventing success. In the Navigator opened from Chat, Enter first confirms session placement and only then opens the same project in the operator's global selection; a later failure is a partial result. On the Navigator Home, confirmed global opening precedes the local next-session target. `/project-close` makes the conversation's global location explicit and clears only the local target on Home, without deleting the global selection. On Home, the target is only the next session's selection until creation; in Chat, the indicator reads the current session binding. Lost placement responses are reconciled through the receipt; a lost global-open response is reconciled against the effective selection before resending, and delayed responses from another chat are discarded.\n\nLocation resolution uses the registered capsule and `ProjectV2`, including valid worktrees; a removed capsule, symlink, path outside the registry or mismatched identity results in explicit unavailability without falling back to another project. Selecting a session does not expand grants, transfer sockets to MCPs or change another session's selection.\n",
   },
   {
     file: "packages/positronic-journal/src/service.ts",
@@ -30,7 +30,7 @@ const sources = [
     title: "Project journal capabilities",
     // Preserve the existing Navigator guidance through generation.
     appendix:
-      "\n\n### Apresentação do Navigator (UX, 2026-10-16)\n\nO `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos\nmetadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).\nO filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva\no destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.\nFormulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,\ncontagens da consulta e saúde estruturada preservam autorização, paginação,\nCAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.\nVer [guia de operação e keymap](../guides/JOURNAL_MAINTENANCE.md#journal-navigator) e\n[evidências de UX](../../positronic/docs/plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).\n\n\n### Qualidade limitada e erros (0026/0027)\n\nAppend/update retornam `contentAssessment` opcional (compatível com registros\nantigos): `no-signal|review-required`, regra `journal-quality-v1`, campos\n`body|description` e `factualVerification=not-assessed`. Suspeitas geram revisão\n`unsupported/pending` atômica e bloqueiam projeção. Um update não resolve\nrevisões automaticamente. Erros das tools mostram reason/código conhecido e\norientação, sem payload/token. Handles são copiados literalmente; retries\npreservam o payload. Ver plano de remediação 0026–0028 para evidências.\n",
+      "\n\n### Navigator presentation (UX, 2026-10-16)\n\n`/journal-navigator` presents read-only Markdown content before metadata, with Content (`[`), Activity (`]`), Technical (`i`) and OKF (`o`) tabs. The `Needs review` filter corresponds to `Pending Review`; the MOVE phrase retains the canonical target. `Ctrl+U` clears search; Enter/Esc when leaving editing preserve it. Forms use Tab/Shift+Tab for focus and arrows for values. Adaptive layout, query counts and structured health preserve authorization, pagination, CAS, typed confirmation and rereading between Restore and any later effect. The navigator applies authorization and concurrency checks to actions.\n\n### Limited quality assessment and errors (0026/0027)\n\nAppend/update return optional `contentAssessment` (compatible with old records): `no-signal|review-required`, rule `journal-quality-v1`, fields `body|description` and `factualVerification=not-assessed`. Suspicions atomically create an `unsupported/pending` review and block projection. An update does not automatically resolve reviews. Tool errors show the known reason/code and guidance without payload or token. Handles are copied literally; retries preserve the payload.\n",
     namespace: "experimental.positronic.project.journal",
     runtimeStatus:
       "Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.",
@@ -73,9 +73,9 @@ const sources = [
     owner: "@positronic/mcp-docker",
     title: "Positronic MCP capabilities",
     runtimeStatus:
-      "The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../positronic/docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../../positronic/docs/decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. The Docker deployment qualified in November 2026 used Docker CLI/Buildx/Compose through the Engine Unix socket. [ADR 0057](../../positronic/docs/decisions/0057-native-agent-runtime.md) establishes a native agent as the target. The [archived Plan 3](../../positronic/docs/plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) records fixture results and limits for native MCP and the host bridge. The [Plan 13 record](../../positronic/docs/plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução) records the installed native release observed on 2026-11-25 and degraded readiness for two MCP servers. Identify the effective deployment before operating it. Managed MCP servers remain containerized and do not receive the socket. Percival retains its own Docker infrastructure. See [ADR 0055](../../positronic/docs/decisions/0055-trusted-host-docker-access.md), the [P7/P8 record](../../positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md), and [Stage-2 §32](../../positronic/docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04). Skill source, package asset and installed HOME copy are distinct: seeding preserves existing content; reviewed upgrades use a diff/hash, backup and stale-preview check. Direct Docker shell work uses the selected Engine; host recipes apply only to managed maintenance.",
+      "The server composes MCP discovery and execution through the Session V2 registry. Managed MCP servers run in containers and do not receive the Engine socket. Readiness depends on the configured Engine, server, permissions and release; a successful fixture does not qualify an installed image. Skill source, packaged assets and installed copies are distinct; review changes and preserve a backup before upgrading installed skills.",
     appendix:
-      "\n\n### Manutenção gerenciada de imagens (0028)\n\nO CLI `positronic mcp maintenance` expõe capabilities, submit, status, cancel,\nauthorize e remove pela ponte privada. Receitas host fixam projeto, paths,\nDockerfile, plataforma, argumentos e limites. Jobs capturam snapshot, image ID\ne hashes de scan/SBOM; retry usa a mesma identidade e nunca repete mutação\napós restart incerto. O gestor preserva CAS e ownership para imagem, perfis,\nativação e rollback. Imagens derivadas de recibos concluídos podem executar\nsomente com o template host do servidor aprovado. Grants são opt-in; a ponte\nnão oferece shell/argv genérico. O acesso geral do agente ao Engine é regido\npela ADR 0055; integração nativa e continuidade da ponte dependem de qualificação\nconforme ADR 0057. Contrato e limites em ADR 0054; resultados no plano 0026–0028.\n\n### Publicação VCS (0031)\n\nO CLI `positronic mcp vcs` usa policy host independente de receitas Docker,\ncom refs exatas existentes, commits FF, CAS, hooks isolados sem secrets e\nrecibos duráveis imutáveis. Status observa o remoto; retries e reconciliação\nnão repetem efeitos incertos. SSH fica no host. A implementação é opt-in e\nD1 foi aprovada com FF obrigatório; a qualificação está no [plano 0031](../../positronic/docs/plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md);\na presença da API não afirma implantação. Contrato em ADR 0054.\n\n`vcs_preflight` e `positronic mcp vcs preflight` consultam requisitos do commit\nalvo e do host sem executar checks ou sondar o remoto. `ready` não garante\npublicação. A leitura exige grant e permissão por projeto/repositório/ref;\nexecutor antigo pode não oferecer a operação. `runtime_policy_get` expõe\n`checksSummary` e alternativas selecionáveis sem alterar policy. Falhas\nduráveis preservam diagnósticos opcionais e são recuperadas pelo pedido original.\nEvidência e limites no [plano VCS](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md).\n\n### Diagnóstico e policy do executor (0032)\n\nTools `runtime_policy_get`, `runtime_policy_update` e `runtime_policy_operation`\ne CLI `positronic mcp policy` compartilham o backend host. Autorização Ed25519\nvincula decisão do servidor ao escopo e payload; token da ponte não concede\nescrita. Revisão, backup, recibo e recarga protegem concorrência e recuperação.\nA skill `runtime-policy-management` orienta o uso e preserva personalizações.\nDiagnóstico de stderr publica somente classificações constantes; jobs exibem\nsnapshot seguro da receita e VCS mantém dry-runs consultáveis após restart.\nConfiguração da autoridade, limites e implantação na ADR 0054 e no [plano 0032](../../positronic/docs/plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).\n\n### Referências locais de build (0033)\n\nBuild novo nomeia automaticamente sua saída e publica `imageName`, `imageId`,\n`configDigest`, `manifestDigest`, `manifestMediaType`, `localReference` e\n`imageResolution`. `imageId` é a identidade do Engine; no containerd atual pode\nser o manifesto. Só `localReference` com resolução `verified` deve alimentar\noutro build. Metadata bruta/labels/env não cruzam a ponte. Descoberta anuncia\n`imageReferences` para o suporte novo; anúncio não sonda Engine. Ausência em\nexecutor antigo significa capacidade desconhecida. Recibos antigos usam\n`legacy`, scans existentes usam `not-applicable`.\n\nDeclare IDs produtores em `operations.image.localBases` do projeto registrado\n(ou receita host estática), use seus `localReference` literais em FROM/COPY e\nconsulte `runtime_capabilities(refresh: true)` antes de submeter. O recibo\nconsumidor congela bases e scan/SBOM/gate; bases pertencem ao mesmo projeto e\no gate produtor deve ter imposto todas as severidades exigidas. Modo local\naceita apenas a gramática documentada na [§7 do plano 0033](../../positronic/docs/plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md#7-contrato-fixado-na-p0).\nBase ausente/divergente gera `base-unavailable`, sem inferir isso de stderr de\nregistry. Não copie imageId para manifestDigest nem faça tag manual no host.\n\n`image_remove`/CLI remove somente a referência própria elegível e retorna\n`referenceRemoved` e `contentRemoved`, que podem diferir para conteúdo com\noutras tags. O resultado fica em `image_job.removal`. Estado incerto é observado\npelo mesmo pedido, sem repetir o efeito. Dependências admitidas/ativas e\nproteções existentes bloqueiam remoção; histórico não cria lease eterno.\n\nReceitas estáticas administram `localBases` pela mesma tool/CLI assinada de\npolicy, no escopo do projeto, com revisão e reset; defaults globais recusam\nIDs de jobs. Campos pertencentes ao projeto não aceitam override duplicado.\n",
+      "\n\n### Managed image maintenance (0028)\n\nThe `positronic mcp maintenance` CLI exposes capabilities, submit, status, cancel, authorize and remove through the private bridge. Host recipes pin project, paths, Dockerfile, platform, arguments and limits. Jobs capture snapshot, image ID and scan/SBOM hashes; retries use the same identity and never repeat a mutation after an uncertain restart. The manager preserves CAS and ownership for images, profiles, activation and rollback. Images derived from completed receipts may run only with the approved server host template. Grants are opt-in; the bridge does not offer generic shell/argv. General agent access to the Engine is governed by ADR 0055; native integration and bridge continuity require qualification under ADR 0057.\n\n### VCS publishing (0031)\n\nThe `positronic mcp vcs` CLI uses host policy independent of Docker recipes, with exact existing refs, fast-forward commits, CAS, isolated hooks without secrets and immutable durable receipts. Status observes the remote; retries and reconciliation do not repeat uncertain effects. SSH stays on the host. The implementation is opt-in and requires fast-forward publication. The API's presence does not establish deployment.\n\n`vcs_preflight` and `positronic mcp vcs preflight` inspect target commit and host requirements without running checks or probing the remote. `ready` does not guarantee publication. Reading requires a grant and permission per project/repository/ref; an older executor may not offer the operation. `runtime_policy_get` exposes `checksSummary` and selectable alternatives without changing policy. Durable failures preserve optional diagnostics and are recovered through the original request. Availability depends on the configured executor and grants.\n\n### Executor diagnostics and policy (0032)\n\nThe `runtime_policy_get`, `runtime_policy_update` and `runtime_policy_operation` tools and `positronic mcp policy` CLI share the host backend. Ed25519 authorization binds the server decision to scope and payload; the bridge token does not grant write access. Revision, backup, receipt and reload protect concurrency and recovery. The `runtime-policy-management` skill guides usage and preserves customizations. Stderr diagnostics publish only constant classifications; jobs display a safe recipe snapshot and VCS retains queryable dry-runs after restart.\n\n### Local build references (0033)\n\nA new build automatically names its output and publishes `imageName`, `imageId`, `configDigest`, `manifestDigest`, `manifestMediaType`, `localReference` and `imageResolution`. `imageId` is the Engine identity; in current containerd it may be the manifest. Only a `localReference` with `verified` resolution should feed another build. Raw metadata, labels and environment do not cross the bridge. Discovery advertises `imageReferences` for the new support; advertisement does not probe the Engine. Absence in an older executor means capability is unknown. Old receipts use `legacy`, existing scans use `not-applicable`.\n\nDeclare producer IDs in the registered project's `operations.image.localBases` (or static host recipe), use their literal `localReference` values in FROM/COPY, and query `runtime_capabilities(refresh: true)` before submission. The consumer receipt freezes bases and scan/SBOM/gate; bases belong to the same project and the producer gate must have enforced all required severities. The executor validates local references against its supported grammar. A missing or mismatched base yields `base-unavailable`, without inferring this from registry stderr. Do not copy imageId to manifestDigest or manually tag on the host.\n\n`image_remove`/CLI removes only its own eligible reference and returns `referenceRemoved` and `contentRemoved`, which may differ for content with other tags. The result is in `image_job.removal`. Uncertain state is observed through the same request without repeating the effect. Admitted/active dependencies and existing protections block removal; history does not create an eternal lease.\n\nStatic recipes manage `localBases` through the same signed policy tool/CLI at project scope, with revision and reset; global defaults reject job IDs. Project-owned fields do not accept duplicate overrides.\n",
   },
   {
     file: "packages/positronic-skill-workshop/src/service.ts",
@@ -95,9 +95,9 @@ const sources = [
     owner: "opencode MemoryAccess",
     title: "Global Memory capabilities",
     runtimeStatus:
-      "MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces. Full validation is recorded in the MG6 report.",
+      "MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces.",
     appendix:
-      "\n\n### Proveniência e qualidade (0026)\n\n`origin.resolution=verified` identifica origem resolvida;\n`validity=valid` identifica evidência ativa. Não são verificação factual nem\nconfiança linguística. A identidade persistida permanece compatível. Notas\nJournal inelegíveis por revisão são suprimidas duravelmente no outbox, com\nretração posterior da projeção anterior e recuperação após falha do backend.\n",
+      "\n\n### Provenance and quality (0026)\n\n`origin.resolution=verified` identifies resolved provenance; `validity=valid` identifies active evidence. Neither represents factual verification or linguistic confidence. Persisted identity remains compatible. Journal notes ineligible due to review are durably suppressed in the outbox, with subsequent retraction of the previous projection and recovery after backend failure.\n",
   },
   {
     file: "packages/opencode/src/dream.ts",
@@ -106,7 +106,7 @@ const sources = [
     owner: "opencode Dream System",
     title: "Dream System capabilities",
     runtimeStatus:
-      "MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported. Full validation is recorded in the MG6 report.",
+      "MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported.",
   },
   {
     file: "packages/positronic-global-agent/src/service.ts",
@@ -142,12 +142,11 @@ const documents = await Promise.all(
   }),
 )
 
-const allCapabilities = documents.flatMap((document) => document.capabilities)
 const outputs = [
   ...documents,
   {
     path: join(outputDirectory, "README.md"),
-    content: renderIndex(allCapabilities),
+    content: renderIndex(documents),
   },
 ]
 
@@ -217,7 +216,6 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
         : capabilities.every((capability) => capability.name.startsWith("experimental.positronic.mcp."))
           ? "experimental.positronic.mcp"
           : "experimental.positronic"
-  const sourcePath = relative(outputDirectory, join(import.meta.dir, "..", source.file))
   return (
     [
       "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
@@ -226,9 +224,9 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
       `Owner: \`${source.owner}\``,
       `Registry namespace: \`${namespace}.*\``,
       adrs.length === 1
-        ? `ADR: [${adrs[0]}](../../positronic/docs/decisions/${adrs[0]}-${adrSlug(adrs[0])}.md)`
-        : `ADRs: ${adrs.map((adr) => `[${adr}](../../positronic/docs/decisions/${adr}-${adrSlug(adr)}.md)`).join(", ")}`,
-      `Source: [\`${source.file}\`](${sourcePath})`,
+        ? `ADR: ${adrs[0]}`
+        : `ADRs: ${adrs.join(", ")}`,
+      `Source: \`${source.file}\``,
       `Runtime status: ${"runtimeStatus" in source ? source.runtimeStatus : "Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented."}`,
       "",
       ...capabilities.flatMap((capability) => [
@@ -236,17 +234,17 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
         "",
         capability.description,
         "",
-        `- **Quem invoca:** ${capability.invoker
+        `- **Invoker:** ${capability.invoker
           .split(", ")
           .map((value) => `\`${value}\``)
           .join(", ")}`,
-        `- **Schema de input:** \`${capability.input}\``,
-        `- **Schema de output:** \`${capability.output}\``,
+        `- **Input schema:** \`${capability.input}\``,
+        `- **Output schema:** \`${capability.output}\``,
         ...(adrs.length > 1
           ? [
               `- **ADR:** ${capability.adr
                 .split(/[,\s]+/)
-                .map((adr) => `[${adr}](../../positronic/docs/decisions/${adr}-${adrSlug(adr)}.md)`)
+                .map((adr) => adr)
                 .join(", ")}`,
             ]
           : []),
@@ -260,69 +258,44 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
   )
 }
 
-function renderIndex(capabilities: readonly Capability[]): string {
+function renderIndex(documents: readonly { path: string; capabilities: readonly Capability[] }[]): string {
   return [
     "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
     "# Capability documentation",
     "",
-    "Documentação dos contratos de capability declarados pelo `alternative-positronic`.",
+    "Documentation of the capability contracts declared by `alternative-positronic`.",
     "",
-    "Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@invoker`, `@input`, `@output`, `@example` e `@adr` nas interfaces Effect. A ADR fornece o vínculo de decisão exibido em cada documento. As tags documentam contratos de service; não registram tools, permissões V2 ou rotas HTTP por si só.",
+    "Namespace files are generated from the `@capability`, `@invoker`, `@input`, `@output`, `@example` and `@adr` TSDoc tags on Effect interfaces. ADR identifiers are included for readers with access to the development records. The tags document service contracts; they do not themselves register tools, V2 permissions or HTTP routes.",
     "",
-    "A [ADR 0057](../../positronic/docs/decisions/0057-native-agent-runtime.md) define a execução nativa do agente como direção. Os contratos aqui descritos não comprovam integração, desempenho ou estado de uma instalação. Servidores MCP e Percival continuam em Docker; a integração e a estratégia IaC têm limites registrados nos [planos](../../positronic/docs/plans/README.md). Identifique a instalação e consulte o [guia aplicável](../README.md#operar-e-recuperar) antes de operá-la.",
+    "These contracts describe the checkout, not the state of an installed server. Check the running release, configuration and permissions before relying on an interface. See the [architecture overview](../../concepts/architecture.md) and [operator guides](../../README.md#operar-e-recuperar).",
     "",
     "## Capabilities",
     "",
-    "| Capability | Invocador | Documento |",
+    "| Capability | Invoker | Document |",
     "|---|---|---|",
-    ...capabilities.map((capability) => {
-      const slug = capability.name.includes(".project.journal.")
-        ? "journal"
-        : capability.name.includes(".mcp.") || capability.name.includes(".docker.")
-          ? "mcp-docker"
-          : capability.name.includes(".skill.workshop.")
-            ? "workshop"
-            : capability.name.split(".")[2]
-      return `| \`${capability.name}\` | ${capability.invoker} | [${slug}.md](./${slug}.md) |`
-    }),
+    ...documents.flatMap((document) => document.capabilities.map((capability) => {
+      const slug = document.path.split("/").at(-1)
+      return `| \`${capability.name}\` | ${capability.invoker} | [${slug}](./${slug}) |`
+    })),
     "",
-    "## Regeneração",
+    "<a id=\"regeneração\"></a>",
+    "## Regeneration",
     "",
     "```bash",
     "bun run docs:capabilities",
     "bun run docs:capabilities:check",
     "```",
     "",
-    "## Manutenção",
+    "<a id=\"manutenção\"></a>",
+    "## Maintenance",
     "",
-    "Os arquivos deste diretório são **gerados**, não editados manualmente:",
+    "Files marked with a generated header are derived from source and should not be edited directly. The [heartbeat overview](heartbeat-overview.md) and [skills guide](skills.md) are maintained separately.",
     "",
-    "- O cabeçalho `<!-- Generated by … -->` no topo de cada arquivo é o sinal",
-    "  para o agente de que o conteúdo é derivado das tags TSDoc nos packages",
-    "  `@positronic/*` e em `packages/opencode/src/system-context/`.",
-    "- O comando `bun run docs:capabilities:check` é o guard de CI: ele compara",
-    "  o conteúdo gerado com o conteúdo versionado e falha em drift. Nunca",
-    "  deve ser silenciado com `// allow-docs-drift` — a divergência sempre",
-    "  indica que algo precisa ser regenerado ou que uma tag está faltando.",
-    "- Quando uma capability é adicionada, renomeada, ou tem seu contrato",
-    "  (`@input` / `@output` / `@example` / `@invoker` / `@adr`) alterado, o",
-    "  diff em `docs/capabilities/` é a evidência esperada no PR. Sem diff",
-    "  aqui, o PR não está completo.",
-    "- Mudanças **de comportamento** (não de contrato) vivem em uma ADR —",
-    "  atualize a ADR referenciada e mantenha a capability descrevendo apenas",
-    "  a interface atual, não o histórico.",
+    "- Generated contracts use TSDoc tags from the source files named in each document. Some pages include additional guidance from the generator.",
+    "- `bun run docs:capabilities:check` is the CI guard: it compares generated and versioned content and fails on drift. Never silence it with `// allow-docs-drift`; drift indicates that regeneration or a missing tag needs attention.",
+    "- When a capability contract changes, update its source annotations and regenerate the affected documentation.",
+    "- The two skill contract pages are generated separately with `bun run docs:capabilities:skills`; the main check does not validate them.",
     "",
-    "## Mudanças planejadas",
-    "",
-    "Para melhorias, refactors e novos comportamentos de uma capability",
-    "existente, abra ou atualize o plan individual correspondente em",
-    "[`../../positronic/docs/plans/`](../../positronic/docs/plans/) com o nome",
-    "`POSITRONIC_CAPABILITY_<NAME>_PLAN.md`. A capability em si só muda",
-    "quando o código do contrato é tocado; o plan descreve o trabalho",
-    "pendente e o status. Detalhes em",
-    "[`../../positronic/docs/plans/README.md`](../../positronic/docs/plans/README.md).",
-    "",
-    "`@positronic/global-agent` produz um payload de contexto e é descrito na [ADR 0012](../../positronic/docs/decisions/0012-global-agent.md).",
     "",
   ].join("\n")
 }

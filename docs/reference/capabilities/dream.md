@@ -3,17 +3,17 @@
 
 Owner: `opencode Dream System`
 Registry namespace: `experimental.positronic.dream.*`
-ADR: [0022](../../positronic/docs/decisions/0022-global-memory-evidence.md)
-Source: [`packages/opencode/src/dream.ts`](../../packages/opencode/src/dream.ts)
-Runtime status: MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported. Full validation is recorded in the MG6 report.
+ADR: 0022
+Source: `packages/opencode/src/dream.ts`
+Runtime status: MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported.
 
 ## `experimental.positronic.dream.init`
 
 Validates global storage; the coordinator belongs to server HOME.
 
-- **Quem invoca:** `runtime`
-- **Schema de input:** `none`
-- **Schema de output:** `void`
+- **Invoker:** `runtime`
+- **Input schema:** `none`
+- **Output schema:** `void`
 
 ```ts
 yield* dream.init()
@@ -23,9 +23,9 @@ yield* dream.init()
 
 Executes a reviewed global operation within its confirmed source selection and budget.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `version 3 global Request, Actor`
-- **Schema de output:** `GlobalOperation`
+- **Invoker:** `operator`
+- **Input schema:** `version 3 global Request, Actor`
+- **Output schema:** `GlobalOperation`
 
 ```ts
 yield* dream.operate(request, actor)
@@ -35,9 +35,9 @@ yield* dream.operate(request, actor)
 
 Persists global work before starting a worker in the server scope.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `version 3 global Request, Actor`
-- **Schema de output:** `{ operationID }`
+- **Invoker:** `operator`
+- **Input schema:** `version 3 global Request, Actor`
+- **Output schema:** `{ operationID }`
 
 ```ts
 yield* dream.submitOperation(request, actor)
@@ -47,9 +47,9 @@ yield* dream.submitOperation(request, actor)
 
 Reads global graph, settings CAS, coverage and authorized durable progress.
 
-- **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `Actor`
-- **Schema de output:** `global NavigatorStatus, authorized coverage`
+- **Invoker:** `operator`, `agent`
+- **Input schema:** `Actor`
+- **Output schema:** `global NavigatorStatus, authorized coverage`
 
 ```ts
 yield* dream.navigatorStatus(actor)
@@ -59,9 +59,9 @@ yield* dream.navigatorStatus(actor)
 
 Reads global cadence and authorized history without changing active project.
 
-- **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `Actor`
-- **Schema de output:** `global DreamStatus`
+- **Invoker:** `operator`, `agent`
+- **Input schema:** `Actor`
+- **Output schema:** `global DreamStatus`
 
 ```ts
 yield* dream.status(actor)
@@ -71,9 +71,9 @@ yield* dream.status(actor)
 
 Changes the single global Dream preference with settings CAS.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `enabled, expectedRevision, Actor`
-- **Schema de output:** `{ enabled, revision, auditFailed }`
+- **Invoker:** `operator`
+- **Input schema:** `enabled, expectedRevision, Actor`
+- **Output schema:** `{ enabled, revision, auditFailed }`
 
 ```ts
 yield* dream.setEnabled(false, revision, actor)
@@ -83,9 +83,9 @@ yield* dream.setEnabled(false, revision, actor)
 
 Reads global durable progress after revalidating the operation's source permissions.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `operationID, Actor`
-- **Schema de output:** `global OperationStatus (without inventory or worker identity)`
+- **Invoker:** `operator`
+- **Input schema:** `operationID, Actor`
+- **Output schema:** `global OperationStatus (without inventory or worker identity)`
 
 ```ts
 yield* review.get(operationID, actor)
@@ -95,9 +95,9 @@ yield* review.get(operationID, actor)
 
 Lists bounded global history; private source inventories remain internal.
 
-- **Quem invoca:** `operator`
-- **Schema de input:** `Actor`
-- **Schema de output:** `readonly global OperationStatus[]`
+- **Invoker:** `operator`
+- **Input schema:** `Actor`
+- **Output schema:** `readonly global OperationStatus[]`
 
 ```ts
 yield* review.runs(actor)

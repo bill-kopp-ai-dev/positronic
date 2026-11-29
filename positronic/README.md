@@ -9,4 +9,4 @@ A apresentação do produto e a [documentação pública](../docs/README.md) est
 - [`tests/`](tests/): fixtures e regressões do suporte Positronic.
 - [`upstream/`](upstream/): mapa de origem, famílias e catálogo de patches da base incorporada.
 
-O [inventário do repositório](docs/reference/REPOSITORY_ORGANIZATION_INVENTORY.md) registra os consumidores conhecidos e as pendências de classificação. Para o Journal Navigator, consulte o [guia e mapa de teclas](../docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator). As [instruções do projeto](AGENTS.md) orientam alterações neste checkout.
+O [inventário do repositório](docs/reference/REPOSITORY_ORGANIZATION_INVENTORY.md) registra os consumidores conhecidos e as pendências de classificação. Para o Journal Navigator, consulte o [guia e mapa de teclas](docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator). As [instruções do projeto](AGENTS.md) orientam alterações neste checkout.

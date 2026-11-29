@@ -3,17 +3,17 @@
 
 Owner: `@positronic/policy-hierarchy`
 Registry namespace: `experimental.positronic.policy.*`
-ADR: [0011](../../positronic/docs/decisions/0011-policy-hierarchy.md)
-Source: [`packages/positronic-policy-hierarchy/src/service.ts`](../../packages/positronic-policy-hierarchy/src/service.ts)
+ADR: 0011
+Source: `packages/positronic-policy-hierarchy/src/service.ts`
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.policy.authorize`
 
 Resolves a permission request across inherited, persisted, session, and schedule-run policy.
 
-- **Quem invoca:** `permission dispatcher`
-- **Schema de input:** `AuthorizeInput { permission, pattern, projectPath?, workspaceID?, sessionID?, callID?, inheritedRules?, scheduleRules? }`
-- **Schema de output:** `Decision`
+- **Invoker:** `permission dispatcher`
+- **Input schema:** `AuthorizeInput { permission, pattern, projectPath?, workspaceID?, sessionID?, callID?, inheritedRules?, scheduleRules? }`
+- **Output schema:** `Decision`
 
 ```ts
 const decision = yield* policy.authorize({ permission: "bash", pattern: "git push origin main" })
@@ -23,9 +23,9 @@ const decision = yield* policy.authorize({ permission: "bash", pattern: "git pus
 
 Sets ephemeral allow or deny rules for one session.
 
-- **Quem invoca:** `operator`, `runtime`
-- **Schema de input:** `{ sessionID: string, rules: readonly Rule[] }`
-- **Schema de output:** `void`
+- **Invoker:** `operator`, `runtime`
+- **Input schema:** `{ sessionID: string, rules: readonly Rule[] }`
+- **Output schema:** `void`
 
 ```ts
 yield* policy.setSessionRules("ses_123", [{ permission: "bash", pattern: "git status", action: "allow" }])
@@ -35,9 +35,9 @@ yield* policy.setSessionRules("ses_123", [{ permission: "bash", pattern: "git st
 
 Clears all ephemeral policy rules for one session.
 
-- **Quem invoca:** `runtime`
-- **Schema de input:** `{ sessionID: string }`
-- **Schema de output:** `void`
+- **Invoker:** `runtime`
+- **Input schema:** `{ sessionID: string }`
+- **Output schema:** `void`
 
 ```ts
 yield* policy.clearSessionRules("ses_123")
@@ -47,9 +47,9 @@ yield* policy.clearSessionRules("ses_123")
 
 Reads the effective persisted policy documents for the requested scopes.
 
-- **Quem invoca:** `operator`, `runtime`
-- **Schema de input:** `{ projectPath?: string, workspaceID?: string }`
-- **Schema de output:** `{ global?: Document, project?: Document, workspace?: Document }`
+- **Invoker:** `operator`, `runtime`
+- **Input schema:** `{ projectPath?: string, workspaceID?: string }`
+- **Output schema:** `{ global?: Document, project?: Document, workspace?: Document }`
 
 ```ts
 const documents = yield* policy.document({ projectPath: "/home/operator/Projects/demo" })
