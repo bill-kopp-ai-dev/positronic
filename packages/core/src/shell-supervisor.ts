@@ -354,7 +354,14 @@ export const make = (input?: { readonly killGrace?: Duration.Input; readonly shu
     return { launch, cancel, stop, stopSession, recover }
   })
 
-const layer = Layer.effect(Service, Effect.map(make(), (implementation) => Service.of(implementation)))
+const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const implementation = yield* make()
+    yield* Effect.addFinalizer(() => implementation.stop)
+    return Service.of(implementation)
+  }),
+)
 
 /**
  * The supervisor is a global service: the process it owns belongs to the

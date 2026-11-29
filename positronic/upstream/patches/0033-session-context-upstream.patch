@@ -5388,7 +5388,7 @@ index 6484730d0bd526289febe26014229c83f20f93b9..5b003945e47abd38f463d26e851d7c30
  
  export * as SessionSummary from "./summary"
 diff --git c/packages/opencode/src/session/system.ts i/packages/opencode/src/session/system.ts
-index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..72c7d7684e09b1e51534034da51635fc3cbbbbec 100644
+index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..d8ab3c4ddf18b4288cef88dd2582de2a4dd28b93 100644
 --- c/packages/opencode/src/session/system.ts
 +++ i/packages/opencode/src/session/system.ts
 @@ -1,5 +1,12 @@
@@ -5419,7 +5419,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..72c7d7684e09b1e51534034da51635fc
 -import { Reference } from "@opencode-ai/core/reference"
 +import { AbsolutePath } from "@positronic/opencode-core/schema"
 +import { Location } from "@positronic/opencode-core/location"
-+import { LocationServiceMap, locationServiceMapLayer } from "@positronic/opencode-core/location-services"
++import { LocationServiceMap } from "@positronic/opencode-core/location-services"
 +import { Reference } from "@positronic/opencode-core/reference"
  import { MCP } from "@/mcp"
 -import { PermissionV1 } from "@opencode-ai/core/v1/permission"
@@ -5547,7 +5547,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..72c7d7684e09b1e51534034da51635fc
            ].join("\n"),
            references.length === 0
              ? undefined
-@@ -135,6 +226,56 @@ const layer = Layer.effect(
+@@ -135,20 +226,76 @@ const layer = Layer.effect(
            "</mcp_instructions>",
          ].join("\n")
        }),
@@ -5604,7 +5604,13 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..72c7d7684e09b1e51534034da51635fc
      })
    }),
  )
-@@ -148,7 +289,19 @@ const locationServiceMapNode = LayerNode.make({
+ 
+-const locationServiceMapNode = LayerNode.make({
+-  service: LocationServiceMap.Service,
+-  layer: locationServiceMapLayer,
+-  deps: [],
+-})
+-
  export const node = LayerNode.make({
    service: Service,
    layer: layer,
@@ -5620,7 +5626,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..72c7d7684e09b1e51534034da51635fc
 +    FSUtil.node,
 +    Projects.node,
 +    ProjectV2.node,
-+    locationServiceMapNode,
++    LocationServiceMap.node,
 +  ],
  })
  

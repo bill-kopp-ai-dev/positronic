@@ -28,7 +28,7 @@ import { Permission } from "@/permission"
 import { Skill } from "@/skill"
 import { AbsolutePath } from "@positronic/opencode-core/schema"
 import { Location } from "@positronic/opencode-core/location"
-import { LocationServiceMap, locationServiceMapLayer } from "@positronic/opencode-core/location-services"
+import { LocationServiceMap } from "@positronic/opencode-core/location-services"
 import { Reference } from "@positronic/opencode-core/reference"
 import { MCP } from "@/mcp"
 import { PermissionV1 } from "@positronic/opencode-core/v1/permission"
@@ -280,12 +280,6 @@ const layer = Layer.effect(
   }),
 )
 
-const locationServiceMapNode = LayerNode.make({
-  service: LocationServiceMap.Service,
-  layer: locationServiceMapLayer,
-  deps: [],
-})
-
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
@@ -300,7 +294,7 @@ export const node = LayerNode.make({
     FSUtil.node,
     Projects.node,
     ProjectV2.node,
-    locationServiceMapNode,
+    LocationServiceMap.node,
   ],
 })
 

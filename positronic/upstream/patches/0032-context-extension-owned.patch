@@ -595,10 +595,10 @@ index 0000000000000000000000000000000000000000..ccf016280f759b0bf54c50333da0549c
 +}
 diff --git c/packages/core/src/shell-supervisor.ts i/packages/core/src/shell-supervisor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8be859d5aae66dbfac8a437788cc7d9e4b4caf04
+index 0000000000000000000000000000000000000000..9f4783b0a01b46523a6cca898f2d57c03fda718f
 --- /dev/null
 +++ i/packages/core/src/shell-supervisor.ts
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,379 @@
 +export * as ShellSupervisor from "./shell-supervisor"
 +
 +import { readFile } from "fs/promises"
@@ -955,7 +955,14 @@ index 0000000000000000000000000000000000000000..8be859d5aae66dbfac8a437788cc7d9e
 +    return { launch, cancel, stop, stopSession, recover }
 +  })
 +
-+const layer = Layer.effect(Service, Effect.map(make(), (implementation) => Service.of(implementation)))
++const layer = Layer.effect(
++  Service,
++  Effect.gen(function* () {
++    const implementation = yield* make()
++    yield* Effect.addFinalizer(() => implementation.stop)
++    return Service.of(implementation)
++  }),
++)
 +
 +/**
 + * The supervisor is a global service: the process it owns belongs to the
@@ -2001,15 +2008,15 @@ index 0000000000000000000000000000000000000000..66fe1fddc7f8aaf4961fe6705be8da30
 +})
 diff --git c/packages/core/test/shell-supervisor.test.ts i/packages/core/test/shell-supervisor.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b2c1904eca16ff05d0451bc855b72a6e4491f090
+index 0000000000000000000000000000000000000000..751e7f1724a4fcda8ba3cbe94eb9ff3e3558d0da
 --- /dev/null
 +++ i/packages/core/test/shell-supervisor.test.ts
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,443 @@
 +import { spawn } from "child_process"
 +import fs from "fs/promises"
 +import path from "path"
 +import { describe, expect } from "bun:test"
-+import { Effect, Fiber, Layer } from "effect"
++import { Context, Effect, Fiber, Layer } from "effect"
 +import { ChildProcess } from "effect/unstable/process"
 +import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 +import { AppProcess } from "@opencode-ai/core/process"
@@ -2055,6 +2062,36 @@ index 0000000000000000000000000000000000000000..b2c1904eca16ff05d0451bc855b72a6e
 +
 +describe("ShellSupervisor", () => {
 +  if (process.platform === "win32") return
++
++  it.live("stops owned processes when its layer scope closes", () =>
++    Effect.gen(function* () {
++      const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
++      const pid = yield* Effect.scoped(Effect.gen(function* () {
++        const services = yield* Layer.build(LayerNode.compile(ShellSupervisor.node))
++        const supervisor = Context.get(services, ShellSupervisor.Service)
++        const launched = yield* supervisor.launch({
++          directory: dir,
++          id: "job-layer-scope",
++          owner,
++          location: dir,
++          toolCallID: "call-layer-scope",
++          commandText: "layer scope",
++          command: ChildProcess.make(node, ["-e", "setInterval(() => {}, 1000)"]),
++          wait: "100 millis",
++          deadline: "10 seconds",
++        })
++        expect(launched.outcome).toBe("running")
++        return launched.receipt.pid
++      }))
++      if (pid === undefined) return yield* Effect.die(new Error("running shell job did not record its process ID"))
++      expect(alive(pid)).toBe(false)
++      const receipt = yield* ShellJobReceipt.get(dir, "job-layer-scope", Date.now())
++      expect(receipt?.state).toBe("cancelled")
++      expect(receipt?.reason).toBe("shutdown")
++      yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
++    }),
++    10_000,
++  )
 +
 +  it.live("returns one inline result when the command ends inside the wait", () =>
 +    Effect.gen(function* () {

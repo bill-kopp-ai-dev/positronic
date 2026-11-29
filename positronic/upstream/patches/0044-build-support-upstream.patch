@@ -3502,6 +3502,37 @@ index ce45f770f04e8997161e5d746374d3af2374db71..27e5ae962795453979b058fae0dc0779
  
    // Smoke test: only run if binary is for current platform
    if (item.os === process.platform && item.arch === process.arch && !item.abi) {
+diff --git c/packages/opencode/src/agent/agent.ts i/packages/opencode/src/agent/agent.ts
+index 536a642fe49fb5211e66c2e2ad689856a03254c0..47ffb5a98f889dcb59f6490b9c0ffc26cd788957 100644
+--- c/packages/opencode/src/agent/agent.ts
++++ i/packages/opencode/src/agent/agent.ts
+@@ -27,7 +27,7 @@ import * as OtelTracer from "@effect/opentelemetry/Tracer"
+ import { AbsolutePath, type DeepMutable } from "@opencode-ai/core/schema"
+ import { ProviderV2 } from "@opencode-ai/core/provider"
+ import { ModelV2 } from "@opencode-ai/core/model"
+-import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
++import { LocationServiceMap } from "@opencode-ai/core/location-services"
+ import { Reference } from "@opencode-ai/core/reference"
+ import { Location } from "@opencode-ai/core/location"
+ import { PluginV2 } from "@opencode-ai/core/plugin"
+@@ -438,16 +438,10 @@ const layer = Layer.effect(
+   }),
+ )
+ 
+-const locationServiceMapNode = LayerNode.make({
+-  service: LocationServiceMap.Service,
+-  layer: locationServiceMapLayer,
+-  deps: [],
+-})
+-
+ export const node = LayerNode.make({
+   service: Service,
+   layer: layer,
+-  deps: [Config.node, Auth.node, Plugin.node, Skill.node, Provider.node, locationServiceMapNode],
++  deps: [Config.node, Auth.node, Plugin.node, Skill.node, Provider.node, LocationServiceMap.node],
+ })
+ 
+ export * as Agent from "./agent"
 diff --git c/packages/opencode/src/git/index.ts i/packages/opencode/src/git/index.ts
 index 968e394a959fbfaabf4823eeef88875ff00563c6..cada636db5e7f55358b73cf4e12045a6c330af9d 100644
 --- c/packages/opencode/src/git/index.ts

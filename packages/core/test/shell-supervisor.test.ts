@@ -2,7 +2,7 @@ import { spawn } from "child_process"
 import fs from "fs/promises"
 import path from "path"
 import { describe, expect } from "bun:test"
-import { Effect, Fiber, Layer } from "effect"
+import { Context, Effect, Fiber, Layer } from "effect"
 import { ChildProcess } from "effect/unstable/process"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { AppProcess } from "@opencode-ai/core/process"
@@ -48,6 +48,36 @@ const reap = (pid: number | undefined) => {
 
 describe("ShellSupervisor", () => {
   if (process.platform === "win32") return
+
+  it.live("stops owned processes when its layer scope closes", () =>
+    Effect.gen(function* () {
+      const dir = yield* Effect.promise(() => fs.mkdtemp("/tmp/shell-supervisor-"))
+      const pid = yield* Effect.scoped(Effect.gen(function* () {
+        const services = yield* Layer.build(LayerNode.compile(ShellSupervisor.node))
+        const supervisor = Context.get(services, ShellSupervisor.Service)
+        const launched = yield* supervisor.launch({
+          directory: dir,
+          id: "job-layer-scope",
+          owner,
+          location: dir,
+          toolCallID: "call-layer-scope",
+          commandText: "layer scope",
+          command: ChildProcess.make(node, ["-e", "setInterval(() => {}, 1000)"]),
+          wait: "100 millis",
+          deadline: "10 seconds",
+        })
+        expect(launched.outcome).toBe("running")
+        return launched.receipt.pid
+      }))
+      if (pid === undefined) return yield* Effect.die(new Error("running shell job did not record its process ID"))
+      expect(alive(pid)).toBe(false)
+      const receipt = yield* ShellJobReceipt.get(dir, "job-layer-scope", Date.now())
+      expect(receipt?.state).toBe("cancelled")
+      expect(receipt?.reason).toBe("shutdown")
+      yield* Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))
+    }),
+    10_000,
+  )
 
   it.live("returns one inline result when the command ends inside the wait", () =>
     Effect.gen(function* () {
