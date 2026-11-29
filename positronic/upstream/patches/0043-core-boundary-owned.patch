@@ -8271,10 +8271,10 @@ index 0000000000000000000000000000000000000000..40c98b49ef48719f4080c3e6ce4e585c
 +})
 diff --git c/packages/positronic-projects/test/selection.test.ts i/packages/positronic-projects/test/selection.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4fe209c61f3aa73ff07d5274c1ad7b40623a5425
+index 0000000000000000000000000000000000000000..b40d1a5cc5d83996470b1f5220bea5b45d658448
 --- /dev/null
 +++ i/packages/positronic-projects/test/selection.test.ts
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,215 @@
 +import { describe, expect, test } from "bun:test"
 +import { Deferred, Effect } from "effect"
 +import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
@@ -8328,6 +8328,20 @@ index 0000000000000000000000000000000000000000..4fe209c61f3aa73ff07d5274c1ad7b40
 +    )
 +    expect(await run(f.registry.opened())).toMatchObject([{ name: "alpha" }])
 +    expect(await f.state()).toBe(before)
++  })
++
++  test("similar project names retain distinct path identities", async () => {
++    await using f = await fixture()
++    const similar = await run(f.registry.create({ name: "alpha-archive", git: { enabled: false } }))
++    await mkdir(join(similar.projectRoot, "src"))
++
++    expect(similar.projectKey).not.toBe(f.alpha.projectKey)
++    expect(
++      await run(f.registry.withSession({ directory: join(similar.projectRoot, "src") }, f.registry.opened())),
++    ).toMatchObject([{ name: "alpha-archive", projectRoot: similar.projectRoot }])
++    expect(await run(f.registry.withSession({ directory: f.alpha.projectRoot }, f.registry.opened()))).toMatchObject([
++      { name: "alpha", projectRoot: f.alpha.projectRoot },
++    ])
 +  })
 +
 +  test.each(["name", "key", "path"])("valid env (%s) overrides state without persisting", async (kind) => {

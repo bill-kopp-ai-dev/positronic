@@ -101,6 +101,23 @@ describe("DatabaseMigration", () => {
     ).rejects.toThrow("does not match any known migration")
   })
 
+  test("rolls back a partially imported legacy journal on failure", async () => {
+    await run(
+      Effect.gen(function* () {
+        const db = yield* makeDb
+        yield* db.run(sql`CREATE TABLE __drizzle_migrations (id integer PRIMARY KEY, hash text, created_at integer)`)
+        yield* db.run(sql`INSERT INTO __drizzle_migrations (hash, created_at) VALUES
+          ('', ${Date.UTC(2026, 3, 10, 17, 45, 13)}), ('', 1234567890000)`)
+        const result = yield* Effect.exit(DatabaseMigration.applyOnly(db, [workspaceNameMigration]))
+        expect(result._tag).toBe("Failure")
+        expect(yield* db.all(sql`SELECT id FROM migration`)).toEqual([])
+        yield* db.run(sql`DELETE FROM __drizzle_migrations WHERE created_at = 1234567890000`)
+        yield* DatabaseMigration.applyOnly(db, [workspaceNameMigration])
+        expect(yield* db.all(sql`SELECT id FROM migration`)).toEqual([{ id: workspaceNameMigration.id }])
+      }),
+    )
+  })
+
   test("serializes concurrent embedded initialization for one database path", async () => {
     await using tmp = await tmpdir()
     const filename = path.join(tmp.path, "embedded.sqlite")
@@ -705,7 +722,7 @@ describe("DatabaseMigration", () => {
     )
   })
 
-  test("skips drizzle import when migration table already has state", async () => {
+  test("reconciles drizzle state when migration table already has partial state", async () => {
     await run(
       Effect.gen(function* () {
         const db = yield* makeDb
@@ -721,7 +738,10 @@ describe("DatabaseMigration", () => {
 
         yield* DatabaseMigration.applyOnly(db, [])
 
-        expect(yield* db.all(sql`SELECT id FROM migration ORDER BY id`)).toEqual([{ id: "existing" }])
+        expect(yield* db.all(sql`SELECT id FROM migration ORDER BY id`)).toEqual([
+          { id: "20260127222353_familiar_lady_ursula" },
+          { id: "existing" },
+        ])
       }),
     )
   })

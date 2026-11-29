@@ -53,6 +53,20 @@ describe("session project selection", () => {
     expect(await f.state()).toBe(before)
   })
 
+  test("similar project names retain distinct path identities", async () => {
+    await using f = await fixture()
+    const similar = await run(f.registry.create({ name: "alpha-archive", git: { enabled: false } }))
+    await mkdir(join(similar.projectRoot, "src"))
+
+    expect(similar.projectKey).not.toBe(f.alpha.projectKey)
+    expect(
+      await run(f.registry.withSession({ directory: join(similar.projectRoot, "src") }, f.registry.opened())),
+    ).toMatchObject([{ name: "alpha-archive", projectRoot: similar.projectRoot }])
+    expect(await run(f.registry.withSession({ directory: f.alpha.projectRoot }, f.registry.opened()))).toMatchObject([
+      { name: "alpha", projectRoot: f.alpha.projectRoot },
+    ])
+  })
+
   test.each(["name", "key", "path"])("valid env (%s) overrides state without persisting", async (kind) => {
     const env: { OPENCODE_PROJECT?: string } = {}
     await using f = await fixture(env)

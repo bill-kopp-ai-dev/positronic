@@ -7679,7 +7679,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "aee0d6f546e264dc8379a0a04fabe38462df2aa8f0139d769a68b9c75a27d14c",
+      "sha256": "2c267de3a29ad6c29e471979e192a7ce916e06bc3a6eba0abf6e0886dfb2f28a",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7697,6 +7697,12 @@
           "path": "packages/core/src/database/migration.gen.ts",
           "status": "M",
           "sha256": "c5cf8d3f9473966127b0cc460352880cf90e462d7db51ec4781524d76e485e8c",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/src/database/migration.ts",
+          "status": "M",
+          "sha256": "01897db0b995051a939c3b9ced638349d2f0cd2b9332377425e1466b26917fd8",
           "mode": "100644"
         },
         {
@@ -7828,7 +7834,7 @@
         {
           "path": "packages/core/test/database-migration.test.ts",
           "status": "M",
-          "sha256": "5f33dfd7ec521b957e4d53105bd37d4a5d39560d59431489cde504d27644a1f4",
+          "sha256": "1020d8019c59445faf5ada5dc723b87b2ec6aadca718355df01a72a3fa98c481",
           "mode": "100644"
         },
         {
@@ -13478,7 +13484,7 @@
       "adr": "positronic/docs/decisions/0043-core-boundary.md",
       "kind": "owned",
       "path": "patches/0043-core-boundary-owned.patch",
-      "sha256": "5e958fbcb4dc37b7f95717d08f3af2050bde9713d5ffb3b14957c9570cc5764f",
+      "sha256": "6eab4d30ef62fa6268a0439ed6389ca95cdf137c52956acec0e7aeb1a504a964",
       "files": [
         {
           "path": "packages/core/src/file-lock.ts",
@@ -13957,7 +13963,7 @@
         {
           "path": "packages/positronic-projects/test/selection.test.ts",
           "status": "A",
-          "sha256": "86bf1cb4da10e90e1f1ab91e9eedf16ceb17e0b30b79bb055b635af72eed3296",
+          "sha256": "a4d828bba85c0608e93fda0b6e9ab5641c433c7ad01b0972f5ce9339cf9311f5",
           "mode": "100644"
         },
         {

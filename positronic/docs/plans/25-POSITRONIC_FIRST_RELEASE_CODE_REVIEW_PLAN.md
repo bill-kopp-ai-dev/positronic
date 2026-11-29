@@ -18,8 +18,8 @@
 
 ### 1.2 Persistência e identidade
 
-- [ ] Revisar SQLite, migrations, locks, transações, projeções de eventos, arquivos persistidos e backups. Cobrir banco novo, dados de versões anteriores, reinício após interrupção, concorrência entre escritores e retenção. Conferir atomicidade das atualizações e consistência entre recibos, projeções e dados de origem.
-- [ ] Revisar projetos, worktrees, workspace e Location. Conferir identidade e escopo entre sessões, caminhos canônicos, mudanças de diretório e referências obsoletas. Exercitar dois projetos com nomes ou caminhos semelhantes e confirmar a atribuição correta dos efeitos.
+- [x] Revisar SQLite, migrations, locks, transações, projeções de eventos, arquivos persistidos e backups. Cobrir banco novo, dados de versões anteriores, reinício após interrupção, concorrência entre escritores e retenção. Conferir atomicidade das atualizações e consistência entre recibos, projeções e dados de origem.
+- [x] Revisar projetos, worktrees, workspace e Location. Conferir identidade e escopo entre sessões, caminhos canônicos, mudanças de diretório e referências obsoletas. Exercitar dois projetos com nomes ou caminhos semelhantes e confirmar a atribuição correta dos efeitos.
 
 ## 2. Sessões, contexto e execução do agente
 
@@ -98,6 +98,18 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 | --- | --- | --- | --- |
 | 0 — Inventário e baseline | Checkout `3c5cab990ab6e9d0d56e854d4ebe72625cc6f349`, Linux x86_64 | Concluído em 2026-11-29 | Inventário, limites do artefato, entradas e implantação de referência registrados abaixo. Achado `FR-0001` encaminhado à Parte 5. |
 | 1.1 — Inicialização, configuração e fronteiras | Checkout baseado em `dd1dd7face`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0002`, `FR-0003` e `FR-0004` corrigidos; configuração, processo real, oito typechecks e catálogo verificados. |
+| 1.2 — Persistência e identidade | Checkout baseado em `3a6abd5991`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0005` corrigido; migrations, eventos, projeções, concorrência, backup e identidade de projeto/Location verificados. |
+
+### Conclusão da etapa 1.2 — 2026-11-29
+
+- `FR-0005`, resolvido: a importação de timestamps do histórico Drizzle gravava cada entrada separadamente e só consultava o histórico antigo quando o novo estava vazio. Uma falha após a primeira entrada podia deixar o histórico parcialmente importado e impedir a recuperação na inicialização seguinte. A importação agora ocorre em uma transação e reconcilia idempotentemente o histórico antigo em toda inicialização. As regressões cobrem rollback na presença de um timestamp desconhecido, retomada depois da correção e recuperação de um histórico novo previamente parcial.
+- `FR-0006`, encerrado como compatibilidade histórica deliberada: `20260604172448_event_sourced_session_input`, `20260622170816_reset_v2_session_state` e `20260622202450_simplify_session_input` descartam eventos, projeções e workspaces de formatos V2 beta incompatíveis. Elas antecedem a primeira release, têm IDs duráveis, são aplicadas uma vez e possuem regressões explícitas para o reset; sessões V1 canônicas são preservadas. Não há migration destrutiva pendente depois desse corte. Atualizações instaladas passam pelo snapshot SQLite consistente do instalador nativo, com `integrity_check`, retenção do backup e restauração atômica em falha. A mudança deste lote não reabre nem reaplica migrations concluídas.
+
+O banco principal usa WAL, `synchronous=NORMAL`, timeout de 5 segundos, chaves estrangeiras, checkpoint passivo e transações por migration. A serialização local cobre inicializações concorrentes no processo; o lock de escrita do SQLite e o timeout cobrem processos distintos. Eventos duráveis e seus projetores gravam na mesma transação, falhas revertem ambos, receipts de placement são atômicos e idempotentes e o replay rejeita sequência, payload ou owner divergente. Arquivos mutantes de projeto usam substituição atômica e CAS por `mtime`; seleções de sessão ficam no contexto do Effect e não alteram o projeto persistido sem uma operação explícita.
+
+Projetos são resolvidos por caminho canônico, worktrees preservam seu diretório aberto e compartilham apenas a identidade de repositório quando possuem o mesmo remote. Cápsulas precisam ser diretórios reais diretamente sob `Projects`; symlinks, escapes, cápsulas aninhadas e referências obsoletas são recusados ou removidos do estado. As fixtures confirmaram sessões concorrentes independentes e distinguiram explicitamente `alpha` de `alpha-archive` por chave, raiz e efeitos da seleção.
+
+Evidência no checkout: seis suítes de `core` passaram com 97 testes e 205 expectativas, cobrindo migrations, banco novo, inicialização concorrente, eventos, projeções, projetos, worktrees e Location. Três suítes de `positronic-projects` passaram com 70 testes e 184 expectativas. `bun typecheck` passou nos dois pacotes. O catálogo upstream foi regenerado e `positronic-fork.py verify` e `check:arch` passaram. O teste integrado do instalador requer um artefato de release e fica na Parte 5; nesta etapa o contrato de snapshot e rollback foi revisado no código existente. A release instalada não foi alterada.
 
 ### Revisão inicial da etapa 1.1 — 2026-11-29
 
