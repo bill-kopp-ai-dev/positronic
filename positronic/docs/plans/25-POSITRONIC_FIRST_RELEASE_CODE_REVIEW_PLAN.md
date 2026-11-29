@@ -25,8 +25,8 @@
 
 ### 2.1 Sessões legadas e V2
 
-- [ ] Traçar criação, reabertura, admissão, execução, interrupção, término e reidratação nas duas implementações. No V2, revisar IDs e retries, inbox, promoção de steer e queue, ordem dos eventos, orçamento de turnos e coordenação por sessão. Conferir concorrência entre sessões e donos ativos durante cancelamento e reinício.
-- [ ] Revisar projeção e recuperação com respostas perdidas, eventos duplicados, histórico anterior e reinício entre admissão e execução. Verificar que o retry exato preserva a identidade, que o payload divergente conflita e que trabalho de resultado incerto mantém seu estado rastreável.
+- [x] Traçar criação, reabertura, admissão, execução, interrupção, término e reidratação nas duas implementações. No V2, revisar IDs e retries, inbox, promoção de steer e queue, ordem dos eventos, orçamento de turnos e coordenação por sessão. Conferir concorrência entre sessões e donos ativos durante cancelamento e reinício.
+- [x] Revisar projeção e recuperação com respostas perdidas, eventos duplicados, histórico anterior e reinício entre admissão e execução. Verificar que o retry exato preserva a identidade, que o payload divergente conflita e que trabalho de resultado incerto mantém seu estado rastreável.
 
 ### 2.2 Modelos, contexto e ferramentas
 
@@ -99,6 +99,15 @@ Executar a Parte 0 primeiro. Priorizar inicialização, dados e sessões das Par
 | 0 — Inventário e baseline | Checkout `3c5cab990ab6e9d0d56e854d4ebe72625cc6f349`, Linux x86_64 | Concluído em 2026-11-29 | Inventário, limites do artefato, entradas e implantação de referência registrados abaixo. Achado `FR-0001` encaminhado à Parte 5. |
 | 1.1 — Inicialização, configuração e fronteiras | Checkout baseado em `dd1dd7face`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0002`, `FR-0003` e `FR-0004` corrigidos; configuração, processo real, oito typechecks e catálogo verificados. |
 | 1.2 — Persistência e identidade | Checkout baseado em `3a6abd5991`, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0005` corrigido; migrations, eventos, projeções, concorrência, backup e identidade de projeto/Location verificados. |
+| 2.1 — Sessões legadas e V2 | Checkout baseado no commit anterior a esta etapa, Linux x86_64, Bun 1.4.2 | Concluído em 2026-11-29 | `FR-0007` corrigido: corrida de disposição contra promoção no inbox V2. 190 testes focados do core passaram antes do delta; 43 testes do core e typecheck passaram após a correção. Falhas observadas no lote amplo de testes legado/API foram atribuídas a composição incompleta das fixtures V1 e divergência preexistente de formato de erro; runtime instalado não foi qualificado. |
+
+### Conclusão da etapa 2.1 — 2026-11-29
+
+- O percurso V1 foi inspecionado em `packages/opencode/src/session/{session,prompt,run-state}.ts`: criação e persistência via eventos legados, concorrência local por Session ID, cancelamento dos jobs descendentes e encerramento do runner. O V2 foi traçado em `packages/core/src/session.ts`, `session/input.ts`, `session/projector.ts`, `session/runner/llm.ts`, `session/execution/local.ts` e `session/run-coordinator.ts`.
+- Cobertura V2 existente exercitada: identidade/retry exato e conflitante, retry de prompt legado projetado, falha de projeção e retry, ordenação por sequência durável, inbox steer/queue FIFO, cutoff de admissão, orçamento de turnos, interrupção mantendo entradas não promovidas, concorrência entre sessões e coordenação de cancelamento/wake. Antes do delta, `packages/core`: 190 testes em 7 arquivos, 533 expectativas passaram; depois, `test/session-prompt.test.ts` e `test/session-projector.test.ts`: 43 testes e 101 expectativas passaram, além de `bun typecheck`.
+- `FR-0007`, corrigido: `SessionInput.dispose` lia a entrada pendente e publicava `PromptDispositioned` numa operação separada. Se `Prompted` vencesse a corrida, a projeção ignorava a disposição porque a entrada já tinha `promoted_seq`, mas o evento contraditório continuava no histórico. A projeção agora exige atomicamente entrada pendente e sem disposição, falhando com `LifecycleConflict` se a promoção venceu; `dispose` reconcilia esse conflito retornando o estado já persistido. A regressão força promoção entre leitura e publicação e confirma ausência do evento de disposição.
+- Um lote exploratório de `packages/opencode` mostrou failures por `Unbound layer node: @opencode/v2/SessionExecution` em testes legados. Inspeção confirmou que a aplicação provê V2 no grafo HTTP dedicado e que as fixtures antigas do prompt V1 não o incluem, portanto esse resultado não comprova falha no runtime de produção. O mesmo lote teve falhas adicionais de fixture/HTTP (timeouts e formato serializado de `UnknownError`) fora do delta; não foram corrigidas nesta etapa por não haver reprodução independente ligada ao ciclo de sessão. A execução foi interrompida após múltiplos erros de composição, sem resultado completo do lote.
+- Evidência aplica-se ao checkout e fixtures locais com Bun 1.4.2. Nenhuma release instalada ou restart real foi qualificado; janelas entre admissão e execução sobrevivem como inbox durável, mas o contrato não retoma automaticamente uma chamada ao provedor que possa ter produzido efeito antes da queda.
 
 ### Conclusão da etapa 1.2 — 2026-11-29
 

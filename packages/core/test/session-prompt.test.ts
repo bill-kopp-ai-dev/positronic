@@ -332,6 +332,43 @@ describe("SessionV2.prompt", () => {
     }),
   )
 
+  it.effect("does not record a disposition when promotion wins the race", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const events = yield* EventV2.Service
+      const { db } = yield* Database.Service
+      const message = yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "Already running" }),
+        resume: false,
+      })
+      const racingEvents = new Proxy(events, {
+        get(target, property) {
+          if (property !== "publish") return Reflect.get(target, property)
+          return ((definition, data, options) =>
+            definition.type === SessionEvent.PromptDispositioned.type
+              ? SessionInput.promoteSteers(db, events, sessionID, Number.MAX_SAFE_INTEGER).pipe(
+                  Effect.andThen(events.publish(definition, data, options)),
+                )
+              : events.publish(definition, data, options)) satisfies EventV2.Interface["publish"]
+        },
+      })
+
+      const result = yield* SessionInput.dispose(db, racingEvents, {
+        sessionID,
+        id: message.id,
+        disposition: "blocked",
+        reason: "authorization changed",
+      })
+
+      expect(result?.promotedSeq).toBeNumber()
+      expect(result?.disposition).toBeUndefined()
+      expect(yield* eventCount(SessionEvent.PromptDispositioned.type)).toBe(0)
+      expect(yield* session.messages({ sessionID })).toHaveLength(1)
+    }),
+  )
+
   it.effect("selects one scheduled origin per provider turn", () =>
     Effect.gen(function* () {
       yield* setup

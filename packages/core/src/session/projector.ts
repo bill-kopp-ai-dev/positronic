@@ -482,9 +482,21 @@ const layer = Layer.effectDiscard(
     )
     yield* events.project(SessionEvent.PromptDispositioned, (event) =>
       Effect.gen(function* () {
-        yield* db.update(SessionInputTable).set({ disposition: event.data.disposition }).where(
-          and(eq(SessionInputTable.id, event.data.messageID), eq(SessionInputTable.session_id, event.data.sessionID), isNull(SessionInputTable.promoted_seq)),
-        ).run().pipe(Effect.orDie)
+        const updated = yield* db
+          .update(SessionInputTable)
+          .set({ disposition: event.data.disposition })
+          .where(
+            and(
+              eq(SessionInputTable.id, event.data.messageID),
+              eq(SessionInputTable.session_id, event.data.sessionID),
+              isNull(SessionInputTable.promoted_seq),
+              isNull(SessionInputTable.disposition),
+            ),
+          )
+          .returning({ id: SessionInputTable.id })
+          .get()
+          .pipe(Effect.orDie)
+        if (!updated) return yield* Effect.die(new SessionInput.LifecycleConflict({ id: event.data.messageID }))
       }),
     )
     // LIKE treats "_" as a single-character wildcard and every other character

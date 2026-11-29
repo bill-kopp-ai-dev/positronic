@@ -385,7 +385,13 @@ export const dispose = Effect.fn("SessionInput.dispose")(function* (
 ) {
   const row = yield* find(db, input.id)
   if (!row || row.sessionID !== input.sessionID || row.promotedSeq !== undefined || row.disposition !== undefined) return row
-  yield* events.publish(SessionEvent.PromptDispositioned, { ...input, messageID: input.id, timestamp: yield* DateTime.now })
+  yield* events
+    .publish(SessionEvent.PromptDispositioned, { ...input, messageID: input.id, timestamp: yield* DateTime.now })
+    .pipe(
+      Effect.catchDefect((defect) =>
+        defect instanceof LifecycleConflict ? Effect.void : Effect.die(defect),
+      ),
+    )
   return yield* find(db, input.id)
 })
 
