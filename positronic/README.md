@@ -1,6 +1,10 @@
+<p align="center">
+  <a href="../README.md"><img src="../docs/assets/readme/mark.png" width="72" alt="Positronic"></a>
+</p>
+
 # Diretório Positronic
 
-A apresentação do produto e a [documentação pública](../docs/README.md) estão nos pontos de entrada da raiz. Este diretório reúne suporte de build e runtime. Os [registros de desenvolvimento](docs/README.md) do Positronic incluem decisões, planos, relatórios e evidências.
+A [apresentação do produto](../README.md) e a [documentação pública](../docs/README.md) estão nos pontos de entrada da raiz. Este diretório reúne suporte de build e runtime. Os [registros de desenvolvimento](docs/README.md) do Positronic incluem decisões, planos, relatórios e evidências.
 
 - [`docs/`](docs/README.md): registros de desenvolvimento, decisões e evidências. Consulte o [índice de planos](docs/plans/README.md) para trabalho e histórico.
 - [`build/`](build/) e [`scripts/`](scripts/): empacotamento, ferramentas de desenvolvimento, build e verificação.

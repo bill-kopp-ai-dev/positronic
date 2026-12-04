@@ -1,6 +1,18 @@
+<p align="center">
+  <img src="assets/readme/banner.webp" width="720" alt="Positronic. More science. Less busywork. Connected scientific intelligence.">
+</p>
+
+<p align="center">
+  <a href="../README.md">Project README</a>
+  &nbsp;·&nbsp;
+  <a href="../README.br.md">Português</a>
+  &nbsp;·&nbsp;
+  <a href="../README.es.md">Español</a>
+</p>
+
 # Positronic public documentation
 
-This tree organizes documentation by task. [Architecture](concepts/architecture.md) describes the product and its status. It describes the checkout and its supported interfaces; availability and behavior depend on the installed release and its configuration.
+This tree organizes documentation by task. [Architecture](concepts/architecture.md) describes the product and its status. It describes the checkout and its supported interfaces; availability and behavior depend on the installed release and its configuration. The figures on the [project README](../README.md) introduce the product. The pages below are the operational reference.
 
 ```text
 docs/
