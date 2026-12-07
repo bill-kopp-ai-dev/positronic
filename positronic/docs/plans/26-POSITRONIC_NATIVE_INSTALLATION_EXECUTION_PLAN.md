@@ -192,12 +192,14 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
 
 ### Fase 1 — Fechar o contrato do arquivo por alvo
 
-- [ ] Reusar o [build Linux](../../scripts/positronic-native-build.py) e o
+- [x] Reusar o [build Linux](../../scripts/positronic-native-build.py) e o
   [verificador de inventário](../../scripts/positronic_native_package.py).
-  Empacotar executável, assets, instalador, desinstalador e componentes de execução
+  Empacotar executável, assets, instalador e componentes de execução
   necessários. Conferir no pacote extraído os imports do instalador e as
   ferramentas exigidas na máquina do usuário. Registrar se cada dependência
   vem no pacote ou é pré-requisito do host.
+- [ ] Incorporar o desinstalador Linux da fase 5 e verificar o arquivo com
+  `pack --require-complete`.
 - [x] Produzir os equivalentes para macOS arm64 e Windows x64 a partir do
   mesmo commit. Registrar por alvo o nome do arquivo, conteúdo e modo de
   verificação. Manter em `build.json` a versão, o commit, a plataforma e os
@@ -296,6 +298,15 @@ workflow. [Execução 47919725567](https://github.com/p-bean-labs/positronic/act
 | Linux | Ubuntu 24.04 x64, glibc 2.39. O `.tar.gz` foi verificado e o ELF extraído reportou `0.1.1`. O helper exige `libcrypto.so.3` e o instalador extraído respondeu a `--help`. | `12e99a8d68083a6836bde53dc248b3600ad50e6fa0fb859c8cb094ea5d212273` |
 | Windows | Windows Server 2025 x64, build 26100. O `.zip` foi verificado e o PE x64 extraído reportou `0.1.1` com as importações de sistema esperadas e as DLLs OpenTUI e FFF embutidas. O teste instalado em Windows 11 continua na fase 4. | `85e136f3b41bb89455937eebbb792e941bc57ef26412f1e8123034a86ebc0e57` |
 | macOS | macOS 15.8.2 arm64. `pkgbuild` montou o `.pkg` e `pkgutil --expand-full` extraiu `Payload/release/`. O Mach-O é arm64, reportou `0.1.1` e contém as bibliotecas OpenTUI e FFF do alvo. | `70263698bef9d6b47fc50c084167f3a5029146e747e5e559276e586397a3cfb3` |
+
+Na candidata Linux baixada, o verificador compartilhado confirmou o
+inventário após a extração e recusou a cópia com `opencode.jsonc` alterado.
+O instalador executou `--help` com `PYTHONPATH` removido e o site de usuário
+desativado, carregando seus módulos Python locais do próprio pacote.
+O host fornece Python com a biblioteca padrão, incluindo SQLite, e os
+pré-requisitos Linux da tabela acima. O Docker CLI e o Engine são exigidos
+no perfil Docker. `pack --require-complete` apontou apenas `uninstall`
+como ausente e não gerou arquivo.
 
 As entradas de instalação e desinstalação das fases 3 e 5 ainda serão
 incorporadas aos arquivos completos. A publicação usará a origem da
