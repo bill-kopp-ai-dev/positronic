@@ -1,0 +1,76 @@
+# Planos do Positronic
+
+A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução nativa como direção do agente; MCPs gerenciados e Percival continuam em Docker. A [ADR 0001](../decisions/0001-fork-strategy.md) rege a incorporação seletiva de mudanças OpenCode. Resultados em checkout, fixture e release instalada têm escopos distintos; identifique a implantação antes de operá-la.
+
+## Trabalho ativo
+
+| Plano | Escopo e estado |
+|---|---|
+| [5 — F6 catálogo e gestão MCP](05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Catálogo local pinado e gestão MCP. A qualificação nativa e as lacunas de integração têm evidências e limites nos planos arquivados. |
+| [6 — Skill Docker/MCP](06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir orientação operacional depois da qualificação dos fluxos que ela descreve. |
+| [25 — Revisão de código da primeira versão](25-POSITRONIC_FIRST_RELEASE_CODE_REVIEW_PLAN.md) | Concluído em 2026-11-29. Achados `FR-0002` a `FR-0024` corrigidos no checkout; `FR-0001` não se reproduziu. A release instalada não foi substituída. |
+| [26 — Instalação guiada do Positronic](26-POSITRONIC_NATIVE_INSTALLATION_EXECUTION_PLAN.md) | Aberto. Qualificar pacote, instalação guiada, supervisão e recuperação em Linux, macOS e Windows. Publicar o comando da release verificada na página do produto. |
+
+A numeração expressa precedência recomendada quando há dependência; trabalho independente pode avançar. O escopo e as dependências efetivas estão em cada plano. A existência de uma build ou instalador não prova qualificação geral ou estado de um deployment.
+
+## Planos da avaliação OpenCode
+
+O relatório de 25 de novembro registra a avaliação que deu origem aos Planos 15–20. A coluna de número anterior permite localizar as decisões da avaliação. O quadro distingue o que os produtores entregaram no checkout e as verificações que ainda condicionam a integração com a TUI. [Avaliação de 25 de novembro](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md)
+
+| Plano atual | Número anterior | Estado e dependência para a TUI |
+| --- | --- | --- |
+| [15 — Agenda e destinos V2](15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md) | 16 | Workshop e histórico HTTP disponíveis. O dispatcher V2 atual usa o alvo como pai de uma filha por ocorrência. O piloto reexecutado após a integração do Plano 19 falhou na composição do servidor da fixture. Compatibilidade com a release anterior e qualificação instalada continuam abertas. |
+| [16 — Continuação de goals](16-POSITRONIC_V2_GOAL_CONTINUATION_PLAN.md) | 19 | Revisão optante e contabilidade no V2, com leitura de estado no Goal Workshop. A integração do Plano 19 adia a revisão enquanto uma delegação ocupa o slot do pai. |
+| [17 — Shell após a espera interativa](17-POSITRONIC_V2_BACKGROUND_SHELL_PLAN.md) | 20 | Supervisor, recibo durável e ferramentas da sessão dona implementados e verificados em fixtures. A TUI ainda precisa de operações de servidor próprias para observar e cancelar. |
+| [18 — Comandos fixos agendados](18-POSITRONIC_SCHEDULE_FIXED_SHELL_PLAN.md) | 21 | Execução pelo supervisor implementada, com histórico no Workshop e cancelamento pela agenda via HTTP e CLI. A ocorrência tem dono de agenda e dispensa sessão e modelo. |
+| [19 — Subagentes V2 em segundo plano](19-POSITRONIC_V2_BACKGROUND_SUBAGENTS_PLAN.md) | 22 | Vínculo, ferramentas e recuperação implementados no Core e exercitados em fixtures. O piloto pelo servidor continua aberto, e a delegação geral ainda precisa de consulta e cancelamento para a TUI. |
+
+### Planos da TUI
+
+| Plano | Primeira entrega e dependências |
+| --- | --- |
+| [20 — Migração para OpenTUI 0.9.9](20-POSITRONIC_OPENTUI_UPGRADE_PLAN.md) | Qualificar a TUI existente e a candidata nativa com Bun 1.4.2. |
+| [21 — Correções de uso diário da TUI](21-POSITRONIC_TUI_IMPROVEMENTS_PLAN.md) | Executar após a qualificação da candidata do Plano 20. Começar por rascunho e histórico. Era o Plano 25 na avaliação. |
+| [22 — Histórico agrupado](22-POSITRONIC_TUI_GROUPED_HISTORY_PLAN.md) | Piloto optante sobre a projeção reconciliada após o Plano 20. Reusar o comportamento de âncora do Plano 21. |
+| [23 — Painel de atividades](23-POSITRONIC_TUI_ACTIVITY_PANEL_PLAN.md) | Piloto visual na base do Plano 20 com leitura de agenda e goal. Inbox, shell, delegação e ações entram conforme cada operação do servidor for qualificada. |
+| [24 — Abas de sessão](24-POSITRONIC_TUI_SESSION_TABS_PLAN.md) | Medir retenção e reidratação na base do Plano 20. Reusar navegação, identidade do compositor e permissões do Plano 21. Indicadores por fonte dependem dos sinais qualificados no Plano 23. |
+
+### Ordem de execução e integração
+
+Executar um plano por vez e, dentro dele, uma fase por vez. Os números identificam os planos e preservam as referências existentes. A ordem de execução da TUI é:
+
+1. **Plano 20.** Registrar a baseline, resolver Solid e OpenTUI, adaptar a TUI, verificar a paridade no checkout e qualificar a candidata nativa.
+2. **Plano 21.** Começar pelo rascunho e histórico na base qualificada, seguir a ordem das fases e concluir a verificação integrada.
+3. **Plano 22.** Pilotar o histórico agrupado com o comportamento de âncora do Plano 21.
+4. **Plano 23.** Preparar as fixtures do painel, integrar a leitura de agenda e goal e qualificar cada fonte adicional pelo servidor. Tratar as falhas dos fluxos V2 nos respectivos produtores antes de qualificar essas operações na interface.
+5. **Plano 24.** Pilotar as abas com a validação de destino, a identidade do compositor e as permissões do Plano 21. Usar os sinais do painel conforme qualificados no Plano 23.
+
+### Contratos e verificações em comum
+
+- Usar `opencode serve` como autoridade e identificar o runner de cada operação testada. O compositor normal já usa o V2. Shell interativo, comandos slash do servidor e interrupção na rota atual usam APIs legadas. O sync combina a leitura e os eventos dos dois caminhos.
+- Preservar a origem das entradas na admissão, na promoção do inbox e na autorização de ferramentas. O Plano 15 define os recibos de agenda e vincula ocorrências a entradas de sessão. O Plano 16 controla a decisão e o orçamento do goal. O Plano 17 supervisiona o processo e registra seu resultado. O Plano 18 vincula a ocorrência de comando fixo à aprovação e ao processo. O Plano 19 mantém o vínculo entre sessões e a entrega ao pai. A TUI consulta cada fonte pela identidade emitida pelo servidor.
+- Distinguir intenção registrada, admissão ou lançamento, término da operação e entrega do resultado. Reconciliar pela identidade original após resposta perdida. A mesma identidade com payload diferente é conflito. Efeitos de resultado incerto ficam disponíveis para revisão e exigem uma base explícita para qualquer nova execução.
+- Seguir a [ADR 0001](../decisions/0001-fork-strategy.md) na incorporação por SHA. Registrar origem, ensaio isolado e adaptação. Para fontes incorporadas, regenerar e verificar o catálogo e associar a ADR da família. Preservar identidade Effect e domínio do lockfile.
+- Usar Bun 1.4.2. Rodar testes e `bun typecheck` dos packages afetados a partir dos diretórios respectivos. Rodar a verificação de arquitetura quando o delta afetar fontes incorporadas, catálogo ou fronteiras. Após mudança pública de Protocol ou Server HttpApi, executar `bun run generate` em `packages/client`. Regenerar o SDK JS pelo `./packages/sdk/js/script/build.ts` quando mudar o contrato consumido por esse SDK. A TUI também usa `api.request` para o grupo Positronic, com adaptadores que precisam acompanhar o contrato entregue.
+- Usar fixtures isoladas e efeitos observáveis inofensivos para testar falhas, retries e concorrência. Registrar o que foi comprovado no checkout, em fixture e, quando a instalação estiver no escopo, na release nativa identificada. Aplicar o procedimento do AGENTS.md para substituir uma release e reabrir a TUI nos fluxos afetados.
+- Nos planos, os estados e nomes de interfaces ainda em desenho descrevem comportamento esperado. Fechar seus schemas e ADRs no plano que possui o contrato, mantendo compatibilidade com dados existentes.
+
+## Encerramentos e limites
+
+- Os candidatos a [instruções persistentes](deprecated/15-POSITRONIC_PLUGIN_SESSION_INSTRUCTIONS_PLAN.md), [negociação MCP](deprecated/17-POSITRONIC_MCP_PROTOCOL_NEGOTIATION_PLAN.md), [eventos MCP push](deprecated/18-POSITRONIC_MCP_PUSH_EVENTS_PLAN.md), [ações agendadas em Code Mode](deprecated/23-POSITRONIC_SCHEDULE_CODE_MODE_PLAN.md) e [compactação antecipada](deprecated/24-POSITRONIC_V2_BACKGROUND_COMPACTION_PLAN.md) foram encerrados por decisão em 2026-11-25. Os arquivos em `deprecated/` mantêm os números históricos da avaliação. Use o título e o diretório para distinguir referências antigas dos planos atuais.
+- [Plano 14 — Organização do repositório](closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md): concluído em 2026-11-25 no checkout. A triagem e o mapa de consumidores permanecem como referência; decisões de suporte, traduções, publicação e remoções adiadas estão registradas no plano. O arquivo está arquivado em closed.
+- [Plano 13 — issues 0029 e 0048](closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md#registro-de-execução): encerrado por Bill em 2026-11-25, junto com as issues. O diagnóstico e a recuperação do registry e os fluxos de colagem têm evidência no registro. A limitação de renderização de mensagens históricas sem `time.completed` foi aceita; não é declarada corrigida ou qualificada. A release nativa e os resultados da TUI são identificados nesse registro.
+- [Planos 1](closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md), [2](closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), [3](closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md), [4](closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md) e [8](closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md): encerrados administrativamente em 2026-11-24 por Bill. Preservam lacunas de estabilização, memória, qualificação nativa, distribuição e IaC; encerramento não comprova conclusão técnica. A issue 0037 e seus limites são identificados no Plano 2. A integração nativa e a continuidade da ponte, relevantes aos Planos 5 e 6, devem usar essas evidências sem presumir qualificação geral.
+- [Plano 10 — Agent Stats](closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md): encerrado administrativamente em 2026-11-24; uso prolongado e custo permanecem sem qualificação conclusiva.
+- [Plano 11 — issues 0043 e 0044](closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) e [Plano 12 — issues 0045–0047](closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md): encerrados com evidência no checkout, fixture e release nativa identificada nos registros. O Plano 12 preserva limites do compositor e do heartbeat.
+- [Plano 7 — issue 0041](closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) e [Plano 9 — issue 0042](closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md): encerrados com resultados e limites próprios registrados.
+
+## Arquivo e operação
+
+- [closed/](closed/) reúne planos concluídos ou encerrados no escopo documentado. [deprecated/](deprecated/) reúne planos substituídos ou descartados por decisão.
+- [Runbook P6](../../../docs/legacy/docker-p6-recovery.md): recuperação de instalação Docker P6 quando aplicável. Para escolher procedimentos, identifique primeiro a instalação e use o [índice de operação](../README.md#operar-e-recuperar).
+- [Planos e evidências em `docs/` da raiz](../../../docs/): registros adicionais, incluindo Stage-2 e a migração OCI de 2026-11-05.
+
+## Princípio de execução
+
+Bill é o único responsável pelas decisões. Uma instrução explícita autoriza seu escopo sem aceite adicional por etapa. Registre resultados e limitações no plano ativo, reusando evidência válida e executando checks proporcionais. Preserve dados, credenciais, ownership e recuperação; instalação, publicação e mutações operacionais exigem autorização no seu escopo.
