@@ -3468,10 +3468,111 @@ index 5e628b3c705503dfa0559422ec31e1bdec99608b..a3817f9603aa4ee5fc378922713723f0
    "overrides": {
      "drizzle-orm": "catalog:"
 diff --git c/packages/opencode/script/build.ts i/packages/opencode/script/build.ts
-index ce45f770f04e8997161e5d746374d3af2374db71..27e5ae962795453979b058fae0dc07794e06b1a9 100755
+index ce45f770f04e8997161e5d746374d3af2374db71..b241dfa74b9e0b8ed9ebe054b71b3c4e07ed431e 100755
 --- c/packages/opencode/script/build.ts
 +++ i/packages/opencode/script/build.ts
-@@ -160,7 +160,7 @@ for (const item of targets) {
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env bun
+ 
+ import { $ } from "bun"
++import { mkdir } from "node:fs/promises"
+ import path from "path"
+ import { fileURLToPath } from "url"
+ import { createSolidTransformPlugin } from "@opentui/solid/bun-plugin"
+@@ -22,6 +23,8 @@ const skipInstall = process.argv.includes("--skip-install")
+ const sourcemapsFlag = process.argv.includes("--sourcemaps")
+ const plugin = createSolidTransformPlugin()
+ const skipEmbedWebUi = process.argv.includes("--skip-embed-web-ui")
++const selectedTarget = process.argv.find((arg) => arg.startsWith("--target="))?.slice("--target=".length)
++const outputDirectory = process.argv.find((arg) => arg.startsWith("--outdir="))?.slice("--outdir=".length)
+ 
+ const createEmbeddedWebUIBundle = async () => {
+   console.log(`Building Web UI to embed in the binary`)
+@@ -113,28 +116,43 @@ const allTargets: {
+   },
+ ]
+ 
+-const targets = singleFlag
+-  ? allTargets.filter((item) => {
+-      if (item.os !== process.platform || item.arch !== process.arch) {
+-        return false
+-      }
++function targetName(item: (typeof allTargets)[number]) {
++  return [item.os === "win32" ? "windows" : item.os, item.arch, item.avx2 === false ? "baseline" : undefined, item.abi]
++    .filter(Boolean)
++    .join("-")
++}
+ 
+-      // When building for the current platform, prefer a single native binary by default.
+-      // Baseline binaries require additional Bun artifacts and can be flaky to download.
+-      if (item.avx2 === false) {
+-        return baselineFlag
+-      }
++const targets =
++  selectedTarget !== undefined
++    ? allTargets.filter((item) => targetName(item) === selectedTarget)
++    : singleFlag
++      ? allTargets.filter((item) => {
++          if (item.os !== process.platform || item.arch !== process.arch) {
++            return false
++          }
+ 
+-      // also skip abi-specific builds for the same reason
+-      if (item.abi !== undefined) {
+-        return false
+-      }
++          // When building for the current platform, prefer a single native binary by default.
++          // Baseline binaries require additional Bun artifacts and can be flaky to download.
++          if (item.avx2 === false) {
++            return baselineFlag
++          }
+ 
+-      return true
+-    })
+-  : allTargets
++          // also skip abi-specific builds for the same reason
++          if (item.abi !== undefined) {
++            return false
++          }
+ 
+-await $`rm -rf dist`
++          return true
++        })
++      : allTargets
++
++if (!targets.length) throw new Error(`Unsupported compile target: ${selectedTarget ?? process.platform}`)
++if (outputDirectory !== undefined && (!outputDirectory || Script.release)) {
++  throw new Error("An explicit build directory requires a path and cannot be used for release uploads")
++}
++const dist = outputDirectory ?? "dist"
++if (outputDirectory === undefined) await $`rm -rf dist`
++await mkdir(dist)
+ 
+ const binaries: Record<string, string> = {}
+ if (!skipInstall) {
+@@ -143,24 +161,18 @@ if (!skipInstall) {
+   await $`bun install --os="*" --cpu="*" @ff-labs/fff-bun@${pkg.dependencies["@ff-labs/fff-bun"]}`
+ }
+ for (const item of targets) {
+-  const name = [
+-    pkg.name,
+-    // changing to win32 flags npm for some reason
+-    item.os === "win32" ? "windows" : item.os,
+-    item.arch,
+-    item.avx2 === false ? "baseline" : undefined,
+-    item.abi === undefined ? undefined : item.abi,
+-  ]
+-    .filter(Boolean)
+-    .join("-")
++  const name = `${pkg.name}-${targetName(item)}`
++  const buildDirectory = path.join(dist, name)
++  const binDirectory = path.join(buildDirectory, "bin")
++  const binaryPath = path.join(binDirectory, item.os === "win32" ? "opencode.exe" : "opencode")
+   console.log(`building ${name}`)
+-  await $`mkdir -p dist/${name}/bin`
++  await mkdir(binDirectory, { recursive: true })
+ 
+   const workerPath = "./src/cli/tui/worker.ts"
    const treeSitterWorkerPath = "opentui-tree-sitter-worker.js"
    const bunfsRoot = item.os === "win32" ? "B:/~BUN/root/" : "/$bunfs/root/"
  
@@ -3480,7 +3581,7 @@ index ce45f770f04e8997161e5d746374d3af2374db71..27e5ae962795453979b058fae0dc0779
      conditions: ["bun", "node"],
      tsconfig: "./tsconfig.json",
      plugins: [plugin],
-@@ -168,7 +168,10 @@ for (const item of targets) {
+@@ -168,14 +180,17 @@ for (const item of targets) {
      format: "esm",
      minify: true,
      sourcemap: sourcemapsFlag ? "linked" : "none",
@@ -3492,16 +3593,40 @@ index ce45f770f04e8997161e5d746374d3af2374db71..27e5ae962795453979b058fae0dc0779
      compile: {
        autoloadBunfig: false,
        autoloadDotenv: false,
-@@ -200,6 +203,9 @@ for (const item of targets) {
+       autoloadTsconfig: true,
+       autoloadPackageJson: true,
+       target: name.replace(pkg.name, "bun") as any,
+-      outfile: `dist/${name}/bin/opencode`,
++      outfile: binaryPath,
+       execArgv: [`--user-agent=opencode/${Script.version}`, "--use-system-ca", "--"],
+       windows: {},
+     },
+@@ -200,10 +215,12 @@ for (const item of targets) {
        ...(item.os === "linux" ? { "process.env.OPENTUI_LIBC": JSON.stringify(item.abi ?? "glibc") } : {}),
      },
    })
 +  if (result.metafile) {
-+    await Bun.write(`dist/${name}/metafile.json`, JSON.stringify(result.metafile, null, 2))
++    await Bun.write(path.join(buildDirectory, "metafile.json"), JSON.stringify(result.metafile, null, 2))
 +  }
  
    // Smoke test: only run if binary is for current platform
-   if (item.os === process.platform && item.arch === process.arch && !item.abi) {
+-  if (item.os === process.platform && item.arch === process.arch && !item.abi) {
+-    const binaryPath = `dist/${name}/bin/opencode`
++  if (outputDirectory === undefined && item.os === process.platform && item.arch === process.arch && !item.abi) {
+     console.log(`Running smoke test: ${binaryPath} --version`)
+     try {
+       const versionOutput = await $`${binaryPath} --version`.text()
+@@ -214,8 +231,8 @@ for (const item of targets) {
+     }
+   }
+ 
+-  await $`rm -rf ./dist/${name}/bin/tui`
+-  await Bun.file(`dist/${name}/package.json`).write(
++  await $`rm -rf ${path.join(binDirectory, "tui")}`
++  await Bun.file(path.join(buildDirectory, "package.json")).write(
+     JSON.stringify(
+       {
+         name,
 diff --git c/packages/opencode/src/agent/agent.ts i/packages/opencode/src/agent/agent.ts
 index 536a642fe49fb5211e66c2e2ad689856a03254c0..47ffb5a98f889dcb59f6490b9c0ffc26cd788957 100644
 --- c/packages/opencode/src/agent/agent.ts

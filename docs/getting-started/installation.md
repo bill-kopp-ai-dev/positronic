@@ -1,6 +1,6 @@
 # Install a native release
 
-This procedure creates a **new native installation under a user account that does not already have a Positronic deployment** on a supported Linux host. The installer writes that account’s launcher and systemd unit, so choosing a new home alone does not isolate it from an existing deployment. It does not migrate an existing Positronic home or an OCI installation. See [Requirements](requirements.md) first. Native distribution and all deployment combinations are not yet generally qualified; validate the release and its recovery path in your environment.
+The source build and manual installer support Linux x86-64 with glibc and AVX2. For a clean installation, use an account without a Positronic deployment. A different state directory in the same account still shares its launcher and systemd unit. See [Requirements](requirements.md) before installing. Public package publication and the macOS and Windows installation flows are pending.
 
 ## Build a release
 
@@ -13,16 +13,47 @@ BUILD_DIR="/tmp/positronic-native-$(date -u +%Y%m%dT%H%M%SZ)"
 python3 positronic/scripts/positronic-native-build.py --bun "$BUN" --output "$BUILD_DIR"
 ```
 
-The build refuses a dirty checkout unless `--allow-dirty` is used; dirty output is a development artifact that the installer will not accept. Review `"$BUILD_DIR/release/build.json"` and `"$BUILD_DIR/build-record.json"`, including the version, commit, platform and requirements. Keep the release and build record together.
+The build requires a clean checkout for a candidate. `--allow-dirty` produces development output that the installer and packager reject. With `--version 0.1.1`, a clean build reports that version through the executable and in `build.json`. Without `--version`, it reports a local version that includes the commit and source digest. Review `"$BUILD_DIR/release/build.json"` and `"$BUILD_DIR/build-record.json"` for the version, commit, platform, runtime requirements, and inventory.
+
+## Prepare a distribution candidate
+
+From the checkout, run the packager against a clean build:
+
+```sh
+python3 positronic/scripts/positronic-native-package.py pack \
+  --release "$BUILD_DIR/release" --output "$BUILD_DIR/package"
+```
+
+`package-record.json` records the SHA-256 of the archive and separately lists the hashes of the executable and the release inventory. The record identifies the package as a local candidate and lists pending installation or removal components. The future publication workflow uses `--require-complete` to require those components. The digest used for distribution must be calculated from the final archive after any signing or notarization that changes its bytes.
+
+| Target | Archive | Executable in `release/` | Bundled native libraries |
+| --- | --- | --- | --- |
+| Linux x86-64 with glibc and AVX2 | `positronic-<version>-linux-x86_64.tar.gz` | `opencode`, exposed as `positronic` by the installer | `libopentui.so`, `libfff_c.so` |
+| macOS Apple Silicon | `positronic-<version>-macos-arm64.pkg` | `positronic` | `libopentui.dylib`, `libfff_c.dylib` |
+| Windows 11 x64 | `positronic-<version>-windows-x64.zip` | `positronic.exe` | `opentui.dll`, `fff_c.dll` |
+
+The executables embed the terminal and file-search libraries. All payloads include the example configuration, templates, license, and `build.json`. The Linux payload includes the Python installer and its modules, the server wrapper, systemd unit, seed helper, and MCP reconciler. Linux requires the host tools and OpenSSL listed in [Requirements](requirements.md). The macOS payload is packaged with `pkgbuild` on macOS, and uses `pkgutil` for extraction and `launchctl` for optional login start. The Windows payload uses PowerShell and the Task Scheduler for its planned logon option. Git and ripgrep remain host tools. Native macOS and Windows runtime checks are pending.
+
+## Verify and extract an archive
+
+1. Select the explicit release version, commit, target, and archive SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. Public release verification will also check the provenance of the release record.
+2. Compare the archive SHA-256 before extracting. Use `sha256sum "$ARCHIVE"` on Linux, `shasum -a 256 "$ARCHIVE"` on macOS, or `Get-FileHash -Algorithm SHA256 -LiteralPath $Archive` in PowerShell. Stop on a mismatch.
+3. Extract into a fresh private directory. Use `tar -xzf "$ARCHIVE" -C "$EXTRACT"` on Linux. On macOS, after verifying the expected installer signature and notarization, use `pkgutil --expand-full "$ARCHIVE" "$EXTRACT"` with a destination that does not exist yet. The payload is in `"$EXTRACT/Payload/release"`. On Windows, use `Expand-Archive -LiteralPath $Archive -DestinationPath $Extract`, then check `Get-AuthenticodeSignature -LiteralPath (Join-Path $Extract 'release\positronic.exe')` against the expected publisher before running the binary. Platform signatures apply to published releases.
+4. Check the extracted inventory and compare the platform, version, and commit with the verified record. With Python 3.11 or newer and the packager from the checkout, run the command below with the extracted `release/` path and values from step 1. After verification, compare the executable's `--version` output to the same record.
+
+```sh
+python3 positronic/scripts/positronic-native-package.py verify \
+  --release "$RELEASE" --target "$TARGET" --version "$VERSION" --commit "$COMMIT"
+```
 
 ## Install and start
 
-Use a dedicated, empty directory for a new Positronic home. The example uses the standalone profile and the account's home as the parent of `Projects/`:
+On Linux, set `RELEASE` to the verified `release/` directory from the archive or the source build. Use an empty private state directory. This example uses the standalone profile and the account's home as the parent of `Projects/`.
 
 ```sh
-install -d -m 700 "$HOME/.positronic-new"
-python3 positronic/scripts/positronic-native-install.py \
-  --release "$BUILD_DIR/release" \
+mkdir -m 700 "$HOME/.positronic-new"
+python3 "$RELEASE/positronic-native-install.py" \
+  --release "$RELEASE" \
   --home "$HOME/.positronic-new" \
   --projects "$HOME" \
   --profile standalone \
@@ -33,7 +64,9 @@ The installer writes the user launcher, configuration and systemd unit and check
 
 For Docker MCPs, use the `docker` profile and select the intended Engine using the installer's `--docker-context` or `--docker-host` and, where appropriate, `--docker-engine`. Confirm the Engine and account permissions first. Do not run another authority against the same home.
 
-## Verify
+For an older build directory that predates the packaged installer, use `positronic/scripts/positronic-native-install.py` from its matching checkout. The macOS and Windows payloads are available for artifact inspection as builds become available. Their account installers and supervisors need qualification before the manual installation commands can be used.
+
+### Verify the installed release
 
 ```sh
 positronic --version
@@ -41,4 +74,20 @@ systemctl --user status positronic-broker-native.service
 positronic
 ```
 
-Check that the version matches the build record and that the TUI connects. See [First session](first-session.md) to configure a provider. A running systemd unit alone does not prove that all MCPs or user flows are healthy. For an existing installation, preserve its configuration, database, credentials and a consistent backup, and use a procedure qualified for that deployment before upgrading or migrating it.
+Check that the version matches the build record and that the TUI connects. See [First session](first-session.md) to configure a provider. If Docker MCPs are configured, check their readiness separately.
+
+## Upgrade an existing Linux installation
+
+1. Verify the new release and record the currently installed version, its verified release directory, and the existing deployment settings from `~/.config/positronic/native.json`. Identify the state home, projects directory, OpenCode configuration, port, startup policy, and any explicitly enabled Journal support.
+2. Reconcile active sessions, pending inputs and jobs, then stop the authority with `systemctl --user stop positronic-broker-native.service`. Confirm that the service has stopped and the account has a consistent backup and its previous release available for recovery. For Docker installations, reconcile the Engine and managed MCP resources through the supported interfaces before switching releases.
+3. Run the installer from the new verified `release/` with `--upgrade`, `--release`, `--home` set to the registered state directory, and `--start`. Preserve any explicit options from the existing deployment. This path requires the existing database and does not adopt a different state directory. Record the backup path the installer reports.
+4. Check the version and service, and reopen the TUI to verify the existing data. If activation fails, check the installer's rollback result before retrying. Use the previous release and a compatible backup for recovery if the upgrade modified the database.
+
+## Remove an existing installation
+
+The versioned uninstall commands and their ownership inventory are pending. Until they are available, an operator can reconcile and remove a legacy Linux deployment manually using its deployment record.
+
+1. Identify the unit and its overrides, the two account launchers, the registered release directory, and the Positronic state and backup paths. Confirm that each belongs to this installation. Keep a private record of the state and configuration paths for reinstatement.
+2. Reconcile sessions, pending inputs and jobs. Stop the Positronic user service, disable it if enabled, and confirm that the authority released its state directory. Keep the account's `linger` setting.
+3. Remove the confirmed installation's `~/.config/systemd/user/positronic-broker-native.service`, `~/.local/bin/positronic`, `~/.local/bin/positronic-server-cli`, and its verified release directory. Reload the user manager with `systemctl --user daemon-reload`. Confirm that the managed unit and launchers are gone. Keep the state directory, project files, backups, and deployment details for future recovery. Keep any component whose ownership is uncertain.
+4. To also delete Positronic data manually, first review the exact registered state and backup paths, verify ownership, and check them for links, mount points, projects, externally managed configuration, and credential files. Reconcile managed MCPs that rely on this state. After explicitly choosing permanent removal, delete only the confirmed Positronic-managed data paths. Keep protected or ambiguous paths, including projects, external credentials, and shared Docker or Percival resources.

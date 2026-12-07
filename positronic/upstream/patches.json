@@ -14289,7 +14289,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "upstream",
       "path": "patches/0044-build-support-upstream.patch",
-      "sha256": "19010e2e49357eae476720b8100b15aa782e3b017e5a1e30745e4c3b3f44eed3",
+      "sha256": "d406c22642c84963903da95b552ef45a4472e0ab4ba34157d2216069acd116a6",
       "files": [
         {
           "path": ".gitignore",
@@ -14384,7 +14384,7 @@
         {
           "path": "packages/opencode/script/build.ts",
           "status": "M",
-          "sha256": "1ebc99cdd28caba8c9ef2e0ec8e9342cb2d6d032fad306c2a41ca4f32691189e",
+          "sha256": "342e91910ddd90bfa7d3b547fe1c389d662b722e87bc8acd5051e295e0d4c837",
           "mode": "100755"
         },
         {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { $ } from "bun"
+import { mkdir } from "node:fs/promises"
 import path from "path"
 import { fileURLToPath } from "url"
 import { createSolidTransformPlugin } from "@opentui/solid/bun-plugin"
@@ -22,6 +23,8 @@ const skipInstall = process.argv.includes("--skip-install")
 const sourcemapsFlag = process.argv.includes("--sourcemaps")
 const plugin = createSolidTransformPlugin()
 const skipEmbedWebUi = process.argv.includes("--skip-embed-web-ui")
+const selectedTarget = process.argv.find((arg) => arg.startsWith("--target="))?.slice("--target=".length)
+const outputDirectory = process.argv.find((arg) => arg.startsWith("--outdir="))?.slice("--outdir=".length)
 
 const createEmbeddedWebUIBundle = async () => {
   console.log(`Building Web UI to embed in the binary`)
@@ -113,28 +116,43 @@ const allTargets: {
   },
 ]
 
-const targets = singleFlag
-  ? allTargets.filter((item) => {
-      if (item.os !== process.platform || item.arch !== process.arch) {
-        return false
-      }
+function targetName(item: (typeof allTargets)[number]) {
+  return [item.os === "win32" ? "windows" : item.os, item.arch, item.avx2 === false ? "baseline" : undefined, item.abi]
+    .filter(Boolean)
+    .join("-")
+}
 
-      // When building for the current platform, prefer a single native binary by default.
-      // Baseline binaries require additional Bun artifacts and can be flaky to download.
-      if (item.avx2 === false) {
-        return baselineFlag
-      }
+const targets =
+  selectedTarget !== undefined
+    ? allTargets.filter((item) => targetName(item) === selectedTarget)
+    : singleFlag
+      ? allTargets.filter((item) => {
+          if (item.os !== process.platform || item.arch !== process.arch) {
+            return false
+          }
 
-      // also skip abi-specific builds for the same reason
-      if (item.abi !== undefined) {
-        return false
-      }
+          // When building for the current platform, prefer a single native binary by default.
+          // Baseline binaries require additional Bun artifacts and can be flaky to download.
+          if (item.avx2 === false) {
+            return baselineFlag
+          }
 
-      return true
-    })
-  : allTargets
+          // also skip abi-specific builds for the same reason
+          if (item.abi !== undefined) {
+            return false
+          }
 
-await $`rm -rf dist`
+          return true
+        })
+      : allTargets
+
+if (!targets.length) throw new Error(`Unsupported compile target: ${selectedTarget ?? process.platform}`)
+if (outputDirectory !== undefined && (!outputDirectory || Script.release)) {
+  throw new Error("An explicit build directory requires a path and cannot be used for release uploads")
+}
+const dist = outputDirectory ?? "dist"
+if (outputDirectory === undefined) await $`rm -rf dist`
+await mkdir(dist)
 
 const binaries: Record<string, string> = {}
 if (!skipInstall) {
@@ -143,18 +161,12 @@ if (!skipInstall) {
   await $`bun install --os="*" --cpu="*" @ff-labs/fff-bun@${pkg.dependencies["@ff-labs/fff-bun"]}`
 }
 for (const item of targets) {
-  const name = [
-    pkg.name,
-    // changing to win32 flags npm for some reason
-    item.os === "win32" ? "windows" : item.os,
-    item.arch,
-    item.avx2 === false ? "baseline" : undefined,
-    item.abi === undefined ? undefined : item.abi,
-  ]
-    .filter(Boolean)
-    .join("-")
+  const name = `${pkg.name}-${targetName(item)}`
+  const buildDirectory = path.join(dist, name)
+  const binDirectory = path.join(buildDirectory, "bin")
+  const binaryPath = path.join(binDirectory, item.os === "win32" ? "opencode.exe" : "opencode")
   console.log(`building ${name}`)
-  await $`mkdir -p dist/${name}/bin`
+  await mkdir(binDirectory, { recursive: true })
 
   const workerPath = "./src/cli/tui/worker.ts"
   const treeSitterWorkerPath = "opentui-tree-sitter-worker.js"
@@ -178,7 +190,7 @@ for (const item of targets) {
       autoloadTsconfig: true,
       autoloadPackageJson: true,
       target: name.replace(pkg.name, "bun") as any,
-      outfile: `dist/${name}/bin/opencode`,
+      outfile: binaryPath,
       execArgv: [`--user-agent=opencode/${Script.version}`, "--use-system-ca", "--"],
       windows: {},
     },
@@ -204,12 +216,11 @@ for (const item of targets) {
     },
   })
   if (result.metafile) {
-    await Bun.write(`dist/${name}/metafile.json`, JSON.stringify(result.metafile, null, 2))
+    await Bun.write(path.join(buildDirectory, "metafile.json"), JSON.stringify(result.metafile, null, 2))
   }
 
   // Smoke test: only run if binary is for current platform
-  if (item.os === process.platform && item.arch === process.arch && !item.abi) {
-    const binaryPath = `dist/${name}/bin/opencode`
+  if (outputDirectory === undefined && item.os === process.platform && item.arch === process.arch && !item.abi) {
     console.log(`Running smoke test: ${binaryPath} --version`)
     try {
       const versionOutput = await $`${binaryPath} --version`.text()
@@ -220,8 +231,8 @@ for (const item of targets) {
     }
   }
 
-  await $`rm -rf ./dist/${name}/bin/tui`
-  await Bun.file(`dist/${name}/package.json`).write(
+  await $`rm -rf ${path.join(binDirectory, "tui")}`
+  await Bun.file(path.join(buildDirectory, "package.json")).write(
     JSON.stringify(
       {
         name,

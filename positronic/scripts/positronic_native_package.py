@@ -4,12 +4,18 @@ import json
 import stat
 
 
+BINARIES = {"linux-x86_64": "opencode", "macos-arm64": "positronic", "windows-x64": "positronic.exe"}
+INSTALLERS = {"linux-x86_64": "positronic-native-install.py", "macos-arm64": "positronic-native-install",
+              "windows-x64": "positronic-native-install.ps1"}
+UNINSTALLERS = {"linux-x86_64": "uninstall", "macos-arm64": "uninstall", "windows-x64": "uninstall.ps1"}
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def inventory(root):
+def inventory(root, architecture="linux-x86_64"):
     result = {}
     if not stat.S_ISDIR(root.lstat().st_mode):
         raise ValueError("release must be a directory")
@@ -21,20 +27,27 @@ def inventory(root):
             raise ValueError("release contains a symlink or special file")
         name = path.relative_to(root).as_posix()
         if name != "build.json":
-            result[name] = {"sha256": digest(path), "executable": bool(mode & 0o111)}
+            # ZIP extraction on Windows has no POSIX execute bits.
+            executable = path.suffix.lower() == ".exe" if architecture == "windows-x64" else bool(mode & 0o111)
+            result[name] = {"sha256": digest(path), "executable": executable}
     return result
 
 
-def verify(root):
+def verify(root, *, architecture=None):
     if not stat.S_ISREG((root / "build.json").lstat().st_mode):
         raise ValueError("release record must be a regular file")
     record = json.loads((root / "build.json").read_text())
-    files = inventory(root)
-    required = {"opencode", "opencode.jsonc", "positronic-seed", "positronic-serve-native.py",
-                "positronic-broker-native.service"}
+    target = record.get("architecture", "linux-x86_64")
+    if not isinstance(target, str) or target not in BINARIES or (architecture is not None and target != architecture):
+        raise ValueError("Unexpected native release architecture")
+    binary = BINARIES[target]
+    files = inventory(root, target)
+    required = {binary, "opencode.jsonc"}
+    if target == "linux-x86_64":
+        required.update({"positronic-seed", "positronic-serve-native.py", "positronic-broker-native.service"})
     if (record["schema"] != 1 or record["dirty"] is not False or
             not required <= files.keys() or record["files"] != files or
-            record["sha256"] != files["opencode"]["sha256"]):
+            not files[binary]["executable"] or record["sha256"] != files[binary]["sha256"]):
         raise ValueError("release inventory or build record differs")
     package = hashlib.sha256(json.dumps(record, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return record, package

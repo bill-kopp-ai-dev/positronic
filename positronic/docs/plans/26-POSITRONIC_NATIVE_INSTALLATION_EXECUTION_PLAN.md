@@ -178,11 +178,11 @@ está em [`check.yml`](../../../.github/workflows/check.yml).
 
 #### Ambientes de ensaio selecionados
 
-| Alvo | Runner de pacote e smoke previsto para a fase 2 | Ambiente para prova instalada nas fases 3 a 5 |
-| --- | --- | --- |
-| Linux x86-64, glibc e AVX2 | GitHub Actions `ubuntu-24.04` (x64), com preflight de AVX2. | VM local Ubuntu 24.04 x86-64 em QEMU, com AVX2 exposto, conta descartável e `systemd --user` real. QEMU disponível no runner local. Preparar a VM antes da instalação isolada. |
-| macOS Apple Silicon | GitHub Actions `macos-15` (arm64). | Mac Apple Silicon com macOS 15 e conta descartável em sessão de usuário. Exercitar o servidor sob demanda e o LaunchAgent opcional no `launchd` real. Acesso ao ambiente pendente. |
-| Windows 11 x64 | GitHub Actions `windows-2025` (x64). | VM Windows 11 x64 com conta local descartável, sessão interativa e Task Scheduler real. Exercitar o servidor sob demanda e a tarefa opcional no logon. Acesso ao ambiente pendente. |
+| Alvo                       | Runner de pacote e smoke previsto para a fase 2             | Ambiente para prova instalada nas fases 3 a 5                                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux x86-64, glibc e AVX2 | GitHub Actions `ubuntu-24.04` (x64), com preflight de AVX2. | VM local Ubuntu 24.04 x86-64 em QEMU, com AVX2 exposto, conta descartável e `systemd --user` real. QEMU disponível no runner local. Preparar a VM antes da instalação isolada.      |
+| macOS Apple Silicon        | GitHub Actions `macos-15` (arm64).                          | Mac Apple Silicon com macOS 15 e conta descartável em sessão de usuário. Exercitar o servidor sob demanda e o LaunchAgent opcional no `launchd` real. Acesso ao ambiente pendente.  |
+| Windows 11 x64             | GitHub Actions `windows-2025` (x64).                        | VM Windows 11 x64 com conta local descartável, sessão interativa e Task Scheduler real. Exercitar o servidor sob demanda e a tarefa opcional no logon. Acesso ao ambiente pendente. |
 
 As contas de ensaio usam HOME, projetos e arquivos de configuração próprios.
 A VM Linux será usada primeiro em `standalone`. Um novo `--home` na conta
@@ -202,7 +202,7 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
   mesmo commit. Registrar por alvo o nome do arquivo, conteúdo e modo de
   verificação. Manter em `build.json` a versão, o commit, a plataforma e os
   requisitos de runtime.
-- [ ] Distinguir o inventário interno da release e o SHA-256 do arquivo
+- [x] Distinguir o inventário interno da release e o SHA-256 do arquivo
   final publicado. Calcular o hash do arquivo após a assinatura ou
   notarização que altere os bytes. Recusar checkout sujo para produção
   e marcar como candidata local o pacote limpo usado em ensaio sem
@@ -215,6 +215,73 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
 **Critério de conclusão.** Cada alvo tem arquivo identificável, inventário,
 SHA-256 externo, comando de verificação e instruções de instalação manual.
 O arquivo de produção é rastreável ao mesmo commit da matriz.
+
+#### Contrato implementado
+
+| Alvo | Arquivo | Conteúdo e ferramentas do host |
+| --- | --- | --- |
+| `linux-x86_64` | `positronic-<versão>-linux-x86_64.tar.gz` | `opencode`, instalador Python e imports, wrapper, unit de usuário, helper de seed e reconciliador. Exige glibc, AVX2, `libcrypto.so.3`, Python 3.11+, systemd de usuário, Git, ripgrep e OpenSSL no host. |
+| `macos-arm64` | `positronic-<versão>-macos-arm64.pkg` | `positronic` arm64. `pkgbuild` monta o pacote no macOS e `pkgutil --expand-full` extrai o payload. O fluxo instalado prevê macOS 15, Git, ripgrep e `launchctl` para início opcional no login. |
+| `windows-x64` | `positronic-<versão>-windows-x64.zip` | `positronic.exe` x64 com o alvo Bun `baseline`. O fluxo instalado prevê Windows 11, PowerShell, Git, ripgrep e Task Scheduler para o logon opcional. |
+
+Os três payloads usam `release/` como raiz do conteúdo e incluem as
+bibliotecas de terminal OpenTUI e busca FFF embutidas, templates, licenças,
+configuração de exemplo e `build.json`. O macOS extrai `Payload/release/`.
+O build registra SHA completo, versão, alvo, Bun, lockfile, requisitos e
+inventário. `--version` define a versão reportada de um checkout limpo.
+Estados e credenciais são criados pelo fluxo de instalação e ficam fora
+do pacote. [ADR de build por alvo](../decisions/0044-native-archive-targets.md)
+
+O [empacotador](../../scripts/positronic-native-package.py) usa o mesmo
+verificador de inventário do instalador e confere novamente a cópia antes
+de montar o arquivo. `package-record.json` marca a candidata, informa
+quais entradas do ciclo de instalação faltam e registra separadamente
+os hashes do executável, inventário e arquivo externo. `pack --require-complete`
+recusa payload sem instalador ou desinstalador. As fases 3 e 5 fornecem
+essas entradas e a fase 2 calcula `sha256` do arquivo após as operações de
+assinatura e notarização. O guia público registra a verificação e extração
+por alvo e a operação manual disponível no Linux. [Guia de instalação](../../../docs/getting-started/installation.md)
+
+#### Ensaios de arquivo em 2026-12-07
+
+As três candidatas `0.1.1` foram compiladas no runner Linux da Fase 0,
+com Bun 1.4.2, do mesmo checkout limpo
+`171ac772350a742b15c00dfa52a84c28c00e9e54` em `.worktrees/plan26-archive`.
+O build usou `--version 0.1.1` e selecionou OpenSSL 3 via
+`PKG_CONFIG_PATH=/usr/lib/openssl-3/pkgconfig` no Linux. A instalação de
+dependências usa o lockfile congelado e `--ignore-scripts`, como na CI.
+A primeira tentativa em checkout novo chamou `node-gyp` no script de
+`tree-sitter-powershell`. O build seguinte empacotou o WASM usado pelo
+produto a partir do pacote pinado.
+
+| Alvo | Resultado | SHA-256 externo |
+| --- | --- | --- |
+| Linux | O `.tar.gz` em `/tmp/positronic-plan26-linux-171ac772350a-20261207/package/` foi extraído e o verificador conferiu o inventário de 32 arquivos, versão e commit. `opencode --version` retornou `0.1.1` e o instalador extraído aceitou `--help`. Os três executáveis são ELF x86-64. `readelf` confirmou `libcrypto.so.3` e símbolos glibc até 2.34 no helper de seed. | `7b61b35f2e168ad99dad8866910d7d48fb6a7df9716d4054d3f83d1097f237ba` |
+| Windows | O `.zip` em `/tmp/positronic-plan26-windows-x64-171ac772350a-20261207/package/` foi extraído no Linux. O verificador conferiu o inventário de 23 arquivos, versão e commit. O executável é PE32+ x86-64 e as importações diretas são DLLs do Windows. A execução e Authenticode dependem do runner Windows. | `5c21da7001e9235a922eaa48f908c928ce168d3192897726daf28fd6b623963b` |
+| macOS | O payload em `/tmp/positronic-plan26-macos-arm64-171ac772350a-20261207/release/` passou na verificação de inventário de 23 arquivos, versão e commit. O executável é Mach-O arm64 e as dependências diretas são bibliotecas de sistema. O SHA-256 do executável é `60b689527ecf54c1a130b5a6cdf31723b7587350c6872d36e9ef07ba51ce1644`. | O `.pkg`, sua extração e a execução aguardam o runner macOS. |
+
+Os metafiles do Bun confirmam a inclusão das bibliotecas OpenTUI e FFF
+do alvo nos três executáveis. No Linux, os imports vieram do arquivo
+extraído e as ferramentas do host estavam disponíveis. O teste
+`native-install-test.py --release <release-extraída> --without-docker`
+passou com seed, TUI e busca nativa, upgrade, reexecução, restauração
+após falhas de reload/start e recusa de banco ausente, sob o supervisor
+descartável da fixture. O instalador e os módulos do pacote são byte a
+byte iguais às fontes usadas nesse teste.
+
+Os ensaios recusaram versão pública de
+checkout sujo, empacotamento de build sujo, hash incorreto, alvo incorreto
+e pacote Linux incompleto com `--require-complete`. O inventário da
+release antiga escolhida na Fase 0 continua aceito. `bun typecheck` passou
+em `packages/opencode`, e o patch de build e seus hashes foram conferidos.
+`check:arch` encontrou a divergência preexistente de `.gitignore` com o
+catálogo em `51247186d4`.
+
+Para fechar o critério da fase, faltam montar e extrair o `.pkg` com
+`pkgbuild` e `pkgutil`, executar `--version` nos runners macOS e Windows e
+incorporar as entradas de instalação e desinstalação das fases 3 e 5 aos
+arquivos completos. A publicação usará nova execução com a origem da
+release escolhida e os hashes calculados após a assinatura aplicável.
 
 ### Fase 2 — Montar o workflow e verificar a release
 
@@ -550,6 +617,11 @@ desinstalação. A implementação e a qualificação seguem pendentes por alvo.
 canal de release e ambientes identificados. A candidata Linux, o workflow,
 a publicação e os ensaios instalados seguem nas fases correspondentes.
 [Evidências da Fase 0](#fase-0--fixar-a-baseline-e-a-fonte-de-distribuição)
+
+**Fase 1 em execução em 2026-12-07.** Contrato implementado e candidatas
+Linux e Windows verificadas em arquivo. Payload macOS verificado em build
+cruzado. A montagem e a execução nos ambientes indicados continuam abertas.
+[Evidências da Fase 1](#ensaios-de-arquivo-em-2026-12-07)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,

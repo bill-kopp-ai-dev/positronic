@@ -265,7 +265,7 @@ def install(args, account, root):
         probe.bind(("127.0.0.1", port))
 
     source = args.release.absolute()
-    record, package = verify(source)
+    record, package = verify(source, architecture="linux-x86_64")
     if record["architecture"] != "linux-x86_64" or os.uname().machine != "x86_64":
         raise ValueError("Release requires Linux x86_64")
     if "avx2" not in Path("/proc/cpuinfo").read_text().split():
@@ -339,7 +339,7 @@ def install(args, account, root):
         stage = Path(temp)
         staged_release = stage / "release"
         shutil.copytree(source, staged_release, symlinks=True)
-        if verify(staged_release)[1] != package:
+        if verify(staged_release, architecture="linux-x86_64")[1] != package:
             raise ValueError("Release changed while being copied")
         assets = staged_release / "share/templates/global-skills"
         if run(staged_release / "opencode", "--version", cwd=stage,
