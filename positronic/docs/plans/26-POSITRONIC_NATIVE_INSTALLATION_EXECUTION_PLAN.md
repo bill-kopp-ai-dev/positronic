@@ -1,23 +1,30 @@
-# Plano 26 — Instalação guiada do Positronic na máquina do usuário
+# Plano 26 — Instalação, upgrade e desinstalação do Positronic na máquina do usuário
 
 **Aberto.** Preparar e qualificar a distribuição pública da CLI e da TUI
-nativas para Linux x86-64, macOS Apple Silicon e Windows x64. A pessoa chega
-pelo botão Download da página do produto, copia o comando da sua plataforma
-e instala uma versão explícita pelo terminal. O pacote e o script guiado
-são assets da mesma release no GitHub Releases.
+nativas para Linux x86-64 com glibc e AVX2, macOS Apple Silicon e Windows 11
+x64. A pessoa chega pelo botão Download da página do produto, copia o comando
+da sua plataforma
+e instala ou atualiza para uma versão explícita pelo terminal. O pacote e
+os scripts de instalação e desinstalação são assets da mesma release no
+GitHub Releases.
 [Plano 01 da IaC](../../../../positronic-bean-IaC/docs/plans/01-positronic-instalacao-maquina-usuario.md) ·
 [Decisão de distribuição nativa](../../../../positronic-bean-IaC/docs/decisions/2026-11-24-positronic-native-distribution.md) ·
+[Decisão de 06/12/2026](../../../../positronic-bean-IaC/docs/decisions/2026-12-06-user-machine-install-and-percival-docker-installer.md) ·
 [ADR 0057](../decisions/0057-native-agent-runtime.md)
 
 ## Objetivo e escopo
 
 Entregar um artefato verificável por sistema e arquitetura, um instalador
-guiado e o procedimento manual equivalente. Manter uma autoridade
+guiado, um desinstalador e os procedimentos manuais equivalentes. O upgrade
+reutiliza os dados e as escolhas da instalação existente. A desinstalação
+preserva os dados por padrão e oferece exclusão explícita dos dados
+gerenciados pelo Positronic. Manter uma autoridade
 `opencode serve` por HOME, com a TUI conectada ao servidor da instalação.
 Estado, banco, configuração, projetos e credenciais ficam fora do arquivo
 de distribuição. O perfil `standalone` é o padrão para instalação nova e
-funciona sem Docker. O perfil `docker` só é oferecido no alvo em que o
-Engine de containers Linux estiver qualificado.
+funciona sem Docker. A oferta pública do perfil `docker` depende da
+qualificação do Engine e da integração MCP por alvo, sob a fronteira de
+autorização da IaC. O perfil `standalone` pode ser entregue independentemente.
 [ADR 0057](../decisions/0057-native-agent-runtime.md) ·
 [Primeira sessão](../../../docs/getting-started/first-session.md)
 
@@ -32,7 +39,8 @@ as evidências de qualificação do produto.
 | --- | --- | --- |
 | Build Linux | O build exige Linux x86-64 com AVX2 e Bun 1.4.2. Produz `release/build.json` e `build-record.json` a partir do checkout e do lockfile. O instalador recusa artefatos com `dirty`. [Build nativo](../../scripts/positronic-native-build.py) | Empacotar o arquivo final instalável e verificar sua identidade, incluindo a distinção entre o hash do executável e o do arquivo distribuído. |
 | Instalação Linux | O procedimento local exige glibc, Python 3.11+, OpenSSL 3, Git, ripgrep e `systemd` de usuário. O instalador grava a configuração da conta, launcher e unit. `--start` verifica a saúde da autoridade. [Requisitos](../../../docs/getting-started/requirements.md) · [Instalador](../../scripts/positronic-native-install.py) | Reusar o instalador no percurso guiado e no manual, com preflight e instruções para requisitos ausentes. |
-| Upgrade e recuperação | O instalador Linux já usa lock por conta, backup, marcador de instalação pendente e recuperação em caso de falha. [Instalador](../../scripts/positronic-native-install.py) · [Plano 3](closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | Qualificar o upgrade do pacote distribuído, registrar `deployment.lock` depois da ativação e cobrir falhas de retomada. |
+| Upgrade e recuperação | O instalador Linux já usa lock por conta, backup, marcador de instalação pendente e rollback para falhas tratadas. Se encontrar `.install-pending` na reexecução, recusa a instalação e aponta o backup a reconciliar. [Instalador](../../scripts/positronic-native-install.py) · [Plano 3](closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | Qualificar o upgrade do pacote distribuído, registrar `deployment.lock` depois da ativação e cobrir falhas de retomada. |
+| Desinstalação | O instalador Linux registra a configuração da conta e os destinos dos artefatos instalados no backup. [Instalador](../../scripts/positronic-native-install.py) | Criar um registro de propriedade por conta para remover com segurança os componentes da instalação e oferecer exclusão explícita dos dados gerenciados. |
 | CI e publicação | `check.yml` executa verificações do fork em Ubuntu. O `install` da raiz atende ao OpenCode upstream. [CI atual](../../../.github/workflows/check.yml) · [Instalador upstream](../../../install) | Criar a matriz de release do Positronic e os assets guiados em `positronic/scripts/`. Confirmar repositório, workflow e tag de confiança antes da publicação. |
 | macOS e Windows | O build e a supervisão de referência acima são Linux. O Plano 4 registra a distribuição geral como pendente. [Plano 4](closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Implementar e verificar pacote, instalação, supervisão, primeiro turno e recuperação nos sistemas anunciados. |
 
@@ -46,7 +54,9 @@ da release instalada são registradas com o respectivo ambiente.
 - O ciclo de instalação, configuração e supervisão de MCPs pertence ao
   [Plano 5 do produto](05-POSITRONIC_F6_0_EXECUTION_PLAN.md) e ao Plano 05
   da IaC. Aqui o perfil `docker` cobre a seleção e o preflight do Engine
-  no alvo suportado. A instalação do daemon fica com o operador.
+  no alvo suportado. Usar a evidência do Plano 5 para transporte, permissões,
+  mounts, prontidão e recuperação antes de anunciar o perfil. A instalação
+  do daemon fica com o operador.
 - O [Plano 07 da IaC](../../../../positronic-bean-IaC/docs/plans/07-positronic-vps.md)
   pode consumir o modo Linux com flags após sua qualificação. A VPS, a
   migração de instalação OCI e a mudança de HOME de um deployment existente
@@ -59,11 +69,15 @@ da release instalada são registradas com o respectivo ambiente.
 ## Implementação por fases
 
 Começar com uma candidata Linux em conta de ensaio. Preparar o pacote e
-o workflow nas fases 1 e 2. Exercitar o instalador, a supervisão e a
-recuperação nas fases 3 a 5 antes de promover a candidata. Completar a
-verificação da fase 2 com o download público do arquivo homologado. Linux
-pode chegar à página primeiro. O fechamento abrange os três alvos e o
-diálogo correspondente.
+o workflow nas fases 1 e 2. Gerar os scripts versionados após implementar
+as entradas de instalação e desinstalação nas fases 3 e 5. Usar os assets
+finais da candidata nos ensaios das fases 3 a 5. Após a homologação por
+alvo e a seleção de Bill, publicar esses mesmos bytes e concluir a
+fase 2 com o download público. Linux pode
+chegar à página primeiro. Cada release reúne os alvos publicados a partir
+do mesmo commit. Uma ampliação da matriz publicada usa uma nova versão e
+preserva os assets das versões anteriores. O fechamento abrange os três
+alvos e o diálogo correspondente.
 
 ### Fase 0 — Fixar a baseline e a fonte de distribuição
 
@@ -71,8 +85,9 @@ diálogo correspondente.
   runner e os resultados do Plano 3 reutilizáveis. Distinguir o artefato
   anterior que será usado no ensaio de upgrade da candidata que será
   construída.
-- [ ] Registrar o repositório público, o workflow e a tag de confiança
-  selecionados para GitHub Releases. Definir como a identidade da release
+- [ ] Confirmar se o repositório canônico `p-bean-labs/positronic` será a fonte
+  pública. Registrar a fonte selecionada, o workflow e a tag de confiança
+  para GitHub Releases. Definir como a identidade da release
   vincula a tag, o commit do código, a versão reportada pelo executável
   e os hashes dos assets. Ensaios locais seguem usando um diretório de
   candidata explicitamente identificado enquanto essa fonte está pendente.
@@ -89,7 +104,7 @@ os ensaios locais que podem avançar.
 
 - [ ] Reusar o [build Linux](../../scripts/positronic-native-build.py) e o
   [verificador de inventário](../../scripts/positronic_native_package.py).
-  Empacotar executável, assets, instalador e componentes de execução
+  Empacotar executável, assets, instalador, desinstalador e componentes de execução
   necessários. Conferir no pacote extraído os imports do instalador e as
   ferramentas exigidas na máquina do usuário. Registrar se cada dependência
   vem no pacote ou é pré-requisito do host.
@@ -104,8 +119,8 @@ os ensaios locais que podem avançar.
   publicação.
 - [ ] Conferir `positronic --version`, arquitetura e bibliotecas no
   artefato extraído em cada alvo, com as dependências anunciadas.
-  Documentar o procedimento manual passo a passo no
-  [guia de instalação](../../../docs/getting-started/installation.md).
+  Documentar instalação, upgrade, desinstalação e exclusão de dados
+  passo a passo no [guia de instalação](../../../docs/getting-started/installation.md).
 
 **Critério de conclusão.** Cada alvo tem arquivo identificável, inventário,
 SHA-256 externo, comando de verificação e instruções de instalação manual.
@@ -118,22 +133,80 @@ O arquivo de produção é rastreável ao mesmo commit da matriz.
   e Windows. Manter as permissões de publicação no job autorizado e as
   credenciais de assinatura fora de execuções de PR.
 - [ ] Assinar e notarizar o pacote macOS e aplicar Authenticode ao executável
-  Windows. Verificar as assinaturas nos alvos. O download de produção exige
-  a procedência da release e o hash do arquivo final antes da extração.
+  Windows antes de montar seu arquivo final. Verificar procedência e
+  SHA-256 do arquivo final antes da extração. Validar a assinatura do
+  pacote macOS antes de abri-lo e a do executável Windows após a extração
+  temporária, antes de executar ou aplicar mudanças à conta.
 - [ ] Publicar `install` e `install.ps1` como assets da release
   versionada, cada um com seu SHA-256. Fixar no bootstrap o vínculo com a
   versão, o commit e a identidade dos pacotes que ele pode instalar, a
-  partir do registro de release verificado. O script deve apresentar esses
-  dados antes de baixar o arquivo do agente.
-- [ ] Publicar a versão selecionada por Bill no repositório confirmado.
+  partir do registro de release verificado. Definir a evidência que vincula
+  o registro ao repositório, workflow, tag e commit esperados e como os
+  fluxos guiado e manual a verificam. Gerar os scripts com os hashes finais
+  dos pacotes e então calcular os hashes dos próprios scripts. O script
+  apresenta os dados do pacote antes do download.
+- [ ] Publicar `uninstall` e `uninstall.ps1` como assets da mesma release
+  com SHA-256 próprio. Ensaiar a cópia incluída no pacote e a execução do
+  asset versionado verificado, inclusive após a desinstalação que preserva
+  dados. A remoção usa o registro local da instalação.
+- [ ] Publicar a versão selecionada por Bill no repositório confirmado após
+  os ensaios das fases 3 a 5 para os alvos da release.
   Verificar de um ambiente limpo o download da URL de versão, a origem,
-  os hashes e a assinatura aplicável. Exercitar um hash incorreto para
-  o script e outro para o pacote, com recusa antes da execução ou extração
-  correspondente.
+  os hashes e a assinatura aplicável. Exercitar hashes incorretos para os
+  scripts de instalação e desinstalação e para o pacote, com recusa antes
+  da execução ou extração correspondente.
 
 **Critério de conclusão.** O arquivo baixado do GitHub Releases é o mesmo
-que foi verificado na matriz. A release disponibiliza as duas entradas
-guiadas e os hashes dos assets associados aos alvos publicados.
+que foi verificado na matriz. A release disponibiliza as entradas guiadas
+e os hashes dos assets correspondentes aos alvos publicados.
+
+### Mensagens e logs no terminal
+
+- [ ] Usar o mesmo padrão de mensagens nas três operações e nos modos
+  guiado e com flags. Na abertura, identificar a operação, a plataforma e
+  a versão aplicável. No upgrade, mostrar a versão instalada e a versão
+  solicitada. Antes de alterar a conta, mostrar os caminhos de estado e
+  projetos, o que será preservado ou removido e o efeito sobre o serviço.
+  Usar rótulos de etapa e texto legível mesmo sem cor ou terminal
+  interativo. Distinguir etapas concluídas, avisos e erros.
+- [ ] Informar o início e o resultado das etapas que afetam a próxima
+  ação do usuário. Cobrir pré-requisitos, download, verificação de
+  integridade, backup, parada e início do serviço, prontidão, recuperação
+  e remoção, conforme a operação. Durante esperas por download ou
+  prontidão, indicar o que está em andamento e o limite de espera
+  quando houver.
+- [ ] Em cada erro, indicar a etapa, a causa conhecida, as alterações
+  aplicadas, o estado resultante e a próxima ação concreta para a
+  plataforma. Diferenciar recusa antes de alterações, cancelamento,
+  recuperação concluída e operação interrompida com reconciliação
+  pendente. Preservar os códigos de saída úteis para scripts.
+- [ ] Encerrar com um resumo adequado ao resultado. Quando a instalação
+  estiver ativa, informar a versão, como abrir a TUI e, na primeira
+  instalação, como configurar o provedor com `/connect`. Quando a
+  partida estiver adiada, informar que a release foi preparada e dar o
+  comando de partida para o alvo. Após desinstalação, informar o que foi
+  removido, o que permaneceu e como reinstalar ou solicitar a exclusão dos
+  dados preservados. Em falha parcial, listar os itens pendentes e o
+  procedimento seguro de retomada.
+- [ ] Emitir mensagens de progresso e diagnóstico em stderr para
+  preservar a saída estruturada onde ela já existir, como o JSON do
+  instalador Linux. Gravar um log de diagnóstico privado por operação,
+  fora dos diretórios que ela pode remover, e informar sua localização.
+  Se o log em arquivo estiver indisponível, avisar e manter as mensagens
+  no terminal. Filtrar tokens, senhas, chaves, ambientes, argumentos
+  sensíveis e conteúdo de sessões também na saída de subprocessos.
+  Informar que o log de diagnóstico permanece disponível após a exclusão
+  de dados.
+
+Exemplos de mensagens para os ensaios, com valores ilustrativos.
+
+```text
+[Instalação] Pacote 1.1.0 verificado. Preparando a instalação em ~/.positronic-new.
+[Instalação] Versão 1.1.0 ativa. Execute positronic e use /connect para configurar o provedor.
+[Upgrade] Versão instalada 1.0.0. Versão solicitada 1.1.0. O serviço será reiniciado e o histórico será preservado.
+[Recuperação] A versão 1.1.0 não atingiu prontidão. A versão 1.0.0 foi restaurada e está pronta. Reabra a TUI.
+[Desinstalação] Serviço, launcher e binários removidos. Histórico e configuração preservados em ~/.positronic-new.
+```
 
 ### Fase 3 — Implementar o instalador guiado
 
@@ -152,19 +225,24 @@ guiadas e os hashes dos assets associados aos alvos publicados.
   `standalone` e porta `4096`. Usar permissões privadas apropriadas ao
   sistema. Em uma conta já instalada, reaproveitar os valores
   registrados pelo caminho de upgrade qualificado ou encerrar com a
-  instrução aplicável.
-- [ ] Solicitar perfil, diretório pai dos projetos, porta e opções de
+  instrução aplicável. Para atualizar, a pessoa executa o comando de
+  instalação da release superior selecionada. Informar os efeitos sobre o
+  serviço e a preservação do estado antes de iniciar a troca. Tratar a
+  mesma release como reexecução e dar a orientação de recuperação
+  aplicável ao pedido de uma versão inferior.
+- [ ] Solicitar diretório de estado, perfil, diretório pai dos projetos, porta e opções de
   partida. Expor padrões no terminal e aceitar Enter para usá-los.
   Início no login e execução sem sessão são opt-in. No Linux,
   informar que `--enable` também inicia a unit.
 - [ ] No perfil `docker`, verificar CLI, Engine e modo de containers Linux.
   No Linux, preservar as opções `--docker-context`, `--docker-host` e
   `--docker-engine` e a identidade do Engine de uma instalação existente.
-  Em macOS e Windows, verificar o perfil aplicável do Docker Desktop.
+  Em macOS e Windows, verificar o Docker Desktop quando o alvo oferecer
+  o perfil.
   Quando faltar um pré-requisito, indicar o passo necessário e retornar
   código diferente de zero.
 - [ ] Baixar o pacote versionado depois das escolhas. Verificar procedência,
-  SHA-256 e assinatura aplicável antes de extrair ou executar. Passar
+  SHA-256 e assinatura na ordem definida na fase 2. Passar
   o diretório verificado ao instalador do alvo. A configuração do
   provedor acontece na primeira sessão, em `positronic` → `/connect`.
 - [ ] Usar o mesmo preflight e a mesma verificação de artefato no modo
@@ -181,40 +259,50 @@ verificações.
 | Alvo | Supervisor | Prova específica |
 | --- | --- | --- |
 | Linux x86-64 com glibc e AVX2 | `systemd --user`, com a unit `positronic-broker-native.service` | Conferir a unit, a porta e a verificação autenticada já usada pelo instalador. Exercitar `--start`, `--enable` e `--linger` conforme as opções escolhidas. |
-| macOS Apple Silicon | LaunchAgent de usuário | Verificar partida, execução em segundo plano e reconexão da TUI depois de fechar e reabrir o cliente. Exercitar início no login quando selecionado. |
+| macOS Apple Silicon | Servidor por usuário sob demanda, com início no login via LaunchAgent opcional | Verificar partida, execução em segundo plano e reconexão da TUI depois de fechar e reabrir o cliente. Exercitar início no login quando selecionado. |
 | Windows 11 x64 | Servidor por usuário sob demanda, com tarefa no logon optante | Verificar partida, reconexão, tarefa quando selecionada e persistência no caminho de estado efetivo em disco. |
 
 - [ ] Conferir a versão instalada com o registro de build e usar uma
   checagem de prontidão da autoridade, além do estado do supervisor.
   Se a pessoa adiar a partida, registrar a preparação e completar
-  a ativação após o primeiro start saudável.
+  a ativação após o primeiro start saudável. Exercitar o caminho de
+  partida adiada e a partida imediata usada no fluxo padrão.
 - [ ] Abrir a TUI, conectar ao servidor selecionado, executar um primeiro
   turno no perfil `standalone` sem Docker, fechar e reabrir a TUI e
   confirmar persistência da sessão. Conferir a separação entre projetos
   e a autoridade única por HOME.
 - [ ] Quando houver Percival no mesmo host de ensaio, conferir que o
   instalador do Positronic preserva `~/.percival` e as portas
-  `18790` e `8765`. Exercitar ausência de Engine em `docker` e a
-  instalação `standalone` na mesma matriz de alvos.
+  `18790` e `8765`. Testar a recusa por Engine ausente nos alvos
+  em que o perfil `docker` estiver em qualificação ou for oferecido.
 
 **Critério de conclusão.** A instalação limpa do arquivo exato atinge
 prontidão, atende à primeira sessão e sobrevive à reabertura da TUI nos
 três sistemas. As opções de supervisão anunciadas têm prova no sistema
 correspondente.
 
-### Fase 5 — Upgrade, reexecução e recuperação
+### Fase 5 — Upgrade, reexecução, desinstalação e recuperação
 
-- [ ] Serializar a instalação, a ativação e o upgrade por conta. Reusar o
-  lock e os mecanismos de recuperação do Linux. Preservar HOME, banco,
-  configuração, credenciais por referência e política de partida quando
-  a instalação registrada for atualizada.
+- [ ] Serializar instalação, ativação, upgrade e desinstalação por conta.
+  Reusar o lock e os mecanismos de recuperação do Linux. Manter o lock
+  fora do conjunto removível ou preservar seu arquivo durante a
+  desinstalação para evitar que outra operação adquira um lock diferente
+  para a mesma conta. Integrar a partida adiada à mesma serialização e à
+  reconciliação de uma instalação interrompida. Preservar HOME, banco,
+  configuração, credenciais por referência e política de partida quando a
+  instalação registrada for atualizada.
 - [ ] Gravar `deployment.lock` atomicamente após ativação saudável, com
   versão, revisão, SO, arquitetura e SHA-256 do arquivo final. Integrar
   a gravação à transação de instalação e verificar que uma instalação
-  só preparada ou uma ativação falha conserva o lock ativo anterior.
-  A reexecução da mesma release mantém os dados e escolhas existentes.
-- [ ] Exercitar upgrade com atividade reconciliada, backup consistente
-  do banco e pacote anterior disponível. Simular falha de prontidão e
+  só preparada ou uma ativação falha conserva o último lock verificado
+  (ou sua ausência numa instalação nova). Distinguir o estado preparado
+  da última ativação saudável e exercitar a reconciliação se houver
+  interrupção entre a prontidão e a gravação do lock. A reexecução da mesma
+  release mantém os dados e escolhas existentes.
+- [ ] Exercitar upgrade de um serviço em execução, reconciliando sessões,
+  entradas pendentes e jobs antes de parar a autoridade. Confirmar que
+  ela liberou o HOME e que o backup consistente do banco e o pacote
+  anterior estão disponíveis antes da troca. Simular falha de prontidão e
   interrupção durante instalação. Restabelecer o serviço anterior com
   dados compatíveis, restaurando o backup quando a migração impedir
   reuso do banco. Conferir a TUI, o banco e a identidade ativa depois da
@@ -226,16 +314,77 @@ correspondente.
   [fixture de chat](../../tests/native-tui-chat-fixture.py) onde ela
   cobre o fluxo afetado. Registrar a prova instalada por plataforma.
 
-**Critério de conclusão.** Reexecução, upgrade bem-sucedido e retorno após
-falha preservam estado e identidade verificáveis. O lock registra a
-release após o sucesso da ativação.
+#### Desinstalação
+
+| Entrada do produto | Alvos | Operações |
+| --- | --- | --- |
+| `positronic/scripts/uninstall` | Linux x86-64 e macOS arm64 | Shell. Desinstalação com preservação de dados por padrão e exclusão mediante `--purge`. |
+| `positronic/scripts/uninstall.ps1` | Windows x64 | PowerShell. Desinstalação com preservação de dados por padrão e exclusão mediante `-Purge`. |
+
+- [ ] Registrar separadamente os componentes instalados e os dados
+  gerenciados, com caminhos e propriedade verificáveis, a versão e a
+  identidade do serviço ou da tarefa. Usar esse inventário para
+  identificar a instalação da conta e mostrar o escopo da remoção. Se o
+  registro faltar, estiver inconsistente ou houver um recurso modificado
+  cuja propriedade não possa ser confirmada, preservá-lo e informar o
+  procedimento de reconciliação. Para instalações antigas sem inventário,
+  documentar a remoção manual ou o upgrade qualificado que cria o registro.
+- [ ] Antes de remover componentes, reconciliar sessões, entradas
+  pendentes e jobs, parar a autoridade identificada e confirmar que
+  ela liberou o HOME e que o serviço não reiniciará durante a remoção.
+  Desativar e retirar a unit do usuário no Linux, o LaunchAgent no macOS
+  ou a tarefa de logon no Windows quando pertencentes à instalação.
+  Preservar a política de `linger` da conta e outros serviços. Remover
+  launchers, binários e arquivos de supervisão do inventário. Verificar
+  que o processo e as entradas de inicialização gerenciados foram
+  removidos, inclusive na configuração de partida sob demanda.
+- [ ] Na desinstalação padrão, preservar o HOME do agente, banco,
+  histórico, configurações, backups e projetos. Retirar a referência
+  ativa à release removida e manter um registro suficiente para
+  reinstalar com o estado preservado ou solicitar sua exclusão depois.
+  Tratar esse registro como instalação removida, inclusive quando
+  preservar metadados da última ativação saudável. Documentar como baixar
+  e verificar o script da release removida para uma exclusão posterior,
+  caso a cópia incluída no pacote já tenha sido removida.
+- [ ] Para `--purge` ou `-Purge`, mostrar os caminhos exatos e as
+  categorias de dados que serão apagados, explicar que a operação é
+  irreversível e pedir confirmação explícita no terminal antes de
+  alterar a instalação. Cancelamento ou ausência de terminal encerra a
+  operação de exclusão sem alterações. Limitar a exclusão ao banco,
+  histórico, configuração, estado e backups comprovadamente gerenciados
+  pela instalação. Preservar projetos, arquivos externos de configuração
+  e credenciais, Docker, Percival e recursos MCP compartilhados. Se algum item
+  protegido estiver dentro do diretório selecionado, houver links ou
+  redirecionamentos inseguros, ou a propriedade for ambígua, recusar
+  a exclusão desse caminho e explicar como resolver a situação. Usar
+  as interfaces suportadas do Plano 5 para reconciliar recursos MCP
+  que ainda dependam do estado a excluir.
+- [ ] Registrar a remoção pendente antes da primeira alteração. Após
+  interrupção, verificar o registro, o supervisor e os caminhos
+  remanescentes antes de retomar. Exigir nova confirmação antes de
+  retomar a exclusão de dados. Conservar o inventário necessário à
+  retomada até a última verificação. Uma nova execução após remoção
+  concluída informa o estado atual sem reaplicar alterações.
+- [ ] Ensaiar em cada alvo a remoção com serviço ativo e com a partida
+  adiada, a reinstalação com histórico preservado e a exclusão após a
+  remoção padrão. Verificar cancelamento, ausência de terminal para
+  exclusão, arquivo modificado, caminho inseguro, operação concorrente
+  e retomada após interrupção. No perfil `docker`, conferir a
+  preservação do Engine e dos recursos compartilhados.
+
+**Critério de conclusão.** Reexecução, upgrade e recuperação preservam
+estado e identidade verificáveis. O lock registra a release após o
+sucesso da ativação. A desinstalação remove apenas os componentes
+gerenciados, permite reinstalar com os dados preservados e condiciona a
+exclusão de dados à identificação dos caminhos e à confirmação explícita.
 
 ### Fase 6 — Publicar o comando na página do agente
 
 Executar no projeto da página em
 `/home/bill/Projects/pblabs-landing-pages/positronic`. Esta fase depende do
-pacote e do instalador publicados e verificados para o alvo, e da
-autorização de Bill para substituir o aviso de pré-lançamento.
+pacote e do instalador publicados e verificados para o alvo, da conclusão
+das fases 3 a 5 nesse alvo e da autorização de Bill para substituir o
+aviso de pré-lançamento.
 [Etapa 6 do Plano 01](../../../../positronic-bean-IaC/docs/plans/01-positronic-instalacao-maquina-usuario.md#6-publicar-o-comando-na-página)
 
 - [ ] Atualizar `src/components/sections/DownloadDialog.astro` para abrir
@@ -252,8 +401,10 @@ autorização de Bill para substituir o aviso de pré-lançamento.
   `src/data/positronic/faq.ts` ao que a página já oferece. Enquanto
   valer o pré-lançamento, apresentar o estado de pré-lançamento.
   Na promoção da release, orientar a abrir o diálogo, copiar e executar
-  o comando no terminal. Conservar a validade das instruções copiadas
-  anteriormente para suas respectivas versões.
+  o comando no terminal. Explicar como atualizar com o comando de uma
+  versão superior e apontar para as instruções de desinstalação e de
+  verificação do script versionado. Conservar a validade das instruções
+  copiadas anteriormente para suas respectivas versões.
 - [ ] Em `/ptbr`, percorrer as abas com teclado, copiar o comando de cada
   alvo publicado e verificar que ele baixa e valida o script daquela
   release. Conferir na página o vínculo entre versão, commit, os dois
@@ -268,13 +419,22 @@ usando teclado. A primeira promoção pode incluir apenas Linux.
 - [ ] Releases nativas verificadas para Linux x86-64, macOS Apple Silicon e
   Windows x64, com instalação guiada e manual pelo arquivo publicado.
 - [ ] Primeiro turno em `standalone`, start e reconexão comprovados nos
-  três alvos. O perfil `docker` aparece nos alvos em que passou o
-  preflight com o Engine real.
+  três alvos. O perfil `docker` aparece nos alvos com preflight comprovado no Engine real e integração qualificada
+  conforme o Plano 5.
 - [ ] Exercícios de recusa cobrem hash incorreto do script e do pacote,
   alvo incompatível, Engine ausente em `docker`, falta de terminal no
   modo guiado e instalação existente sem upgrade qualificado.
 - [ ] Instalação, repetição, upgrade e recuperação preservam o estado
-  necessário e mantêm `deployment.lock` coerente com a autoridade ativa.
+  necessário e mantêm `deployment.lock` coerente com a última ativação
+  saudável, inclusive após a recuperação.
+- [ ] Desinstalação, reinstalação com dados preservados e exclusão
+  explícita estão qualificadas por alvo e documentadas com os comandos
+  versionados correspondentes.
+- [ ] As saídas de instalação, upgrade e desinstalação identificam
+  etapas, avisos, resultado e próxima ação. Conferir sucesso, partida
+  adiada, recusa, cancelamento, falha parcial e recuperação nos fluxos
+  aplicáveis. Verificar a privacidade dos logs, a ausência de segredos
+  nas mensagens e a leitura do JSON existente em modo com flags.
 - [ ] `/ptbr` mostra os comandos versionados correspondentes à matriz
   publicada, com a trilha da release qualificada registrada neste plano.
 
@@ -284,6 +444,17 @@ usando teclado. A primeira promoção pode incluir apenas Linux.
 `6bca78f34215`. A implementação das fases, a fonte pública da release e a
 homologação dos arquivos de distribuição estão pendentes. Os resultados
 históricos mantêm o alcance indicado na baseline.
+
+**Revisão documental em 2026-12-07.** Conferidos o instalador Linux, a
+ADR 0057 e o Plano 01 e as decisões de distribuição da IaC. O plano passa
+a explicitar a homologação por alvo antes da publicação, a ordem de
+verificação dos assets, a qualificação do perfil Docker e a relação
+entre partida adiada, recuperação e `deployment.lock`.
+
+**Revisão do ciclo de instalação em 2026-12-07.** Incluída a
+desinstalação com preservação de dados por padrão, a opção explícita de
+exclusão e o contrato de mensagens e logs para instalação, upgrade e
+desinstalação. A implementação e a qualificação seguem pendentes por alvo.
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,
