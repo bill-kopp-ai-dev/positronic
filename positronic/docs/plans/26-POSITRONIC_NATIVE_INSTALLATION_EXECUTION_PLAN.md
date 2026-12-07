@@ -81,17 +81,17 @@ alvos e o diálogo correspondente.
 
 ### Fase 0 — Fixar a baseline e a fonte de distribuição
 
-- [ ] Registrar SHA do checkout limpo, versão de Bun, SO e arquitetura do
+- [x] Registrar SHA do checkout limpo, versão de Bun, SO e arquitetura do
   runner e os resultados do Plano 3 reutilizáveis. Distinguir o artefato
   anterior que será usado no ensaio de upgrade da candidata que será
   construída.
-- [ ] Confirmar se o repositório canônico `p-bean-labs/positronic` será a fonte
+- [x] Confirmar se o repositório canônico `p-bean-labs/positronic` será a fonte
   pública. Registrar a fonte selecionada, o workflow e a tag de confiança
   para GitHub Releases. Definir como a identidade da release
   vincula a tag, o commit do código, a versão reportada pelo executável
   e os hashes dos assets. Ensaios locais seguem usando um diretório de
   candidata explicitamente identificado enquanto essa fonte está pendente.
-- [ ] Identificar ambientes de ensaio por alvo, com conta descartável e
+- [x] Identificar ambientes de ensaio por alvo, com conta descartável e
   supervisor real. No Linux, um novo `--home` na conta de operação
   compartilha o launcher e a unit da conta, por isso o ensaio limpo usa
   outra conta.
@@ -99,6 +99,96 @@ alvos e o diálogo correspondente.
 **Critério de conclusão.** A baseline, a origem pretendida e os ambientes
 estão identificados. Pendências de publicação ficam registradas junto com
 os ensaios locais que podem avançar.
+
+#### Baseline verificada em 2026-12-07
+
+`main` estava limpo em `d76e42a5606794bc66a612962bb19d0f5a08bb64`, o mesmo
+SHA da referência local `origin/main` e do branch consultado na API do
+GitHub. O runner local é Omarchy 4.6.0 (Linux `7.3.6-11-omarchy`, `x86_64`,
+AVX2, glibc 2.44 e systemd 262). `/home/bill/.bun/bin/bun --version`
+retornou `1.4.2`, de acordo com o pin no `package.json` e no build nativo.
+
+| Evidência reutilizável do Plano 3 | Alcance |
+| --- | --- |
+| Etapa 2 — Seed limpo, verificação do inventário, recusa de symlink e adulteração, preservação de configuração e rollback/reexecução após falhas de reload/start. | Fixture Linux com processo e health reais e operações systemd simuladas. Reusar os cenários de integridade, instalação e falhas. [Etapa 2](closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#2-produzir-o-release-e-tornar-a-instalação-recuperável) |
+| Etapas 3 e 5 — Prontidão autenticada e correlação com o PID da unit, exclusividade do HOME, crash/restart e stop. A etapa 5 também exercitou `standalone`, TUI em PTY e isolamento entre projetos. | `systemd --user` real no Linux. O boot sem login foi provado na VM Arch da etapa 3. Reusar a referência de supervisão, attach e lock nos cenários equivalentes. [Etapa 3](closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#3-consolidar-servidor-supervisão-e-launcher) · [Etapa 5](closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#resultado-da-etapa-5-em-2026-11-18) |
+
+As evidências se aplicam aos artefatos e ambientes registrados no Plano 3.
+O pacote final, o novo percurso de instalação e o ciclo de upgrade e
+desinstalação serão verificados nas fases seguintes.
+
+- **Origem do primeiro ensaio de upgrade Linux.** Usar em `standalone` a
+  release preservada da etapa 5, `0.1.0-native.d08d347e4f2a.f6e043024e1e`,
+  do commit `d08d347e4f2a7766f36610e03646ee010723419c`. O diretório é
+  `~/.local/share/positronic/native/619dc04e5b185fcf194318ead0e96741d552ffd3bd9c35d13c381242b6b2c251`.
+  `positronic_native_package.verify` confirmou os 28 arquivos e a identidade
+  interna `619dc04e5b185fcf194318ead0e96741d552ffd3bd9c35d13c381242b6b2c251`.
+  O SHA-256 do executável é
+  `4a9c639b88e187eab520a3f9a1b24ae6697af8bd646671ece218c4141d5454ee`.
+  `opencode --version`, com HOME e XDG temporários, retornou a versão
+  registrada e emitiu avisos de fallback para duas skills embutidas
+  (`skill-creator` e `project-bootstrap`). A origem é uma instalação
+  local legada em diretório. Usar uma cópia verificada para instalar na
+  conta descartável com o instalador da revisão de origem e gerar dados
+  de ensaio próprios. A fase 5 registra em separado o upgrade entre
+  arquivos de distribuição quando houver duas versões de ensaio.
+- **Destino do ensaio.** A candidata Linux será construída na fase 1 de
+  um commit limpo com o empacotamento da fase, usando Bun 1.4.2 e um
+  diretório novo `/tmp/positronic-plan26-linux-<sha12>-<UTC>`. Registrar
+  o caminho efetivo, `release/build.json`, `build-record.json`, a versão
+  reportada e o SHA-256 do arquivo final assim que existir. O SHA do
+  checkout acima identifica a baseline desta fase.
+
+#### Fonte e identidade da release pública
+
+O canal selecionado é o [GitHub Releases de `p-bean-labs/positronic`](https://github.com/p-bean-labs/positronic/releases).
+A API confirmou que o repositório é público, com `main` como branch padrão,
+e que ainda não há release publicada nem a ref `refs/tags/v0.1.1`.
+Fica reservado o formato `v<versão>` para a tag de confiança. `v0.1.1` é o
+alvo inicial, conforme as [notas de release](../../../docs/reference/realease/0.1.1.md).
+A seleção da versão e do commit exato para publicação ocorre na fase 2
+após a homologação. O workflow de confiança será
+`.github/workflows/native-release.yml` no repositório canônico. A CI atual
+está em [`check.yml`](../../../.github/workflows/check.yml).
+
+1. O workflow parte de `refs/heads/main` e registra o SHA completo do
+   checkout limpo, a versão, a tag prevista e o ID da execução. Todos os
+   alvos publicados saem desse SHA. Na publicação, resolver a tag até o
+   commit e exigir o mesmo SHA usado na execução e em `build.json`.
+2. Para a distribuição pública, `<versão>` corresponde a `build.json` e a
+   `positronic --version` em cada alvo da tag `v<versão>`. Para candidatas
+   locais, o build atual continua registrando `0.1.0-native.<sha12>.<digest12>`.
+   A fase 1 liga a versão pública ao build e conserva o commit e o inventário
+   como campos de identidade separados.
+3. Atestar a procedência do manifesto final no workflow de release. O
+   manifesto vincula repositório, workflow, execução, tag, commit, versão
+   e nome, alvo quando aplicável e SHA-256 de cada asset de distribuição.
+   Calcular os hashes dos pacotes após as assinaturas que alterem seus
+   bytes e os hashes dos scripts depois de gerá-los. `build.json` continua
+   descrevendo o conteúdo extraído. Seu hash do executável corresponde ao
+   binário, e o manifesto identifica os bytes do arquivo baixado.
+4. Na fase 2, verificar a atestação do manifesto com o repositório,
+   workflow, ref `refs/heads/main` e SHA esperados. Conferir a tag que aponta
+   para esse SHA, comparar os hashes dos assets baixados com o manifesto
+   e aplicar as verificações de assinatura do alvo. Promover os bytes
+   ensaiados para a URL `/releases/download/v<versão>/<asset>`. Usar
+   releases imutáveis do GitHub para preservar a tag e os assets após a
+   publicação. A habilitação ainda está pendente de confirmação, pois a
+   consulta de configuração retornou HTTP 404. [Atestação de artefatos](https://cli.github.com/manual/gh_attestation_verify) · [Releases imutáveis](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+
+#### Ambientes de ensaio selecionados
+
+| Alvo | Runner de pacote e smoke previsto para a fase 2 | Ambiente para prova instalada nas fases 3 a 5 |
+| --- | --- | --- |
+| Linux x86-64, glibc e AVX2 | GitHub Actions `ubuntu-24.04` (x64), com preflight de AVX2. | VM local Ubuntu 24.04 x86-64 em QEMU, com AVX2 exposto, conta descartável e `systemd --user` real. QEMU disponível no runner local. Preparar a VM antes da instalação isolada. |
+| macOS Apple Silicon | GitHub Actions `macos-15` (arm64). | Mac Apple Silicon com macOS 15 e conta descartável em sessão de usuário. Exercitar o servidor sob demanda e o LaunchAgent opcional no `launchd` real. Acesso ao ambiente pendente. |
+| Windows 11 x64 | GitHub Actions `windows-2025` (x64). | VM Windows 11 x64 com conta local descartável, sessão interativa e Task Scheduler real. Exercitar o servidor sob demanda e a tarefa opcional no logon. Acesso ao ambiente pendente. |
+
+As contas de ensaio usam HOME, projetos e arquivos de configuração próprios.
+A VM Linux será usada primeiro em `standalone`. Um novo `--home` na conta
+de operação ainda alcança os mesmos launcher e unit e fica fora do ensaio.
+A matriz de runners cobre build e smoke. As provas de supervisão e login
+usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
 ### Fase 1 — Fechar o contrato do arquivo por alvo
 
@@ -455,6 +545,11 @@ entre partida adiada, recuperação e `deployment.lock`.
 desinstalação com preservação de dados por padrão, a opção explícita de
 exclusão e o contrato de mensagens e logs para instalação, upgrade e
 desinstalação. A implementação e a qualificação seguem pendentes por alvo.
+
+**Fase 0 concluída em 2026-12-07.** Baseline, origem do ensaio de upgrade,
+canal de release e ambientes identificados. A candidata Linux, o workflow,
+a publicação e os ensaios instalados seguem nas fases correspondentes.
+[Evidências da Fase 0](#fase-0--fixar-a-baseline-e-a-fonte-de-distribuição)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,
