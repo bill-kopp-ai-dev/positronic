@@ -354,6 +354,37 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
 que foi verificado na matriz. A release disponibiliza as entradas guiadas
 e os hashes dos assets correspondentes aos alvos publicados.
 
+#### Ensaio de procedência e integridade
+
+O [workflow de release](../../../.github/workflows/native-release.yml) pode
+ser disparado manualmente em `refs/heads/main` no repositório canônico.
+Reusa a matriz de build, pacote e smoke da Fase 1. O job do manifesto
+reúne os arquivos da mesma tentativa, confere os registros de pacote e
+smoke e calcula o SHA-256 dos bytes recebidos. O `native-release.json`
+identifica repositório, workflow, ref, execução, tentativa, tag prevista,
+versão, commit e os arquivos com seus hashes e componentes pendentes.
+
+O job do manifesto atesta esse registro. Um job separado baixa o artefato
+temporário e verifica novamente a atestação e os hashes antes de qualquer
+extração dos pacotes. O
+[verificador](../../scripts/positronic-native-release.py) recebe a versão e
+o commit esperados de fora do manifesto e exige atestação do workflow
+canônico, da ref principal e do commit esperado. A matriz tem permissão
+de leitura. O job do manifesto tem também as permissões de OIDC e
+atestação. [Verificação de atestação](https://cli.github.com/manual/gh_attestation_verify)
+
+A montagem local reusou os três arquivos do ensaio `47919725567`
+(`0.1.1`, commit `34e84ab190ba6f2b5021e3a9c36e77461b658e75`).
+Validou os hashes contra os registros de smoke e recusou o arquivo Linux
+depois de acrescentar bytes a uma cópia. A execução do workflow novo e
+sua atestação ainda precisam ser verificadas no GitHub Actions.
+
+O manifesto do ensaio tem status `rehearsal`. A distribuição final
+depende dos signatários de macOS e Windows e dos scripts e ensaios das
+fases 3 a 5. A consulta de imutabilidade voltou a retornar HTTP 404.
+A validação de tag publicada, a promoção dos assets e a prova de
+download pela URL versionada seguem abertas.
+
 ### Mensagens e logs no terminal
 
 - [ ] Usar o mesmo padrão de mensagens nas três operações e nos modos

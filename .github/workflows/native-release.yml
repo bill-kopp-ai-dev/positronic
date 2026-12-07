@@ -1,0 +1,80 @@
+name: Native release rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to embed in the candidate
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  archives:
+    if: github.repository == 'p-bean-labs/positronic' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/native-archive-smoke.yml
+    with:
+      version: ${{ inputs.version }}
+
+  manifest:
+    needs: archives
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: native-candidate-*-${{ github.run_attempt }}
+          path: candidates
+      - name: Collect the smoke-tested archives
+        run: |
+          python3 positronic/scripts/positronic-native-release.py assemble \
+            --version "$VERSION" --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --candidates candidates --output distribution
+      - uses: actions/attest@v4
+        with:
+          subject-path: distribution/native-release.json
+          create-storage-record: false
+      - name: Verify provenance and asset hashes
+        run: |
+          python3 positronic/scripts/positronic-native-release.py verify \
+            --version "$VERSION" --commit "$GITHUB_SHA" --directory distribution
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-release-rehearsal-${{ github.run_attempt }}
+          path: distribution/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  verify-download:
+    needs: manifest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: native-release-rehearsal-${{ github.run_attempt }}
+          path: distribution
+      - run: |
+          python3 positronic/scripts/positronic-native-release.py verify \
+            --version "$VERSION" --commit "$GITHUB_SHA" --directory distribution

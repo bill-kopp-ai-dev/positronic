@@ -11,6 +11,11 @@ on:
         required: true
         default: "0.1.1"
         type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
 
 permissions:
   contents: read
