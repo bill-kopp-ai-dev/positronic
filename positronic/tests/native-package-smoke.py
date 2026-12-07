@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Exercise the exact candidate archive on its target operating system."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from positronic_native_package import BINARIES, digest, verify
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, required=True)
+    parser.add_argument("--package", type=Path, required=True)
+    parser.add_argument("--target", choices=BINARIES, required=True)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--commit", required=True)
+    args = parser.parse_args()
+
+    operating_system = platform.system()
+    machine = platform.machine().lower()
+    supported = {"linux-x86_64": ("Linux", "x86_64"), "macos-arm64": ("Darwin", "arm64"),
+                 "windows-x64": ("Windows", "amd64")}
+    if (operating_system, machine) != supported[args.target]:
+        raise ValueError(f"The {args.target} test requires its native host, got {operating_system} {machine}")
+
+    package = json.loads((args.package / "package-record.json").read_bytes())
+    expected = (args.target, args.version, args.commit)
+    if (package["architecture"], package["version"], package["commit"]) != expected:
+        raise ValueError("Unexpected archive target, version, or commit")
+    if Path(package["asset"]).name != package["asset"]:
+        raise ValueError("The archive record must name a file in the package directory")
+    archive = args.package / package["asset"]
+    if digest(archive) != package["sha256"]:
+        raise ValueError("Archive SHA-256 differs")
+
+    with tempfile.TemporaryDirectory(prefix=".native-package-smoke-", dir=args.package.parent) as work:
+        work = Path(work)
+        extracted = work / "extracted"
+        release = extract(archive, extracted, args.target)
+        record, identity = verify(release, architecture=args.target)
+        if (record["version"], record["commit"], identity) != (args.version, args.commit, package["inventorySha256"]):
+            raise ValueError("Unexpected released inventory, version, or commit")
+        binary = release / BINARIES[args.target]
+        source_record = json.loads((args.build / "release/build.json").read_bytes())
+        if record != source_record:
+            raise ValueError("The extracted archive differs from the build used to inspect bundled libraries")
+        metafile = next((args.build / "dist").glob("*/metafile.json"))
+        outputs = json.loads(metafile.read_bytes())["outputs"]
+        bundled = {Path(name).name for output in outputs.values() for name in output["inputs"]}
+        libraries = {record["requirements"]["tui"], record["requirements"]["search"]}
+        if not libraries <= bundled:
+            raise ValueError(f"Missing bundled native libraries: {', '.join(sorted(libraries - bundled))}")
+
+        links = verify_executable(binary, args.target, release)
+        home = work / "home"
+        home.mkdir(mode=0o700)
+        environment = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home / "appdata"),
+                           LOCALAPPDATA=str(home / "localappdata"), POSITRONIC_HOME=str(home / "positronic"),
+                           POSITRONIC_SKILL_ASSETS_DIR=str(release / "share/templates/global-skills"))
+        environment.update({f"XDG_{part.upper()}_HOME": str(home / part) for part in ("data", "config", "state", "cache")})
+        reported = subprocess.check_output([binary, "--version"], text=True, cwd=home, env=environment, timeout=60).strip()
+        if reported != args.version:
+            raise ValueError(f"Expected executable version {args.version}, got {reported}")
+
+    evidence = json.dumps({"package": package, "system": platform.platform(), "reportedVersion": reported,
+                           "bundledLibraries": sorted(libraries), "dependencyInspection": links}, indent=2)
+    (args.package / "smoke-record.json").write_text(evidence + "\n", encoding="utf-8")
+    print(evidence)
+
+
+def extract(archive, destination, target):
+    if target == "macos-arm64":
+        subprocess.run(["pkgutil", "--expand-full", archive, destination], check=True)
+        return destination / "Payload/release"
+    if target == "windows-x64":
+        with zipfile.ZipFile(archive) as source:
+            source.extractall(destination)
+    if target == "linux-x86_64":
+        with tarfile.open(archive, "r:gz") as source:
+            source.extractall(destination, filter="data")
+    return destination / "release"
+
+
+def verify_executable(binary, target, release):
+    if target == "macos-arm64":
+        if subprocess.check_output(["lipo", "-archs", binary], text=True).strip() != "arm64":
+            raise ValueError("macOS executable must be arm64")
+        return subprocess.check_output(["otool", "-L", binary], text=True).splitlines()[1:]
+    if target == "windows-x64":
+        objdump = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "LLVM/bin/llvm-objdump.exe"
+        output = subprocess.check_output([str(objdump) if objdump.is_file() else "llvm-objdump", "-p", binary], text=True)
+        if "coff-x86-64" not in output:
+            raise ValueError("Windows executable must be PE x86-64")
+        return [line.strip() for line in output.splitlines() if "DLL Name:" in line]
+    environment = dict(os.environ, LC_ALL="C")
+    header = subprocess.check_output(["readelf", "-h", binary], env=environment, text=True)
+    if "ELF64" not in header or "X86-64" not in header:
+        raise ValueError("Linux executable must be ELF x86-64")
+    seed = subprocess.check_output(["readelf", "-d", release / "positronic-seed"], env=environment, text=True)
+    if "[libcrypto.so.3]" not in seed:
+        raise ValueError("Linux seed helper must use libcrypto.so.3")
+    subprocess.run([sys.executable, release / "positronic-native-install.py", "--help"], check=True,
+                   stdout=subprocess.DEVNULL)
+    executable = subprocess.check_output(["readelf", "-d", binary], env=environment, text=True)
+    return [line.strip() for line in (executable + seed).splitlines() if "(NEEDED)" in line]
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError) as error:
+        sys.exit(f"Positronic native package smoke: {error}")

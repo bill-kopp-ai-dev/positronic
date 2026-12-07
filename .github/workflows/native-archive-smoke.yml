@@ -1,0 +1,71 @@
+name: Native archive smoke
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/native-archive-smoke.yml]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to embed in the candidate
+        required: true
+        default: "0.1.1"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: Archive and smoke (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+          - target: macos-arm64
+            runner: macos-15
+          - target: windows-x64
+            runner: windows-2025
+    env:
+      CANDIDATE_VERSION: ${{ inputs.version || '0.1.1' }}
+      NATIVE_TARGET: ${{ matrix.target }}
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - name: Build, package, and verify the archived executable
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/positronic-candidate-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$stage"
+          bun_path="$(command -v bun)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            bun_path="$(cygpath -w "$bun_path")"
+          fi
+          python positronic/scripts/positronic-native-build.py \
+            --bun "$bun_path" --target "$NATIVE_TARGET" --version "$CANDIDATE_VERSION" --output "$stage/build"
+          python positronic/scripts/positronic-native-package.py pack \
+            --release "$stage/build/release" --output "$stage/package"
+          python positronic/tests/native-package-smoke.py \
+            --build "$stage/build" --package "$stage/package" --target "$NATIVE_TARGET" \
+            --version "$CANDIDATE_VERSION" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-candidate-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/positronic-candidate-${{ github.run_attempt }}/package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
