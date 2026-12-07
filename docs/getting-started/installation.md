@@ -1,6 +1,6 @@
 # Install a native release
 
-The source build and manual installer support Linux x86-64 with glibc and AVX2. For a clean installation, use an account without a Positronic deployment. A different state directory in the same account still shares its launcher and systemd unit. See [Requirements](requirements.md) before installing. Public package publication and the macOS and Windows installation flows are pending.
+The source build and manual installer support Linux x86-64 with glibc and AVX2. For a clean installation, use an account without a Positronic deployment. A different state directory in the same account still shares its launcher and systemd unit. See [Requirements](requirements.md) before installing. Public package publication is pending. The [macOS and Windows preview](#macos-and-windows-preview) describes the planned installation and removal procedures.
 
 ## Build a release
 
@@ -64,7 +64,7 @@ The installer writes the user launcher, configuration and systemd unit and check
 
 For Docker MCPs, use the `docker` profile and select the intended Engine using the installer's `--docker-context` or `--docker-host` and, where appropriate, `--docker-engine`. Confirm the Engine and account permissions first. Do not run another authority against the same home.
 
-For an older build directory that predates the packaged installer, use `positronic/scripts/positronic-native-install.py` from its matching checkout. The macOS and Windows payloads are available for artifact inspection as builds become available. Their account installers and supervisors need qualification before the manual installation commands can be used.
+For an older Linux build directory that predates the packaged installer, use `positronic/scripts/positronic-native-install.py` from its matching checkout.
 
 ### Verify the installed release
 
@@ -83,7 +83,7 @@ Check that the version matches the build record and that the TUI connects. See [
 3. Run the installer from the new verified `release/` with `--upgrade`, `--release`, `--home` set to the registered state directory, and `--start`. Preserve any explicit options from the existing deployment. This path requires the existing database and does not adopt a different state directory. Record the backup path the installer reports.
 4. Check the version and service, and reopen the TUI to verify the existing data. If activation fails, check the installer's rollback result before retrying. Use the previous release and a compatible backup for recovery if the upgrade modified the database.
 
-## Remove an existing installation
+## Remove an existing Linux installation
 
 The versioned uninstall commands and their ownership inventory are pending. Until they are available, an operator can reconcile and remove a legacy Linux deployment manually using its deployment record.
 
@@ -91,3 +91,28 @@ The versioned uninstall commands and their ownership inventory are pending. Unti
 2. Reconcile sessions, pending inputs and jobs. Stop the Positronic user service, disable it if enabled, and confirm that the authority released its state directory. Keep the account's `linger` setting.
 3. Remove the confirmed installation's `~/.config/systemd/user/positronic-broker-native.service`, `~/.local/bin/positronic`, `~/.local/bin/positronic-server-cli`, and its verified release directory. Reload the user manager with `systemctl --user daemon-reload`. Confirm that the managed unit and launchers are gone. Keep the state directory, project files, backups, and deployment details for future recovery. Keep any component whose ownership is uncertain.
 4. To also delete Positronic data manually, first review the exact registered state and backup paths, verify ownership, and check them for links, mount points, projects, externally managed configuration, and credential files. Reconcile managed MCPs that rely on this state. After explicitly choosing permanent removal, delete only the confirmed Positronic-managed data paths. Keep protected or ambiguous paths, including projects, external credentials, and shared Docker or Percival resources.
+
+## macOS and Windows preview
+
+Use the candidate archives for verification and inspection. The account installers, removal scripts, and installed lifecycle checks are pending. The steps below describe the planned procedures for complete releases on macOS Apple Silicon and Windows 11 x64.
+
+### Install and start
+
+1. Select the release for your platform and verify its provenance, archive SHA-256, platform signature, and extracted inventory using the release record. The macOS account installer will be `positronic-native-install` in `Payload/release/`. The Windows account installer will be `positronic-native-install.ps1` in `release\`.
+2. Run the verified account installer with the installation settings for your user. For a fresh install, choose a private, empty state directory, the parent directory for `Projects/`, the standalone profile, and port 4096 unless it is already in use. The guided entry points will be `positronic/scripts/install` on macOS and `positronic/scripts/install.ps1` on Windows.
+3. Choose when to start the server. For automatic start at login, opt in to the macOS LaunchAgent or the Windows logon task. If you defer startup, finish activation on the first healthy start.
+4. Compare `positronic --version` with the build record. Check server readiness, then open `positronic` and connect to the server. Close and reopen the TUI to verify that the session persists.
+
+### Upgrade
+
+1. Verify the newer release and retain the previous verified package for recovery. Reconcile active sessions, pending inputs, and jobs before stopping the current authority. Confirm that it released the state directory and that a consistent backup is available.
+2. Run the installer from the newer verified release for the registered installation. Keep the state directory, projects location, configuration, credential references, and startup policy. Rerunning the same release preserves the registered settings and data.
+3. Check server readiness and compare the installed version and `deployment.lock` with the selected release. Reopen the TUI and verify that existing sessions are available. If activation fails, confirm recovery of the previous release and restore a compatible backup if the database was migrated.
+
+### Uninstall and optionally delete data
+
+1. Reconcile active sessions, pending inputs, and jobs. Verify and extract the package for the installed release, then review the installation record before running its removal script.
+2. Run `uninstall` from the macOS payload or `uninstall.ps1` from the Windows payload. The script will use the installation inventory to stop the server and remove the managed launchers, binaries, and any registered LaunchAgent or logon task. By default, the state directory, database, history, settings, backups, and projects are kept for reinstall.
+3. To permanently delete managed data, run the same script with `--purge` on macOS or `-Purge` on Windows. Review the exact paths shown and confirm in the terminal. Projects, external configuration and credentials, and shared Docker, Percival, and MCP resources are preserved. Reconcile any managed MCP resources that still depend on the state before deleting it.
+
+To delete data after a standard uninstall, download and verify the package for the removed release again. Run its removal script with the purge option against the retained installation record.

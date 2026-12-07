@@ -214,7 +214,10 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
 - [ ] Completar o [guia de instalação](../../../docs/getting-started/installation.md)
   com os passos de instalação, upgrade, desinstalação e exclusão de dados
   em macOS e Windows após as fases 3 e 5. O guia já cobre os comandos
-  manuais aplicáveis ao Linux e a verificação de arquivo nos três alvos.
+  manuais aplicáveis ao Linux, a verificação de arquivo nos três alvos
+  e uma prévia dos quatro procedimentos em macOS e Windows. Validar a
+  sintaxe dos instaladores e os passos finais com os componentes dessas
+  fases antes de apresentar os procedimentos como disponíveis.
 
 **Critério de conclusão.** Cada alvo tem arquivo identificável, inventário,
 SHA-256 externo, comando de verificação e instruções de instalação manual.
