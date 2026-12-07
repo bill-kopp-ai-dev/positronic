@@ -198,7 +198,7 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
   necessários. Conferir no pacote extraído os imports do instalador e as
   ferramentas exigidas na máquina do usuário. Registrar se cada dependência
   vem no pacote ou é pré-requisito do host.
-- [ ] Produzir os equivalentes para macOS arm64 e Windows x64 a partir do
+- [x] Produzir os equivalentes para macOS arm64 e Windows x64 a partir do
   mesmo commit. Registrar por alvo o nome do arquivo, conteúdo e modo de
   verificação. Manter em `build.json` a versão, o commit, a plataforma e os
   requisitos de runtime.
@@ -207,10 +207,12 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
   notarização que altere os bytes. Recusar checkout sujo para produção
   e marcar como candidata local o pacote limpo usado em ensaio sem
   publicação.
-- [ ] Conferir `positronic --version`, arquitetura e bibliotecas no
+- [x] Conferir `positronic --version`, arquitetura e bibliotecas no
   artefato extraído em cada alvo, com as dependências anunciadas.
-  Documentar instalação, upgrade, desinstalação e exclusão de dados
-  passo a passo no [guia de instalação](../../../docs/getting-started/installation.md).
+- [ ] Completar o [guia de instalação](../../../docs/getting-started/installation.md)
+  com os passos de instalação, upgrade, desinstalação e exclusão de dados
+  em macOS e Windows após as fases 3 e 5. O guia já cobre os comandos
+  manuais aplicáveis ao Linux e a verificação de arquivo nos três alvos.
 
 **Critério de conclusão.** Cada alvo tem arquivo identificável, inventário,
 SHA-256 externo, comando de verificação e instruções de instalação manual.
@@ -277,11 +279,32 @@ em `packages/opencode`, e o patch de build e seus hashes foram conferidos.
 `check:arch` encontrou a divergência preexistente de `.gitignore` com o
 catálogo em `51247186d4`.
 
-Para fechar o critério da fase, faltam montar e extrair o `.pkg` com
-`pkgbuild` e `pkgutil`, executar `--version` nos runners macOS e Windows e
-incorporar as entradas de instalação e desinstalação das fases 3 e 5 aos
-arquivos completos. A publicação usará nova execução com a origem da
+#### Ensaio nativo no GitHub Actions
+
+Em 2026-12-07, Bill autorizou o push a `origin/main` e os ensaios com
+candidatas temporárias, sem publicar uma release. O
+[workflow de ensaio](../../../.github/workflows/native-archive-smoke.yml)
+usa Bun 1.4.2, um commit comum e um runner nativo por alvo. O teste
+recalcula o SHA-256 externo, extrai o arquivo, confere o inventário e
+`--version`, inspeciona as dependências diretas e verifica as bibliotecas
+OpenTUI e FFF no metafile do executável correspondente. Os arquivos e
+registros de validação ficam disponíveis como artefatos temporários do
+workflow. [Execução 47919725567](https://github.com/p-bean-labs/positronic/actions/runs/47919725567)
+
+| Alvo | Ambiente e resultado da candidata `0.1.1` de `34e84ab190ba6f2b5021e3a9c36e77461b658e75` | SHA-256 do arquivo baixado |
+| --- | --- | --- |
+| Linux | Ubuntu 24.04 x64, glibc 2.39. O `.tar.gz` foi verificado e o ELF extraído reportou `0.1.1`. O helper exige `libcrypto.so.3` e o instalador extraído respondeu a `--help`. | `12e99a8d68083a6836bde53dc248b3600ad50e6fa0fb859c8cb094ea5d212273` |
+| Windows | Windows Server 2025 x64, build 26100. O `.zip` foi verificado e o PE x64 extraído reportou `0.1.1` com as importações de sistema esperadas e as DLLs OpenTUI e FFF embutidas. O teste instalado em Windows 11 continua na fase 4. | `85e136f3b41bb89455937eebbb792e941bc57ef26412f1e8123034a86ebc0e57` |
+| macOS | macOS 15.8.2 arm64. `pkgbuild` montou o `.pkg` e `pkgutil --expand-full` extraiu `Payload/release/`. O Mach-O é arm64, reportou `0.1.1` e contém as bibliotecas OpenTUI e FFF do alvo. | `70263698bef9d6b47fc50c084167f3a5029146e747e5e559276e586397a3cfb3` |
+
+As entradas de instalação e desinstalação das fases 3 e 5 ainda serão
+incorporadas aos arquivos completos. A publicação usará a origem da
 release escolhida e os hashes calculados após a assinatura aplicável.
+
+O workflow geral `check`, disparado pelo mesmo push, continuou apresentando
+falhas na verificação do catálogo e nos testes de composição de serviços
+também observadas na revisão anterior. O ensaio de arquivos passou nos
+três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs/47919725593) · [CI da baseline](https://github.com/p-bean-labs/positronic/actions/runs/47892728667)
 
 ### Fase 2 — Montar o workflow e verificar a release
 
@@ -618,10 +641,10 @@ canal de release e ambientes identificados. A candidata Linux, o workflow,
 a publicação e os ensaios instalados seguem nas fases correspondentes.
 [Evidências da Fase 0](#fase-0--fixar-a-baseline-e-a-fonte-de-distribuição)
 
-**Fase 1 em execução em 2026-12-07.** Contrato implementado e candidatas
-Linux e Windows verificadas em arquivo. Payload macOS verificado em build
-cruzado. A montagem e a execução nos ambientes indicados continuam abertas.
-[Evidências da Fase 1](#ensaios-de-arquivo-em-2026-12-07)
+**Fase 1 em execução em 2026-12-07.** Contrato implementado, arquivos
+dos três alvos gerados do mesmo commit e binários extraídos verificados nos
+runners nativos. O pacote completo e as instruções restantes dependem das
+entradas das fases 3 e 5. [Evidências da Fase 1](#ensaio-nativo-no-github-actions)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,
