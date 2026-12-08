@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -103,7 +104,7 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     # Native supervisor smoke is enabled only on disposable hosted runners.
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
-    root = Path.home() / ".positronic-native"
+    root = Path.home().resolve() / ".positronic-native"
     if root.exists():
         raise ValueError("Installed smoke requires a clean runner account")
     windows = args.target == "windows-x64"
@@ -171,21 +172,41 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
             (b"Start at login", ""),
             (b"Start the server now", ""),
         ], environment)
-        deployment = json.loads((root / "native.json").read_bytes())
-        if Path(deployment["home"]) != state or Path(deployment["projects"]) != projects:
-            raise ValueError("Guided installation did not persist the chosen paths")
     else:
         run(*install)
+
+    deployment = json.loads((root / "native.json").read_bytes())
+    if Path(deployment["home"]) != state or (guided and Path(deployment["projects"]) != projects):
+        raise ValueError("Installation did not persist the selected paths")
+    installed = Path(deployment["release"])
+    build, installed_inventory = verify(installed, architecture=args.target)
+    expected = (args.version, args.commit, inventory)
+    if ((deployment["version"], deployment["commit"], deployment["package"]) != expected or
+            (build["version"], build["commit"], installed_inventory) != expected or
+            run(launcher, "--version") != build["version"]):
+        raise ValueError("Installed launcher and deployment differ from the verified build")
+
+    spec = importlib.util.spec_from_file_location("native_portable", installed / "positronic-native-portable.py")
+    portable = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(portable)
+    supervisor = portable.Supervisor(root, root.parent, deployment["login"])
+    if supervisor.registered() != deployment["supervisor"]:
+        raise ValueError("The supervisor differs from the prepared deployment")
     lock = root / "deployment.lock"
-    if run(launcher, "--version") != args.version:
-        raise ValueError("Installed launcher returned the wrong version")
     if not guided:
-        if lock.exists():
-            raise ValueError("Deferred installation reported itself as active")
+        if lock.exists() or supervisor.running() or not portable.authority_released(state):
+            raise ValueError("Deferred installation started or recorded an active authority")
         verify_login_registration(windows)
-        run(launcher, "start")
-    if json.loads(lock.read_bytes())["archiveSha256"] != checksum:
-        raise ValueError("Activated deployment has the wrong archive identity")
+        # Use the supervisor entry point that login uses. The launcher also records
+        # activation, so invoking it here would hide a missing login receipt.
+        supervisor.start()
+        portable.wait_for(lock.is_file, "Supervisor start did not record the first healthy activation", seconds=45)
+    if not portable.health(deployment, supervisor):
+        raise ValueError("The recorded supervisor does not own a ready authority of the installed version")
+    receipt = dict(version=args.version, commit=args.commit, target=args.target, archiveSha256=checksum)
+    if json.loads(lock.read_bytes()) != receipt:
+        raise ValueError("Activated deployment differs from the verified package identity")
+    print("Installed readiness smoke passed (verified build, supervised authority, activation record).", flush=True)
     run(*uninstall, failure="run the installed launcher with stop")
     if guided:
         subprocess.run([sys.executable, Path(__file__).with_name("native-installed-session.py"),

@@ -900,7 +900,7 @@ da release permanecem nas fases correspondentes.
   turno no perfil `standalone` sem Docker, fechar e reabrir a TUI e
   confirmar persistência da sessão. Conferir a separação entre projetos
   e a autoridade única por HOME.
-- [ ] Quando houver Percival no mesmo host de ensaio, conferir que o
+- [x] Quando houver Percival no mesmo host de ensaio, conferir que o
   instalador do Positronic preserva `~/.percival` e as portas
   `18790` e `8765`. Testar a recusa por Engine ausente nos alvos
   em que o perfil `docker` estiver em qualificação ou for oferecido.
@@ -934,6 +934,41 @@ com o registro do build.
 | Reexecução manual com `--enable --linger` | A unit iniciou e ficou habilitada com `Linger=yes`. Após reboot, ela atingiu prontidão sem uma sessão de login da conta. O PID da unit coincidiu com o do health. |
 | [Teste da sessão instalada](../../tests/native-installed-session.py) com `--version 0.1.1 --commit <SHA>` | A TUI do launcher instalado completou um turno contra um provedor local de ensaio em `standalone`. A sessão ficou no banco da instalação e só apareceu na listagem do projeto de origem. A TUI reabriu a sessão e mostrou a resposta persistida sem repetir a chamada. O PID permaneceu estável e uma segunda tentativa de `serve` no mesmo HOME com outra porta foi recusada. |
 | `sh install -- --profile docker --docker-host unix:///<socket-ausente>` | A CLI Docker 29.1.3 estava disponível. O preflight recusou o Engine ausente antes do download e da gravação de `native.json`. A VM de ensaio não tinha Percival. |
+| Mesmo arquivo e bootstrap, em nova conta descartável, com uma fixture de coexistência | O preflight recusou a seleção de `18790` e `8765` ocupadas antes de gravar `native.json`. A instalação em `4096` completou o teste da sessão instalada. Os mesmos listeners responderam e o arquivo sentinela em `~/.percival` manteve conteúdo, inode, modo e data de modificação. O cenário com Percival instalado não se aplicou à VM. |
+
+#### Verificação da primeira ativação
+
+No ensaio específico de 2026-12-08, duas novas contas na mesma VM
+usaram o bootstrap e o arquivo Linux identificados acima. No percurso
+padrão, a instalação saiu com a unit ativa na porta 4096. No percurso
+guiado com resposta negativa a *Start the server now*, o instalador
+registrou o preparo em diagnóstico e publicou `native.json` e a unit,
+que ficou inativa. O launcher já reportava a versão do `build.json`.
+Mantendo a porta de ensaio ocupada, o primeiro `systemctl --user start`
+falhou e o journal da unit não registrou prontidão. Após liberar a porta
+e repetir o start, a checagem autenticada registrou a versão esperada
+no journal. Nos dois percursos a versão do launcher, a do registro
+de build e a da autoridade coincidiram, e o PID do health coincidiu
+com `MainPID`. O registro preparado permaneceu idêntico durante a
+ativação. O registro transacional da última ativação Linux em
+`deployment.lock` pertence à Fase 5.
+
+Nos instaladores macOS e Windows, a etapa de preparo passou a executar
+`--version` também quando reaproveita um pacote já preparado. Uma
+fixture POSIX aceitou a versão correta e recusou divergência tanto na
+primeira cópia quanto no reaproveitamento. O
+[smoke da matriz](../../tests/native-package-smoke.py) confere o
+executável instalado com o build, exige que o preparo adiado permaneça
+sem autoridade ativa e verifica o health do processo supervisionado
+e o conteúdo do `deployment.lock` depois do start. O ensaio de partida
+adiada inicia pelo supervisor, pelo mesmo caminho do login, e exige o
+registro antes de abrir o launcher. O processo de verificação da partida
+no login só grava o registro depois de confirmar o PID, a versão e a
+autenticação da autoridade e conferir novamente o supervisor e a
+instalação sob o lock da conta. Uma fixture Linux com HTTP em loopback
+confirmou a gravação no caso saudável e a ausência de gravação durante
+uma instalação pendente. Os dois percursos ainda precisam passar nos
+ambientes portáteis.
 
 #### Evidência pendente nos alvos portáteis
 

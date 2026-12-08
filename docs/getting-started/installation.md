@@ -186,7 +186,7 @@ Use the version, commit, archive hash, and inventory hash from the verified reco
 
 The candidate installs the standalone profile under `.positronic-native` in your user profile. Projects use the account home as the parent of `Projects/`. The server listens on loopback port 4096 by default. On a fresh install, use `--port` on macOS or `-Port` on Windows if that port is occupied.
 
-Use `--login` on macOS or `-Login` on Windows to opt in to start at login. Use `--defer-start` or `-DeferStart` to prepare the installation and run the installed launcher with `start` when ready. Open the launcher and use `/connect` to configure your model provider.
+Use `--login` on macOS or `-Login` on Windows to opt in to start at login. With `--defer-start` or `-DeferStart`, you can compare the installed launcher's `--version` with the build record while the server is stopped. Run the launcher with `start` to activate it. The command waits for authenticated readiness from the registered supervisor's server before recording the activation. Open the launcher and use `/connect` to configure your model provider.
 
 ### Upgrade
 

@@ -311,7 +311,7 @@ def environment(settings):
     return env
 
 
-def health(settings, supervisor):
+def health(settings, supervisor, expected_pid=None):
     home = Path(settings["home"])
     if authority_released(home):
         return False
@@ -321,9 +321,10 @@ def health(settings, supervisor):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(urllib.request.Request(url, headers={"Authorization": "Basic " + authorization}), timeout=2) as response:
             result = json.load(response)
+        owner = read(home / "runtime/serve.lock/owner.json")["pid"]
         return (isinstance(result, dict) and result.get("healthy") is True and
                 result.get("version") == settings["version"] and
-                supervisor.running(read(home / "runtime/serve.lock/owner.json")["pid"]))
+                (expected_pid is None or owner == expected_pid) and supervisor.running(owner))
     except (OSError, KeyError, ValueError):
         return False
 
@@ -337,6 +338,47 @@ def wait_for(predicate, diagnostic, seconds=30):
     raise DiagnosticError(diagnostic)
 
 
+def activation(settings):
+    return {key: settings[key] for key in ("version", "commit", "target", "archiveSha256")}
+
+
+def observe_login_start(root, settings, pid, **output):
+    if not settings["login"]:
+        return
+    receipt = root / "deployment.lock"
+    if os.path.lexists(receipt) and read(receipt) == activation(settings):
+        return
+    invocation = [sys.executable, Path(__file__).resolve(), "record-login-start", str(pid)]
+    if WINDOWS:
+        subprocess.Popen(invocation, stdin=subprocess.DEVNULL, **output)
+        return
+    # The LaunchAgent execs the authority in place. Reap the intermediary so
+    # the authority does not inherit a finished Python child at every login.
+    intermediary = os.fork()
+    if intermediary:
+        os.waitpid(intermediary, 0)
+        return
+    try:
+        subprocess.Popen(invocation, stdin=subprocess.DEVNULL)
+    finally:
+        os._exit(0)
+
+
+def record_login_start(root, account, active, pid):
+    settings = read(active)
+    if not settings["login"] or Path(__file__).resolve().parent != installed_release(root, settings):
+        return
+    supervisor = Supervisor(root, account, True)
+    # Wait outside the account lock: a foreground start may be waiting for the same process.
+    wait_for(lambda: health(settings, supervisor, pid), "Login start did not reach readiness")
+    with locked(root):
+        if ((root / "install-pending.json").exists() or (root / "uninstall-pending.json").exists() or
+                not active.exists() or read(active) != settings or supervisor.registered() != settings["supervisor"] or
+                not health(settings, supervisor, pid)):
+            return
+        record(root / "deployment.lock", activation(settings))
+
+
 def run_windows_server(root, invocation, settings, account):
     instance = root / "server-instance.json"
     request = root / "stop-request.json"
@@ -345,6 +387,7 @@ def run_windows_server(root, invocation, settings, account):
         try:
             receipt = {"pid": process.pid, "token": secrets.token_hex(24)}
             record(instance, receipt)
+            observe_login_start(root, settings, process.pid, stdout=log, stderr=log)
             while process.poll() is None:
                 if request.exists() and read(request) == receipt:
                     process.terminate()
@@ -375,7 +418,7 @@ def start(root, supervisor, settings, log=None):
         wait_for(lambda: health(settings, supervisor), "The registered supervisor did not own a ready server")
     if log:
         log.done("Service is ready.")
-    record(root / "deployment.lock", {key: settings[key] for key in ("version", "commit", "target", "archiveSha256")})
+    record(root / "deployment.lock", activation(settings))
 
 
 def installed_release(root, settings):
@@ -482,6 +525,28 @@ def restrict_directory(directory):
         )
 
 
+def stage_release(releases, source, package, version):
+    destination = releases / package
+    with tempfile.TemporaryDirectory(dir=releases) as temporary:
+        staged = Path(temporary) / "release"
+        payload = destination
+        if not destination.exists():
+            shutil.copytree(source, staged, symlinks=True)
+            payload = staged
+        if verify(payload, architecture=TARGET)[1] != package:
+            raise DiagnosticError("Staged release inventory differs")
+        validation = Path(temporary) / "validation"
+        validation.mkdir()
+        probe = dict(account=str(validation), home=str(validation), projects=str(validation),
+                     release=str(payload), password=secrets.token_urlsafe(24))
+        result = command(payload / BINARIES[TARGET], "--version", cwd=validation, env=environment(probe))
+        if result.stdout.decode().strip() != version:
+            raise DiagnosticError("Executable version differs from the verified inventory")
+        if payload == staged:
+            file_operation(staged.rename, destination)
+    return destination
+
+
 def install(root, account, active, removed, args, verified, log):
     source, build, package = verified
     previous = read(active) if active.exists() else read(removed) if removed.exists() else None
@@ -528,23 +593,7 @@ def install(root, account, active, removed, args, verified, log):
     releases = root / "releases"
     releases.mkdir(exist_ok=True)
     identity(releases)
-    destination = releases / package
-    if destination.exists():
-        if verify(destination, architecture=TARGET)[1] != package:
-            raise DiagnosticError("Existing release inventory differs")
-    else:
-        with tempfile.TemporaryDirectory(dir=releases) as temporary:
-            staged = Path(temporary) / "release"
-            shutil.copytree(source, staged, symlinks=True)
-            if verify(staged, architecture=TARGET)[1] != package:
-                raise DiagnosticError("Payload changed during copying")
-            file_operation(staged.rename, destination)
-            validation = Path(temporary) / "validation"
-            validation.mkdir()
-            probe = dict(account=str(validation), home=str(validation), projects=str(validation),
-                         release=str(destination), password=secrets.token_urlsafe(24))
-            if command(destination / BINARIES[TARGET], "--version", env=environment(probe)).stdout.decode().strip() != args.version:
-                raise DiagnosticError("Executable version differs from the verified inventory")
+    destination = stage_release(releases, source, package, args.version)
     log.done("Staged release verified.")
     if was_active and previous["package"] == package:
         if not args.defer_start:
@@ -763,6 +812,8 @@ def main(log):
     actions.add_parser("uninstall").add_argument("--purge", action="store_true")
     actions.add_parser("launch")
     actions.add_parser("serve")
+    observer = actions.add_parser("record-login-start")
+    observer.add_argument("pid", type=int)
     args = (argparse.Namespace(action="launch", arguments=sys.argv[2:])
             if sys.argv[1:2] == ["launch"] else parser.parse_args())
     if sys.version_info < (3, 11):
@@ -799,6 +850,8 @@ def main(log):
         )
     active = root / "native.json"
     removed = root / "native-removed.json"
+    if args.action == "record-login-start":
+        return record_login_start(root, account, active, args.pid)
     if args.action == "serve":
         settings = read(active)
         release = installed_release(root, settings)
@@ -818,6 +871,7 @@ def main(log):
         invocation = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(settings["port"])]
         if WINDOWS:
             sys.exit(run_windows_server(root, invocation, settings, account))
+        observe_login_start(root, settings, os.getpid())
         os.chdir(account)
         os.execve(binary, invocation, environment(settings))
 
