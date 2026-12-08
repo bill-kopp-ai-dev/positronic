@@ -263,6 +263,18 @@ def locked(root):
         yield
 
 
+def port_available(port):
+    """Match the installer's bind probe, including Linux SO_REUSEADDR only."""
+    try:
+        with socket.socket() as probe:
+            if sys.platform.startswith("linux"):
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("127.0.0.1", int(port)))
+        return True
+    except OSError:
+        return False
+
+
 def authority_released(home):
     lock = home / "runtime/serve.lock"
     if not os.path.lexists(lock):
@@ -901,6 +913,8 @@ def main(log):
         if action == "stop":
             supervisor.stop()
             wait_for(lambda: authority_released(Path(settings["home"])), "Server still owns the HOME")
+            # The HOME lock is released before the kernel gives the listen port back.
+            wait_for(lambda: port_available(settings["port"]), "Server port is still in use")
             return
         if action == "start" or not action or action.startswith(("--dir", "--continue", "--session")):
             start(root, supervisor, settings)

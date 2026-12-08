@@ -159,7 +159,16 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
             blocked = ["pwsh", "-NoProfile", "-ExecutionPolicy", "Restricted"]
             if run(*blocked, "-Command", "Get-ExecutionPolicy") != "Restricted":
                 raise ValueError("The restriction policy test requires an effective policy of Restricted")
-            run(*blocked, "-File", *guided[len(shell):], "-Port", str(port), failure="PSSecurityException")
+            # PowerShell 7's concise view names the category SecurityError and the
+            # sentence below. Windows PowerShell also includes PSSecurityException.
+            refusal = subprocess.run([*blocked, "-File", *guided[len(shell):], "-Port", str(port)],
+                                     capture_output=True, text=True, timeout=130, env=environment,
+                                     stdin=subprocess.DEVNULL)
+            detail = refusal.stderr + refusal.stdout
+            if refusal.returncode == 0 or not any(marker in detail for marker in (
+                    "PSSecurityException", "running scripts is disabled")):
+                raise ValueError(f"Expected the execution policy to block the installer\n{detail}")
+            print("Installed lifecycle: execution policy blocked the installer", flush=True)
             if root.exists():
                 raise ValueError("An installation appeared despite the script execution policy")
         state = Path.home().resolve() / ".positronic-guided-smoke"
