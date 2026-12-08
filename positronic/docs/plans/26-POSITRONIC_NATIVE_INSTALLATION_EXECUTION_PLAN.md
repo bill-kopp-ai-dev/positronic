@@ -359,8 +359,8 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
   fluxos guiado e manual a verificam. Gerar os scripts com os hashes finais
   dos pacotes e então calcular os hashes dos próprios scripts. O script
   apresenta os dados do pacote antes do download. A geração e a verificação
-  estão implementadas no checkout. A publicação aguarda a promoção da versão
-  selecionada conforme o item abaixo.
+  estão implementadas. Os dois assets foram anexados e verificados no
+  rascunho de `v0.1.1`. A publicação aguarda a promoção conforme o item abaixo.
 - [ ] Publicar `uninstall` e `uninstall.ps1` como assets da mesma release
   com SHA-256 próprio. Ensaiar a cópia incluída no pacote e a execução do
   asset versionado verificado, inclusive após a desinstalação que preserva
@@ -626,6 +626,44 @@ contém `NATIVE_RELEASE_IMMUTABILITY_CONFIRMED=true`. A consulta direta de
 imutabilidade retorna HTTP 404 com a credencial da sessão. Esse endpoint
 exige leitura administrativa. A promoção de `v0.1.1` segue pendente da
 qualificação das fases 3 a 5.
+
+O [envio inicial ao rascunho](https://github.com/p-bean-labs/positronic/actions/runs/48052916849)
+verificou o artefato `16160214464`, mas o GitHub recusou a criação do
+rascunho com HTTP 403. O commit do artefato divergia de `main` em
+`.github/workflows/native-publish.yml`, e o token do Actions não tem
+permissão para esse caso. O [novo ensaio canônico](https://github.com/p-bean-labs/positronic/actions/runs/48053169853)
+fixou o commit atual `c1696c46357279100422d52539222bf30fd564bb`. Na tentativa
+1, os hashes dos assets passaram, e o teste de purge após remoção no runner
+Windows recusou a operação por indicar uma autoridade ocupada. A matriz
+foi repetida no mesmo commit, preservando as verificações de remoção.
+
+A tentativa 2 passou nos três runners e produziu o
+[artefato atestado `16164853924`](https://github.com/p-bean-labs/positronic/actions/runs/48053169853/artifacts/16164853924).
+O [workflow de rascunho 48057734993](https://github.com/p-bean-labs/positronic/actions/runs/48057734993)
+verificou a procedência e anexou os oito arquivos ao
+[rascunho `473687743`](https://github.com/p-bean-labs/positronic/releases/tag/untagged-72d88d487b08a814a35d).
+Foi confirmado via API o commit `c1696c46357279100422d52539222bf30fd564bb`,
+o estado `draft`, a ausência da tag pública e a correspondência de todos
+os digests. `install`, `install.ps1` e `native-release.json` foram
+baixados do rascunho para um diretório novo e tiveram seus SHA-256
+recalculados. O `install --describe` mostrou a versão, o commit e a
+identidade do pacote Linux sem baixar o pacote.
+
+| Arquivo baixado do rascunho | SHA-256 |
+| --- | --- |
+| `install` | `cd82f4dc4e4d00cf3c2bc431e4d53ad74beac889c4a7ab484bc06ecaf96bf3c4` |
+| `install.ps1` | `a486a29fdbf58fd7656e1d6690b082724ba9b3197bfc8638182341d4f6b57b21` |
+| `native-release.json` | `690ff0636ba2dc48941a5786f6ed523f9a60a9629d362b8342a49b2049974aec` |
+
+Uma verificação adicional no checkout revalidou a atestação e os sete
+hashes do artefato da tentativa 2 com `verify --release-run 48053169853`.
+Em cópias temporárias dos quatro scripts efetivos, `verify_asset` recusou
+cada alteração. Uma cópia alterada do pacote Linux foi recusada por
+`install --verify-only --archive` antes da extração. A API confirmou que
+os oito digests do rascunho continuam correspondendo ao manifesto e que
+o rascunho aponta para o commit `c1696c46357279100422d52539222bf30fd564bb`.
+Esses controles foram executados localmente e não substituem a verificação
+das URLs públicas após a promoção.
 
 ### Mensagens e logs no terminal
 
