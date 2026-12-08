@@ -885,7 +885,7 @@ da release permanecem nas fases correspondentes.
 | macOS Apple Silicon | Servidor por usuário sob demanda, com início no login via LaunchAgent opcional | Verificar partida, execução em segundo plano e reconexão da TUI depois de fechar e reabrir o cliente. Exercitar início no login quando selecionado. |
 | Windows 11 x64 | Servidor por usuário sob demanda, com tarefa no logon optante | Verificar partida, reconexão, tarefa quando selecionada e persistência no caminho de estado efetivo em disco. |
 
-- [ ] Conferir a versão instalada com o registro de build e usar uma
+- [x] Conferir a versão instalada com o registro de build e usar uma
   checagem de prontidão da autoridade, além do estado do supervisor.
   Se a pessoa adiar a partida, registrar a preparação e completar
   a ativação após o primeiro start saudável. Exercitar o caminho de
@@ -967,22 +967,31 @@ no login só grava o registro depois de confirmar o PID, a versão e a
 autenticação da autoridade e conferir novamente o supervisor e a
 instalação sob o lock da conta. Uma fixture Linux com HTTP em loopback
 confirmou a gravação no caso saudável e a ausência de gravação durante
-uma instalação pendente. Os dois percursos ainda precisam passar nos
-ambientes portáteis.
+uma instalação pendente. A fixture também recusou divergências de PID,
+senha ou versão.
 
 #### Evidência pendente nos alvos portáteis
 
-A prontidão em macOS e Windows passa a exigir que o PID registrado no
-lock do HOME corresponda ao PID do LaunchAgent ou ao processo iniciado
-pela tarefa registrada. Uma fixture Linux com HTTP em loopback e
-supervisor simulado aceitou o PID correspondente e recusou divergências
-de PID, senha e versão. A [matriz de arquivos](../../../.github/workflows/native-archive-smoke.yml)
-confere a preparação adiada e o registro optante de login.
-O [ensaio de distribuição](../../../.github/workflows/native-release.yml)
-exercita o turno e a reconexão com os assets verificados, além da
-recusa do script Windows sob política de processo `Restricted`. Essas
-alterações da matriz ainda precisam rodar nos runners de destino. O
-runner Windows Server 2025 não substitui uma sessão Windows 11.
+Bill confirmou em 2026-12-08 que não há acesso a um Mac Apple Silicon
+nem a uma VM macOS para o ensaio interativo. A prova de instalação em
+conta limpa, downloads sob Gatekeeper e partida após um novo login no
+macOS depende da disponibilidade desse ambiente. O runner ARM64 do
+GitHub cobre a matriz automatizada do pacote e não substitui essa sessão.
+
+No [ensaio canônico 48139249912](https://github.com/p-bean-labs/positronic/actions/runs/48139249912),
+os jobs Linux e Windows Server 2025 passaram para a versão `0.1.1` no
+commit `530a591381605815613ccb94bb0aac7f5052efef`. O
+[job Windows](https://github.com/p-bean-labs/positronic/actions/runs/48139249912/job/147736043467)
+confirmou preparo adiado, prontidão supervisada, registro de ativação e
+o ciclo de remoção e reinstalação. O ZIP da primeira tentativa
+([artefato `16204641095`](https://github.com/p-bean-labs/positronic/actions/runs/48139249912/artifacts/16204641095))
+tem SHA-256 `9aecc205fc0799c46de8ed8d1c2bc321eee3560ada12b156cb02dcd4c86a4341`.
+O GitHub cancelou os jobs macOS das duas tentativas antes da execução
+por falta de capacidade ARM64. O manifesto e o ensaio de download
+ficaram sem execução. O runner Windows Server 2025 cobre a
+automação do pacote. A sessão Windows 11 e a partida após logon são provas
+do ambiente interativo. [Primeira tentativa](https://github.com/p-bean-labs/positronic/actions/runs/48139249912/attempts/1) ·
+[Segunda tentativa](https://github.com/p-bean-labs/positronic/actions/runs/48139249912/attempts/2)
 
 Para concluir a prova instalada, usar contas descartáveis em um Mac
 Apple Silicon e em Windows 11 x64. Baixar pelo navegador os assets da
@@ -1237,6 +1246,18 @@ entradas das fases 3 e 5. [Evidências da Fase 1](#ensaio-nativo-no-github-actio
 gerou os três arquivos completos e confirmou o inventário extraído. O
 guia descreve os comandos manuais dos três alvos, com os limites da
 qualificação instalada. [Evidências de instalação e remoção](#desinstalação)
+
+**Fase 4, primeira task concluída em 2026-12-08.** A VM Ubuntu
+24.04.5 validou a versão da build, a prontidão autenticada e a correlação
+entre autoridade e supervisor na partida imediata e na partida adiada,
+incluindo uma falha de porta seguida de retomada saudável. Uma conta
+descartável confirmou um turno TUI persistido, isolamento entre projetos,
+exclusividade do HOME e preservação da fixture de Percival e das portas.
+O ensaio canônico `48139249912` aprovou Linux e o smoke portátil em Windows
+Server 2025. O macOS interativo e Windows 11 seguem pendentes. Bill
+confirmou que não há Mac Apple Silicon ou VM macOS disponíveis. As duas
+tentativas do job ARM64 foram canceladas pelo GitHub por falta de runner.
+[Resultados e limites da Fase 4](#evidência-pendente-nos-alvos-portáteis)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,
