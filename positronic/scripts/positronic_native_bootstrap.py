@@ -49,7 +49,9 @@ def bootstrap(release_identity, packages, operation="install"):
     if not removing and target == "linux-x86_64" and not args.verify_only and not options[1:]:
         parser.error("Pass Linux installer options after --, including --home and the selected profile for a new installation")
 
-    with tempfile.TemporaryDirectory(prefix="positronic-install-") as work:
+    # Windows TEMP can use an 8.3 alias. The installer requires canonical paths.
+    temp_root = Path(tempfile.gettempdir()).resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix="positronic-install-", dir=temp_root) as work:
         # Verify and extract the same privately staged bytes, including for a local archive.
         archive = Path(work) / package["name"]
         if args.archive:

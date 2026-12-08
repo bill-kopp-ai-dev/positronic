@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
-exec python3 -I -c "$(cat <<'POSITRONIC_BOOTSTRAP'
+positronic_bootstrap() {
+    cat <<'POSITRONIC_BOOTSTRAP'
 @BOOTSTRAP@
 POSITRONIC_BOOTSTRAP
-)" "$@"
+}
+exec python3 -I -c "$(positronic_bootstrap)" "$@"

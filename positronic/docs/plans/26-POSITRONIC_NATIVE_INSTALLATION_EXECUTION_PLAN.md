@@ -585,7 +585,14 @@ dados. A confirmação interativa removeu o HOME descartável. A verificação
 do manifesto recusou alterações em cada um dos quatro scripts. O
 `actionlint` passou nos workflows nativos de ensaio e publicação.
 
-`0.1.1` permanece a versão do ensaio, conforme o alvo registrado na Fase 0.
+Bill selecionou `v0.1.1` para a publicação após a qualificação, conforme o
+alvo registrado na Fase 0. O [ensaio canônico 48045137687](https://github.com/p-bean-labs/positronic/actions/runs/48045137687),
+commit `d611ce4f07b5af9f001f5578a439c335d63eae04`, gerou e atestou o
+manifesto final. A verificação Linux passou. A verificação macOS encontrou
+um erro do shell ao ler o bootstrap, e a instalação Windows recusou o
+caminho abreviado do diretório temporário. A correção moveu o heredoc para
+fora da substituição de comando e passou a resolver o caminho temporário
+canônico antes de extrair o pacote.
 A API confirmou a ausência da tag pública e de releases. A credencial
 disponível tem acesso de push ao repositório, e as consultas à configuração
 de imutabilidade e à variável do environment retornaram HTTP 404. A
