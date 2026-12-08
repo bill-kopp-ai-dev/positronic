@@ -153,14 +153,18 @@ class Supervisor:
             raise DiagnosticError("Unsafe LaunchAgent path")
         return digest(self.plist)
 
-    def running(self):
+    def running(self, pid=None):
         if WINDOWS:
-            return powershell(self.query + "if ($task) { $task.State.ToString() }") in (b"Running", b"Queued")
+            if pid is not None and read(self.root / "server-instance.json")["pid"] != pid:
+                return False
+            status = powershell(self.query + "if ($task) { $task.State.ToString() }")
+            return status == b"Running" or (pid is None and status == b"Queued")
         result = command("/bin/launchctl", "print", self.name, check=False)
         if result.returncode:
             return False
         self.check_loaded(result.stdout)
-        return bool(re.search(rb"(?m)^\s*pid = [1-9][0-9]*\s*$", result.stdout))
+        owner = re.search(rb"(?m)^\s*pid = ([1-9][0-9]*)\s*$", result.stdout)
+        return owner is not None and (pid is None or int(owner[1]) == pid)
 
     def check_loaded(self, output):
         matches = re.findall(rb"(?m)^\s*path = (.*)$", output)
@@ -307,8 +311,9 @@ def environment(settings):
     return env
 
 
-def health(settings):
-    if authority_released(Path(settings["home"])):
+def health(settings, supervisor):
+    home = Path(settings["home"])
+    if authority_released(home):
         return False
     url = f"http://127.0.0.1:{settings['port']}/global/health"
     authorization = base64.b64encode(f"opencode:{settings['password']}".encode()).decode()
@@ -316,9 +321,10 @@ def health(settings):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(urllib.request.Request(url, headers={"Authorization": "Basic " + authorization}), timeout=2) as response:
             result = json.load(response)
-            return (isinstance(result, dict) and result.get("healthy") is True and
-                    result.get("version") == settings["version"])
-    except (OSError, ValueError):
+        return (isinstance(result, dict) and result.get("healthy") is True and
+                result.get("version") == settings["version"] and
+                supervisor.running(read(home / "runtime/serve.lock/owner.json")["pid"]))
+    except (OSError, KeyError, ValueError):
         return False
 
 
@@ -358,7 +364,7 @@ def start(root, supervisor, settings, log=None):
         log.begin("Service", "Checking the registered supervisor and starting the service if needed.")
     if supervisor.registered() != settings["supervisor"]:
         raise DiagnosticError("Supervisor entry differs from the installed record")
-    if not health(settings):
+    if not health(settings, supervisor):
         if not authority_released(Path(settings["home"])) and not supervisor.running():
             raise DiagnosticError("A different or unverifiable process owns the state directory")
         if not supervisor.running():
@@ -366,7 +372,7 @@ def start(root, supervisor, settings, log=None):
         if log:
             log.done("The supervisor accepted the start.")
             log.begin("Readiness", "Waiting up to 30s for the registered service and expected version.")
-        wait_for(lambda: supervisor.running() and health(settings), "Server did not become ready")
+        wait_for(lambda: health(settings, supervisor), "The registered supervisor did not own a ready server")
     if log:
         log.done("Service is ready.")
     record(root / "deployment.lock", {key: settings[key] for key in ("version", "commit", "target", "archiveSha256")})

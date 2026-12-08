@@ -128,7 +128,7 @@ systemctl --user status positronic-broker-native.service
 positronic
 ```
 
-Check that the version matches the build record and that the TUI connects. See [First session](first-session.md) to configure a provider. If Docker MCPs are configured, check their readiness separately.
+If you deferred startup, run `systemctl --user start positronic-broker-native.service` first. The unit waits for an authenticated response from the configured loopback port and checks the server version and process that owns the state directory. Compare `positronic --version` with the build record, then open the TUI. See [First session](first-session.md) to configure a provider. If Docker MCPs are configured, check their readiness separately.
 
 ## Upgrade an existing Linux installation
 

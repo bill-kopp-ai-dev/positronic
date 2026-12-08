@@ -910,6 +910,66 @@ prontidão, atende à primeira sessão e sobrevive à reabertura da TUI nos
 três sistemas. As opções de supervisão anunciadas têm prova no sistema
 correspondente.
 
+#### Qualificação Linux em 2026-12-08
+
+O ensaio usou contas descartáveis numa VM QEMU Ubuntu 24.04.5 x86-64
+com AVX2, glibc 2.39 e systemd 255.4. A candidata local `0.1.1` foi
+construída com Bun 1.4.2 a partir do commit limpo
+`748a7c2dc3535fe769fbe82d35495312eeac9305` e passou
+`positronic-native-package.py pack --require-complete`. O SHA-256 do
+arquivo `positronic-0.1.1-linux-x86_64.tar.gz` foi
+`95b9599318a8da742fa591e48869cca0adc194c6abc7f4429fad47a0a043c703` e
+o SHA-256 do inventário foi
+`8bdfb7452d8a8f8a035d0577242467e3bac618d25d2980b3e5b920cb00abe2bf`.
+O bootstrap local gerado para o ensaio teve SHA-256
+`5645460a7a23dd912476db5f398388bde387a3f0f9bb8f20546a088a2258017a`.
+Os dois arquivos foram conferidos na VM. O smoke do pacote também
+validou as bibliotecas embutidas, o executável extraído e seu vínculo
+com o registro do build.
+
+| Percurso em conta limpa | Resultado observado |
+| --- | --- |
+| `sh install --archive "$ARCHIVE"` em PTY, com os padrões guiados | O instalador chamou `--start` e aguardou prontidão autenticada em HTTPS na porta 4096. A unit ficou ativa, desabilitada no login e com `Linger=no`. |
+| Instalador manual do arquivo extraído com `--profile standalone --port 41936`, sem flags de start | A configuração ficou preparada, a unit inativa e a porta recusou conexão. Após `systemctl --user start positronic-broker-native.service`, o health autenticado confirmou a versão e o PID da autoridade. |
+| Reexecução manual com `--enable --linger` | A unit iniciou e ficou habilitada com `Linger=yes`. Após reboot, ela atingiu prontidão sem uma sessão de login da conta. O PID da unit coincidiu com o do health. |
+| [Teste da sessão instalada](../../tests/native-installed-session.py) com `--version 0.1.1 --commit <SHA>` | A TUI do launcher instalado completou um turno contra um provedor local de ensaio em `standalone`. A sessão ficou no banco da instalação e só apareceu na listagem do projeto de origem. A TUI reabriu a sessão e mostrou a resposta persistida sem repetir a chamada. O PID permaneceu estável e uma segunda tentativa de `serve` no mesmo HOME com outra porta foi recusada. |
+| `sh install -- --profile docker --docker-host unix:///<socket-ausente>` | A CLI Docker 29.1.3 estava disponível. O preflight recusou o Engine ausente antes do download e da gravação de `native.json`. A VM de ensaio não tinha Percival. |
+
+#### Evidência pendente nos alvos portáteis
+
+A prontidão em macOS e Windows passa a exigir que o PID registrado no
+lock do HOME corresponda ao PID do LaunchAgent ou ao processo iniciado
+pela tarefa registrada. Uma fixture Linux com HTTP em loopback e
+supervisor simulado aceitou o PID correspondente e recusou divergências
+de PID, senha e versão. A [matriz de arquivos](../../../.github/workflows/native-archive-smoke.yml)
+confere a preparação adiada e o registro optante de login.
+O [ensaio de distribuição](../../../.github/workflows/native-release.yml)
+exercita o turno e a reconexão com os assets verificados, além da
+recusa do script Windows sob política de processo `Restricted`. Essas
+alterações da matriz ainda precisam rodar nos runners de destino. O
+runner Windows Server 2025 não substitui uma sessão Windows 11.
+
+Para concluir a prova instalada, usar contas descartáveis em um Mac
+Apple Silicon e em Windows 11 x64. Baixar pelo navegador os assets da
+mesma candidata selecionada e preservar as marcas de download. Conferir
+versão, commit e SHA-256 antes de executar o modo guiado ou o manual.
+Repetir os caminhos de partida imediata e adiada. No Mac, observar
+Gatekeeper e conferir o LaunchAgent depois de sair da conta e entrar
+novamente com início no login selecionado. No Windows, registrar
+`Get-ExecutionPolicy -List`, a presença de `Zone.Identifier` nos
+arquivos baixados e os avisos do SmartScreen. Registrar o estado e a
+última execução da tarefa após o logon. Para ambos, guardar o resultado
+do teste da sessão instalada e verificar a recusa sob política bloqueante
+com as proteções vigentes. Um bloqueio encerra aquele percurso e faz
+parte da evidência. [Gatekeeper](https://support.apple.com/en-us/102445) ·
+[SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) ·
+[Políticas do PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies)
+
+O fechamento nos três sistemas requer os ambientes interativos e os
+assets portáteis desta revisão. A prova da URL pública pertence à
+promoção da candidata na Fase 2. A consulta da release por `v0.1.1`
+retornou HTTP 404 durante este ensaio.
+
 ### Fase 5 — Upgrade, reexecução, desinstalação e recuperação
 
 - [ ] Serializar instalação, ativação, upgrade e desinstalação por conta.

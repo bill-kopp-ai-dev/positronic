@@ -7,18 +7,18 @@ import json
 import os
 from pathlib import Path
 import platform
-import select
+import plistlib
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
-import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from positronic_native_package import BINARIES, digest, extract, verify
+from native_smoke_terminal import terminal
 
 
 def main():
@@ -114,12 +114,12 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     if windows:
         shell = ["pwsh", "-NoProfile", "-File"]
         install = [*shell, release / "positronic-native-install.ps1", "-Version", args.version, "-Commit", args.commit,
-                   "-ArchiveSha256", checksum, "-InventorySha256", inventory, "-Port", str(port), "-DeferStart"]
+                   "-ArchiveSha256", checksum, "-InventorySha256", inventory, "-Port", str(port), "-DeferStart", "-Login"]
         uninstall = [*shell, release / "uninstall.ps1"]
         purge = "-Purge"
     else:
         install = [release / "positronic-native-install", "--version", args.version, "--commit", args.commit,
-                   "--archive-sha256", checksum, "--inventory-sha256", inventory, "--port", str(port), "--defer-start"]
+                   "--archive-sha256", checksum, "--inventory-sha256", inventory, "--port", str(port), "--defer-start", "--login"]
         uninstall = [release / "uninstall"]
         purge = "--purge"
     guided = None
@@ -154,6 +154,13 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
 
     if guided:
         run(*guided, failure="requires an interactive terminal")
+        if windows:
+            blocked = ["pwsh", "-NoProfile", "-ExecutionPolicy", "Restricted"]
+            if run(*blocked, "-Command", "Get-ExecutionPolicy") != "Restricted":
+                raise ValueError("The restriction policy test requires an effective policy of Restricted")
+            run(*blocked, "-File", *guided[len(shell):], "-Port", str(port), failure="PSSecurityException")
+            if root.exists():
+                raise ValueError("An installation appeared despite the script execution policy")
         state = Path.home().resolve() / ".positronic-guided-smoke"
         projects = release
         terminal_responses(guided, [
@@ -163,7 +170,7 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
             (b"Loopback port", str(port)),
             (b"Start at login", ""),
             (b"Start the server now", ""),
-        ], windows, environment)
+        ], environment)
         deployment = json.loads((root / "native.json").read_bytes())
         if Path(deployment["home"]) != state or Path(deployment["projects"]) != projects:
             raise ValueError("Guided installation did not persist the chosen paths")
@@ -175,11 +182,17 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     if not guided:
         if lock.exists():
             raise ValueError("Deferred installation reported itself as active")
+        verify_login_registration(windows)
         run(launcher, "start")
     if json.loads(lock.read_bytes())["archiveSha256"] != checksum:
         raise ValueError("Activated deployment has the wrong archive identity")
     run(*uninstall, failure="run the installed launcher with stop")
-    run(launcher, "stop")
+    if guided:
+        subprocess.run([sys.executable, Path(__file__).with_name("native-installed-session.py"),
+                        "--version", args.version, "--commit", args.commit, "--already-running"],
+                       env=environment, check=True, timeout=240)
+    else:
+        run(launcher, "stop")
     config = state / "opencode.jsonc"
     preserved = hashlib.sha256(config.read_bytes()).hexdigest()
     run(*install)
@@ -193,86 +206,49 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     if digest(config) != preserved:
         raise ValueError("Reinstall did not preserve configuration")
     run(*uninstall)
-    confirm_purge([*uninstall, purge], "cancel", windows)
+    terminal_responses([*uninstall, purge], [(b"Type PURGE to confirm:", "cancel")])
     if digest(config) != preserved:
         raise ValueError("A cancelled purge changed user data")
-    confirm_purge([*uninstall, purge], "PURGE", windows)
+    terminal_responses([*uninstall, purge], [(b"Type PURGE to confirm:", "PURGE")])
     if config.parent.exists() or (root / "native-removed.json").exists():
         raise ValueError("Managed state remains after confirmed purge")
     print("Installed lifecycle smoke passed (prepare, start, stop, reexecute, uninstall, reinstall and purge).")
 
 
-def confirm_purge(command, response, windows):
-    terminal_responses(command, [(b"Type PURGE to confirm:", response)], windows)
-
-
-def terminal_responses(command, responses, windows, environment=None):
-    deadline = time.monotonic() + 130
-    transcript = bytearray()
-
-    def exchange(read, write, alive):
-        remaining = iter(responses)
-        pending = next(remaining, None)
-        offset = 0
-        while time.monotonic() < deadline:
-            try:
-                chunk = read()
-            except EOFError:
-                break
-            if chunk:
-                transcript.extend(chunk)
-                if pending and (index := transcript.find(pending[0], offset)) >= 0:
-                    write(pending[1])
-                    offset = index + len(pending[0])
-                    pending = next(remaining, None)
-            elif not alive():
-                break
-        if pending or time.monotonic() >= deadline:
-            raise ValueError(f"Interactive prompts did not complete: {transcript.decode(errors='replace')[-1800:]}")
-
+def verify_login_registration(windows):
+    label = "com.positronicbean.positronic.native"
     if windows:
-        from winpty import PtyProcess
+        script = (
+            "$ErrorActionPreference = 'Stop'; "
+            "$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
+            f"$task = Get-ScheduledTask -TaskName ('{label}.' + $sid) -TaskPath '\\'; "
+            "$trigger = @($task.Triggers); "
+            "if ($task.State -ne 'Ready' -or $trigger.Count -ne 1 -or "
+            "$trigger[0].CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or "
+            "!$trigger[0].Enabled) { exit 1 }; "
+            "$user = $trigger[0].UserId; "
+            "if ($user -notmatch '^S-1-') { $user = "
+            "([System.Security.Principal.NTAccount]::new($user)).Translate([System.Security.Principal.SecurityIdentifier]).Value }; "
+            "if ($user -ne $sid) { exit 1 }"
+        )
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                       check=True, timeout=30)
+        return
+    plist = Path.home() / "Library/LaunchAgents" / f"{label}.plist"
+    if plistlib.loads(plist.read_bytes()).get("RunAtLoad") is not True:
+        raise ValueError("Login startup was requested but the LaunchAgent lacks RunAtLoad")
+    loaded = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{label}"],
+                            capture_output=True, timeout=20)
+    if not loaded.returncode:
+        raise ValueError("The deferred LaunchAgent loaded before the first start")
 
-        shell = shutil.which(str(command[0]))
-        process = PtyProcess.spawn([shell, *map(str, command[1:])], env=environment, dimensions=(30, 160))
-        try:
-            def read():
-                if select.select([process.fileobj], [], [], 0.5)[0]:
-                    return process.read(65536).encode()
-                return b""
 
-            exchange(read, lambda value: process.write(value + "\r"), process.isalive)
-            status = process.wait()
-        finally:
-            process.close()
-    else:
-        import errno
-        import pty
-
-        master, slave = pty.openpty()
-        process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, env=environment)
-        os.close(slave)
-        try:
-            def read():
-                if select.select([master], [], [], 0.5)[0]:
-                    try:
-                        return os.read(master, 65536)
-                    except OSError as error:
-                        if error.errno != errno.EIO:
-                            raise
-                        raise EOFError from None
-                return b""
-
-            exchange(read, lambda value: os.write(master, (value + "\n").encode()),
-                     lambda: process.poll() is None)
-            status = process.wait(timeout=5)
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-            os.close(master)
-    if status != 0:
-        raise ValueError(f"Interactive operation failed: {transcript.decode(errors='replace')[-1800:]}")
+def terminal_responses(command, responses, environment=None):
+    with terminal(command, env=environment) as client:
+        for prompt, response in responses:
+            client.expect(prompt)
+            client.write(response + "\r")
+        client.wait(seconds=130)
 
 
 def verify_executable(binary, target, release):
