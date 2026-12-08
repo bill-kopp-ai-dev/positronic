@@ -19,6 +19,10 @@ on:
         description: ID of the final distribution artifact from that run
         required: true
         type: string
+      draft_only:
+        description: Keep the verified assets in a draft release
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -80,11 +84,16 @@ jobs:
           run-id: ${{ inputs.run_id }}
           artifact-ids: ${{ inputs.artifact_id }}
           path: ${{ runner.temp }}/native-distribution
-      - name: Promote the verified distribution
+      - name: Attach the verified distribution and apply the selected release state
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE_RELEASE_IMMUTABILITY_CONFIRMED: ${{ vars.NATIVE_RELEASE_IMMUTABILITY_CONFIRMED }}
+          DRAFT_ONLY: ${{ inputs.draft_only }}
         run: |
+          options=()
+          if [[ "$DRAFT_ONLY" == true ]]; then
+            options+=(--draft-only)
+          fi
           python3 positronic/scripts/positronic-native-release.py publish \
             --directory "$RUNNER_TEMP/native-distribution" --version "$VERSION" \
-            --commit "$SOURCE_COMMIT" --release-run "$SOURCE_RUN"
+            --commit "$SOURCE_COMMIT" --release-run "$SOURCE_RUN" "${options[@]}"

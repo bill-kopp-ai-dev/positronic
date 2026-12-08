@@ -219,7 +219,7 @@ def remote_tag(tag):
     return commits.get(ref + "^{}", commits.get(ref))
 
 
-def publish(directory, manifest):
+def publish(directory, manifest, *, draft_only=False):
     if os.environ.get("NATIVE_RELEASE_IMMUTABILITY_CONFIRMED") != "true":
         raise ValueError("Confirm release immutability in repository settings before publishing")
     tag = manifest["tag"]
@@ -238,6 +238,8 @@ def publish(directory, manifest):
     )
     expected = distribution_digests(manifest, digest(directory / MANIFEST))
     release_endpoint = f"{endpoint}/{release['id']}"
+    if draft_only and not release["draft"]:
+        raise ValueError("The selected version already has a published release")
     if release["draft"]:
         if release["target_commitish"] != commit:
             raise ValueError("Existing draft targets a different commit")
@@ -253,6 +255,9 @@ def publish(directory, manifest):
             raise ValueError("Draft identity or uploaded assets changed before publication")
         if remote_tag(tag) not in (None, commit):
             raise ValueError("Tag changed before publication")
+        if draft_only:
+            print(f"Verified draft {release['html_url']}")
+            return
         release = gh_api(release_endpoint, "-X", "PATCH", "-F", "draft=false")
 
     if release["draft"] or not release["immutable"] or release_assets(release) != expected or remote_tag(tag) != commit:
@@ -292,6 +297,7 @@ def main():
     promote = commands.add_parser("publish")
     promote.add_argument("--directory", type=Path, required=True)
     promote.add_argument("--release-run", dest="run_id", type=int, required=True)
+    promote.add_argument("--draft-only", action="store_true", help="upload and verify the assets while keeping the release private")
     for command in (collect, check, public, promote):
         command.add_argument("--version", required=True)
         command.add_argument("--commit", required=True)
@@ -306,7 +312,7 @@ def main():
     expected = identity(args.version, args.commit, "release" if final else "rehearsal")
     manifest = verify_distribution(args, expected)
     if args.command == "publish":
-        publish(args.directory, manifest)
+        publish(args.directory, manifest, draft_only=args.draft_only)
     elif args.extract_target:
         verify_extracted(args.directory, manifest, args.extract_target)
 

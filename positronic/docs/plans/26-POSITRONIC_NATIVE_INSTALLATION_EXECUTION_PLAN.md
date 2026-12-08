@@ -475,6 +475,10 @@ o SHA completo, o ID do run produtor e o ID do artefato final. Isso
 permite promover o artefato qualificado nas fases 3 a 5 após os ensaios,
 usando o mesmo arquivo e sem recompilá-lo.
 
+Com `draft_only=true`, o mesmo workflow prepara ou retoma o rascunho e
+confere os digests dos assets enviados. A release permanece como
+rascunho até a promoção após a qualificação.
+
 O job de verificação só tem permissões de leitura. Ele exige a atestação
 do workflow produtor, um run bem-sucedido e um manifesto com status
 `release`, três pacotes completos e os quatro scripts de ciclo de vida.
@@ -592,12 +596,36 @@ manifesto final. A verificação Linux passou. A verificação macOS encontrou
 um erro do shell ao ler o bootstrap, e a instalação Windows recusou o
 caminho abreviado do diretório temporário. A correção moveu o heredoc para
 fora da substituição de comando e passou a resolver o caminho temporário
-canônico antes de extrair o pacote.
-A API confirmou a ausência da tag pública e de releases. A credencial
-disponível tem acesso de push ao repositório, e as consultas à configuração
-de imutabilidade e à variável do environment retornaram HTTP 404. A
-configuração administrativa e os ensaios das fases 3 a 5 continuam como
-pré-requisitos de promoção.
+canônico antes de extrair o pacote. O [ensaio corrigido 48046145586](https://github.com/p-bean-labs/positronic/actions/runs/48046145586)
+passou na tentativa 1 para o commit
+`b28fc5bf79aa86cc8b71666bc3f4e179a3fa4bc9`. A matriz verificou os
+bootstraps e os pacotes nos três runners. Os jobs macOS 15 arm64 e Windows
+Server 2025 x64 também passaram por instalação, partida, parada, remoção,
+reinstalação e purge usando os assets do manifesto. A fixture Linux de
+remoção permanece a prova instalada para o novo asset naquele alvo.
+
+O [artefato final 16160214464](https://github.com/p-bean-labs/positronic/actions/runs/48046145586/artifacts/16160214464)
+foi baixado fora do CI e conferido contra o digest do GitHub,
+`d78dac516d3ccb894bec6aad82400ccb39247baf5ffb5a07fa778d9693c8829a`.
+O `verify --release-run 48046145586` confirmou a atestação, a identidade
+da tentativa e os SHA-256 dos sete assets. O `native-release.json` tem
+SHA-256 `1a8123ec25644c62b20f992a8bb89976c78588c956fb119500a45657fb057a6d`.
+O GitHub informa retenção até 2026-12-15 às 11:09:29 UTC.
+
+| Script do artefato final | SHA-256 |
+| --- | --- |
+| `install` | `0e784d88f656079bb80bb3dc1287db81094cb68e0339e8f767a8d0c0312e723c` |
+| `install.ps1` | `9f5300ac85a901718c5cd1582a0466eda3721b1e84edbbe831b5a0b8a2db9a6a` |
+| `uninstall` | `c3f0750a99de3c8a11b8f5c5eafe896bf20ada88451427d5dacd22ab29afa743` |
+| `uninstall.ps1` | `58886142bf63becadbb1a18ccf7689ac7c80d2c23754a297fa23ada3a1e83b1f` |
+
+A API confirmou a ausência de releases publicadas. Bill confirmou a
+ativação da imutabilidade nas configurações do repositório. A API do
+GitHub confirmou que `native-release` aceita somente a branch `main` e
+contém `NATIVE_RELEASE_IMMUTABILITY_CONFIRMED=true`. A consulta direta de
+imutabilidade retorna HTTP 404 com a credencial da sessão. Esse endpoint
+exige leitura administrativa. A promoção de `v0.1.1` segue pendente da
+qualificação das fases 3 a 5.
 
 ### Mensagens e logs no terminal
 
