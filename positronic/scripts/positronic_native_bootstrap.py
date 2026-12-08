@@ -1,6 +1,7 @@
 """Runtime embedded in the two versioned native installation assets."""
 
 import argparse
+import os
 import platform
 from pathlib import Path
 import shutil
@@ -109,7 +110,10 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
             command = [payload / "positronic-native-portable.py", "install"]
             arguments = [*options, "--release", payload, "--version", version, "--commit", commit,
                          "--archive-sha256", package["sha256"], "--inventory-sha256", inventory_sha256]
-        status = subprocess.run([*python, *command, *arguments]).returncode
+        # Windows ConPTY delivers the confirmation line to this process. A
+        # subprocess grandchild sees the console but cannot read that line.
+        status = launch_packaged(python, command, arguments,
+                                 console=removing and args.purge and os.name == "nt")
         if status == 0:
             log.done("Packaged operation finished. See its summary for the deployment result.")
         elif status == 130 or status == -2:
@@ -118,3 +122,49 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
             log.emit("ERROR", f"Packaged operation exited with status {status}. "
                      "Follow its diagnostics for the deployment state and next action.")
         return status if status >= 0 else 128 - status
+
+
+def launch_packaged(python, command, arguments, *, console):
+    argv = [*python, *map(str, command), *map(str, arguments)]
+    if console:
+        return run_packaged_console(command, arguments)
+    return subprocess.run(argv).returncode
+
+
+def run_packaged_console(command, arguments):
+    """Run the packaged entry in this process so its prompt reads the console."""
+    import runpy
+
+    script_path = Path(command[0]).resolve()
+    script = str(script_path)
+    saved_modules = {name: module for name, module in sys.modules.items()
+                     if name.startswith("positronic_native")}
+    saved = dict(argv=sys.argv, path=sys.path[:], main=sys.modules.get("__main__"),
+                 modules=saved_modules, bytecode=sys.dont_write_bytecode)
+    # Drop the bootstrap copies first so the verified payload supplies its own modules.
+    # run_path executes a file without putting its directory on sys.path; python script.py does.
+    for name in saved_modules:
+        del sys.modules[name]
+    sys.path.insert(0, str(script_path.parent))
+    sys.argv = [script, *map(str, command[1:]), *map(str, arguments)]
+    sys.dont_write_bytecode = True
+    try:
+        runpy.run_path(script, run_name="__main__")
+    except SystemExit as status:
+        code = status.code
+        if code is None or code == 0:
+            return 0
+        if type(code) is int:
+            return code
+        print(code, file=sys.stderr)
+        return 1
+    finally:
+        sys.argv = saved["argv"]
+        sys.path[:] = saved["path"]
+        sys.dont_write_bytecode = saved["bytecode"]
+        for name in [name for name in sys.modules if name.startswith("positronic_native")]:
+            del sys.modules[name]
+        sys.modules.update(saved["modules"])
+        if saved["main"] is not None:
+            sys.modules["__main__"] = saved["main"]
+    return 0

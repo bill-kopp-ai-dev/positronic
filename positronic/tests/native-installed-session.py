@@ -204,7 +204,8 @@ def exercise(version, commit, *, already_running):
         finally:
             provider.shutdown()
             run(*stop)
-    print("Installed version, authenticated readiness, exclusive HOME, first turn, project isolation and TUI reconnect passed.")
+    print("Installed version, authenticated readiness, exclusive HOME, first turn, project isolation and TUI reconnect passed.",
+          flush=True)
 
 
 if __name__ == "__main__":

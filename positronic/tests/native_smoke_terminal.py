@@ -24,7 +24,9 @@ class Terminal:
                 return
             if not self.poll():
                 break
-        raise ValueError(f"Terminal did not display {marker!r} (exit status: {self.status()})")
+        raise ValueError(
+            f"Terminal did not display {marker!r} (exit status: {self.status()}).{self.transcript()}"
+        )
 
     def poll(self):
         try:
@@ -40,7 +42,15 @@ class Terminal:
             if not self.poll():
                 time.sleep(0.05)
         if self.status() != 0:
-            raise ValueError(f"Terminal did not exit successfully (exit status: {self.status()})")
+            raise ValueError(
+                f"Terminal did not exit successfully (exit status: {self.status()}).{self.transcript()}"
+            )
+
+    def transcript(self):
+        if not self.output:
+            return ""
+        text = bytes(self.output[-4000:]).decode("utf-8", "replace")
+        return "\n" + text
 
 
 @contextmanager
