@@ -364,8 +364,9 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
 - [ ] Publicar `uninstall` e `uninstall.ps1` como assets da mesma release
   com SHA-256 próprio. Ensaiar a cópia incluída no pacote e a execução do
   asset versionado verificado, inclusive após a desinstalação que preserva
-  dados. A remoção usa o registro local da instalação. O workflow já gera
-  ambos os assets no manifesto final para ensaio e promoção.
+  dados. A remoção usa o registro local da instalação. Ambos os assets
+  foram anexados e verificados no rascunho de `v0.1.1`. A publicação
+  aguarda a promoção conforme o item abaixo.
 - [ ] Publicar a versão selecionada por Bill no repositório confirmado após
   os ensaios das fases 3 a 5 para os alvos da release.
   Verificar de um ambiente limpo o download da URL de versão, a origem,
@@ -653,6 +654,8 @@ identidade do pacote Linux sem baixar o pacote.
 | --- | --- |
 | `install` | `cd82f4dc4e4d00cf3c2bc431e4d53ad74beac889c4a7ab484bc06ecaf96bf3c4` |
 | `install.ps1` | `a486a29fdbf58fd7656e1d6690b082724ba9b3197bfc8638182341d4f6b57b21` |
+| `uninstall` | `380cb767102377bd82b9060088e55b60d14b0e80d92e6e4d377ae7cdfcf38d66` |
+| `uninstall.ps1` | `2b8d8341eb2416eb891736c0a256fdd00f89937a2d20adfa8789545417e95123` |
 | `native-release.json` | `690ff0636ba2dc48941a5786f6ed523f9a60a9629d362b8342a49b2049974aec` |
 
 Uma verificação adicional no checkout revalidou a atestação e os sete
@@ -664,6 +667,51 @@ os oito digests do rascunho continuam correspondendo ao manifesto e que
 o rascunho aponta para o commit `c1696c46357279100422d52539222bf30fd564bb`.
 Esses controles foram executados localmente e não substituem a verificação
 das URLs públicas após a promoção.
+
+Os dois desinstaladores também foram baixados do rascunho. Os hashes
+recalculados acima coincidem com o manifesto atestado e com os digests
+da API. O verificador recusou separadamente cópias alteradas de ambos, e
+`uninstall --verify-only --archive` recusou um pacote Linux truncado
+por SHA-256 antes da extração. Na tentativa 2 do ensaio canônico,
+macOS 15 arm64 e Windows Server 2025 x64 passaram tanto pelo ciclo com
+o desinstalador incluído no pacote quanto pelo ciclo com o asset
+verificado, incluindo o uso do registro preservado após a remoção.
+
+No Linux x86-64, uma fixture com supervisor simulado e duas contas
+descartáveis usou o pacote baixado do rascunho, com SHA-256 e identidade
+do inventário verificados antes da instalação. Uma conta foi removida
+pelo `uninstall` incluído no pacote e a outra pelo asset
+`uninstall --archive`. Ambos removeram a unit, o launcher e a release
+ativa. A reexecução do asset verificado em cada conta reconheceu o
+estado pelo registro local de remoção, e o SHA-256 do banco SQLite
+de teste permaneceu igual. A verificação pelas URLs públicas e a promoção
+continuam pendentes conforme o critério das fases 3 a 5.
+
+Em uma nova conferência pré-promoção, os oito arquivos foram baixados
+via API do rascunho para um diretório vazio. `verify --release-run
+48053169853 --extract-target linux-x86_64` validou a atestação, a
+tentativa 2, os sete SHA-256 do manifesto e a identidade do inventário
+Linux após extração. O verificador recusou cópias alteradas de cada um
+dos quatro scripts antes da execução. Os dois bootstraps Linux
+exibiram a identidade do pacote com `--describe` sem acessar o arquivo
+e recusaram o pacote truncado antes da extração. Sem flags, `install`
+recusou a operação antes do download e indicou as opções exigidas.
+Esse comportamento ainda não oferece os prompts da Fase 3.
+
+Com o pacote Linux exato do rascunho, `native-install-test.py
+--without-docker` passou em conta descartável com supervisor simulado.
+O ensaio cobriu seed, TUI e busca nativa, upgrade, rollback, remoção,
+retomada, reinstalação e recusa quando o banco registrado está ausente.
+`native-lock-test.py` também passou. A evidência da fixture complementa
+a matriz canônica e não cobre as políticas de instalação em macOS e
+Windows 11 ou a qualificação completa das fases 3 a 5.
+
+A API da tag e a URL pública de `v0.1.1/uninstall` retornaram HTTP 404.
+`verify-public` avançou pela verificação de atestação e parou na consulta
+da release pública, também com HTTP 404. O rascunho permanece no commit
+selecionado. Após a qualificação, a promoção ainda deve ser seguida
+do download por URL versionada em ambiente limpo e da conferência de
+origem, imutabilidade, tag, commit e hashes dos bytes públicos.
 
 ### Mensagens e logs no terminal
 
