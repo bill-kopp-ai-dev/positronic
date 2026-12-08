@@ -23,8 +23,10 @@ from positronic_native_package import BINARIES, digest, extract, verify
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, required=True)
-    parser.add_argument("--package", type=Path, required=True)
+    parser.add_argument("--build", type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--package", type=Path)
+    source.add_argument("--distribution", type=Path, help="exercise the verified versioned assets on a hosted runner")
     parser.add_argument("--target", choices=BINARIES, required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--commit", required=True)
@@ -36,6 +38,19 @@ def main():
                  "windows-x64": ("Windows", "amd64")}
     if (operating_system, machine) != supported[args.target]:
         raise ValueError(f"The {args.target} test requires its native host, got {operating_system} {machine}")
+
+    if args.distribution:
+        if args.target == "linux-x86_64":
+            parser.error("The portable lifecycle smoke requires macOS or Windows")
+        manifest = json.loads((args.distribution / "native-release.json").read_bytes())
+        if (manifest["version"], manifest["commit"]) != (args.version, args.commit):
+            raise ValueError("The verified distribution differs from the expected version or commit")
+        asset = next(asset for asset in manifest["assets"] if asset.get("target") == args.target)
+        exercise_installed_lifecycle(args.distribution.resolve(), args, asset["sha256"], asset["inventorySha256"],
+                                     bootstrap_archive=asset["name"])
+        return
+    if not args.build:
+        parser.error("--package requires --build")
 
     package = json.loads((args.package / "package-record.json").read_bytes())
     expected = (args.target, args.version, args.commit)
@@ -84,7 +99,7 @@ def main():
     print(evidence)
 
 
-def exercise_installed_lifecycle(release, args, checksum, inventory):
+def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstrap_archive=None):
     # Native supervisor smoke is enabled only on disposable hosted runners.
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
@@ -107,6 +122,15 @@ def exercise_installed_lifecycle(release, args, checksum, inventory):
                    "--archive-sha256", checksum, "--inventory-sha256", inventory, "--port", str(port), "--defer-start"]
         uninstall = [release / "uninstall"]
         purge = "--purge"
+    if bootstrap_archive:
+        if windows:
+            local_archive = ["-Archive", release / bootstrap_archive]
+            install = [*shell, release / "install.ps1", *local_archive, "-Port", str(port), "-DeferStart"]
+            uninstall = [*shell, release / "uninstall.ps1", *local_archive]
+        else:
+            local_archive = ["--archive", release / bootstrap_archive]
+            install = ["sh", release / "install", *local_archive, "--", "--port", str(port), "--defer-start"]
+            uninstall = ["sh", release / "uninstall", *local_archive]
     environment = dict(os.environ, OPENCODE_DISABLE_MODELS_FETCH="true")
 
     def run(*command, failure=None):

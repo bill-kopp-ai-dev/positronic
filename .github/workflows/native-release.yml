@@ -41,7 +41,7 @@ jobs:
           python3 positronic/scripts/positronic-native-release.py assemble \
             --version "$VERSION" --commit "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
-            --candidates candidates --output distribution --require-complete
+            --candidates candidates --output distribution --final
       - uses: actions/attest@v4
         with:
           subject-path: distribution/native-release.json
@@ -49,7 +49,8 @@ jobs:
       - name: Verify provenance and asset hashes
         run: |
           python3 positronic/scripts/positronic-native-release.py verify \
-            --version "$VERSION" --commit "$GITHUB_SHA" --directory distribution
+            --version "$VERSION" --commit "$GITHUB_SHA" --directory distribution \
+            --final
       - uses: actions/upload-artifact@v7
         with:
           name: native-release-rehearsal-${{ github.run_attempt }}
@@ -89,9 +90,46 @@ jobs:
         with:
           name: native-release-rehearsal-${{ github.run_attempt }}
           path: distribution
-      - name: Verify the attested distribution before inspecting its payload
+      - name: Verify the attested distribution before running its bootstrap
         shell: bash
         run: |
           python positronic/scripts/positronic-native-release.py verify \
             --version "$VERSION" --commit "$GITHUB_SHA" --directory distribution \
-            --extract-target "$NATIVE_TARGET"
+            --final
+      - name: Verify the Unix bootstraps and their package
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          case "$NATIVE_TARGET" in
+            linux-x86_64) suffix=.tar.gz ;;
+            macos-arm64) suffix=.pkg ;;
+          esac
+          sh distribution/install --verify-only \
+            --archive "distribution/positronic-$VERSION-$NATIVE_TARGET$suffix"
+          sh distribution/uninstall --verify-only \
+            --archive "distribution/positronic-$VERSION-$NATIVE_TARGET$suffix"
+      - name: Verify the Windows bootstraps and their package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & .\distribution\install.ps1 -VerifyOnly `
+            -Archive "distribution/positronic-$env:VERSION-$env:NATIVE_TARGET.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\distribution\uninstall.ps1 -VerifyOnly `
+            -Archive "distribution/positronic-$env:VERSION-$env:NATIVE_TARGET.zip"
+      - name: Install and remove through the verified portable assets
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          if ! command -v rg >/dev/null; then
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              choco install ripgrep -y --no-progress
+            else
+              brew install ripgrep
+            fi
+          fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m pip install --only-binary=:all: pywinpty==3.1.0
+          fi
+          python positronic/tests/native-package-smoke.py --distribution distribution \
+            --target "$NATIVE_TARGET" --version "$VERSION" --commit "$GITHUB_SHA"

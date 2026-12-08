@@ -358,11 +358,14 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
   o registro ao repositório, workflow, tag e commit esperados e como os
   fluxos guiado e manual a verificam. Gerar os scripts com os hashes finais
   dos pacotes e então calcular os hashes dos próprios scripts. O script
-  apresenta os dados do pacote antes do download.
+  apresenta os dados do pacote antes do download. A geração e a verificação
+  estão implementadas no checkout. A publicação aguarda a promoção da versão
+  selecionada conforme o item abaixo.
 - [ ] Publicar `uninstall` e `uninstall.ps1` como assets da mesma release
   com SHA-256 próprio. Ensaiar a cópia incluída no pacote e a execução do
   asset versionado verificado, inclusive após a desinstalação que preserva
-  dados. A remoção usa o registro local da instalação.
+  dados. A remoção usa o registro local da instalação. O workflow já gera
+  ambos os assets no manifesto final para ensaio e promoção.
 - [ ] Publicar a versão selecionada por Bill no repositório confirmado após
   os ensaios das fases 3 a 5 para os alvos da release.
   Verificar de um ambiente limpo o download da URL de versão, a origem,
@@ -519,6 +522,76 @@ confirmada. Os testes não alteraram o GitHub Releases.
    matriz para anexar os arquivos ao draft e baixá-los novamente
    pela URL versionada após a publicação.
 
+#### Implementação e ensaio dos bootstraps em 2026-12-08
+
+`assemble --require-complete` confere os registros de pacote e smoke e os
+SHA-256 dos arquivos recebidos antes de renderizar `install` e `install.ps1`.
+O manifesto de esquema 2 recebe o hash de cada script após a renderização.
+O workflow atesta esse manifesto e exige ambos os assets nos jobs de
+verificação. Cada runner executa o bootstrap de seu alvo em modo de
+verificação usando o pacote da matriz. O bootstrap fixa repositório, workflow,
+ref, tag, versão, commit e os hashes do pacote e de seu inventário. A saída
+mostra o pacote selecionado antes do download. A extração verifica primeiro
+o hash do arquivo e confere versão, commit, alvo e inventário antes da
+chamada ao instalador existente. Os prompts e o preflight completo seguem
+na Fase 3.
+
+Antes de executar o bootstrap ou extrair o pacote manualmente,
+`verify-public` usa a versão e o SHA esperados fornecidos pelo operador.
+Verifica a atestação de `p-bean-labs/positronic`, do workflow
+`.github/workflows/native-release.yml` em `refs/heads/main` e do commit
+esperado. Confere o destino da tag, a imutabilidade, os digests da release
+e o hash do arquivo selecionado. [Guia de verificação](../../../docs/getting-started/installation.md#verify-versioned-release-assets)
+
+No Linux, a atestação e os digests do artefato `16127181367` foram
+reverificados antes de gerar os scripts locais a partir dos três pacotes
+de `0.1.1` do commit `8417cdc3550158ae79331dc3665d3fe90ad49780`.
+O GitHub CLI recusou a mesma atestação ao receber outro commit esperado.
+O bootstrap conferiu o pacote Linux. O PowerShell em Linux conferiu o ZIP
+com a identidade Windows simulada. O percurso do PKG usou a identidade
+macOS simulada e libarchive para a extração no Linux. Os hashes deste
+ensaio local foram os seguintes.
+
+| Script | SHA-256 |
+| --- | --- |
+| `install` | `4a2389f7fc5063c6a460a1be2426a5dcc0b2d8c80677397910e20652b2ca90ef` |
+| `install.ps1` | `2eeb15cce396bb7c280e591252fb46e5207b7e00fc0c8d213f43721d4eab0c13` |
+
+Uma fixture exercitou a montagem, a entrada do instalador e a recusa de
+script alterado, pacote alterado, inventário incorreto e release com tag,
+commit ou digest divergente ou sem imutabilidade. O `actionlint` passou
+nos workflows de ensaio e promoção. A atestação histórica cobre o
+manifesto dos pacotes. Os bootstraps gerados localmente aguardam um novo
+run canônico para obter atestação e verificação nos runners nativos.
+A promoção pelo workflow segue condicionada ao manifesto final com ambos
+os desinstaladores e à versão selecionada por Bill.
+
+#### Manifesto final e desinstaladores em 2026-12-08
+
+O workflow canônico monta o manifesto com status `release` usando `assemble
+--final` e verifica a atestação com `verify --final` durante a própria
+execução. O workflow de promoção valida o ID e o sucesso da tentativa
+produtora. O manifesto contém os três pacotes, `install`, `install.ps1`,
+`uninstall` e `uninstall.ps1`. Os desinstaladores usam o mesmo procedimento
+de verificação do pacote e delegam a remoção ao componente do payload, que
+usa o registro local e pede confirmação para o purge. A matriz exercita os
+quatro scripts com os arquivos exatos e usa os assets para instalar, remover,
+reinstalar e exercitar o purge nos runners macOS e Windows.
+
+Uma fixture Linux com o pacote canônico anterior confirmou a instalação
+pelo asset, a remoção preservando os dados, a reexecução após a remoção e
+o purge posterior. A recusa sem terminal e o cancelamento mantiveram os
+dados. A confirmação interativa removeu o HOME descartável. A verificação
+do manifesto recusou alterações em cada um dos quatro scripts. O
+`actionlint` passou nos workflows nativos de ensaio e publicação.
+
+`0.1.1` permanece a versão do ensaio, conforme o alvo registrado na Fase 0.
+A API confirmou a ausência da tag pública e de releases. A credencial
+disponível tem acesso de push ao repositório, e as consultas à configuração
+de imutabilidade e à variável do environment retornaram HTTP 404. A
+configuração administrativa e os ensaios das fases 3 a 5 continuam como
+pré-requisitos de promoção.
+
 ### Mensagens e logs no terminal
 
 - [ ] Usar o mesmo padrão de mensagens nas três operações e nos modos
@@ -571,8 +644,8 @@ Exemplos de mensagens para os ensaios, com valores ilustrativos.
 
 | Entrada do produto | Alvos | Integração |
 | --- | --- | --- |
-| `positronic/scripts/install` | Linux x86-64 e macOS arm64 | Shell. No Linux, invoca o instalador nativo com `--release`, `--home`, `--projects`, `--profile` e as escolhas de serviço. |
-| `positronic/scripts/install.ps1` | Windows x64 | PowerShell. Usa o pacote e o supervisor por usuário do alvo. |
+| `install` | Linux x86-64 e macOS arm64 | Shell, gerado de `positronic/scripts/install.in`. No Linux, invoca o instalador nativo com `--release`, `--home`, `--projects`, `--profile` e as escolhas de serviço. |
+| `install.ps1` | Windows x64 | PowerShell, gerado de `positronic/scripts/install.ps1.in`. Usa o pacote e o supervisor por usuário do alvo. |
 
 - [ ] Detectar SO, arquitetura e pré-requisitos na máquina. Mostrar a
   matriz publicada em caso de alvo incompatível. Exibir a versão, o

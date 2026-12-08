@@ -34,9 +34,37 @@ python3 positronic/scripts/positronic-native-package.py pack \
 
 The executables embed the terminal and file-search libraries. All payloads include the example configuration, templates, licenses, and `build.json`. The Linux payload includes the Python installer and its modules, the server wrapper, systemd unit, seed helper, and MCP reconciler. Linux requires the host tools and OpenSSL listed in [Requirements](requirements.md). The macOS payload is packaged with `pkgbuild` on macOS, and uses `pkgutil` for extraction and `launchctl` for optional login start. The Windows payload uses PowerShell and the Task Scheduler for its planned logon option. Git and ripgrep remain host tools. The candidate archives passed extraction and version checks on Ubuntu 24.04 x64, macOS 15 arm64, and Windows Server 2025 x64. Complete candidates also include per-user installers and removal commands. See the [macOS and Windows candidate instructions](#macos-and-windows-preview) for qualification limits.
 
+## Verify versioned release assets
+
+Use this procedure once an immutable release is published. Start with the explicit version and full commit SHA from the release announcement. Use Git, an authenticated GitHub CLI with `gh attestation verify`, Python 3.11 or newer, and the verifier from a trusted Positronic checkout.
+
+In a fresh directory, download `native-release.json` and the asset you intend to use from the same tag. The guided entry is `install` on Linux and macOS or `install.ps1` on Windows. For manual installation, select the corresponding archive in the table above. All are available under `https://github.com/p-bean-labs/positronic/releases/download/v<version>/` when that version is published.
+
+```sh
+gh release download "v$VERSION" --repo github.com/p-bean-labs/positronic \
+  --pattern native-release.json --pattern "$ASSET"
+python3 "$CHECKOUT/positronic/scripts/positronic-native-release.py" verify-public \
+  --version "$VERSION" --commit "$COMMIT" --manifest native-release.json --asset "$ASSET"
+```
+
+```powershell
+gh release download "v$Version" --repo github.com/p-bean-labs/positronic `
+  --pattern native-release.json --pattern $Asset
+if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
+py -3 "$Checkout\positronic\scripts\positronic-native-release.py" verify-public `
+  --version $Version --commit $Commit --manifest native-release.json --asset $Asset
+if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
+```
+
+Continue only if verification succeeds. The verifier checks the manifest's GitHub Actions attestation for `p-bean-labs/positronic`, `.github/workflows/native-release.yml`, `refs/heads/main`, and the expected commit. It resolves `v<version>` to the same commit, checks immutability and the GitHub asset digests, and compares the selected file's SHA-256 with the attested manifest. [GitHub artifact attestation verification](https://cli.github.com/manual/gh_attestation_verify)
+
+Use `sh ./install --describe` on Linux or macOS, or `.\install.ps1 -Describe` in PowerShell, to display the package identity without downloading it. When installing, the verified bootstrap displays the target, version, commit and hashes before download. It verifies the archive SHA-256, then verifies the extracted version, commit, target and inventory before invoking the packaged installer. The bootstrap supports `--verify-only` or `-VerifyOnly` to check the payload before making changes to the account.
+
+For a published version, you can also verify and run `sh ./uninstall` on Linux or macOS, or `.\uninstall.ps1` on Windows. Select the asset from the version being removed. The script verifies its release archive and delegates to the packaged uninstaller, which uses the local installation record. This also works after standard removal if you later choose `--purge` or `-Purge` and confirm in the terminal. The scripts accept `--archive` or `-Archive` to verify and use a previously downloaded copy.
+
 ## Verify and extract an archive
 
-1. Select the explicit release version, commit, target, archive SHA-256, and inventory SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. For public releases, verify the manifest attestation against the expected Positronic repository, release workflow, main ref, and commit, and confirm that the version tag resolves to that commit. Verify the SHA-256 of any separately downloaded install or uninstall script against the same manifest before running it.
+1. Select the explicit release version, commit, target, archive SHA-256, and inventory SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. For public releases, use [Verify versioned release assets](#verify-versioned-release-assets) on the archive and any separately downloaded install or uninstall script before using them.
 2. Compare the archive SHA-256 before extracting. Use `sha256sum "$ARCHIVE"` on Linux, `shasum -a 256 "$ARCHIVE"` on macOS, or `Get-FileHash -Algorithm SHA256 -LiteralPath $Archive` in PowerShell. Stop on a mismatch.
 3. Extract into a fresh private directory. Use `tar -xzf "$ARCHIVE" -C "$EXTRACT"` on Linux. On macOS, use `pkgutil --expand-full "$ARCHIVE" "$EXTRACT"` with a destination that does not exist yet. The payload is in `"$EXTRACT/Payload/release"`. On Windows, use `Expand-Archive -LiteralPath $Archive -DestinationPath $Extract`.
 4. Check the extracted inventory and compare the platform, version, and commit with the verified record. With Python 3.11 or newer and the packager from the checkout, run the command below with the extracted `release/` path and values from step 1. Compare the reported `inventorySha256` with the verified record before executing the payload. Then compare the executable's `--version` output to the same record.
