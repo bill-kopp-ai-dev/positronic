@@ -1,0 +1,90 @@
+name: Publish native release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Public version to publish
+        required: true
+        type: string
+      commit:
+        description: Full commit SHA qualified for this release
+        required: true
+        type: string
+      run_id:
+        description: ID of the successful native release build
+        required: true
+        type: string
+      artifact_id:
+        description: ID of the final distribution artifact from that run
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  attestations: read
+  contents: read
+
+concurrency:
+  group: native-publish-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  SOURCE_COMMIT: ${{ inputs.commit }}
+  SOURCE_RUN: ${{ inputs.run_id }}
+  ARTIFACT_ID: ${{ inputs.artifact_id }}
+
+jobs:
+  verify:
+    if: github.repository == 'p-bean-labs/positronic' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Validate source and artifact IDs
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          artifact-ids: ${{ inputs.artifact_id }}
+          path: ${{ runner.temp }}/native-distribution
+      - name: Verify the selected final distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 positronic/scripts/positronic-native-release.py verify \
+            --directory "$RUNNER_TEMP/native-distribution" --version "$VERSION" \
+            --commit "$SOURCE_COMMIT" --release-run "$SOURCE_RUN"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: native-release
+    permissions:
+      actions: read
+      attestations: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          artifact-ids: ${{ inputs.artifact_id }}
+          path: ${{ runner.temp }}/native-distribution
+      - name: Promote the verified distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_RELEASE_IMMUTABILITY_CONFIRMED: ${{ vars.NATIVE_RELEASE_IMMUTABILITY_CONFIRMED }}
+        run: |
+          python3 positronic/scripts/positronic-native-release.py publish \
+            --directory "$RUNNER_TEMP/native-distribution" --version "$VERSION" \
+            --commit "$SOURCE_COMMIT" --release-run "$SOURCE_RUN"

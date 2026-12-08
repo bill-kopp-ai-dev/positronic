@@ -33,6 +33,23 @@ da página do agente no checkout indicado naquela seção. O Plano 01 da IaC
 define a entrega entre projetos. Este plano registra a implementação e
 as evidências de qualificação do produto.
 
+### Distribuição pública sem credenciais de assinatura de plataforma
+
+Por decisão de Bill, as releases públicas dos três alvos usam a atestação
+de procedência do GitHub Actions, o manifesto de hashes SHA-256 e a tag
+da release imutável. A obtenção de certificados, a notarização do PKG
+pela Apple e a assinatura Authenticode do executável Windows deixam de
+ser requisitos do build, da publicação e da instalação. A atestação do
+manifesto usa a identidade OIDC do workflow canônico e suas permissões
+no GitHub.
+
+Esta decisão substitui, para a distribuição do produto, o requisito de
+assinatura de plataforma nas referências anteriores ao Plano 01 e à
+decisão de distribuição nativa da IaC. O fluxo continua sujeito às
+políticas do sistema do usuário. A qualificação identifica o comportamento
+de Gatekeeper, SmartScreen e PowerShell com downloads reais e define as
+instruções que podem ser publicadas por alvo.
+
 ## Baseline e dependências
 
 | Superfície | Evidência existente | Entrega do Plano 26 |
@@ -163,14 +180,14 @@ está em [`check.yml`](../../../.github/workflows/check.yml).
 3. Atestar a procedência do manifesto final no workflow de release. O
    manifesto vincula repositório, workflow, execução, tag, commit, versão
    e nome, alvo quando aplicável e SHA-256 de cada asset de distribuição.
-   Calcular os hashes dos pacotes após as assinaturas que alterem seus
-   bytes e os hashes dos scripts depois de gerá-los. `build.json` continua
+   Calcular os hashes dos pacotes depois do empacotamento e dos scripts
+   depois de gerá-los. `build.json` continua
    descrevendo o conteúdo extraído. Seu hash do executável corresponde ao
    binário, e o manifesto identifica os bytes do arquivo baixado.
 4. Na fase 2, verificar a atestação do manifesto com o repositório,
    workflow, ref `refs/heads/main` e SHA esperados. Conferir a tag que aponta
-   para esse SHA, comparar os hashes dos assets baixados com o manifesto
-   e aplicar as verificações de assinatura do alvo. Promover os bytes
+   para esse SHA e comparar os hashes dos assets baixados com o manifesto.
+   Promover os bytes
    ensaiados para a URL `/releases/download/v<versão>/<asset>`. Usar
    releases imutáveis do GitHub para preservar a tag e os assets após a
    publicação. A habilitação ainda está pendente de confirmação, pois a
@@ -205,8 +222,8 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
   verificação. Manter em `build.json` a versão, o commit, a plataforma e os
   requisitos de runtime.
 - [x] Distinguir o inventário interno da release e o SHA-256 do arquivo
-  final publicado. Calcular o hash do arquivo após a assinatura ou
-  notarização que altere os bytes. Recusar checkout sujo para produção
+  final publicado. Calcular o hash dos bytes finais do arquivo.
+  Recusar checkout sujo para produção
   e marcar como candidata local o pacote limpo usado em ensaio sem
   publicação.
 - [x] Conferir `positronic --version`, arquitetura e bibliotecas no
@@ -245,8 +262,8 @@ de montar o arquivo. `package-record.json` marca a candidata, informa
 quais entradas do ciclo de instalação faltam e registra separadamente
 os hashes do executável, inventário e arquivo externo. `pack --require-complete`
 recusa payload sem instalador ou desinstalador. As fases 3 e 5 fornecem
-essas entradas e a fase 2 calcula `sha256` do arquivo após as operações de
-assinatura e notarização. O guia público registra a verificação e extração
+essas entradas e a fase 2 confere o `sha256` dos arquivos finais que
+serão promovidos. O guia público registra a verificação e extração
 por alvo e a operação manual disponível no Linux. [Guia de instalação](../../../docs/getting-started/installation.md)
 
 #### Ensaios de arquivo em 2026-12-07
@@ -264,7 +281,7 @@ produto a partir do pacote pinado.
 | Alvo | Resultado | SHA-256 externo |
 | --- | --- | --- |
 | Linux | O `.tar.gz` em `/tmp/positronic-plan26-linux-171ac772350a-20261207/package/` foi extraído e o verificador conferiu o inventário de 32 arquivos, versão e commit. `opencode --version` retornou `0.1.1` e o instalador extraído aceitou `--help`. Os três executáveis são ELF x86-64. `readelf` confirmou `libcrypto.so.3` e símbolos glibc até 2.34 no helper de seed. | `7b61b35f2e168ad99dad8866910d7d48fb6a7df9716d4054d3f83d1097f237ba` |
-| Windows | O `.zip` em `/tmp/positronic-plan26-windows-x64-171ac772350a-20261207/package/` foi extraído no Linux. O verificador conferiu o inventário de 23 arquivos, versão e commit. O executável é PE32+ x86-64 e as importações diretas são DLLs do Windows. A execução e Authenticode dependem do runner Windows. | `5c21da7001e9235a922eaa48f908c928ce168d3192897726daf28fd6b623963b` |
+| Windows | O `.zip` em `/tmp/positronic-plan26-windows-x64-171ac772350a-20261207/package/` foi extraído no Linux. O verificador conferiu o inventário de 23 arquivos, versão e commit. O executável é PE32+ x86-64 e as importações diretas são DLLs do Windows. A execução aguardava o ensaio no runner Windows registrado abaixo. | `5c21da7001e9235a922eaa48f908c928ce168d3192897726daf28fd6b623963b` |
 | macOS | O payload em `/tmp/positronic-plan26-macos-arm64-171ac772350a-20261207/release/` passou na verificação de inventário de 23 arquivos, versão e commit. O executável é Mach-O arm64 e as dependências diretas são bibliotecas de sistema. O SHA-256 do executável é `60b689527ecf54c1a130b5a6cdf31723b7587350c6872d36e9ef07ba51ce1644`. | O `.pkg`, sua extração e a execução aguardam o runner macOS. |
 
 Os metafiles do Bun confirmam a inclusão das bibliotecas OpenTUI e FFF
@@ -313,7 +330,7 @@ como ausente e não gerou arquivo.
 
 As entradas de instalação e desinstalação das fases 3 e 5 ainda serão
 incorporadas aos arquivos completos. A publicação usará a origem da
-release escolhida e os hashes calculados após a assinatura aplicável.
+release escolhida e os hashes dos arquivos finais qualificados.
 
 O workflow geral `check`, disparado pelo mesmo push, continuou apresentando
 falhas na verificação do catálogo e nos testes de composição de serviços
@@ -326,13 +343,11 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
   Linux pertinentes e rodar pacote e smoke do artefato nos runners de macOS
   e Windows. Atestar o manifesto e confirmar a procedência após baixar
   os arquivos em um job separado.
-- [ ] Integrar o job de publicação com as permissões de escrita isoladas
-  e manter as credenciais de assinatura fora de execuções de PR.
-- [ ] Assinar e notarizar o pacote macOS e aplicar Authenticode ao executável
-  Windows antes de montar seu arquivo final. Verificar procedência e
-  SHA-256 do arquivo final antes da extração. Validar a assinatura do
-  pacote macOS antes de abri-lo e a do executável Windows após a extração
-  temporária, antes de executar ou aplicar mudanças à conta.
+- [x] Integrar o job de publicação com as permissões de escrita isoladas.
+- [ ] Produzir os arquivos completos para publicação. Verificar a
+  procedência e o SHA-256 de cada arquivo final antes da extração.
+  Conferir versão, commit, alvo e inventário extraído antes de executar
+  os componentes do pacote ou alterar a conta.
 - [ ] Publicar `install` e `install.ps1` como assets da release
   versionada, cada um com seu SHA-256. Fixar no bootstrap o vínculo com a
   versão, o commit e a identidade dos pacotes que ele pode instalar, a
@@ -348,7 +363,7 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
 - [ ] Publicar a versão selecionada por Bill no repositório confirmado após
   os ensaios das fases 3 a 5 para os alvos da release.
   Verificar de um ambiente limpo o download da URL de versão, a origem,
-  os hashes e a assinatura aplicável. Exercitar hashes incorretos para os
+  a tag e os hashes. Exercitar hashes incorretos para os
   scripts de instalação e desinstalação e para o pacote, com recusa antes
   da execução ou extração correspondente.
 
@@ -392,9 +407,8 @@ Os controles negativos recusaram uma cópia alterada do manifesto e
 recusaram o original ao receber o SHA de outro commit.
 
 O manifesto do ensaio tem status `rehearsal`. A distribuição final
-depende dos signatários de macOS e Windows e dos scripts e ensaios das
-fases 3 a 5. Bill confirmou que as identidades de assinatura ainda não
-foram definidas. A consulta de imutabilidade voltou a retornar HTTP 404
+depende dos arquivos completos, dos scripts versionados e dos ensaios
+das fases 3 a 5. A consulta de imutabilidade voltou a retornar HTTP 404
 e a credencial da consulta tem acesso de push ao repositório. A API
 exige leitura administrativa, portanto a configuração precisa ser
 confirmada em **Settings → General → Releases → Enable release immutability**
@@ -402,17 +416,48 @@ por Bill. [Configuração de imutabilidade](https://docs.github.com/en/code-secu
 A validação de tag publicada, a promoção dos assets e a prova de
 download pela URL versionada seguem abertas.
 
+#### Permissões de publicação
+
+O [workflow de publicação](../../../.github/workflows/native-publish.yml)
+é disparado manualmente no `main` do repositório canônico com a versão,
+o SHA completo, o ID do run produtor e o ID do artefato final. Isso
+permite promover o artefato qualificado nas fases 3 a 5 após os ensaios,
+usando o mesmo arquivo e sem recompilá-lo.
+
+O job de verificação só tem permissões de leitura. Ele exige a atestação
+do workflow produtor, um run bem-sucedido e um manifesto com status
+`release`, três pacotes completos e os quatro scripts de ciclo de vida.
+O job `publish` depende dessa verificação e é o único job com
+`contents: write`. Ele baixa novamente o mesmo ID, repete a verificação
+e prepara um draft vinculado ao commit. Antes de publicar o draft, compara
+os digests retornados pelo GitHub e recusa uma tag que aponte para outro
+commit. Uma nova tentativa reaproveita os assets do draft com os mesmos
+digests e recusa conflitos, sem substituir arquivos.
+
+Depois de habilitar a imutabilidade no repositório, registrar
+`NATIVE_RELEASE_IMMUTABILITY_CONFIRMED=true` como variável do environment
+`native-release`, com deploy restrito a `main`. O token do job não tem
+acesso administrativo. O job confirma o atributo `immutable` e resolve
+a tag até o commit após a publicação.
+
+O actionlint validou os três workflows. O manifesto atestado do ensaio
+`47929321384` passou na verificação de ensaio e foi recusado pelo modo
+de publicação. Um fixture local simulou criação de draft, promoção,
+reexecução, conflitos de digest e de tag e a recusa sem imutabilidade
+confirmada. Os testes não alteraram o GitHub Releases.
+
 #### Vínculo dos scripts e dos arquivos da release
 
-1. No Windows, aplicar Authenticode a `positronic.exe` no diretório de
-   build e registrar seu SHA-256 e inventário pós-assinatura em
-   `build.json` antes de criar o ZIP. No macOS, assinar o pacote, obter
-   a aceitação da notarização e anexar o ticket antes de calcular o
-   SHA-256 do PKG.
-2. Testar os arquivos finais na matriz. No macOS, verificar o
-   signatário e o ticket antes de expandir o arquivo. No Windows,
-   verificar o signatário do executável na extração temporária antes
-   de executá-lo. Em ambos, validar o inventário extraído.
+1. Empacotar o build completo e calcular o SHA-256 de cada arquivo final.
+   No Apple Silicon, preservar a assinatura ad hoc do Mach-O exigida
+   para execução quando já presente no build. Se o build precisar
+   aplicá-la, fazê-lo antes de registrar o executável e o inventário em
+   `build.json`. A assinatura ad hoc dispensa certificados e não
+   autentica o editor. [Requisito de execução no Apple Silicon](https://developer.apple.com/documentation/macos-release-notes/macos-big-sur-11_0_1-universal-apps-release-notes)
+2. Testar os arquivos finais na matriz. Conferir o SHA-256 antes de
+   extrair em diretório privado e validar o inventário, o alvo, a versão
+   e o commit antes da execução. Usar o PKG como arquivo de payload
+   extraído com `pkgutil --expand-full` e o ZIP com `Expand-Archive`.
 3. Gerar `install` e `install.ps1` com versão, tag, commit, repositório
    e a lista dos pacotes aplicáveis com seus nomes e hashes finais.
    O bootstrap mostra esses dados antes de baixar o pacote e verifica
@@ -508,9 +553,14 @@ Exemplos de mensagens para os ensaios, com valores ilustrativos.
   Quando faltar um pré-requisito, indicar o passo necessário e retornar
   código diferente de zero.
 - [ ] Baixar o pacote versionado depois das escolhas. Verificar procedência,
-  SHA-256 e assinatura na ordem definida na fase 2. Passar
+  SHA-256 e inventário na ordem definida na fase 2. Passar
   o diretório verificado ao instalador do alvo. A configuração do
   provedor acontece na primeira sessão, em `positronic` → `/connect`.
+- [ ] Em macOS e Windows, usar o fluxo por usuário via terminal com as
+  proteções padrão do sistema. Se uma política local impedir a execução,
+  identificar a etapa e orientar a pessoa conforme o comportamento
+  qualificado na fase 4. Se a instalação já tiver aplicado mudanças,
+  usar os procedimentos de recuperação da fase 5.
 - [ ] Usar o mesmo preflight e a mesma verificação de artefato no modo
   guiado e no modo Linux com flags. Na ausência de terminal, o modo
   guiado encerra com instrução explícita.
@@ -533,6 +583,12 @@ verificações.
   Se a pessoa adiar a partida, registrar a preparação e completar
   a ativação após o primeiro start saudável. Exercitar o caminho de
   partida adiada e a partida imediata usada no fluxo padrão.
+- [ ] Em macOS e Windows, exercer a instalação guiada e manual com
+  downloads reais em contas limpas, sob as políticas padrão. Registrar
+  avisos e bloqueios observados com Gatekeeper, SmartScreen e a política
+  de execução do PowerShell. Testar a recusa sob uma política que impeça
+  a instalação ou partida. Os scripts preservam as proteções do sistema.
+  Publicar instruções somente para o percurso demonstrado no alvo.
 - [ ] Abrir a TUI, conectar ao servidor selecionado, executar um primeiro
   turno no perfil `standalone` sem Docker, fechar e reabrir a TUI e
   confirmar persistência da sessão. Conferir a separação entre projetos
@@ -669,7 +725,8 @@ aviso de pré-lançamento.
   Na promoção da release, orientar a abrir o diálogo, copiar e executar
   o comando no terminal. Explicar como atualizar com o comando de uma
   versão superior e apontar para as instruções de desinstalação e de
-  verificação do script versionado. Conservar a validade das instruções
+  verificação do script versionado. Para macOS e Windows, explicar
+  quais avisos ou bloqueios a qualificação reproduziu. Conservar a validade das instruções
   copiadas anteriormente para suas respectivas versões.
 - [ ] Em `/ptbr`, percorrer as abas com teclado, copiar o comando de cada
   alvo publicado e verificar que ele baixa e valida o script daquela
@@ -683,7 +740,9 @@ usando teclado. A primeira promoção pode incluir apenas Linux.
 ## Critérios de conclusão do plano
 
 - [ ] Releases nativas verificadas para Linux x86-64, macOS Apple Silicon e
-  Windows x64, com instalação guiada e manual pelo arquivo publicado.
+  Windows x64, com instalação guiada e manual pelo arquivo publicado,
+  procedência atestada, hashes conferidos e política padrão do alvo
+  exercitada.
 - [ ] Primeiro turno em `standalone`, start e reconexão comprovados nos
   três alvos. O perfil `docker` aparece nos alvos com preflight comprovado no Engine real e integração qualificada
   conforme o Plano 5.

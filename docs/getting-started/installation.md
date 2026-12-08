@@ -24,7 +24,7 @@ python3 positronic/scripts/positronic-native-package.py pack \
   --release "$BUILD_DIR/release" --output "$BUILD_DIR/package"
 ```
 
-`package-record.json` records the SHA-256 of the archive and separately lists the hashes of the executable and the release inventory. The record identifies the package as a local candidate and lists pending installation or removal components. The future publication workflow uses `--require-complete` to require those components. The digest used for distribution must be calculated from the final archive after any signing or notarization that changes its bytes.
+`package-record.json` records the SHA-256 of the archive and separately lists the hashes of the executable and the release inventory. The record identifies the package as a local candidate and lists pending installation or removal components. Packaging for publication requires all installation and removal components. The distribution digest covers the exact archive tested and uploaded.
 
 | Target | Archive | Executable in `release/` | Bundled native libraries |
 | --- | --- | --- | --- |
@@ -36,9 +36,9 @@ The executables embed the terminal and file-search libraries. All payloads inclu
 
 ## Verify and extract an archive
 
-1. Select the explicit release version, commit, target, and archive SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. Public release verification will also check the provenance of the release record.
+1. Select the explicit release version, commit, target, and archive SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. For public releases, verify the manifest attestation against the expected Positronic repository, release workflow, main ref, and commit, and confirm that the version tag resolves to that commit. Verify the SHA-256 of any separately downloaded install or uninstall script against the same manifest before running it.
 2. Compare the archive SHA-256 before extracting. Use `sha256sum "$ARCHIVE"` on Linux, `shasum -a 256 "$ARCHIVE"` on macOS, or `Get-FileHash -Algorithm SHA256 -LiteralPath $Archive` in PowerShell. Stop on a mismatch.
-3. Extract into a fresh private directory. Use `tar -xzf "$ARCHIVE" -C "$EXTRACT"` on Linux. On macOS, after verifying the expected installer signature and notarization, use `pkgutil --expand-full "$ARCHIVE" "$EXTRACT"` with a destination that does not exist yet. The payload is in `"$EXTRACT/Payload/release"`. On Windows, use `Expand-Archive -LiteralPath $Archive -DestinationPath $Extract`, then check `Get-AuthenticodeSignature -LiteralPath (Join-Path $Extract 'release\positronic.exe')` against the expected publisher before running the binary. Platform signatures apply to published releases.
+3. Extract into a fresh private directory. Use `tar -xzf "$ARCHIVE" -C "$EXTRACT"` on Linux. On macOS, use `pkgutil --expand-full "$ARCHIVE" "$EXTRACT"` with a destination that does not exist yet. The payload is in `"$EXTRACT/Payload/release"`. On Windows, use `Expand-Archive -LiteralPath $Archive -DestinationPath $Extract`.
 4. Check the extracted inventory and compare the platform, version, and commit with the verified record. With Python 3.11 or newer and the packager from the checkout, run the command below with the extracted `release/` path and values from step 1. After verification, compare the executable's `--version` output to the same record.
 
 ```sh
@@ -96,9 +96,11 @@ The versioned uninstall commands and their ownership inventory are pending. Unti
 
 Use the candidate archives for verification and inspection. The account installers, removal scripts, and installed lifecycle checks are pending. The steps below describe the planned procedures for complete releases on macOS Apple Silicon and Windows 11 x64.
 
+The planned public releases use the GitHub build attestation and SHA-256 verification. The macOS package will ship without Developer ID signing or notarization, and the Windows executable without Authenticode. Gatekeeper, SmartScreen, or local PowerShell policy may warn or block execution even after you verify the download. Follow the instructions qualified for your platform and respect any restrictions set by your administrator.
+
 ### Install and start
 
-1. Select the release for your platform and verify its provenance, archive SHA-256, platform signature, and extracted inventory using the release record. The macOS account installer will be `positronic-native-install` in `Payload/release/`. The Windows account installer will be `positronic-native-install.ps1` in `release\`.
+1. Select the release for your platform and follow [Verify and extract an archive](#verify-and-extract-an-archive). The macOS account installer will be `positronic-native-install` in `Payload/release/`. The Windows account installer will be `positronic-native-install.ps1` in `release\`.
 2. Run the verified account installer with the installation settings for your user. For a fresh install, choose a private, empty state directory, the parent directory for `Projects/`, the standalone profile, and port 4096 unless it is already in use. The guided entry points will be `positronic/scripts/install` on macOS and `positronic/scripts/install.ps1` on Windows.
 3. Choose when to start the server. For automatic start at login, opt in to the macOS LaunchAgent or the Windows logon task. If you defer startup, finish activation on the first healthy start.
 4. Compare `positronic --version` with the build record. Check server readiness, then open `positronic` and connect to the server. Close and reopen the TUI to verify that the session persists.
