@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import socket
@@ -47,6 +48,7 @@ if command == "show":
 elif command == "daemon-reload":
     if failure.exists() and failure.read_text() == "reload":
         failure.unlink()
+        print("fixture-private-subprocess-output", file=sys.stderr)
         sys.exit(1)
 elif command == "start":
     unit = (account / ".config/systemd/user/positronic-broker-native.service").read_text()
@@ -124,14 +126,29 @@ def test(release, fixture, supervision=False, without_docker=False):
     unit = account / ".config/systemd/user" / UNIT
     config = home / "runtime/config/opencode/opencode.jsonc"
 
-    def invoke(source, *options, fails=None):
+    def diagnostics(result):
+        paths = re.findall(r"Private diagnostic log: (.+)\. It remains", result.stderr)
+        assert len(paths) == 1, result.stderr
+        path = Path(paths[0])
+        assert path.parent.parent == account
+        assert path.parent.stat().st_mode & 0o777 == 0o700
+        assert path.stat().st_mode & 0o777 == 0o600
+        logged = path.read_text()
+        assert "fixture-private-subprocess-output" not in result.stderr + logged
+        return logged
+
+    def invoke(source, *options, fails=None, stage=None):
         result = subprocess.run([sys.executable, ROOT / "scripts/positronic-native-install.py",
                                  "--release", source, "--home", home, "--profile", "standalone", "--port", str(port),
                                  *options], env=env, cwd=account, capture_output=True, text=True, timeout=120)
+        logged = diagnostics(result)
+        if stage:
+            assert stage in logged, logged
         if fails:
-            assert result.returncode != 0 and fails in result.stderr, (result.returncode, result.stderr)
+            assert result.returncode == 1 and fails in result.stderr, (result.returncode, result.stderr)
             return None
         assert result.returncode == 0, result.stderr
+        assert "[Summary] OK Version " in logged
         return json.loads(result.stdout)
 
     def stop():
@@ -219,7 +236,8 @@ def test(release, fixture, supervision=False, without_docker=False):
     try:
         for fault in ("reload", "start"):
             (account / "fail").write_text(fault)
-            invoke(changed, "--start", fails="daemon-reload" if fault == "reload" else "start failed")
+            invoke(changed, "--start", fails="daemon-reload" if fault == "reload" else "start failed",
+                   stage="[Recovery] OK Recovery completed")
             assert all(path.read_bytes() == content for path, content in previous.items())
             with sqlite3.connect(database) as db:
                 assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name='failed_candidate_change'").fetchone()
@@ -235,9 +253,12 @@ def test(release, fixture, supervision=False, without_docker=False):
     assert json.loads(deployment.read_text())["environment"]["POSITRONIC_JOURNAL_OKF"] == "1"
     assert not (account / "pid").exists()
 
-    def uninstall(fails=None):
+    def uninstall(fails=None, *, pending=False):
         result = subprocess.run([ROOT / "scripts/uninstall"], env=env, cwd=account,
                                 capture_output=True, text=True, timeout=30)
+        logged = diagnostics(result)
+        if pending:
+            assert "Removal may be partial" in logged and ".uninstall-pending" in logged
         if fails:
             assert result.returncode != 0 and fails in result.stderr, result.stderr
         else:
@@ -251,7 +272,7 @@ def test(release, fixture, supervision=False, without_docker=False):
     launcher.write_bytes(current_launcher)
     preserved = {path: path.read_bytes() for path in (database, config, skill, Path(settings["passwordFile"]))}
     (account / "fail").write_text("reload")
-    uninstall(fails="daemon-reload")
+    uninstall(fails="daemon-reload", pending=True)
     invoke(changed, fails="Previous uninstall interrupted")
     uninstall()
     uninstall()

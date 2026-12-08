@@ -8,7 +8,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if ($args.Count -gt 0) { throw 'Unexpected installer arguments' }
+if (-not (Get-Command py.exe -ErrorAction SilentlyContinue)) {
+    [Console]::Error.WriteLine('[Install] [Preflight] ERROR Python 3.11 or newer and the Python launcher are required. Install them and rerun this script.')
+    exit 127
+}
+if ($args.Count -gt 0) {
+    [Console]::Error.WriteLine('[Install] [Preflight] ERROR Invalid options. Check the script parameters and retry.')
+    exit 2
+}
 $Bootstrap = @'
 @BOOTSTRAP@
 '@

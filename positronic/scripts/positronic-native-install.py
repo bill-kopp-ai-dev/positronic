@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Install the explicit ADR 0046 native bridge, preserving the existing HOME."""
-import argparse
 from contextlib import closing
 import fcntl
 import hashlib
@@ -21,6 +20,7 @@ import subprocess
 
 sys.dont_write_bytecode = True
 
+from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
 from positronic_native_docker import check_engine, docker_environment, require_no_mcp_state
 
 
@@ -52,7 +52,7 @@ def snapshot(source, target):
             snapshot(entry, target / entry.name)
         return
     if not stat.S_ISREG(source.stat().st_mode):
-        raise ValueError("Cannot back up a special file")
+        raise DiagnosticError("Cannot back up a special file")
     if source.suffix in [".db", ".sqlite", ".sqlite3"]:
         with (
             closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=30)) as original,
@@ -62,7 +62,7 @@ def snapshot(source, target):
             # A backup is a self-contained file. Do not leave sidecars in staging.
             backup.execute("PRAGMA journal_mode=DELETE")
             if backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                raise ValueError("SQLite backup integrity check failed")
+                raise DiagnosticError("SQLite backup integrity check failed")
         target.chmod(0o600)
         return
     shutil.copy2(source, target)
@@ -75,10 +75,10 @@ SYSTEMCTL = ["systemctl", "--user"]
 
 def file_path(path, private=False):
     if path.resolve(strict=True) != path:
-        raise ValueError(f"Symlink is not accepted in selected path: {path}")
+        raise DiagnosticError(f"Symlink is not accepted in selected path: {path}")
     info = path.stat()
     if not stat.S_ISREG(info.st_mode) or (private and (info.st_uid != os.getuid() or info.st_mode & 0o077)):
-        raise ValueError(f"Unsafe file: {path}")
+        raise DiagnosticError(f"Unsafe file: {path}")
     return path
 
 
@@ -87,7 +87,7 @@ def authority(home):
 
     lock = home / "runtime/serve.lock"
     if lock.is_symlink() or (lock.exists() and not owner_is_dead(lock / "owner.json")):
-        raise ValueError("Stop the existing HOME authority before install; owner is live or unverifiable")
+        raise DiagnosticError("Stop the existing HOME authority before install; owner is live or unverifiable")
 
 
 def run(*argv, env=None, cwd=None, input=None):
@@ -95,7 +95,7 @@ def run(*argv, env=None, cwd=None, input=None):
     if result.returncode:
         # Commands may load configuration with secrets. Report only the operation.
         operation = argv[2] if list(argv[:2]) == SYSTEMCTL else Path(argv[0]).name
-        raise ValueError(f"{operation} failed ({result.returncode})")
+        raise DiagnosticError(f"{operation} failed ({result.returncode})")
     return result.stdout.decode().strip()
 
 
@@ -111,7 +111,7 @@ def directory_identity(path):
     info = path.lstat()
     if (not stat.S_ISDIR(info.st_mode) or path.resolve(strict=True) != path or
             info.st_uid != os.getuid() or info.st_mode & 0o022):
-        raise ValueError(f"Unsafe managed directory: {path}")
+        raise DiagnosticError(f"Unsafe managed directory: {path}")
     return [info.st_dev, info.st_ino]
 
 
@@ -152,25 +152,25 @@ def select_database(args, previous, home):
     default = directory / DEFAULT_DB
     database = Path(args.database or old or default).absolute()
     if old and database != Path(old):
-        raise ValueError("Upgrade cannot switch the installed database")
+        raise DiagnosticError("Upgrade cannot switch the installed database")
     if (previous or args.upgrade) and not old and not args.database:
-        raise ValueError("Confirm the previous native database with --database")
+        raise DiagnosticError("Confirm the previous native database with --database")
     if database.resolve() != database:
-        raise ValueError("Database path must be canonical, without symlinks")
+        raise DiagnosticError("Database path must be canonical, without symlinks")
     if database.exists():
         file_path(database)
         if database.stat().st_uid != os.getuid() or not os.access(database, os.R_OK | os.W_OK):
-            raise ValueError("Existing database must be owned and writable by the service UID")
+            raise DiagnosticError("Existing database must be owned and writable by the service UID")
         for suffix in ("-wal", "-shm", "-journal"):
             sidecar = Path(str(database) + suffix)
             if os.path.lexists(sidecar):
                 file_path(sidecar)
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
             if not db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='session'").fetchone():
-                raise ValueError("Expected existing Positronic session database")
+                raise DiagnosticError("Expected existing Positronic session database")
         return database, True
     if previous or args.upgrade or args.database or any(directory.glob("*.db*")):
-        raise ValueError("Expected existing database is missing; refusing to initialize another")
+        raise DiagnosticError("Expected existing database is missing; refusing to initialize another")
     return database, False
 
 
@@ -210,12 +210,12 @@ def placement_credentials(stage, config, previous):
     paths = {name: config.with_name("native-" + name + ".pem") for name in names}
     if previous:
         if previous != {name: str(path) for name, path in paths.items()}:
-            raise ValueError("Invalid native placement credential paths")
+            raise DiagnosticError("Invalid native placement credential paths")
         for path in paths.values():
             file_path(path, private=True)
         return previous, {}
     if any(os.path.lexists(path) for path in paths.values()):
-        raise ValueError("Native placement credentials already exist without a deployment reference")
+        raise DiagnosticError("Native placement credentials already exist without a deployment reference")
     key, public, cert, tls_key = (stage / name for name in names)
     run("openssl", "genpkey", "-algorithm", "ED25519", "-out", key)
     run("openssl", "pkey", "-in", key, "-pubout", "-out", public)
@@ -227,27 +227,35 @@ def placement_credentials(stage, config, previous):
             {paths[name]: ((stage / name).read_text(), 0o600) for name in names})
 
 
-def install(args, account, root):
+def install(args, account, root, log):
     from positronic_native_package import verify
 
+    if (account / ".config/positronic/native.json").exists() or args.upgrade:
+        log.operation = "Upgrade"
+    log.begin("Integrity", "Checking the release inventory.")
+    source = args.release.absolute()
+    record, package = verify(source, architecture="linux-x86_64")
+    log.done(f"Positronic {record['version']} verified for linux-x86_64.")
+    log.begin("Preflight", "Checking paths, service state and host requirements.")
+    log.next_action = "On an existing installation, reconcile sessions and jobs and run systemctl --user stop " + UNIT + " before retrying."
     home = args.home.absolute()
     if (home.resolve(strict=True) != home or not home.is_dir() or
             home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077):
-        raise ValueError("Existing HOME must be private, canonical and owned by the current UID")
+        raise DiagnosticError("Existing HOME must be private, canonical and owned by the current UID")
     authority(home)
     if any((home / "runtime" / name).resolve() != home / "runtime" / name
            for name in ("data/opencode", "config/opencode", "state", "cache", "tmp")):
-        raise ValueError("XDG paths must not redirect through symlinks")
+        raise DiagnosticError("XDG paths must not redirect through symlinks")
     active = run(*SYSTEMCTL, "show", UNIT, "-p", "ActiveState", "--value")
     if active not in ("inactive", "failed"):
-        raise ValueError("Stop the native unit before installation")
+        raise DiagnosticError("Stop the native unit before installation")
     boot = run(*SYSTEMCTL, "show", UNIT, "-p", "UnitFileState", "--value")
     user = pwd.getpwuid(os.getuid()).pw_name
     linger = run("loginctl", "show-user", user, "-p", "Linger", "--value")
     if linger not in ("yes", "no"):
-        raise ValueError("Cannot read previous linger policy")
+        raise DiagnosticError("Cannot read previous linger policy")
     if args.enable and boot not in ("", "disabled", "enabled"):
-        raise ValueError("Explicit enable requires an ordinary enabled or disabled unit")
+        raise DiagnosticError("Explicit enable requires an ordinary enabled or disabled unit")
 
     config_path = account / ".config/positronic/native.json"
     removed_path = config_path.with_name("native-removed.json")
@@ -255,10 +263,10 @@ def install(args, account, root):
     previous = json.loads(file_path(config_source, private=True).read_text()) if os.path.lexists(config_source) else {}
     previous.pop("managedComponents", None)
     if previous and Path(previous["home"]) != home:
-        raise ValueError("HOME change requires an explicit migration outside the installer")
+        raise DiagnosticError("HOME change requires an explicit migration outside the installer")
     managed_home = previous.get("managedHome")
     if managed_home is not None and managed_home != directory_identity(home):
-        raise ValueError("Recorded managed HOME has been replaced")
+        raise DiagnosticError("Recorded managed HOME has been replaced")
     if not previous and home.is_relative_to(account) and home != account and not any(home.iterdir()):
         managed_home = directory_identity(home)
     legacy = home / "runtime/config/opencode/opencode.jsonc"
@@ -266,47 +274,46 @@ def install(args, account, root):
     if config != legacy or os.path.lexists(config):
         file_path(config)
     elif any(os.path.lexists(legacy.with_name(name)) for name in ("config", "config.json", "opencode.json")):
-        raise ValueError("Select existing OpenCode configuration explicitly")
+        raise DiagnosticError("Select existing OpenCode configuration explicitly")
     projects = Path(args.projects or previous.get("projects") or account).resolve(strict=True)
     if not projects.is_dir() or not os.access(projects, os.R_OK | os.X_OK):
-        raise ValueError("Projects must be an accessible directory")
+        raise DiagnosticError("Projects must be an accessible directory")
     database, upgrading = select_database(args, previous, home)
     if upgrading and not config.exists():
-        raise ValueError("Select existing OpenCode configuration explicitly for upgrade")
+        raise DiagnosticError("Select existing OpenCode configuration explicitly for upgrade")
 
     port = args.port if args.port is not None else previous.get("port", 4096)
     if type(port) is not int or not 1024 <= port < 65536:
-        raise ValueError("Use an unprivileged loopback port between 1024 and 65535")
+        raise DiagnosticError("Use an unprivileged loopback port between 1024 and 65535")
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", port))
 
-    source = args.release.absolute()
-    record, package = verify(source, architecture="linux-x86_64")
+
     if record["architecture"] != "linux-x86_64" or os.uname().machine != "x86_64":
-        raise ValueError("Release requires Linux x86_64")
+        raise DiagnosticError("Release requires Linux x86_64")
     if "avx2" not in Path("/proc/cpuinfo").read_text().split():
-        raise ValueError("Release requires AVX2")
+        raise DiagnosticError("Release requires AVX2")
     for tool in record["requirements"]["tools"]:
         if not shutil.which(tool):
-            raise ValueError(f"Required host tool missing: {tool}")
+            raise DiagnosticError(f"Required host tool missing: {tool}")
     standalone = args.profile == "standalone" if args.profile else previous.get("profile") == "standalone"
     docker = endpoint = engine = None
     if standalone:
         require_no_mcp_state(home)
         if any((args.docker_context, args.docker_host, args.docker_engine, args.executor_socket,
                 args.executor_token_file, args.policy_authority_key)):
-            raise ValueError("Docker and bridge options require the Docker profile")
+            raise DiagnosticError("Docker and bridge options require the Docker profile")
     else:
         if not (source / "positronic_native_docker.py").is_file():
-            raise ValueError("Release does not support the pinned native Docker profile; restore the previous deployment from its backup")
+            raise DiagnosticError("Release does not support the pinned native Docker profile; restore the previous deployment from its backup")
         docker = previous.get("docker") or shutil.which("docker")
         if not docker:
-            raise ValueError("Docker CLI required for Docker profile")
+            raise DiagnosticError("Docker CLI required for Docker profile")
         docker = str(Path(docker).resolve(strict=True))
         context = args.docker_context or (None if previous.get("dockerHost") else previous.get("dockerContext"))
         if args.docker_context and args.docker_host:
-            raise ValueError("Select a Docker context or a Unix endpoint")
+            raise DiagnosticError("Select a Docker context or a Unix endpoint")
         endpoint = args.docker_host or previous.get("dockerHost")
         if context or not endpoint:
             env = docker_environment(os.environ, os.environ.get("DOCKER_HOST") or "unix:///var/run/docker.sock")
@@ -315,28 +322,28 @@ def install(args, account, root):
                 details = json.loads(run(docker, "context", "inspect", context))[0]
                 endpoint = details["Endpoints"]["docker"]["Host"]
                 if details.get("TLSMaterial") or details["Endpoints"]["docker"].get("SkipTLSVerify"):
-                    raise ValueError("Docker TLS context conflicts with native Unix deployment")
+                    raise DiagnosticError("Docker TLS context conflicts with native Unix deployment")
             else:
                 endpoint = env["DOCKER_HOST"]
         if previous.get("engine") and args.docker_engine not in (None, previous["engine"]):
-            raise ValueError("Docker Engine identity conflicts with installed deployment")
+            raise DiagnosticError("Docker Engine identity conflicts with installed deployment")
         engine = check_engine(docker, docker_environment(os.environ, endpoint),
                               previous.get("engine") or args.docker_engine)
 
     bridge = None if standalone else previous.get("bridge")
     if args.executor_socket or args.executor_token_file:
         if not args.executor_socket or not args.executor_token_file:
-            raise ValueError("Executor socket and token file must be configured together")
+            raise DiagnosticError("Executor socket and token file must be configured together")
         if not args.executor_socket.is_absolute() or args.executor_socket.resolve() != args.executor_socket:
-            raise ValueError("Executor socket path must be canonical and absolute")
+            raise DiagnosticError("Executor socket path must be canonical and absolute")
         bridge = dict(socket=str(args.executor_socket), tokenFile=str(file_path(args.executor_token_file, private=True)))
     policy_key = None if standalone else args.policy_authority_key or previous.get("policyAuthorityKey")
     if policy_key:
         if not bridge:
-            raise ValueError("Policy authority requires a configured executor")
+            raise DiagnosticError("Policy authority requires a configured executor")
         policy_key = file_path(Path(policy_key), private=True)
         if any(policy_key.is_relative_to(root) for root in (home, projects / "Projects")):
-            raise ValueError("Policy authority source must be outside Positronic HOME and projects")
+            raise DiagnosticError("Policy authority source must be outside Positronic HOME and projects")
 
     unit = account / ".config/systemd/user" / UNIT
     launcher = account / ".local/bin/positronic"
@@ -345,10 +352,20 @@ def install(args, account, root):
     if os.path.lexists(password):
         value = file_path(password, private=True).read_text().removesuffix("\n")
         if not value or len(value.encode()) > 16383 or any(char in value for char in "\r\n\0"):
-            raise ValueError("Invalid existing password")
+            raise DiagnosticError("Invalid existing password")
     elif previous:
-        raise ValueError("Existing deployment credential is missing")
+        raise DiagnosticError("Existing deployment credential is missing")
 
+    log.done("Paths, service and host requirements checked.")
+    log.emit("INFO", f"Installed version: {previous.get('version', 'none recorded')}. "
+             f"Requested version: {record['version']}. State: {home}. Projects parent: {projects}.")
+    log.emit("INFO", "Existing state and projects are preserved. The service must already be stopped. "
+             + ("The service will start after installation." if args.start or args.enable else "Service start is deferred.")
+             + (" Login startup will be enabled." if args.enable else "")
+             + (" Linger will be enabled." if args.linger else ""))
+    log.begin("Staging", "Validating the executable and configuration in an isolated directory.")
+    log.state = "Staging files or directories may remain. The active deployment has not been switched."
+    log.next_action = "Correct the staging or validation failure and rerun the verified installer."
     destination = root / package
     backup_root = account / ".local/state/positronic/backups"
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -358,11 +375,11 @@ def install(args, account, root):
         shutil.copytree(source, staged_release, symlinks=True)
         staged_release.chmod(0o700)
         if verify(staged_release, architecture="linux-x86_64")[1] != package:
-            raise ValueError("Release changed while being copied")
+            raise DiagnosticError("Release changed while being copied")
         assets = staged_release / "share/templates/global-skills"
         if run(staged_release / "opencode", "--version", cwd=stage,
                env=dict(os.environ, POSITRONIC_SKILL_ASSETS_DIR=str(assets))) != record["version"]:
-            raise ValueError("Binary differs from recorded version")
+            raise DiagnosticError("Binary differs from recorded version")
         validation = stage / "validation"
         validation.mkdir()
         env = {key: value for key, value in os.environ.items()
@@ -375,7 +392,7 @@ def install(args, account, root):
         resolved = json.loads(run(staged_release / "opencode", "debug", "config", env=env, cwd=validation))
         if standalone and any(isinstance(entry, dict) and entry.get("type") == "docker"
                               for entry in resolved.get("mcp", {}).values()):
-            raise ValueError("Standalone configuration cannot reference Docker MCPs")
+            raise DiagnosticError("Standalone configuration cannot reference Docker MCPs")
         initial_db = validation / "initial.sqlite"
         if not upgrading:
             env["OPENCODE_DB"] = str(initial_db)
@@ -404,7 +421,7 @@ def install(args, account, root):
             settings["placement"], credentials = placement_credentials(stage, config_path, previous.get("placement"))
             files.update(credentials)
         elif previous.get("placement"):
-            raise ValueError("Restore the preserved deployment to return to a release without native placement")
+            raise DiagnosticError("Restore the preserved deployment to return to a release without native placement")
         settings["managedComponents"] = {
             str(path): hashlib.sha256(files[path][0].encode()).hexdigest() for path in (launcher, cli, unit)
         }
@@ -415,6 +432,8 @@ def install(args, account, root):
             settings["managedCredentials"][str(path)] = hashlib.sha256(files[path][0].encode()).hexdigest()
         staged_files = stage / "files"
         staged_files.mkdir()
+        log.done("Executable and configuration validated.")
+        log.begin("Backup", "Backing up the deployment records and any existing database.")
         backup = Path(tempfile.mkdtemp(prefix="native-", dir=backup_root))
         settings["managedBackups"] = dict(previous.get("managedBackups", {}))
         settings["managedBackups"][str(backup)] = directory_identity(backup)
@@ -422,7 +441,7 @@ def install(args, account, root):
         for index, (target, (content, mode)) in enumerate(files.items()):
             atomic_file(staged_files / str(index), content.encode(), mode)
             if os.path.lexists(target) and not target.is_symlink() and not target.is_file():
-                raise ValueError("Deployment artifact must be a regular file or symlink")
+                raise DiagnosticError("Deployment artifact must be a regular file or symlink")
             snapshot(target, backup / str(index))
         authority(home)
         if upgrading:
@@ -432,9 +451,10 @@ def install(args, account, root):
             package=package, paths=[str(path) for path in files], database=str(database), upgrading=upgrading,
             previousBoot=boot, previousLinger=linger, previousRelease=previous.get("release")), indent=2) + "\n").encode(), 0o600)
 
+        log.done(f"Backup saved at {backup}.")
         if destination.exists():
             if verify(destination)[1] != package:
-                raise ValueError("Existing release cannot be reused")
+                raise DiagnosticError("Existing release cannot be reused")
         else:
             for path in staged_release.rglob("*"):
                 if path.is_file():
@@ -442,12 +462,16 @@ def install(args, account, root):
             staged_release.rename(destination)
             sync_directory(root)
 
+        log.begin("Deployment", "Preparing the release and publishing the user service and launchers.")
+        log.state = "The release or initial state files may have been prepared."
         if not upgrading:
             seed(destination, account, home, config)
         published = []
         started = enabled = linger_changed = created_db = False
         pending = root / ".install-pending"
         atomic_file(pending, (str(backup) + "\n").encode(), 0o600)
+        log.state = "The deployment may be partially applied."
+        log.next_action = f"Inspect {pending}, the user unit and backup {backup} before retrying."
         try:
             authority(home)
             if not upgrading:
@@ -465,22 +489,35 @@ def install(args, account, root):
                 published.append((index, target))
                 publish(staged_files / str(index), target)
             run(*SYSTEMCTL, "daemon-reload")
+            log.done("User service and launchers published.")
             if args.start or args.enable:
+                log.begin("Service", f"Starting {UNIT} (command timeout 180s).")
                 started = True
                 run(*SYSTEMCTL, "start", UNIT)
+                log.done("Service start accepted.")
+                log.begin("Readiness", "Checking the local service health and version (command timeout 180s).")
                 run("/usr/bin/python3",
                     destination / "positronic-serve-native.py", config_path, "health")
+                log.done("Service is ready.")
             if args.enable and boot != "enabled":
+                log.begin("Startup policy", "Enabling the user service at login.")
                 enabled = True
                 run(*SYSTEMCTL, "enable", UNIT)
+                log.done("Login startup enabled.")
             if args.linger and linger == "no":
+                log.begin("Startup policy", "Enabling service operation without a login session.")
                 linger_changed = True
                 run("loginctl", "enable-linger", user)
-        except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt):
+                log.done("Linger enabled.")
+        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError, KeyboardInterrupt):
+            failed_stage = log.stage
+            log.begin("Recovery", "Restoring the previous deployment from its backup.")
             try:
                 if started:
+                    log.emit("INFO", f"Stopping {UNIT} (command timeout 180s).")
                     run(*SYSTEMCTL, "stop", UNIT)
                     authority(home)
+                    log.done("Candidate service stopped and the state directory released.")
                 if started or created_db:
                     restore_database(database, backup / "database.sqlite")
                 if enabled:
@@ -490,13 +527,26 @@ def install(args, account, root):
                 for index, target in reversed(published):
                     publish(backup / str(index), target)
                 run(*SYSTEMCTL, "daemon-reload")
-            except (OSError, ValueError, subprocess.SubprocessError) as error:
-                raise ValueError(f"Rollback interrupted ({error}); preserve backup at {backup}") from error
+            except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
+                log.state = "Recovery interrupted. Service, database and published files require reconciliation."
+                raise
             pending.unlink()
             sync_directory(root)
+            log.done("Recovery completed. Previous deployment files and database restored where applicable.")
+            log.stage = failed_stage
+            log.state = "Recovery completed. The service is stopped. The staged release or seeded files may remain."
+            log.next_action = f"Check systemctl --user status {UNIT} and correct the failure before retrying."
             raise
         pending.unlink()
         sync_directory(root)
+    log.begin("Summary", "Installation result.")
+    if args.start or args.enable:
+        log.done(f"Version {record['version']} is active. Open the TUI with {launcher}."
+                 + (" Use /connect to configure your provider." if not previous else ""))
+    else:
+        log.done(f"Version {record['version']} is prepared. Run systemctl --user start {UNIT}, "
+                 f"then open the TUI with {launcher}."
+                 + (" Use /connect to configure your provider." if not previous else ""))
     print(json.dumps(dict(release=str(destination), package=package, sha256=record["sha256"],
                           backup=str(backup), unit=str(unit), database=str(database)), indent=2))
 
@@ -522,8 +572,8 @@ def restore_database(database, backup):
             Path(str(database) + suffix).unlink(missing_ok=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(log):
+    parser = DiagnosticParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--projects", type=Path)
@@ -546,7 +596,7 @@ def main():
     os.umask(0o077)
     account = Path.home()
     if account.resolve(strict=True) != account or account.stat().st_uid != os.getuid():
-        raise ValueError("Account HOME must be canonical and owned by the current UID")
+        raise DiagnosticError("Account HOME must be canonical and owned by the current UID")
     for name in (".local/share/positronic/native", ".local/state/positronic/backups",
                  ".config/positronic", ".local/bin", ".config/systemd/user"):
         for path in (account / name, *(account / name).parents):
@@ -554,22 +604,24 @@ def main():
                 break
             if os.path.lexists(path) and (path.is_symlink() or not path.is_dir() or
                                           path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o022):
-                raise ValueError(f"Unsafe deployment directory: {path}")
+                raise DiagnosticError(f"Unsafe deployment directory: {path}")
     root = account / ".local/share/positronic/native"
     root.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(root / ".install.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     with os.fdopen(descriptor, "rb") as lock:
         if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
-            raise ValueError("Installer lock must be a regular file")
+            raise DiagnosticError("Installer lock must be a regular file")
         fcntl.flock(lock, fcntl.LOCK_EX)
         if os.path.lexists(root / ".uninstall-pending"):
-            raise ValueError("Previous uninstall interrupted; resume it with the verified uninstall script")
+            raise DiagnosticError("Previous uninstall interrupted; resume it with the verified uninstall script")
         pending = root / ".install-pending"
         if os.path.lexists(pending):
             backup = file_path(pending, private=True).read_text().strip()
-            raise ValueError(f"Previous install interrupted; reconcile deployment against {backup}")
+            log.state = "An earlier installation requires reconciliation."
+            log.next_action = f"Inspect {pending} and the user unit before retrying."
+            raise DiagnosticError(f"Previous install interrupted; reconcile deployment against {backup}")
         signal.signal(signal.SIGTERM, interrupt)
-        install(args, account, root)
+        install(args, account, root, log)
 
 
 def interrupt(_signal, _frame):
@@ -577,11 +629,9 @@ def interrupt(_signal, _frame):
 
 
 if __name__ == "__main__":
+    log = Diagnostics("Upgrade" if "--upgrade" in sys.argv else "Install", "linux-x86_64",
+                      persist=not any(flag in sys.argv for flag in ("-h", "--help")))
     try:
-        main()
-    except KeyboardInterrupt:
-        print("Positronic native install interrupted", file=sys.stderr)
-        sys.exit(130)
-    except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as error:
-        print(f"Positronic native install: {error}", file=sys.stderr)
-        sys.exit(1)
+        main(log)
+    except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        sys.exit(log.fail(error))

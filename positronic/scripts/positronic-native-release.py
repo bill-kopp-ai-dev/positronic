@@ -76,6 +76,7 @@ def verify_asset(path, sha256):
 def add_bootstraps(directory, manifest):
     scripts = Path(__file__).resolve().parent
     inventory_source = (scripts / "positronic_native_package.py").read_text(encoding="utf-8")
+    diagnostics_source = (scripts / "positronic_native_diagnostics.py").read_text(encoding="utf-8")
     runtime = (scripts / "positronic_native_bootstrap.py").read_text(encoding="utf-8")
     identity = {key: manifest[key] for key in ("repository", "workflow", "ref", "tag", "version", "commit")}
     packages = {asset["target"]: asset for asset in manifest["assets"]}
@@ -84,22 +85,21 @@ def add_bootstraps(directory, manifest):
         targets = SCRIPT_TARGETS[suffix]
         selected = {target: packages[target] for target in targets}
         source = f'''import sys
-import tarfile
 from types import ModuleType
-import zipfile
 
 if sys.version_info < (3, 11):
-    sys.exit("Positronic requires Python 3.11 or newer")
+    sys.exit("[Positronic] [Preflight] ERROR Install Python 3.11 or newer and rerun this script.")
+
+module = ModuleType("positronic_native_diagnostics")
+exec(compile({diagnostics_source!r}, "positronic_native_diagnostics.py", "exec"), module.__dict__)
+sys.modules[module.__name__] = module
 
 module = ModuleType("positronic_native_package")
 exec(compile({inventory_source!r}, "positronic_native_package.py", "exec"), module.__dict__)
 sys.modules[module.__name__] = module
 
 {runtime}
-try:
-    sys.exit(bootstrap({identity!r}, {selected!r}, {operation!r}))
-except (OSError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError, zipfile.BadZipFile) as error:
-    sys.exit(f"Positronic bootstrap: {{error}}")
+sys.exit(bootstrap({identity!r}, {selected!r}, {operation!r}))
 '''
         path = directory / name
         template = (scripts / (f"{name}.in" if suffix else "install.in")).read_text(encoding="utf-8")

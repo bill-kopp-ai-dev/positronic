@@ -4,7 +4,6 @@ import base64
 from contextlib import contextmanager
 import csv
 import ctypes
-import html
 import hashlib
 import json
 import os
@@ -26,6 +25,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 
+from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
 from positronic_native_package import BINARIES, digest, verify
 
 
@@ -37,7 +37,7 @@ TARGET = "windows-x64" if WINDOWS else "macos-arm64"
 def command(*args, check=True, **options):
     result = subprocess.run(args, capture_output=True, timeout=90, **options)
     if result.returncode and check:
-        raise ValueError(f"{Path(args[0]).name} failed with status {result.returncode}")
+        raise DiagnosticError(f"{Path(args[0]).name} failed with status {result.returncode}")
     return result
 
 
@@ -51,24 +51,24 @@ def identity(path):
     info = path.lstat()
     if (redirected(path) or path.resolve(strict=True) != path or not stat.S_ISDIR(info.st_mode) or
             (not WINDOWS and (info.st_uid != os.getuid() or info.st_mode & 0o022))):
-        raise ValueError(f"Unsafe managed directory: {path}")
+        raise DiagnosticError(f"Unsafe managed directory: {path}")
     return [info.st_dev, info.st_ino]
 
 
 def check_tree(path, expected):
     if identity(path) != expected:
-        raise ValueError(f"Managed directory was replaced: {path}")
+        raise DiagnosticError(f"Managed directory was replaced: {path}")
     for entry in path.rglob("*"):
         info = entry.lstat()
         if (redirected(entry) or info.st_dev != expected[0] or os.path.ismount(entry) or
                 (not WINDOWS and info.st_uid != os.getuid()) or
                 not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode) and info.st_nlink == 1)):
-            raise ValueError(f"Unsafe entry in managed directory: {entry}")
+            raise DiagnosticError(f"Unsafe entry in managed directory: {entry}")
 
 
 def read(path):
     if redirected(path) or not path.is_file():
-        raise ValueError(f"Expected a regular file: {path}")
+        raise DiagnosticError(f"Expected a regular file: {path}")
     return json.loads(path.read_bytes())
 
 
@@ -86,7 +86,7 @@ def file_operation(operation, *args):
 
 def atomic(path, data, mode=0o600):
     if os.path.lexists(path) and (redirected(path) or not path.is_file()):
-        raise ValueError(f"Expected a regular file: {path}")
+        raise DiagnosticError(f"Expected a regular file: {path}")
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
         try:
@@ -108,7 +108,7 @@ def windows_sid():
     value = command("whoami.exe", "/user", "/fo", "csv", "/nh").stdout.decode(errors="replace")
     sid = next(csv.reader(value.splitlines()))[-1]
     if not re.fullmatch(r"S-1-[0-9-]+", sid):
-        raise ValueError("Cannot identify the current Windows account")
+        raise DiagnosticError("Cannot identify the current Windows account")
     return sid
 
 
@@ -120,11 +120,7 @@ def powershell(script):
     result = command(str(system / "powershell.exe"), "-NoLogo", "-NoProfile", "-NonInteractive",
                      "-EncodedCommand", encoded, env=env, check=False)
     if result.returncode:
-        diagnostic = result.stderr.decode(errors="replace")
-        messages = re.findall(r'<S S="Error">(.*?)</S>', diagnostic)
-        detail = html.unescape(" ".join(messages) if messages else diagnostic)
-        detail = " ".join(re.sub(r"_x000[AD]_", " ", detail).split())
-        raise ValueError(f"Windows account or Task Scheduler operation failed: {detail[:500]}")
+        raise DiagnosticError(f"Windows account or Task Scheduler operation failed (status {result.returncode})")
     return result.stdout.strip()
 
 
@@ -153,7 +149,7 @@ class Supervisor:
         if not os.path.lexists(self.plist):
             return None
         if redirected(self.plist) or self.plist.resolve() != self.plist or not self.plist.is_file():
-            raise ValueError("Unsafe LaunchAgent path")
+            raise DiagnosticError("Unsafe LaunchAgent path")
         return digest(self.plist)
 
     def running(self):
@@ -168,11 +164,11 @@ class Supervisor:
     def check_loaded(self, output):
         matches = re.findall(rb"(?m)^\s*path = (.*)$", output)
         if not matches or os.fsdecode(matches[0].strip()) != str(self.plist):
-            raise ValueError("A different LaunchAgent is loaded under the Positronic label")
+            raise DiagnosticError("A different LaunchAgent is loaded under the Positronic label")
 
     def register(self, settings):
         if self.registered() or self.running():
-            raise ValueError("A supervisor entry already exists under the Positronic name")
+            raise DiagnosticError("A supervisor entry already exists under the Positronic name")
         entry = Path(settings["release"]) / Path(__file__).name
         args = [str(Path(sys.executable).resolve()), str(entry), "serve"]
         if WINDOWS:
@@ -233,24 +229,24 @@ class Supervisor:
         actual = self.registered()
         if actual is None and missing_ok:
             if self.running():
-                raise ValueError("Supervisor is still running without its registered entry")
+                raise DiagnosticError("Supervisor is still running without its registered entry")
             return
         if not expected or actual != expected:
-            raise ValueError("Supervisor entry changed. Reconcile it before continuing.")
+            raise DiagnosticError("Supervisor entry changed. Reconcile it before continuing.")
         self.stop()
         if WINDOWS:
             powershell(self.query + "Unregister-ScheduledTask -InputObject $task -Confirm:$false")
         else:
             self.plist.unlink()
         if self.registered() or self.running():
-            raise ValueError("Supervisor entry is still present after removal")
+            raise DiagnosticError("Supervisor entry is still present after removal")
 
 
 @contextmanager
 def locked(root):
     path = root / "installation.lock"
     if os.path.lexists(path) and (redirected(path) or not path.is_file()):
-        raise ValueError("Unsafe installation lock")
+        raise DiagnosticError("Unsafe installation lock")
     with path.open("a+b") as handle:
         if WINDOWS:
             import msvcrt
@@ -331,7 +327,7 @@ def wait_for(predicate, diagnostic, seconds=30):
         if predicate():
             return
         time.sleep(0.2)
-    raise ValueError(diagnostic)
+    raise DiagnosticError(diagnostic)
 
 
 def run_windows_server(root, invocation, settings, account):
@@ -356,22 +352,29 @@ def run_windows_server(root, invocation, settings, account):
             instance.unlink(missing_ok=True)
 
 
-def start(root, supervisor, settings):
+def start(root, supervisor, settings, log=None):
+    if log:
+        log.begin("Service", "Checking the registered supervisor and starting the service if needed.")
     if supervisor.registered() != settings["supervisor"]:
-        raise ValueError("Supervisor entry differs from the installed record")
+        raise DiagnosticError("Supervisor entry differs from the installed record")
     if not health(settings):
         if not authority_released(Path(settings["home"])) and not supervisor.running():
-            raise ValueError("A different or unverifiable process owns the state directory")
+            raise DiagnosticError("A different or unverifiable process owns the state directory")
         if not supervisor.running():
             supervisor.start()
-        wait_for(lambda: supervisor.running() and health(settings), "Server did not become ready. Inspect server.log.")
+        if log:
+            log.done("The supervisor accepted the start.")
+            log.begin("Readiness", "Waiting up to 30s for the registered service and expected version.")
+        wait_for(lambda: supervisor.running() and health(settings), "Server did not become ready")
+    if log:
+        log.done("Service is ready.")
     record(root / "deployment.lock", {key: settings[key] for key in ("version", "commit", "target", "archiveSha256")})
 
 
 def installed_release(root, settings):
     key = settings["package"]
     if not re.fullmatch(r"[a-f0-9]{64}", key) or Path(settings["release"]) != root / "releases" / key:
-        raise ValueError("Invalid installed release location")
+        raise DiagnosticError("Invalid installed release location")
     return Path(settings["release"])
 
 
@@ -384,7 +387,7 @@ def launcher_bytes(settings):
     python = str(Path(sys.executable).resolve())
     if WINDOWS:
         if any(c in python + script for c in "%!\r\n"):
-            raise ValueError("Unsupported character in the Windows launcher path")
+            raise DiagnosticError("Unsupported character in the Windows launcher path")
         return f'@echo off\r\n"{python}" "{script}" launch %*\r\n'.encode()
     return ("#!/bin/sh\nexec " + shlex.join([python, script, "launch"]) + ' "$@"\n').encode()
 
@@ -394,7 +397,7 @@ def check_launcher(root, settings, missing_ok=False):
     if not os.path.lexists(path) and missing_ok:
         return
     if not path.is_file() or redirected(path) or digest(path) != settings["launcher"]:
-        raise ValueError("Installed launcher differs from the recorded component")
+        raise DiagnosticError("Installed launcher differs from the recorded component")
 
 
 def backup_database(home, root, expected):
@@ -402,11 +405,11 @@ def backup_database(home, root, expected):
     if not source.exists():
         return expected, None
     if redirected(source) or not source.is_file():
-        raise ValueError("Unsafe installed database")
+        raise DiagnosticError("Unsafe installed database")
     backup = root / "backups"
     if expected:
         if identity(backup) != expected:
-            raise ValueError("Managed backup directory was replaced")
+            raise DiagnosticError("Managed backup directory was replaced")
     else:
         backup.mkdir()
     identified = identity(backup)
@@ -418,7 +421,7 @@ def backup_database(home, root, expected):
             original.backup(connection)
             connection.execute("PRAGMA journal_mode=DELETE")
             if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
-                raise ValueError("SQLite backup integrity check failed")
+                raise DiagnosticError("SQLite backup integrity check failed")
         finally:
             connection.close()
     finally:
@@ -431,7 +434,7 @@ def restore_database(home, backup):
     paths = [database, *(Path(str(database) + suffix) for suffix in ("-wal", "-shm", "-journal"))]
     for path in paths:
         if os.path.lexists(path) and (redirected(path) or not path.is_file()):
-            raise ValueError(f"Cannot restore a database over an unsafe path: {path}")
+            raise DiagnosticError(f"Cannot restore a database over an unsafe path: {path}")
     with tempfile.TemporaryDirectory(dir=home) as temporary:
         staged = Path(temporary) / "opencode.db"
         if backup is not None:
@@ -451,16 +454,16 @@ def verify_source(args):
     if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version) or
             not re.fullmatch(r"[a-f0-9]{40}", args.commit) or
             (build["version"], build["commit"], package) != (args.version, args.commit, args.inventory_sha256)):
-        raise ValueError("Expected version, commit or inventory differs from the payload")
+        raise DiagnosticError("Expected version, commit or inventory differs from the payload")
     for tool in ("git", "rg"):
         if not shutil.which(tool):
-            raise ValueError(f"Missing host tool: {tool}")
+            raise DiagnosticError(f"Missing host tool: {tool}")
     if not 1024 <= args.port <= 65535 or not re.fullmatch(r"[a-f0-9]{64}", args.archive_sha256):
-        raise ValueError("Use an unprivileged port and the verified archive SHA-256")
+        raise DiagnosticError("Use an unprivileged port and the verified archive SHA-256")
     return source, build, package
 
 
-def install(root, account, active, removed, args, verified):
+def install(root, account, active, removed, args, verified, log):
     source, build, package = verified
     previous = read(active) if active.exists() else read(removed) if removed.exists() else None
     home = root / "state"
@@ -468,54 +471,75 @@ def install(root, account, active, removed, args, verified):
     supervisor = Supervisor(root, account, login)
     was_active = active.exists()
     if previous:
+        log.operation = "Upgrade" if previous["version"] != args.version else "Install"
+    log.emit("INFO", f"Installed version: {previous['version'] if previous else 'none recorded'}. "
+             f"Requested version: {args.version}. State: {home}. "
+             f"Projects parent: {previous['projects'] if previous else account}.")
+    log.emit("INFO", "Existing state and projects are preserved. The service must already be stopped. "
+             + ("Service start is deferred." if args.defer_start else "The service will start after installation.")
+             + (" Login startup is enabled." if login else " Login startup is disabled."))
+    log.next_action = f"Reconcile sessions and jobs and run the installed launcher with stop ({launcher(root)}), then retry."
+    if previous:
         if Path(previous["home"]) != home or identity(home) != previous["homeIdentity"]:
-            raise ValueError("The registered state directory was replaced")
+            raise DiagnosticError("The registered state directory was replaced")
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", previous["version"]):
+            raise DiagnosticError("The registered version is invalid")
         version = lambda value: tuple(map(int, value.split(".")))
         if version(args.version) < version(previous["version"]):
-            raise ValueError("Select the installed or a higher release version")
+            raise DiagnosticError("Select the installed or a higher release version")
     if was_active:
         check_launcher(root, previous)
         if supervisor.registered() != previous["supervisor"]:
-            raise ValueError("Installed supervisor differs from its record")
+            raise DiagnosticError("Installed supervisor differs from its record")
         if supervisor.running() or not authority_released(home):
-            raise ValueError("Reconcile sessions and jobs, then run the installed launcher with stop")
+            raise DiagnosticError("Reconcile sessions and jobs, then run the installed launcher with stop")
     elif launcher(root).exists() or supervisor.registered() or supervisor.running():
-        raise ValueError("Unregistered launcher or supervisor entry already exists")
+        raise DiagnosticError("Unregistered launcher or supervisor entry already exists")
     if not previous and os.path.lexists(home):
-        raise ValueError("An unregistered state directory already exists")
+        raise DiagnosticError("An unregistered state directory already exists")
+    log.done("Installation record, paths and supervisor checked.")
+    log.begin("Staging", "Validating and staging the release.")
+    log.state = "A staged release or setup directory may remain. The active deployment has not been switched."
+    log.next_action = "Correct the validation error and rerun the verified installer."
     releases = root / "releases"
     releases.mkdir(exist_ok=True)
     identity(releases)
     destination = releases / package
     if destination.exists():
         if verify(destination, architecture=TARGET)[1] != package:
-            raise ValueError("Existing release inventory differs")
+            raise DiagnosticError("Existing release inventory differs")
     else:
         with tempfile.TemporaryDirectory(dir=releases) as temporary:
             staged = Path(temporary) / "release"
             shutil.copytree(source, staged, symlinks=True)
             if verify(staged, architecture=TARGET)[1] != package:
-                raise ValueError("Payload changed during copying")
+                raise DiagnosticError("Payload changed during copying")
             file_operation(staged.rename, destination)
             validation = Path(temporary) / "validation"
             validation.mkdir()
             probe = dict(account=str(validation), home=str(validation), projects=str(validation),
                          release=str(destination), password=secrets.token_urlsafe(24))
             if command(destination / BINARIES[TARGET], "--version", env=environment(probe)).stdout.decode().strip() != args.version:
-                raise ValueError("Executable version differs from the verified inventory")
+                raise DiagnosticError("Executable version differs from the verified inventory")
+    log.done("Staged release verified.")
     if was_active and previous["package"] == package:
         if not args.defer_start:
-            start(root, supervisor, previous)
-        print(f"Already installed. Launcher: {launcher(root)}")
+            log.state = "The existing deployment was retained. The service may have started."
+            log.next_action = f"Check the registered supervisor and use the launcher to stop or start it ({launcher(root)})."
+            start(root, supervisor, previous, log)
+        install_summary(root, previous, args.defer_start, False, log)
         return
 
     backup_identity = None
     backup = None
     if previous:
+        log.begin("Backup", "Backing up the existing database.")
         backup_identity, backup = backup_database(home, root, previous.get("backupIdentity"))
+        log.done(f"Database backup saved at {backup}." if backup else "No existing database to back up.")
     else:
         home.mkdir(mode=0o700)
         atomic(home / "opencode.jsonc", (destination / "opencode.jsonc").read_bytes())
+    log.begin("Deployment", "Publishing the registered supervisor and launcher.")
     settings = dict(account=str(account), home=str(home), homeIdentity=identity(home),
                     projects=previous["projects"] if previous else str(account), login=login,
                     port=previous["port"] if previous else args.port,
@@ -529,6 +553,8 @@ def install(root, account, active, removed, args, verified):
     journal = dict(previous=previous, candidate=settings, previousActive=was_active,
                    databaseBackup=str(backup) if backup else None)
     record(pending, journal)
+    log.state = "The supervisor, launcher or database may require reconciliation."
+    log.next_action = f"Inspect {pending} and the registered supervisor before retrying. Preserve database backups."
     previous_unregistered = False
     try:
         if was_active:
@@ -538,9 +564,13 @@ def install(root, account, active, removed, args, verified):
         record(pending, journal)
         record(active, settings)
         atomic(launcher(root), content, 0o700)
+        log.done("Supervisor and launcher published.")
         if not args.defer_start:
-            start(root, supervisor, settings)
-    except (OSError, ValueError, KeyboardInterrupt):
+            start(root, supervisor, settings, log)
+    except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError, KeyboardInterrupt):
+        failed_stage = log.stage
+        log.begin("Recovery", "Removing the candidate supervisor and restoring the previous deployment.")
+        log.state = "Recovery interrupted. Supervisor registration, launcher and database require reconciliation."
         if settings.get("supervisor"):
             supervisor.unregister(settings["supervisor"])
             wait_for(lambda: authority_released(home), "Candidate server is still using the HOME")
@@ -560,49 +590,74 @@ def install(root, account, active, removed, args, verified):
                 previous["backupIdentity"] = backup_identity
                 record(removed, previous)
         pending.unlink()
+        log.done("Recovery completed. Previous registration and available database state restored.")
+        log.stage = failed_stage
+        log.state = "Recovery completed. The service is stopped. Staged release files may remain."
+        log.next_action = f"Correct the reported issue before retrying. To start a restored deployment, run {launcher(root)} with start."
         raise
     removed.unlink(missing_ok=True)
     pending.unlink()
-    print(f"Installed {settings['version']}. Launcher: {launcher(root)}")
+    install_summary(root, settings, args.defer_start, previous is None, log)
 
 
-def uninstall(root, account, active, removed, purge):
+def install_summary(root, settings, deferred, first, log):
+    log.begin("Summary", "Installation result.")
+    path = launcher(root)
+    start_command = f'& "{path}" start' if WINDOWS else f'"{path}" start'
+    tui_command = f'& "{path}"' if WINDOWS else f'"{path}"'
+    result = (f"Version {settings['version']} is prepared. Start it with {start_command}." if deferred
+              else f"Version {settings['version']} is active.")
+    log.done(f"{result} Open the TUI with {tui_command}."
+             + (" Use /connect to configure your provider." if first else ""))
+
+
+def uninstall(root, account, active, removed, purge, log):
     pending = root / "uninstall-pending.json"
     resuming = pending.exists()
     if resuming:
+        log.state = "A previous removal may have applied some changes."
+        log.next_action = f"Inspect {pending} and retry with the original purge option."
+        log.emit("WARNING", "Resuming a recorded removal.")
         pending_record = read(pending)
         settings = pending_record["settings"]
         if active.exists() and read(active) != settings:
-            raise ValueError("Installed record changed during removal")
+            raise DiagnosticError("Installed record changed during removal")
         if pending_record["purge"] != purge:
-            raise ValueError("Resume with the same purge option")
+            raise DiagnosticError("Resume with the same purge option")
     elif active.exists():
         settings = read(active)
     elif removed.exists() and purge:
         settings = read(removed)
     else:
-        print("No active Positronic installation is registered.")
+        log.done("No active Positronic installation is registered. "
+                 "Use the verified installer to reinstall or the verified uninstaller with --purge to delete any registered retained data.")
         return
     home = root / "state"
+    log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {account}.")
+    log.emit("INFO", "The service must already be stopped. Its registration, launcher and active release will be removed. "
+             + ("Managed data will be deleted after confirmation. Projects are preserved." if purge else
+                "State, configuration, backups and projects are preserved."))
+    if not resuming:
+        log.next_action = f"Reconcile sessions and jobs and run the installed launcher with stop ({launcher(root)}), then retry."
     if Path(settings["home"]) != home or Path(settings["projects"]) != account:
-        raise ValueError("Registered paths differ from the standalone layout")
+        raise DiagnosticError("Registered paths differ from the standalone layout")
     supervisor = Supervisor(root, account, settings["login"])
     if supervisor.running() or not authority_released(home):
-        raise ValueError("Reconcile sessions and jobs, then run the installed launcher with stop")
+        raise DiagnosticError("Reconcile sessions and jobs, then run the installed launcher with stop")
     if not settings.get("removed"):
         check_launcher(root, settings, missing_ok=resuming)
         release = installed_release(root, settings)
         retired = release.with_name(".retiring-" + release.name)
         if release.exists():
             if retired.exists() or verify(release, architecture=TARGET)[1] != settings["package"]:
-                raise ValueError("Installed release inventory differs")
+                raise DiagnosticError("Installed release inventory differs")
             release_identity = identity(release)
             if resuming and release_identity != pending_record["releaseIdentity"]:
-                raise ValueError("Installed release directory was replaced")
+                raise DiagnosticError("Installed release directory was replaced")
         elif resuming:
             release_identity = pending_record["releaseIdentity"]
         else:
-            raise ValueError("Installed release is missing")
+            raise DiagnosticError("Installed release is missing")
     else:
         release_identity = None
     data = {home: settings["homeIdentity"]}
@@ -612,24 +667,29 @@ def uninstall(root, account, active, removed, purge):
     if purge:
         mcp = home / "mcp"
         if os.path.lexists(mcp) and (redirected(mcp) or not mcp.is_dir() or any(mcp.iterdir())):
-            raise ValueError("Reconcile the managed MCP state before purge")
+            raise DiagnosticError("Reconcile the managed MCP state before purge")
         for path, expected in data.items():
             if not resuming or os.path.lexists(path):
                 check_tree(path, expected)
-        if not sys.stdin.isatty() or not sys.stdout.isatty():
-            raise ValueError("Purge requires an interactive terminal")
-        print("This permanently deletes managed configuration, database, history and backups.")
+        if not sys.stdin.isatty() or not sys.stderr.isatty():
+            raise DiagnosticError("Purge requires an interactive terminal")
+        log.emit("WARNING", "This permanently deletes managed configuration, database, history and backups.")
         for path in data:
-            print(f"  {path}")
-        if input("Type PURGE to confirm: ") != "PURGE":
-            print("Purge cancelled.")
+            log.emit("INFO", str(path))
+        log.emit("INFO", "Type PURGE to confirm:")
+        if sys.stdin.readline().rstrip("\r\n") != "PURGE":
+            log.emit("CANCELLED", f"Purge cancelled. {log.state}")
             return
+    log.done("Supervisor, component inventory and selected data checked.")
+    log.begin("Removal", "Removing the supervisor registration, launcher and active release as applicable.")
     if not resuming:
         record(pending, dict(settings=settings, purge=purge, releaseIdentity=release_identity))
+    log.state = "Removal may be partial. Supervisor registration, release files or selected data may still be present."
+    log.next_action = f"Inspect {pending} and the supervisor, then retry with the same options."
     if not settings.get("removed"):
         supervisor.unregister(settings["supervisor"], missing_ok=resuming)
         if not authority_released(home):
-            raise ValueError("State directory is still in use")
+            raise DiagnosticError("State directory is still in use")
         launcher(root).unlink(missing_ok=True)
         if release.exists():
             check_tree(release, release_identity)
@@ -644,17 +704,22 @@ def uninstall(root, account, active, removed, purge):
         active.unlink(missing_ok=True)
         (root / "deployment.lock").unlink(missing_ok=True)
     if purge:
+        log.begin("Data removal", "Deleting the verified managed paths.")
         for path, expected in data.items():
             if os.path.lexists(path):
                 check_tree(path, expected)
                 file_operation(shutil.rmtree, path)
         removed.unlink(missing_ok=True)
     pending.unlink()
-    print("Removed the registered deployment." if purge else f"Removed components. Preserved data at {home}.")
+    log.begin("Summary", "Removal complete.")
+    log.done((f"Removed the registered deployment and managed data. Projects remain under {account}."
+              if purge else f"Removed the supervisor registration, launcher and active release. Data remains at {home}. "
+              "Use the verified uninstaller with the purge option to delete managed data.")
+             + " Use the verified installer for the selected release to reinstall.")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(log):
+    parser = DiagnosticParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     setup = actions.add_parser("install")
     setup.add_argument("--release", type=Path, required=True)
@@ -671,17 +736,21 @@ def main():
     args = (argparse.Namespace(action="launch", arguments=sys.argv[2:])
             if sys.argv[1:2] == ["launch"] else parser.parse_args())
     if sys.version_info < (3, 11):
-        raise ValueError("Python 3.11 or newer is required")
+        raise DiagnosticError("Python 3.11 or newer is required")
     if not ((WINDOWS and platform.machine().lower() == "amd64") or
             (sys.platform == "darwin" and platform.machine() == "arm64")):
-        raise ValueError("Use this installer on macOS Apple Silicon or Windows x64")
+        raise DiagnosticError("Use this installer on macOS Apple Silicon or Windows x64")
     os.umask(0o077)
     account = Path.home().resolve(strict=True)
     if not WINDOWS and os.geteuid() == 0:
-        raise ValueError("Run with your own account, without sudo")
+        raise DiagnosticError("Run with your own account, without sudo")
     root = account / ".positronic-native"
-    verified = verify_source(args) if args.action == "install" else None
+    if args.action == "install":
+        log.begin("Integrity", "Checking the requested release and host requirements.")
+        verified = verify_source(args)
+        log.done(f"Positronic {args.version}: release inventory, prerequisites and target verified.")
     if args.action == "install" and not os.path.lexists(root):
+        log.state = f"The setup directory at {root} may have been created. No service switch was attempted."
         root.mkdir(mode=0o700)
         if WINDOWS:
             path = ps_literal(root)
@@ -693,7 +762,7 @@ def main():
                 f"Set-Acl -LiteralPath {path} -AclObject $acl"
             )
     if not os.path.lexists(root) and args.action == "uninstall":
-        print("No Positronic installation is registered.")
+        log.done("No Positronic installation is registered.")
         return
     identity(root)
     if WINDOWS:
@@ -712,18 +781,18 @@ def main():
         settings = read(active)
         release = installed_release(root, settings)
         if Path(__file__).resolve().parent != release:
-            raise ValueError("Supervisor is pointing to an obsolete release")
+            raise DiagnosticError("Supervisor is pointing to an obsolete release")
         home = Path(settings["home"])
         if identity(home) != settings["homeIdentity"]:
-            raise ValueError("The registered state directory was replaced")
+            raise DiagnosticError("The registered state directory was replaced")
         if os.path.lexists(root / "uninstall-pending.json"):
-            raise ValueError("Resume the interrupted removal before starting the server")
+            raise DiagnosticError("Resume the interrupted removal before starting the server")
         mcp = home / "mcp"
         if os.path.lexists(mcp) and (redirected(mcp) or not mcp.is_dir() or any(mcp.iterdir())):
-            raise ValueError("Standalone requires a HOME without managed Docker MCP state")
+            raise DiagnosticError("Standalone requires a HOME without managed Docker MCP state")
         binary = release / BINARIES[TARGET]
         if digest(binary) != settings["binarySha256"]:
-            raise ValueError("Installed executable differs from the verified release")
+            raise DiagnosticError("Installed executable differs from the verified release")
         invocation = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(settings["port"])]
         if WINDOWS:
             sys.exit(run_windows_server(root, invocation, settings, account))
@@ -732,20 +801,23 @@ def main():
 
     with locked(root):
         if (root / "install-pending.json").exists():
-            raise ValueError("An installation was interrupted. Reconcile install-pending.json and the supervisor.")
+            if log:
+                log.state = "A previous installation requires reconciliation."
+                log.next_action = f"Inspect {root / 'install-pending.json'} and the supervisor before retrying."
+            raise DiagnosticError("An installation was interrupted. Reconcile install-pending.json and the supervisor.")
         if args.action == "uninstall":
-            return uninstall(root, account, active, removed, args.purge)
+            return uninstall(root, account, active, removed, args.purge, log)
         if (root / "uninstall-pending.json").exists():
-            raise ValueError("Resume the interrupted removal first")
+            raise DiagnosticError("Resume the interrupted removal first")
         if args.action == "install":
-            return install(root, account, active, removed, args, verified)
+            return install(root, account, active, removed, args, verified, log)
         settings = read(active)
         binary = installed_release(root, settings) / BINARIES[TARGET]
         if digest(binary) != settings["binarySha256"]:
-            raise ValueError("Installed executable differs from the verified release")
+            raise DiagnosticError("Installed executable differs from the verified release")
         supervisor = Supervisor(root, account, settings["login"])
         if supervisor.registered() != settings["supervisor"]:
-            raise ValueError("The supervisor differs from the registered installation")
+            raise DiagnosticError("The supervisor differs from the registered installation")
         arguments = args.arguments
         action = arguments[0] if arguments else ""
         if action == "stop":
@@ -761,9 +833,14 @@ def main():
 
 
 if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    log = (Diagnostics(action.capitalize(), TARGET, persist=not any(flag in sys.argv for flag in ("-h", "--help")))
+           if action in ("install", "uninstall") else None)
     try:
-        main()
-    except KeyboardInterrupt:
-        sys.exit(130)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        main(log)
+    except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        if log:
+            sys.exit(log.fail(error))
+        if isinstance(error, KeyboardInterrupt):
+            sys.exit(130)
         sys.exit(f"Positronic native: {error}")

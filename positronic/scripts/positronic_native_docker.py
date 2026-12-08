@@ -5,8 +5,10 @@ import stat
 import subprocess
 import time
 
+from positronic_native_diagnostics import DiagnosticError
 
-class DockerError(ValueError):
+
+class DockerError(DiagnosticError):
     def __init__(self, message, status=78):
         super().__init__(message)
         self.status = status
@@ -47,4 +49,4 @@ def check_engine(docker, environment, expected=None, wait=0):
 def require_no_mcp_state(home):
     mcp = home / "mcp"
     if os.path.lexists(mcp) and (mcp.is_symlink() or not mcp.is_dir() or any(mcp.iterdir())):
-        raise ValueError("Standalone requires HOME without Docker MCP state")
+        raise DiagnosticError("Standalone requires HOME without Docker MCP state")

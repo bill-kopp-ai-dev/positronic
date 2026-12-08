@@ -1,5 +1,9 @@
 #!/bin/sh
 set -eu
+if ! command -v python3 >/dev/null 2>&1; then
+    echo '[Positronic] [Preflight] ERROR Python 3.11 or newer is required. Install it and rerun this script.' >&2
+    exit 127
+fi
 positronic_bootstrap() {
     cat <<'POSITRONIC_BOOTSTRAP'
 @BOOTSTRAP@

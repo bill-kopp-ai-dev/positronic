@@ -6,15 +6,18 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import zipfile
 from urllib.request import urlopen
 
+from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
 from positronic_native_package import INSTALLERS, digest, extract, verify
 
 
 def bootstrap(release_identity, packages, operation="install"):
     removing = operation == "uninstall"
-    parser = argparse.ArgumentParser(description=f"{operation.capitalize()} a verified Positronic native release.",
+    parser = DiagnosticParser(description=f"{operation.capitalize()} a verified Positronic native release.",
                                      allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--describe", action="store_true", help="show the selected package without downloading it")
@@ -33,54 +36,82 @@ def bootstrap(release_identity, packages, operation="install"):
 
     target = {("linux", "x86_64"): "linux-x86_64", ("darwin", "arm64"): "macos-arm64",
               ("win32", "amd64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
+    log = Diagnostics(operation.capitalize(), target or sys.platform, persist=not args.describe)
+    try:
+        return run_bootstrap(args, options, operation, release_identity, packages, target, log)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError,
+            zipfile.BadZipFile, KeyboardInterrupt) as error:
+        return log.fail(error)
+
+
+def run_bootstrap(args, options, operation, release_identity, packages, target, log):
+    removing = operation == "uninstall"
     if target not in packages:
-        raise ValueError(f"Unsupported platform. This installer contains: {', '.join(packages)}")
+        raise DiagnosticError(f"Unsupported platform. This installer contains: {', '.join(packages)}")
     package = packages[target]
     version = release_identity["version"]
     commit = release_identity["commit"]
     tag = release_identity["tag"]
     repository = release_identity["repository"]
     url = f"https://github.com/{repository}/releases/download/{tag}/{package['name']}"
-    print(f"Positronic {version} ({tag})\nRepository: {repository}\nCommit: {commit}\n"
-          f"Target: {target}\nPackage: {package['name']}\nSHA-256: {package['sha256']}\n"
-          f"Inventory SHA-256: {package['inventorySha256']}\nURL: {url}", file=sys.stderr, flush=True)
+    log.done(f"Positronic {version} ({tag}). Repository: {repository}. Commit: {commit}.")
+    log.emit("INFO", f"Package: {package['name']}. SHA-256: {package['sha256']}. "
+             f"Inventory SHA-256: {package['inventorySha256']}. URL: {url}.")
     if args.describe:
         return
     if not removing and target == "linux-x86_64" and not args.verify_only and not options[1:]:
-        parser.error("Pass Linux installer options after --, including --home and the selected profile for a new installation")
+        log.emit("ERROR", "No deployment changes were applied. Pass Linux installer options after --, "
+                 "including --home and the selected profile for a new installation.")
+        return 2
 
     # Windows TEMP can use an 8.3 alias. The installer requires canonical paths.
     temp_root = Path(tempfile.gettempdir()).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="positronic-install-", dir=temp_root) as work:
         # Verify and extract the same privately staged bytes, including for a local archive.
         archive = Path(work) / package["name"]
+        log.begin("Download", "Staging the local archive." if args.archive else
+                  f"Downloading {package['name']} (60s network inactivity timeout).")
+        log.next_action = "Check network access or supply a verified local copy with --archive, then retry."
         if args.archive:
             shutil.copyfile(args.archive, archive)
         else:
-            print(f"Downloading {package['name']}...", file=sys.stderr, flush=True)
             with urlopen(url, timeout=60) as response, archive.open("wb") as output:
                 shutil.copyfileobj(response, output)
+        log.done("Archive staged.")
+        log.begin("Integrity", "Checking archive SHA-256 before extracting and verifying the inventory.")
+        log.next_action = "Obtain a fresh archive for the displayed version and verify its SHA-256 before retrying."
         if digest(archive) != package["sha256"]:
-            raise ValueError("Package SHA-256 differs from the pinned release")
+            raise DiagnosticError("Package SHA-256 differs from the pinned release")
         payload = extract(archive, Path(work) / "extracted", target)
         record, inventory_sha256 = verify(payload, architecture=target)
         if (record["version"], record["commit"], inventory_sha256) != (version, commit, package["inventorySha256"]):
-            raise ValueError("Extracted version, commit or inventory differs from the pinned release")
-        print(f"Verified {target} package and inventory", file=sys.stderr, flush=True)
+            raise DiagnosticError("Extracted version, commit or inventory differs from the pinned release")
+        log.done(f"Verified {target} package and inventory.")
         if args.verify_only:
             return
 
         # Keep the packaged installer's sibling imports and ignore Python environment overrides.
         python = [sys.executable, "-E", "-s", "-B"]
+        log.begin("Installer", "Starting the verified packaged operation. See its diagnostics for the deployment result.")
+        log.state = "The deployment result could not be confirmed."
+        log.next_action = "Check the local deployment record and supervisor before retrying."
         if removing:
             command = ([payload / "positronic-native-uninstall.py"] if target == "linux-x86_64"
                        else [payload / "positronic-native-portable.py", "uninstall"])
-            return subprocess.run([*python, *command, *(["--purge"] if args.purge else [])]).returncode
-        if target == "linux-x86_64":
+            arguments = ["--purge"] if args.purge else []
+        elif target == "linux-x86_64":
             command = [payload / INSTALLERS[target]]
-            identity = ["--release", payload]
+            arguments = [*options[1:], "--release", payload]
         else:
             command = [payload / "positronic-native-portable.py", "install"]
-            identity = ["--release", payload, "--version", version, "--commit", commit,
-                        "--archive-sha256", package["sha256"], "--inventory-sha256", inventory_sha256]
-        return subprocess.run([*python, *command, *options[1:], *identity]).returncode
+            arguments = [*options[1:], "--release", payload, "--version", version, "--commit", commit,
+                         "--archive-sha256", package["sha256"], "--inventory-sha256", inventory_sha256]
+        status = subprocess.run([*python, *command, *arguments]).returncode
+        if status == 0:
+            log.done("Packaged operation finished. See its summary for the deployment result.")
+        elif status == 130 or status == -2:
+            log.emit("CANCELLED", "Packaged operation interrupted. See its diagnostics before retrying.")
+        else:
+            log.emit("ERROR", f"Packaged operation exited with status {status}. "
+                     "Follow its diagnostics for the deployment state and next action.")
+        return status if status >= 0 else 128 - status

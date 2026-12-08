@@ -97,6 +97,7 @@ def main():
         script = ROOT / "positronic/scripts" / name
         if script.is_file():
             shutil.copy2(script, release / name)
+    shutil.copy2(ROOT / "positronic/scripts/positronic_native_diagnostics.py", release)
     if target == "linux-x86_64":
         build_linux(release, bun, environment, output)
     else:

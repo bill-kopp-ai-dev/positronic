@@ -9,6 +9,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not (Get-Command py.exe -ErrorAction SilentlyContinue)) {
+    [Console]::Error.WriteLine('[Install] [Preflight] ERROR Python 3.11 or newer and the Python launcher are required. Install them and rerun this script.')
+    exit 127
+}
 $Options = @()
 if ($Login) { $Options += '--login' }
 if ($DeferStart) { $Options += '--defer-start' }

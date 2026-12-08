@@ -61,7 +61,7 @@ def pack(release, output, require_complete):
         raise ValueError("Invalid native package version")
     if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise ValueError("Invalid native package commit")
-    required = {"LICENSE", INSTALLERS[target], UNINSTALLERS[target]}
+    required = {"LICENSE", "positronic_native_diagnostics.py", INSTALLERS[target], UNINSTALLERS[target]}
     if target == "linux-x86_64":
         required.update({"positronic_native_package.py", "positronic_native_lock.py", "positronic_native_docker.py",
                          "positronic-policy-authority-launch.py", "positronic-mcp-reconcile",

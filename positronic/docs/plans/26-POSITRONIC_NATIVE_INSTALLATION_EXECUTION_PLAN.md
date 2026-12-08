@@ -722,18 +722,18 @@ origem, imutabilidade, tag, commit e hashes dos bytes públicos.
   projetos, o que será preservado ou removido e o efeito sobre o serviço.
   Usar rótulos de etapa e texto legível mesmo sem cor ou terminal
   interativo. Distinguir etapas concluídas, avisos e erros.
-- [ ] Informar o início e o resultado das etapas que afetam a próxima
+- [x] Informar o início e o resultado das etapas que afetam a próxima
   ação do usuário. Cobrir pré-requisitos, download, verificação de
   integridade, backup, parada e início do serviço, prontidão, recuperação
   e remoção, conforme a operação. Durante esperas por download ou
   prontidão, indicar o que está em andamento e o limite de espera
   quando houver.
-- [ ] Em cada erro, indicar a etapa, a causa conhecida, as alterações
+- [x] Em cada erro, indicar a etapa, a causa conhecida, as alterações
   aplicadas, o estado resultante e a próxima ação concreta para a
   plataforma. Diferenciar recusa antes de alterações, cancelamento,
   recuperação concluída e operação interrompida com reconciliação
   pendente. Preservar os códigos de saída úteis para scripts.
-- [ ] Encerrar com um resumo adequado ao resultado. Quando a instalação
+- [x] Encerrar com um resumo adequado ao resultado. Quando a instalação
   estiver ativa, informar a versão, como abrir a TUI e, na primeira
   instalação, como configurar o provedor com `/connect`. Quando a
   partida estiver adiada, informar que a release foi preparada e dar o
@@ -741,7 +741,7 @@ origem, imutabilidade, tag, commit e hashes dos bytes públicos.
   removido, o que permaneceu e como reinstalar ou solicitar a exclusão dos
   dados preservados. Em falha parcial, listar os itens pendentes e o
   procedimento seguro de retomada.
-- [ ] Emitir mensagens de progresso e diagnóstico em stderr para
+- [x] Emitir mensagens de progresso e diagnóstico em stderr para
   preservar a saída estruturada onde ela já existir, como o JSON do
   instalador Linux. Gravar um log de diagnóstico privado por operação,
   fora dos diretórios que ela pode remover, e informar sua localização.
@@ -750,6 +750,39 @@ origem, imutabilidade, tag, commit e hashes dos bytes públicos.
   sensíveis e conteúdo de sessões também na saída de subprocessos.
   Informar que o log de diagnóstico permanece disponível após a exclusão
   de dados.
+
+Os bootstraps versionados e os instaladores do pacote compartilham
+rótulos de operação e etapa, com progresso, avisos, erros, cancelamento
+e conclusão em stderr. Em Linux, o JSON permanece em stdout. O
+bootstrap registra a identidade do pacote antes da transferência e o
+instalador registra os caminhos e efeitos antes de aplicar a troca ou
+remoção. A verificação e a operação empacotada escrevem seus próprios
+logs privados sob o diretório da conta. Em Unix, os modos são
+`0700` para o diretório e `0600` para o arquivo. No Windows, o código
+restringe a ACL ao usuário e a SYSTEM antes de gravar o arquivo. A
+saída bruta de subprocessos e os argumentos livres do parser ficam fora
+do diagnóstico. Os logs da operação ficam fora dos caminhos de exclusão
+e o terminal continua disponível quando o arquivo não pode ser gravado.
+
+**Evidência no checkout.** A fixture Linux x86-64 com supervisor
+simulado e sem Docker passou com o executável do rascunho `v0.1.1`.
+Exercitou instalação ativa, TUI, upgrade, rollback, falha parcial de
+remoção, retomada e reinstalação. Confirmou os modos do log, a saída
+JSON e o descarte de um marcador secreto injetado na saída do
+supervisor. Um segundo ensaio remontou um pacote Linux local com os
+scripts do checkout e gerou os quatro assets. Executou `install` e
+`uninstall` no Linux, verificou os SHA-256 gerados e a sintaxe do
+Python embutido no PowerShell. Conferiu recusa de pacote truncado,
+instalação com partida adiada, remoção com dados preservados,
+reexecução, cancelamento e confirmação de purge em PTY, retenção dos
+logs e fallback para stderr.
+
+Os itens marcados registram a implementação e a evidência Linux.
+A equivalência com os prompts completos ainda depende do fluxo guiado
+da Fase 3. A execução dos scripts novos, a prontidão do supervisor e
+a privacidade dos logs em macOS e Windows continuam pendentes de
+ensaio nos respectivos alvos. O pacote remontado serviu como fixture
+local e o rascunho versionado conserva seus assets anteriores.
 
 Exemplos de mensagens para os ensaios, com valores ilustrativos.
 
