@@ -12,15 +12,13 @@ import shutil
 import socket
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
-import zipfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from positronic_native_package import BINARIES, digest, verify
+from positronic_native_package import BINARIES, digest, extract, verify
 
 
 def main():
@@ -84,19 +82,6 @@ def main():
                            "bundledLibraries": sorted(libraries), "dependencyInspection": links}, indent=2)
     (args.package / "smoke-record.json").write_text(evidence + "\n", encoding="utf-8")
     print(evidence)
-
-
-def extract(archive, destination, target):
-    if target == "macos-arm64":
-        subprocess.run(["pkgutil", "--expand-full", archive, destination], check=True)
-        return destination / "Payload/release"
-    if target == "windows-x64":
-        with zipfile.ZipFile(archive) as source:
-            source.extractall(destination)
-    if target == "linux-x86_64":
-        with tarfile.open(archive, "r:gz") as source:
-            source.extractall(destination, filter="data")
-    return destination / "release"
 
 
 def exercise_installed_lifecycle(release, args, checksum, inventory):

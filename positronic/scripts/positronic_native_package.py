@@ -2,6 +2,9 @@
 import hashlib
 import json
 import stat
+import subprocess
+import tarfile
+import zipfile
 
 
 BINARIES = {"linux-x86_64": "opencode", "macos-arm64": "positronic", "windows-x64": "positronic.exe"}
@@ -54,3 +57,16 @@ def verify(root, *, architecture=None):
         raise ValueError("release inventory or build record differs")
     package = hashlib.sha256(json.dumps(record, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return record, package
+
+
+def extract(archive, destination, target):
+    if target == "macos-arm64":
+        subprocess.run(["pkgutil", "--expand-full", archive, destination], check=True)
+        return destination / "Payload/release"
+    if target == "windows-x64":
+        with zipfile.ZipFile(archive) as source:
+            source.extractall(destination)
+    if target == "linux-x86_64":
+        with tarfile.open(archive, "r:gz") as source:
+            source.extractall(destination, filter="data")
+    return destination / "release"

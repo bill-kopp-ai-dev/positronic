@@ -13,7 +13,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 
-from positronic_native_package import digest
+from positronic_native_package import digest, extract, verify
 
 REPOSITORY = "p-bean-labs/positronic"
 WORKFLOW = ".github/workflows/native-release.yml"
@@ -34,7 +34,7 @@ def asset_name(version, target):
     return f"positronic-{version}-{target}{SUFFIXES[target]}"
 
 
-def verify_assets(directory, manifest, expected):
+def verify_assets(directory, manifest, expected, *, require_complete=False):
     if any(manifest[key] != value for key, value in expected.items()):
         raise ValueError(f"Manifest identity differs from the expected {expected['status']}")
     for field in ("runId", "runAttempt"):
@@ -44,6 +44,7 @@ def verify_assets(directory, manifest, expected):
     names = {asset_name(expected["version"], target): target for target in SUFFIXES}
     if expected["status"] == "release":
         names.update(dict.fromkeys(SCRIPTS))
+    if require_complete or expected["status"] == "release":
         for asset in assets:
             if asset.get("target") is not None and asset["missingDistributionFiles"] != []:
                 raise ValueError(f"Incomplete archive: {asset['name']}")
@@ -81,7 +82,7 @@ def assemble(args, expected):
                            "missingDistributionFiles": record["missingDistributionFiles"]})
         manifest = dict(expected, runId=args.run_id, runAttempt=args.attempt, assets=assets)
         (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        verify_assets(stage, manifest, expected)
+        verify_assets(stage, manifest, expected, require_complete=args.require_complete)
         stage.rename(output)
 
 
@@ -99,7 +100,8 @@ def verify_distribution(args, expected):
                     "--source-ref", REF, "--source-digest", args.commit,
                     "--deny-self-hosted-runners"], check=True)
     manifest = json.loads(path.read_bytes())
-    verify_assets(args.directory, manifest, expected)
+    verify_assets(args.directory, manifest, expected,
+                  require_complete=getattr(args, "extract_target", None) is not None)
     if expected["status"] == "release":
         if manifest["runId"] != args.run_id:
             raise ValueError("Manifest run ID differs from the selected run")
@@ -110,6 +112,18 @@ def verify_distribution(args, expected):
             raise ValueError("Expected a successful native release workflow from main")
     print("Verified the manifest and all native distribution hashes", flush=True)
     return manifest
+
+
+def verify_extracted(directory, manifest, target):
+    asset = next(asset for asset in manifest["assets"] if asset.get("target") == target)
+    with tempfile.TemporaryDirectory(prefix="positronic-verified-") as work:
+        release = extract(directory / asset["name"], Path(work) / "extracted", target)
+        record, inventory = verify(release, architecture=target)
+        if (record["version"], record["commit"], inventory) != (
+            manifest["version"], manifest["commit"], asset["inventorySha256"]
+        ):
+            raise ValueError(f"Extracted identity differs for {target}")
+    print(f"Verified extracted {target} version, commit and inventory {inventory}", flush=True)
 
 
 def remote_tag(tag):
@@ -175,9 +189,11 @@ def main():
     collect.add_argument("--output", type=Path, required=True)
     collect.add_argument("--run-id", type=int, required=True)
     collect.add_argument("--attempt", type=int, required=True)
+    collect.add_argument("--require-complete", action="store_true")
     check = commands.add_parser("verify")
     check.add_argument("--directory", type=Path, required=True)
     check.add_argument("--release-run", dest="run_id", type=int, help="require a final release from this run")
+    check.add_argument("--extract-target", choices=SUFFIXES, help="verify the complete payload on its native host")
     promote = commands.add_parser("publish")
     promote.add_argument("--directory", type=Path, required=True)
     promote.add_argument("--release-run", dest="run_id", type=int, required=True)
@@ -192,6 +208,8 @@ def main():
     manifest = verify_distribution(args, expected)
     if args.command == "publish":
         publish(args.directory, manifest)
+    elif args.extract_target:
+        verify_extracted(args.directory, manifest, args.extract_target)
 
 
 if __name__ == "__main__":

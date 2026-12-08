@@ -380,13 +380,17 @@ O [workflow de release](../../../.github/workflows/native-release.yml) pode
 ser disparado manualmente em `refs/heads/main` no repositório canônico.
 Reusa a matriz de build, pacote e smoke da Fase 1. O job do manifesto
 reúne os arquivos da mesma tentativa, confere os registros de pacote e
-smoke e calcula o SHA-256 dos bytes recebidos. O `native-release.json`
+smoke, exige os três pacotes completos e confere o SHA-256 dos bytes
+recebidos. O `native-release.json`
 identifica repositório, workflow, ref, execução, tentativa, tag prevista,
 versão, commit e os arquivos com seus hashes e componentes pendentes.
 
-O job do manifesto atesta esse registro. Um job separado baixa o artefato
-temporário e verifica novamente a atestação e os hashes antes de qualquer
-extração dos pacotes. O
+O job do manifesto atesta esse registro. A matriz `verify-download` baixa
+o artefato temporário em runners novos de Linux, macOS e Windows. Cada job
+verifica a atestação e o SHA-256 dos três pacotes antes de extrair o pacote
+do seu alvo em um diretório temporário. A inspeção confere versão, commit,
+alvo e SHA-256 do inventário extraído, sem executar componentes do pacote
+nem alterar a conta. O
 [verificador](../../scripts/positronic-native-release.py) recebe a versão e
 o commit esperados de fora do manifesto e exige atestação do workflow
 canônico, da ref principal e do commit esperado. A matriz tem permissão
@@ -416,9 +420,22 @@ contêiner quanto o `Payload`. O verificador compartilhado confirmou
 versão, commit, alvo e inventário dos três payloads sem executar
 componentes dos pacotes nem alterar a instalação da conta.
 
+Os três pacotes completos de `0.1.1` do
+[ensaio 47965535824](https://github.com/p-bean-labs/positronic/actions/runs/47965535824),
+commit `de97767ab3512cf5c2adca7f0e724e648f11377f`, foram reunidos localmente
+com `assemble --require-complete`. Os digests dos artefatos externos
+`16123959899`, `16125761499` e `16125738231` coincidiram com a API do
+GitHub antes da extração. O manifesto local tem SHA-256
+`eb000b37b6c93ddff610817316e13aa65a7236f4e1a36742109a6d69a756d0f6`.
+Os registros de smoke confirmaram os SHA-256 dos pacotes antes da extração
+dos payloads. A verificação local confirmou versão, commit, alvo e
+inventário nos três alvos, com recusa de pacote incompleto, bytes
+alterados e inventário divergente. Essa montagem veio do branch de
+ensaio e não tem a atestação do workflow canônico de release.
+
 O manifesto do ensaio tem status `rehearsal`. A distribuição final
-depende dos arquivos completos, dos scripts versionados e dos ensaios
-das fases 3 a 5. O manifesto registra as entradas ausentes no payload
+depende dos scripts versionados e dos ensaios das fases 3 a 5.
+O manifesto histórico do ensaio `47929321384` registra as entradas ausentes no payload
 Linux (`uninstall`), macOS (`positronic-native-install` e `uninstall`)
 e Windows (`positronic-native-install.ps1` e `uninstall.ps1`).
 A consulta de imutabilidade voltou a retornar HTTP 404

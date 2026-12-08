@@ -41,7 +41,7 @@ jobs:
           python3 positronic/scripts/positronic-native-release.py assemble \
             --version "$VERSION" --commit "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
-            --candidates candidates --output distribution
+            --candidates candidates --output distribution --require-complete
       - uses: actions/attest@v4
         with:
           subject-path: distribution/native-release.json
@@ -60,21 +60,38 @@ jobs:
 
   verify-download:
     needs: manifest
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+          - target: macos-arm64
+            runner: macos-15
+          - target: windows-x64
+            runner: windows-2025
     permissions:
       contents: read
       attestations: read
     env:
       VERSION: ${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
+      NATIVE_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: actions/download-artifact@v7
         with:
           name: native-release-rehearsal-${{ github.run_attempt }}
           path: distribution
-      - run: |
-          python3 positronic/scripts/positronic-native-release.py verify \
-            --version "$VERSION" --commit "$GITHUB_SHA" --directory distribution
+      - name: Verify the attested distribution before inspecting its payload
+        shell: bash
+        run: |
+          python positronic/scripts/positronic-native-release.py verify \
+            --version "$VERSION" --commit "$GITHUB_SHA" --directory distribution \
+            --extract-target "$NATIVE_TARGET"
