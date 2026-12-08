@@ -322,10 +322,12 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
 
 ### Fase 2 — Montar o workflow e verificar a release
 
-- [ ] Acrescentar o workflow de release à CI do produto. Reusar os checks
+- [x] Acrescentar o ensaio de release à CI do produto. Reusar os checks
   Linux pertinentes e rodar pacote e smoke do artefato nos runners de macOS
-  e Windows. Manter as permissões de publicação no job autorizado e as
-  credenciais de assinatura fora de execuções de PR.
+  e Windows. Atestar o manifesto e confirmar a procedência após baixar
+  os arquivos em um job separado.
+- [ ] Integrar o job de publicação com as permissões de escrita isoladas
+  e manter as credenciais de assinatura fora de execuções de PR.
 - [ ] Assinar e notarizar o pacote macOS e aplicar Authenticode ao executável
   Windows antes de montar seu arquivo final. Verificar procedência e
   SHA-256 do arquivo final antes da extração. Validar a assinatura do
@@ -376,14 +378,53 @@ atestação. [Verificação de atestação](https://cli.github.com/manual/gh_att
 A montagem local reusou os três arquivos do ensaio `47919725567`
 (`0.1.1`, commit `34e84ab190ba6f2b5021e3a9c36e77461b658e75`).
 Validou os hashes contra os registros de smoke e recusou o arquivo Linux
-depois de acrescentar bytes a uma cópia. A execução do workflow novo e
-sua atestação ainda precisam ser verificadas no GitHub Actions.
+depois de acrescentar bytes a uma cópia.
+
+O [ensaio 47929321384](https://github.com/p-bean-labs/positronic/actions/runs/47929321384)
+concluiu a tentativa 1 para `0.1.1` e o commit
+`1fa4784d8d3d14090afddb261d1fc2b7ac2f054b`. Os três runners passaram no
+smoke e o job `verify-download` confirmou a atestação e os hashes em um
+runner novo. Fora do CI, baixamos o artefato temporário `16109801633`,
+conferimos seu digest da API, repetimos a verificação da atestação e
+conferimos os três hashes de pacote. O manifesto baixado tem SHA-256
+`de46877fecfbd9e7b8341bc708e50a743ec8d90fe785f698b59f2bf384169c13`.
+Os controles negativos recusaram uma cópia alterada do manifesto e
+recusaram o original ao receber o SHA de outro commit.
 
 O manifesto do ensaio tem status `rehearsal`. A distribuição final
 depende dos signatários de macOS e Windows e dos scripts e ensaios das
-fases 3 a 5. A consulta de imutabilidade voltou a retornar HTTP 404.
+fases 3 a 5. Bill confirmou que as identidades de assinatura ainda não
+foram definidas. A consulta de imutabilidade voltou a retornar HTTP 404
+e a credencial da consulta tem acesso de push ao repositório. A API
+exige leitura administrativa, portanto a configuração precisa ser
+confirmada em **Settings → General → Releases → Enable release immutability**
+por Bill. [Configuração de imutabilidade](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes)
 A validação de tag publicada, a promoção dos assets e a prova de
 download pela URL versionada seguem abertas.
+
+#### Vínculo dos scripts e dos arquivos da release
+
+1. No Windows, aplicar Authenticode a `positronic.exe` no diretório de
+   build e registrar seu SHA-256 e inventário pós-assinatura em
+   `build.json` antes de criar o ZIP. No macOS, assinar o pacote, obter
+   a aceitação da notarização e anexar o ticket antes de calcular o
+   SHA-256 do PKG.
+2. Testar os arquivos finais na matriz. No macOS, verificar o
+   signatário e o ticket antes de expandir o arquivo. No Windows,
+   verificar o signatário do executável na extração temporária antes
+   de executá-lo. Em ambos, validar o inventário extraído.
+3. Gerar `install` e `install.ps1` com versão, tag, commit, repositório
+   e a lista dos pacotes aplicáveis com seus nomes e hashes finais.
+   O bootstrap mostra esses dados antes de baixar o pacote e verifica
+   o hash antes de extrair. Incluir no manifesto final os hashes dos
+   bootstraps gerados e dos dois comandos de desinstalação.
+4. Atestar o manifesto final e conferir a tag publicada contra o SHA
+   do workflow. Nos fluxos guiado e manual, verificar a procedência
+   do manifesto e conferir o SHA-256 da entrada baixada antes de
+   executá-la. No fluxo manual, extrair somente depois de conferir
+   também o SHA-256 do pacote no manifesto. Usar os mesmos bytes da
+   matriz para anexar os arquivos ao draft e baixá-los novamente
+   pela URL versionada após a publicação.
 
 ### Mensagens e logs no terminal
 
