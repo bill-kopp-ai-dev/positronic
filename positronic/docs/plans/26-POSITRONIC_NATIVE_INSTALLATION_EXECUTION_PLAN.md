@@ -801,10 +801,10 @@ Exemplos de mensagens para os ensaios, com valores ilustrativos.
 | `install` | Linux x86-64 e macOS arm64 | Shell, gerado de `positronic/scripts/install.in`. No Linux, invoca o instalador nativo com `--release`, `--home`, `--projects`, `--profile` e as escolhas de serviço. |
 | `install.ps1` | Windows x64 | PowerShell, gerado de `positronic/scripts/install.ps1.in`. Usa o pacote e o supervisor por usuário do alvo. |
 
-- [ ] Detectar SO, arquitetura e pré-requisitos na máquina. Mostrar a
+- [x] Detectar SO, arquitetura e pré-requisitos na máquina. Mostrar a
   matriz publicada em caso de alvo incompatível. Exibir a versão, o
   commit e o SHA-256 do arquivo selecionado antes do download.
-- [ ] Verificar registros de instalação da conta antes de escolher HOME.
+- [x] Verificar registros de instalação da conta antes de escolher HOME.
   Para uma conta nova, oferecer diretório de estado privado e vazio
   sob o HOME do usuário, conforme o guia Linux (`~/.positronic-new` no
   exemplo vigente), HOME da conta como pai de `Projects/`,
@@ -816,27 +816,27 @@ Exemplos de mensagens para os ensaios, com valores ilustrativos.
   serviço e a preservação do estado antes de iniciar a troca. Tratar a
   mesma release como reexecução e dar a orientação de recuperação
   aplicável ao pedido de uma versão inferior.
-- [ ] Solicitar diretório de estado, perfil, diretório pai dos projetos, porta e opções de
+- [x] Solicitar diretório de estado, perfil, diretório pai dos projetos, porta e opções de
   partida. Expor padrões no terminal e aceitar Enter para usá-los.
   Início no login e execução sem sessão são opt-in. No Linux,
   informar que `--enable` também inicia a unit.
-- [ ] No perfil `docker`, verificar CLI, Engine e modo de containers Linux.
+- [x] No perfil `docker`, verificar CLI, Engine e modo de containers Linux.
   No Linux, preservar as opções `--docker-context`, `--docker-host` e
   `--docker-engine` e a identidade do Engine de uma instalação existente.
   Em macOS e Windows, verificar o Docker Desktop quando o alvo oferecer
   o perfil.
   Quando faltar um pré-requisito, indicar o passo necessário e retornar
   código diferente de zero.
-- [ ] Baixar o pacote versionado depois das escolhas. Verificar procedência,
+- [x] Baixar o pacote versionado depois das escolhas. Verificar procedência,
   SHA-256 e inventário na ordem definida na fase 2. Passar
   o diretório verificado ao instalador do alvo. A configuração do
   provedor acontece na primeira sessão, em `positronic` → `/connect`.
-- [ ] Em macOS e Windows, usar o fluxo por usuário via terminal com as
+- [x] Em macOS e Windows, usar o fluxo por usuário via terminal com as
   proteções padrão do sistema. Se uma política local impedir a execução,
   identificar a etapa e orientar a pessoa conforme o comportamento
   qualificado na fase 4. Se a instalação já tiver aplicado mudanças,
   usar os procedimentos de recuperação da fase 5.
-- [ ] Usar o mesmo preflight e a mesma verificação de artefato no modo
+- [x] Usar o mesmo preflight e a mesma verificação de artefato no modo
   guiado e no modo Linux com flags. Na ausência de terminal, o modo
   guiado encerra com instrução explícita.
 
@@ -844,6 +844,38 @@ Exemplos de mensagens para os ensaios, com valores ilustrativos.
 alvo, e a validação aponta a causa de cada recusa antes de aplicar
 mudanças à conta. O modo com flags reproduz as escolhas sob as mesmas
 verificações.
+
+**Implementação no checkout em 2026-12-08.** Os dois assets agora
+oferecem prompts quando executados sem flags em um terminal. Prompts e
+flags convergem no preflight antes do acesso ao pacote. O instalador
+empacotado reconfirma o registro sob o lock da conta antes de aplicar as
+escolhas. O fluxo aceita reexecução da mesma versão com o registro
+compatível e indica o procedimento manual para upgrade entre versões ou
+recuperação. O preflight Docker no Linux confirma o endpoint Unix, a
+identidade do Engine e o modo Linux. macOS e Windows oferecem standalone
+com configuração por usuário.
+
+Em Linux x86-64, uma fixture com contas descartáveis e supervisor
+simulado exercitou o bootstrap gerado com um pacote local remontado.
+O binário reutilizado reportou
+`0.1.0-native.9ed9e1cbef36.b530090b22e8` e o SHA-256 do arquivo de
+ensaio foi
+`309d763c20fe58558134c8275c74c65fceec95900d174c9ed89938b67d002a61`.
+O servidor real atingiu prontidão em loopback com a partida padrão do
+assistente. O modo com flags preservou o JSON na partida adiada. Os
+controles recusaram terminal ausente, porta inválida, CLI Docker ausente,
+arquivo alterado e registros de versão ou commit divergentes.
+`native-install-test.py --without-docker` passou para seed, TUI e busca,
+upgrade manual, rollback, remoção, retomada e reinstalação.
+`native-lock-test.py` também passou.
+
+O smoke da distribuição nos runners macOS e Windows passou a exercitar
+recusa sem terminal, seleção de caminhos em pseudoterminal, partida
+imediata e reexecução com flags, além do ciclo de remoção existente. A
+execução dessa matriz com os novos assets, a verificação das políticas
+padrão em máquinas de usuário, a qualificação de upgrades e a promoção
+da release permanecem nas fases correspondentes.
+[Guia do instalador](../../../docs/getting-started/installation.md#run-the-guided-installer)
 
 ### Fase 4 — Supervisionar e qualificar a instalação
 

@@ -122,14 +122,18 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
                    "--archive-sha256", checksum, "--inventory-sha256", inventory, "--port", str(port), "--defer-start"]
         uninstall = [release / "uninstall"]
         purge = "--purge"
+    guided = None
+    state = root / "state"
     if bootstrap_archive:
         if windows:
             local_archive = ["-Archive", release / bootstrap_archive]
-            install = [*shell, release / "install.ps1", *local_archive, "-Port", str(port), "-DeferStart"]
+            guided = [*shell, release / "install.ps1", *local_archive]
+            install = [*guided, "-Port", str(port), "-DeferStart"]
             uninstall = [*shell, release / "uninstall.ps1", *local_archive]
         else:
             local_archive = ["--archive", release / bootstrap_archive]
-            install = ["sh", release / "install", *local_archive, "--", "--port", str(port), "--defer-start"]
+            guided = ["sh", release / "install", *local_archive]
+            install = [*guided, "--", "--port", str(port), "--defer-start"]
             uninstall = ["sh", release / "uninstall", *local_archive]
     environment = dict(os.environ, OPENCODE_DISABLE_MODELS_FETCH="true")
 
@@ -148,18 +152,35 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
             raise ValueError(f"Lifecycle command failed: {result.stdout}\n{result.stderr}")
         return result.stdout.strip()
 
-    run(*install)
+    if guided:
+        run(*guided, failure="requires an interactive terminal")
+        state = Path.home().resolve() / ".positronic-guided-smoke"
+        projects = release
+        terminal_responses(guided, [
+            (b"Private state directory", str(state)),
+            (b"Projects parent directory", str(projects)),
+            (b"Profile (standalone)", ""),
+            (b"Loopback port", str(port)),
+            (b"Start at login", ""),
+            (b"Start the server now", ""),
+        ], windows, environment)
+        deployment = json.loads((root / "native.json").read_bytes())
+        if Path(deployment["home"]) != state or Path(deployment["projects"]) != projects:
+            raise ValueError("Guided installation did not persist the chosen paths")
+    else:
+        run(*install)
     lock = root / "deployment.lock"
-    if lock.exists():
-        raise ValueError("Deferred installation reported itself as active")
     if run(launcher, "--version") != args.version:
         raise ValueError("Installed launcher returned the wrong version")
-    run(launcher, "start")
+    if not guided:
+        if lock.exists():
+            raise ValueError("Deferred installation reported itself as active")
+        run(launcher, "start")
     if json.loads(lock.read_bytes())["archiveSha256"] != checksum:
         raise ValueError("Activated deployment has the wrong archive identity")
     run(*uninstall, failure="run the installed launcher with stop")
     run(launcher, "stop")
-    config = root / "state/opencode.jsonc"
+    config = state / "opencode.jsonc"
     preserved = hashlib.sha256(config.read_bytes()).hexdigest()
     run(*install)
     deployment = json.loads((root / "native.json").read_bytes())
@@ -182,54 +203,76 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
 
 
 def confirm_purge(command, response, windows):
-    prompt = b"Type PURGE to confirm:"
+    terminal_responses(command, [(b"Type PURGE to confirm:", response)], windows)
+
+
+def terminal_responses(command, responses, windows, environment=None):
+    deadline = time.monotonic() + 130
+    transcript = bytearray()
+
+    def exchange(read, write, alive):
+        remaining = iter(responses)
+        pending = next(remaining, None)
+        offset = 0
+        while time.monotonic() < deadline:
+            try:
+                chunk = read()
+            except EOFError:
+                break
+            if chunk:
+                transcript.extend(chunk)
+                if pending and (index := transcript.find(pending[0], offset)) >= 0:
+                    write(pending[1])
+                    offset = index + len(pending[0])
+                    pending = next(remaining, None)
+            elif not alive():
+                break
+        if pending or time.monotonic() >= deadline:
+            raise ValueError(f"Interactive prompts did not complete: {transcript.decode(errors='replace')[-1800:]}")
+
     if windows:
         from winpty import PtyProcess
 
         shell = shutil.which(str(command[0]))
-        process = PtyProcess.spawn([shell, *map(str, command[1:])], dimensions=(30, 140))
-        transcript = bytearray()
-        deadline = time.monotonic() + 60
-        answered = False
+        process = PtyProcess.spawn([shell, *map(str, command[1:])], env=environment, dimensions=(30, 160))
         try:
-            while time.monotonic() < deadline:
+            def read():
                 if select.select([process.fileobj], [], [], 0.5)[0]:
-                    try:
-                        transcript.extend(process.read(65536).encode())
-                    except EOFError:
-                        break
-                    if not answered and prompt in transcript:
-                        process.write(response + "\r")
-                        answered = True
-                elif not process.isalive():
-                    break
-            if process.isalive() or not answered or process.wait() != 0:
-                raise ValueError(f"Interactive purge failed: {transcript.decode(errors='replace')[-1800:]}")
+                    return process.read(65536).encode()
+                return b""
+
+            exchange(read, lambda value: process.write(value + "\r"), process.isalive)
+            status = process.wait()
         finally:
             process.close()
-        return
+    else:
+        import errno
+        import pty
 
-    import pty
+        master, slave = pty.openpty()
+        process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, env=environment)
+        os.close(slave)
+        try:
+            def read():
+                if select.select([master], [], [], 0.5)[0]:
+                    try:
+                        return os.read(master, 65536)
+                    except OSError as error:
+                        if error.errno != errno.EIO:
+                            raise
+                        raise EOFError from None
+                return b""
 
-    master, slave = pty.openpty()
-    process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave)
-    os.close(slave)
-    try:
-        transcript = bytearray()
-        deadline = time.monotonic() + 60
-        while prompt not in transcript and process.poll() is None and time.monotonic() < deadline:
-            if select.select([master], [], [], 0.5)[0]:
-                transcript.extend(os.read(master, 65536))
-        if prompt not in transcript:
-            raise ValueError(f"Purge confirmation missing: {transcript.decode(errors='replace')[-1800:]}")
-        os.write(master, (response + "\n").encode())
-        if process.wait(timeout=60):
-            raise ValueError("Interactive purge failed")
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
-        os.close(master)
+            exchange(read, lambda value: os.write(master, (value + "\n").encode()),
+                     lambda: process.poll() is None)
+            status = process.wait(timeout=5)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            os.close(master)
+    if status != 0:
+        raise ValueError(f"Interactive operation failed: {transcript.decode(errors='replace')[-1800:]}")
 
 
 def verify_executable(binary, target, release):

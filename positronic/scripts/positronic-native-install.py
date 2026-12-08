@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Install the explicit ADR 0046 native bridge, preserving the existing HOME."""
+import argparse
 from contextlib import closing
 import fcntl
 import hashlib
@@ -21,7 +22,8 @@ import subprocess
 sys.dont_write_bytecode = True
 
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
-from positronic_native_docker import check_engine, docker_environment, require_no_mcp_state
+from positronic_native_choices import check_record, empty_state, projects_path, state_path
+from positronic_native_docker import require_no_mcp_state, resolve_engine
 
 
 def render_launcher(invocation):
@@ -307,28 +309,7 @@ def install(args, account, root, log):
     else:
         if not (source / "positronic_native_docker.py").is_file():
             raise DiagnosticError("Release does not support the pinned native Docker profile; restore the previous deployment from its backup")
-        docker = previous.get("docker") or shutil.which("docker")
-        if not docker:
-            raise DiagnosticError("Docker CLI required for Docker profile")
-        docker = str(Path(docker).resolve(strict=True))
-        context = args.docker_context or (None if previous.get("dockerHost") else previous.get("dockerContext"))
-        if args.docker_context and args.docker_host:
-            raise DiagnosticError("Select a Docker context or a Unix endpoint")
-        endpoint = args.docker_host or previous.get("dockerHost")
-        if context or not endpoint:
-            env = docker_environment(os.environ, os.environ.get("DOCKER_HOST") or "unix:///var/run/docker.sock")
-            context = context or (None if os.environ.get("DOCKER_HOST") else run(docker, "context", "show"))
-            if context:
-                details = json.loads(run(docker, "context", "inspect", context))[0]
-                endpoint = details["Endpoints"]["docker"]["Host"]
-                if details.get("TLSMaterial") or details["Endpoints"]["docker"].get("SkipTLSVerify"):
-                    raise DiagnosticError("Docker TLS context conflicts with native Unix deployment")
-            else:
-                endpoint = env["DOCKER_HOST"]
-        if previous.get("engine") and args.docker_engine not in (None, previous["engine"]):
-            raise DiagnosticError("Docker Engine identity conflicts with installed deployment")
-        engine = check_engine(docker, docker_environment(os.environ, endpoint),
-                              previous.get("engine") or args.docker_engine)
+        docker, endpoint, engine = resolve_engine(args, previous)
 
     bridge = None if standalone else previous.get("bridge")
     if args.executor_socket or args.executor_token_file:
@@ -400,7 +381,8 @@ def install(args, account, root, log):
 
         settings = dict(previous, home=str(home), projects=str(projects), binary=str(destination / "opencode"),
                         release=str(destination), sha256=record["sha256"], package=package,
-                        version=record["version"], database=str(database), requireDatabase=True, passwordFile=str(password),
+                        version=record["version"], commit=record.get("commit"), database=str(database), requireDatabase=True,
+                        passwordFile=str(password),
                         opencodeConfig=str(config), profile="standalone" if standalone else "docker",
                         docker=docker, dockerHost=endpoint, engine=engine, port=port, cli=str(cli), bridge=bridge,
                         policyAuthorityKey=str(policy_key) if policy_key else None)
@@ -589,6 +571,7 @@ def main(log):
     parser.add_argument("--executor-token-file", type=Path)
     parser.add_argument("--policy-authority-key", type=Path)
     parser.add_argument("--journal-okf", action="store_true", help="preserve an already-authorized Journal opt-in")
+    parser.add_argument("--guided-record", help=argparse.SUPPRESS)
     parser.add_argument("--start", action="store_true")
     parser.add_argument("--enable", action="store_true", help="start and enable boot")
     parser.add_argument("--linger", action="store_true", help="explicitly enable boot without login")
@@ -621,6 +604,13 @@ def main(log):
             log.next_action = f"Inspect {pending} and the user unit before retrying."
             raise DiagnosticError(f"Previous install interrupted; reconcile deployment against {backup}")
         signal.signal(signal.SIGTERM, interrupt)
+        if args.guided_record is not None:
+            check_record(account / ".config/positronic", args.guided_record)
+        if args.guided_record == "new":
+            args.home = state_path(account, args.home)
+            args.projects = projects_path(args.projects, args.home, root)
+            empty_state(args.home)
+            args.home.mkdir(mode=0o700, exist_ok=True)
         install(args, account, root, log)
 
 

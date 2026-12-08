@@ -2,6 +2,8 @@ param(
     [switch]$Describe,
     [switch]$VerifyOnly,
     [string]$Archive,
+    [string]$StateDirectory,
+    [string]$Projects,
     [int]$Port = 4096,
     [switch]$Login,
     [switch]$DeferStart
@@ -25,6 +27,8 @@ if ($Describe) { $Options += '--describe' }
 if ($VerifyOnly) { $Options += '--verify-only' }
 if ($Archive) { $Options += @('--archive', $Archive) }
 $InstallerOptions = @()
+if ($StateDirectory) { $InstallerOptions += @('--home', $StateDirectory) }
+if ($Projects) { $InstallerOptions += @('--projects', $Projects) }
 if ($PSBoundParameters.ContainsKey('Port')) { $InstallerOptions += @('--port', "$Port") }
 if ($Login) { $InstallerOptions += '--login' }
 if ($DeferStart) { $InstallerOptions += '--defer-start' }
@@ -32,5 +36,5 @@ if ($InstallerOptions.Count -gt 0) { $Options += @('--') + $InstallerOptions }
 
 # Keep the Python source intact through Windows PowerShell's native argument handling.
 $Encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Bootstrap))
-& py -3 -I -c 'import base64,sys; exec(base64.b64decode(sys.argv.pop(1)))' $Encoded @Options
+& py.exe -3 -I -c 'import base64,sys; exec(base64.b64decode(sys.argv.pop(1)))' $Encoded @Options
 exit $LASTEXITCODE

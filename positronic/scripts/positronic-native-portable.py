@@ -25,6 +25,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 
+from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
 from positronic_native_package import BINARIES, digest, verify
 
@@ -463,10 +464,25 @@ def verify_source(args):
     return source, build, package
 
 
+def restrict_directory(directory):
+    if WINDOWS:
+        path = ps_literal(directory)
+        descriptor = ps_literal(f"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{windows_sid()})")
+        powershell(
+            f"$acl = Get-Acl -LiteralPath {path}; "
+            f"$acl.SetSecurityDescriptorSddlForm({descriptor}, "
+            "[System.Security.AccessControl.AccessControlSections]::Access); "
+            f"Set-Acl -LiteralPath {path} -AclObject $acl"
+        )
+
+
 def install(root, account, active, removed, args, verified, log):
     source, build, package = verified
     previous = read(active) if active.exists() else read(removed) if removed.exists() else None
-    home = root / "state"
+    home = state_path(account, previous["home"] if previous else args.home or root / "state", root)
+    projects = (Path(previous["projects"]) if previous else projects_path(args.projects or account, home, root))
+    if previous and ((args.home and args.home != home) or (args.projects and args.projects != projects)):
+        raise DiagnosticError("Reuse the registered state and projects paths")
     login = previous["login"] if previous else args.login
     supervisor = Supervisor(root, account, login)
     was_active = active.exists()
@@ -474,7 +490,7 @@ def install(root, account, active, removed, args, verified, log):
         log.operation = "Upgrade" if previous["version"] != args.version else "Install"
     log.emit("INFO", f"Installed version: {previous['version'] if previous else 'none recorded'}. "
              f"Requested version: {args.version}. State: {home}. "
-             f"Projects parent: {previous['projects'] if previous else account}.")
+             f"Projects parent: {projects}.")
     log.emit("INFO", "Existing state and projects are preserved. The service must already be stopped. "
              + ("Service start is deferred." if args.defer_start else "The service will start after installation.")
              + (" Login startup is enabled." if login else " Login startup is disabled."))
@@ -495,8 +511,10 @@ def install(root, account, active, removed, args, verified, log):
             raise DiagnosticError("Reconcile sessions and jobs, then run the installed launcher with stop")
     elif launcher(root).exists() or supervisor.registered() or supervisor.running():
         raise DiagnosticError("Unregistered launcher or supervisor entry already exists")
-    if not previous and os.path.lexists(home):
-        raise DiagnosticError("An unregistered state directory already exists")
+    if not previous:
+        empty_state(home)
+        if WINDOWS and os.path.lexists(home):
+            raise DiagnosticError("Choose a new state path so the installer can apply a private Windows ACL")
     log.done("Installation record, paths and supervisor checked.")
     log.begin("Staging", "Validating and staging the release.")
     log.state = "A staged release or setup directory may remain. The active deployment has not been switched."
@@ -537,11 +555,12 @@ def install(root, account, active, removed, args, verified, log):
         backup_identity, backup = backup_database(home, root, previous.get("backupIdentity"))
         log.done(f"Database backup saved at {backup}." if backup else "No existing database to back up.")
     else:
-        home.mkdir(mode=0o700)
+        home.mkdir(mode=0o700, exist_ok=not WINDOWS)
+        restrict_directory(home)
         atomic(home / "opencode.jsonc", (destination / "opencode.jsonc").read_bytes())
     log.begin("Deployment", "Publishing the registered supervisor and launcher.")
     settings = dict(account=str(account), home=str(home), homeIdentity=identity(home),
-                    projects=previous["projects"] if previous else str(account), login=login,
+                    projects=str(projects), login=login,
                     port=previous["port"] if previous else args.port,
                     password=previous["password"] if previous else secrets.token_urlsafe(36),
                     release=str(destination), package=package, version=args.version, commit=args.commit,
@@ -632,15 +651,17 @@ def uninstall(root, account, active, removed, purge, log):
         log.done("No active Positronic installation is registered. "
                  "Use the verified installer to reinstall or the verified uninstaller with --purge to delete any registered retained data.")
         return
-    home = root / "state"
-    log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {account}.")
+    home = state_path(account, settings["home"], root)
+    projects = Path(settings["projects"])
+    if (not projects.is_absolute() or projects.resolve() != projects or
+            projects.is_relative_to(home) or home.is_relative_to(projects / "Projects")):
+        raise DiagnosticError("Registered project paths overlap managed state or are redirected")
+    log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {projects}.")
     log.emit("INFO", "The service must already be stopped. Its registration, launcher and active release will be removed. "
              + ("Managed data will be deleted after confirmation. Projects are preserved." if purge else
                 "State, configuration, backups and projects are preserved."))
     if not resuming:
         log.next_action = f"Reconcile sessions and jobs and run the installed launcher with stop ({launcher(root)}), then retry."
-    if Path(settings["home"]) != home or Path(settings["projects"]) != account:
-        raise DiagnosticError("Registered paths differ from the standalone layout")
     supervisor = Supervisor(root, account, settings["login"])
     if supervisor.running() or not authority_released(home):
         raise DiagnosticError("Reconcile sessions and jobs, then run the installed launcher with stop")
@@ -712,7 +733,7 @@ def uninstall(root, account, active, removed, purge, log):
         removed.unlink(missing_ok=True)
     pending.unlink()
     log.begin("Summary", "Removal complete.")
-    log.done((f"Removed the registered deployment and managed data. Projects remain under {account}."
+    log.done((f"Removed the registered deployment and managed data. Projects remain under {projects}."
               if purge else f"Removed the supervisor registration, launcher and active release. Data remains at {home}. "
               "Use the verified uninstaller with the purge option to delete managed data.")
              + " Use the verified installer for the selected release to reinstall.")
@@ -727,6 +748,9 @@ def main(log):
     setup.add_argument("--commit", required=True)
     setup.add_argument("--archive-sha256", required=True)
     setup.add_argument("--inventory-sha256", required=True)
+    setup.add_argument("--guided-record", help=argparse.SUPPRESS)
+    setup.add_argument("--home", type=Path)
+    setup.add_argument("--projects", type=Path)
     setup.add_argument("--port", type=int, default=4096)
     setup.add_argument("--login", action="store_true")
     setup.add_argument("--defer-start", action="store_true")
@@ -752,15 +776,7 @@ def main(log):
     if args.action == "install" and not os.path.lexists(root):
         log.state = f"The setup directory at {root} may have been created. No service switch was attempted."
         root.mkdir(mode=0o700)
-        if WINDOWS:
-            path = ps_literal(root)
-            descriptor = ps_literal(f"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{windows_sid()})")
-            powershell(
-                f"$acl = Get-Acl -LiteralPath {path}; "
-                f"$acl.SetSecurityDescriptorSddlForm({descriptor}, "
-                "[System.Security.AccessControl.AccessControlSections]::Access); "
-                f"Set-Acl -LiteralPath {path} -AclObject $acl"
-            )
+        restrict_directory(root)
     if not os.path.lexists(root) and args.action == "uninstall":
         log.done("No Positronic installation is registered.")
         return
@@ -810,6 +826,8 @@ def main(log):
         if (root / "uninstall-pending.json").exists():
             raise DiagnosticError("Resume the interrupted removal first")
         if args.action == "install":
+            if args.guided_record is not None:
+                check_record(root, args.guided_record)
             return install(root, account, active, removed, args, verified, log)
         settings = read(active)
         binary = installed_release(root, settings) / BINARIES[TARGET]

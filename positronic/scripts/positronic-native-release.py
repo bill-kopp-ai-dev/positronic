@@ -2,6 +2,7 @@
 """Assemble native rehearsals and verify or publish attested release assets."""
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zlib
 
 sys.dont_write_bytecode = True
 
@@ -78,6 +80,13 @@ def add_bootstraps(directory, manifest):
     inventory_source = (scripts / "positronic_native_package.py").read_text(encoding="utf-8")
     diagnostics_source = (scripts / "positronic_native_diagnostics.py").read_text(encoding="utf-8")
     runtime = (scripts / "positronic_native_bootstrap.py").read_text(encoding="utf-8")
+    modules = ("positronic_native_choices", "positronic_native_docker", "positronic_native_guided")
+    embedded = "\n".join(
+        f'module = ModuleType({name!r})\n'
+        f'exec(compile({(scripts / (name + ".py")).read_text(encoding="utf-8")!r}, {name + ".py"!r}, "exec"), module.__dict__)\n'
+        f'sys.modules[module.__name__] = module'
+        for name in modules
+    )
     identity = {key: manifest[key] for key in ("repository", "workflow", "ref", "tag", "version", "commit")}
     packages = {asset["target"]: asset for asset in manifest["assets"]}
     for operation, suffix in ((op, ext) for op in OPERATIONS for ext in SCRIPT_TARGETS):
@@ -98,11 +107,16 @@ module = ModuleType("positronic_native_package")
 exec(compile({inventory_source!r}, "positronic_native_package.py", "exec"), module.__dict__)
 sys.modules[module.__name__] = module
 
+{embedded}
+
 {runtime}
 sys.exit(bootstrap({identity!r}, {selected!r}, {operation!r}))
 '''
         path = directory / name
         template = (scripts / (f"{name}.in" if suffix else "install.in")).read_text(encoding="utf-8")
+        if suffix:
+            encoded = base64.b64encode(zlib.compress(source.encode())).decode()
+            source = f'import base64, zlib; exec(zlib.decompress(base64.b64decode({encoded!r})))'
         path.write_text(template.replace("@BOOTSTRAP@", source), encoding="utf-8", newline="\n")
         if not suffix:
             path.chmod(0o755)

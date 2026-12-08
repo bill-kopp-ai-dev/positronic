@@ -62,6 +62,32 @@ Use `sh ./install --describe` on Linux or macOS, or `.\install.ps1 -Describe` in
 
 For a published version, you can also verify and run `sh ./uninstall` on Linux or macOS, or `.\uninstall.ps1` on Windows. Select the asset from the version being removed. The script verifies its release archive and delegates to the packaged uninstaller, which uses the local installation record. This also works after standard removal if you later choose `--purge` or `-Purge` and confirm in the terminal. The scripts accept `--archive` or `-Archive` to verify and use a previously downloaded copy.
 
+## Run the guided installer
+
+After verifying the versioned script, run it in a terminal from your own account.
+
+```sh
+sh ./install
+```
+
+```powershell
+.\install.ps1
+```
+
+Press Enter to use each displayed default. A new installation uses the `standalone` profile, port `4096`, and the account home as the parent of `Projects/`. The default state directory is `~/.positronic-new` on Linux and `~/.positronic-native/state` on macOS and Windows. You can select a private state directory directly under your account home. On Windows, select a new path so the installer can set its private ACL. The default starts the server immediately. Starting at login and, on Linux, enabling lingering are separate opt-ins. Linux login startup also starts the unit immediately. Docker on Linux requires a reachable Engine running Linux containers. Docker on macOS and Windows awaits qualification.
+
+Linux flags use the same preflight as the prompts. This command selects standalone on port 4096 and starts the server.
+
+```sh
+sh ./install -- --profile standalone --port 4096 --start
+```
+
+Pass `--home` or `--projects` to select other paths. Use `--defer-start` to prepare the release and start it later, `--enable` for login startup, and `--linger` to enable service operation outside login sessions. For Docker, pass `--profile docker` and, when needed, `--docker-context` or `--docker-host`, with `--docker-engine` to require a specific Engine ID. PowerShell accepts `-StateDirectory`, `-Projects`, `-Port`, `-Login`, and `-DeferStart`. On macOS, the corresponding Unix flags include `--home`, `--projects`, `--port`, `--login`, and `--defer-start`.
+
+For a registered installation, reexecution of the same release reuses its recorded paths, profile, port and startup policy. Reconcile sessions, pending inputs and jobs and stop the existing server before reexecuting. Use the [Linux manual upgrade procedure](#upgrade-an-existing-linux-installation) or the [macOS and Windows preview](#macos-and-windows-preview) for a newer package while guided upgrades await qualification. To return to a prior version, follow the applicable recovery procedure with the preserved release and backup.
+
+If system policy blocks the script or executable, use the platform guidance in the [preview instructions](#macos-and-windows-preview) and follow your account administrator’s policy. After the server starts, open the installed launcher and use `/connect` in the first session to configure the provider.
+
 ## Verify and extract an archive
 
 1. Select the explicit release version, commit, target, archive SHA-256, and inventory SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. For public releases, use [Verify versioned release assets](#verify-versioned-release-assets) on the archive and any separately downloaded install or uninstall script before using them.

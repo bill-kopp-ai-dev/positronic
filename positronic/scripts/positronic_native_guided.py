@@ -1,0 +1,225 @@
+"""Read and validate guided or explicit installation choices before download."""
+
+import ctypes
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+
+from positronic_native_choices import empty_state, projects_path, record_bytes, recorded_deployment, record_token, state_path
+from positronic_native_diagnostics import DiagnosticError, DiagnosticParser
+from positronic_native_docker import require_no_mcp_state, resolve_engine
+
+UNIT = "positronic-broker-native.service"
+
+
+def query(command, instruction):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    if result.returncode:
+        raise DiagnosticError(instruction)
+    return result.stdout.strip()
+
+
+def host_preflight(target):
+    linux = target == "linux-x86_64"
+    windows = target == "windows-x64"
+    if not windows and os.geteuid() == 0:
+        raise DiagnosticError("Run from your own account without sudo")
+    if linux and (platform.libc_ver()[0] != "glibc" or
+                  "avx2" not in Path("/proc/cpuinfo").read_text().split()):
+        raise DiagnosticError("The Linux release requires glibc and an AVX2-capable CPU")
+    if target == "macos-arm64" and int(platform.mac_ver()[0].split(".")[0]) < 15:
+        raise DiagnosticError("Upgrade to macOS 15 or newer")
+    if windows and sys.getwindowsversion().build < 22000:
+        raise DiagnosticError("Use Windows 11 x64")
+    tools = (["systemctl", "loginctl", "openssl"] if linux else
+             ["powershell.exe", "schtasks.exe"] if windows else ["pkgutil", "launchctl"])
+    for tool in ["git", "rg", *tools]:
+        if not shutil.which(tool):
+            raise DiagnosticError(f"Install the host prerequisite {tool} and make it available on PATH")
+    if linux:
+        try:
+            ctypes.CDLL("libcrypto.so.3")
+        except OSError:
+            raise DiagnosticError("Install the OpenSSL 3 runtime providing libcrypto.so.3") from None
+        if not Path("/usr/bin/python3").is_file():
+            raise DiagnosticError("Install system Python 3.11 or newer at /usr/bin/python3")
+        query(["/usr/bin/python3", "-I", "-c", "import sys; sys.exit(sys.version_info < (3, 11))"],
+              "Install system Python 3.11 or newer at /usr/bin/python3")
+        query(["loginctl", "show-user", str(os.getuid()), "-p", "Linger", "--value"],
+              "Open a login session with systemd-logind before running the installer")
+        return query(["systemctl", "--user", "show", UNIT, "-p", "ActiveState", "--value"],
+                     "Open a login session with a working systemd user manager")
+    if windows:
+        query(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+               "if ((Get-Service -Name Schedule).Status -ne 'Running') { exit 1 }"],
+              "Start the Windows Task Scheduler service or ask your administrator to enable it")
+    else:
+        query(["launchctl", "print", f"gui/{os.getuid()}"],
+              "Open a terminal from a macOS graphical login session")
+    return None
+
+
+def read_record(path):
+    content = record_bytes(path)
+    result = json.loads(content)
+    if not isinstance(result, dict):
+        raise DiagnosticError("Installation record is invalid. Reconcile it using the installation guide")
+    return result, record_token(path, content)
+
+
+def prompt(label, default):
+    print(f"{label} [{default}]: ", file=sys.stderr, end="", flush=True)
+    answer = sys.stdin.readline()
+    if not answer:
+        raise KeyboardInterrupt
+    return answer.strip() or default
+
+
+def yes_no(label, default):
+    while True:
+        choice = prompt(label + " (yes/no)", "yes" if default else "no").lower()
+        if choice in ("yes", "y", "no", "n"):
+            return choice in ("yes", "y")
+        print("Enter yes or no.", file=sys.stderr)
+
+
+def preflight(target, version, commit, package, options, log):
+    linux = target == "linux-x86_64"
+    guided = not options
+    if guided and not (sys.stdin.isatty() and sys.stderr.isatty()):
+        hint = ("Pass flags after --, for example -- --profile standalone --start."
+                if target != "windows-x64" else "Run with -Port 4096 for unattended installation.")
+        raise DiagnosticError(f"Guided installation requires an interactive terminal. {hint}")
+    parser = DiagnosticParser(prog="install --", allow_abbrev=False)
+    parser.add_argument("--home")
+    parser.add_argument("--projects")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--profile", choices=("standalone", "docker"))
+    if linux:
+        parser.add_argument("--enable", action="store_true")
+        parser.add_argument("--linger", action="store_true")
+        parser.add_argument("--start", action="store_true")
+        docker = parser.add_mutually_exclusive_group()
+        docker.add_argument("--docker-context")
+        docker.add_argument("--docker-host")
+        parser.add_argument("--docker-engine")
+    else:
+        parser.add_argument("--login", action="store_true")
+    parser.add_argument("--defer-start", action="store_true")
+    args = parser.parse_args(options)
+    account = Path.home()
+    if target == "windows-x64":
+        account = account.resolve(strict=True)
+    if (account.resolve(strict=True) != account or not account.is_dir() or
+            (os.name != "nt" and account.stat().st_uid != os.getuid())):
+        raise DiagnosticError("Use a canonical account HOME owned by the current user")
+    root = account / (".local/share/positronic/native" if linux else ".positronic-native")
+    config = account / ".config/positronic" if linux else root
+    pending = (".install-pending", ".uninstall-pending") if linux else ("install-pending.json", "uninstall-pending.json")
+    if any(os.path.lexists(root / name) for name in pending):
+        raise DiagnosticError("A lifecycle operation is pending. Follow the recovery instructions in the installation guide")
+    record = recorded_deployment(config)
+    previous, token = read_record(record) if record else (None, "new")
+    if previous is not None:
+        installed = previous.get("version")
+        log.emit("INFO", f"Installed or retained version: {installed if isinstance(installed, str) and re.fullmatch(r'[0-9a-z.-]+', installed) else 'unknown'}. Requested version: {version}.")
+        if not isinstance(installed, str) or not re.fullmatch(r"\d+\.\d+\.\d+", installed):
+            raise DiagnosticError("Use the documented manual upgrade or recovery procedure for this installation")
+        if installed != version:
+            if tuple(map(int, version.split("."))) < tuple(map(int, installed.split("."))):
+                raise DiagnosticError("An older release requires the documented recovery procedure and its preserved backup")
+            raise DiagnosticError("Guided upgrade is awaiting qualification. Use the manual upgrade procedure in the installation guide")
+        installed_commit = previous.get("commit")
+        if linux and not installed_commit and record.name == "native.json":
+            installed_build = Path(previous["release"]) / "build.json"
+            installed_commit = json.loads(installed_build.read_bytes())["commit"]
+        if ((installed_commit and installed_commit != commit) or
+                previous.get("package") not in (None, package["inventorySha256"]) or
+                previous.get("archiveSha256") not in (None, package["sha256"])):
+            raise DiagnosticError("This version has a different installed build. Use the matching release or the recovery guide")
+        log.emit("INFO", "Reexecution will reuse the recorded state, projects, profile and startup policy.")
+        if ((args.home and Path(args.home).expanduser().absolute() != Path(previous["home"])) or
+                (args.projects and Path(args.projects).expanduser().resolve() != Path(previous["projects"])) or
+                (args.profile and args.profile != previous.get("profile", "docker" if linux else "standalone")) or
+                (args.port is not None and args.port != previous["port"]) or
+                getattr(args, "enable", False) or getattr(args, "linger", False) or
+                (getattr(args, "login", False) and not previous["login"])):
+            raise DiagnosticError("Reuse the recorded installation choices. See the installation guide for changes")
+    elif linux and any(os.path.lexists(path) for path in (
+            account / ".local/bin/positronic", account / ".local/bin/positronic-server-cli",
+            account / ".config/systemd/user" / UNIT)):
+        raise DiagnosticError("An unregistered Positronic launcher or unit exists. Identify the deployment and follow the installation guide")
+
+    service = host_preflight(target)
+    if linux and service not in ("inactive", "failed"):
+        raise DiagnosticError(f"Reconcile sessions, inputs and jobs, then run systemctl --user stop {UNIT}")
+    log.done("Host prerequisites and account records checked.")
+    if previous is not None:
+        home = Path(previous["home"])
+        projects = Path(previous["projects"])
+        port = previous["port"]
+        profile = previous.get("profile") or ("docker" if linux else "standalone")
+        if home.resolve() != home or not home.is_dir():
+            raise DiagnosticError("The recorded state directory is missing or redirected. Follow the recovery guide")
+        projects_path(projects, home)
+    else:
+        default_home = account / ".positronic-new" if linux else root / "state"
+        home = state_path(account, prompt("Private state directory", default_home) if guided
+                          else args.home or default_home, None if linux else root)
+        if not linux and os.name == "nt" and os.path.lexists(home):
+            raise DiagnosticError("Choose a new state path so the installer can apply a private Windows ACL")
+        empty_state(home)
+        projects = projects_path(prompt("Projects parent directory", account) if guided
+                                 else args.projects or account, home, root)
+        profile_label = "Profile (standalone or docker)" if linux else "Profile (standalone)"
+        profile = prompt(profile_label, "standalone") if guided else args.profile or "standalone"
+        port = prompt("Loopback port", "4096") if guided else (4096 if args.port is None else args.port)
+    if profile not in ("standalone", "docker") or (profile == "docker" and not linux):
+        raise DiagnosticError("Select standalone. The Docker profile is available through this installer on Linux only")
+    if not re.fullmatch(r"[0-9]{4,5}", str(port)) or not 1024 <= int(port) <= 65535:
+        raise DiagnosticError("Choose an unprivileged loopback port between 1024 and 65535")
+    port = int(port)
+    start = not args.defer_start and (guided or not linux or args.start or args.enable)
+    login = (yes_no("Start at login (also starts the unit now)" if linux else "Start at login", False)
+             if guided and not previous else args.enable if linux else args.login)
+    linger = linux and (yes_no("Enable lingering outside login sessions", False) if guided and not previous else args.linger)
+    if guided:
+        start = (linux and login) or yes_no("Start the server now", True)
+    if args.defer_start and linux and (args.enable or args.start):
+        raise DiagnosticError("Choose either deferred start or --start/--enable")
+    with socket.socket() as probe:
+        if linux:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            action = ("Reconcile sessions, inputs and jobs, then stop the registered service before retrying."
+                      if previous else "Free it or choose another port.")
+            raise DiagnosticError(f"Loopback port {port} is unavailable. {action}") from None
+    result = ["--home", str(home), "--projects", str(projects), "--port", str(port), "--guided-record", token]
+    if profile == "standalone":
+        require_no_mcp_state(home)
+    if linux:
+        result.extend(("--profile", profile))
+        if profile == "docker":
+            _, endpoint, engine = resolve_engine(args, previous or {})
+            if previous and previous.get("dockerHost") not in (None, endpoint):
+                raise DiagnosticError("The selected endpoint differs from the recorded Docker endpoint")
+            result.extend(("--docker-host", endpoint, "--docker-engine", engine))
+        elif any((args.docker_context, args.docker_host, args.docker_engine)):
+            raise DiagnosticError("Docker endpoint and identity options require the Docker profile")
+        result.extend(flag for enabled, flag in ((start, "--start"), (login, "--enable"), (linger, "--linger")) if enabled)
+
+    else:
+        result.extend(flag for enabled, flag in ((login, "--login"), (not start, "--defer-start")) if enabled)
+    log.emit("INFO", f"State: {home}. Projects parent: {projects}. Profile: {profile}. Loopback port: {port}.")
+    log.emit("INFO", ("The server will start after installation." if start else "Service start is deferred.")
+             + (" Login startup will be enabled." if login else "")
+             + (" Lingering will be enabled." if linger else ""))
+    return result

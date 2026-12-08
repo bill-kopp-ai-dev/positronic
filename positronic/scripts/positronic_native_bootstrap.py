@@ -12,6 +12,7 @@ import zipfile
 from urllib.request import urlopen
 
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
+from positronic_native_guided import preflight
 from positronic_native_package import INSTALLERS, digest, extract, verify
 
 
@@ -47,7 +48,9 @@ def bootstrap(release_identity, packages, operation="install"):
 def run_bootstrap(args, options, operation, release_identity, packages, target, log):
     removing = operation == "uninstall"
     if target not in packages:
-        raise DiagnosticError(f"Unsupported platform. This installer contains: {', '.join(packages)}")
+        raise DiagnosticError("Unsupported platform. Release matrix: Linux x86-64 (glibc and AVX2), "
+                              "macOS 15+ Apple Silicon, and Windows 11 x64. "
+                              f"This script supports: {', '.join(packages)}")
     package = packages[target]
     version = release_identity["version"]
     commit = release_identity["commit"]
@@ -59,10 +62,9 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
              f"Inventory SHA-256: {package['inventorySha256']}. URL: {url}.")
     if args.describe:
         return
-    if not removing and target == "linux-x86_64" and not args.verify_only and not options[1:]:
-        log.emit("ERROR", "No deployment changes were applied. Pass Linux installer options after --, "
-                 "including --home and the selected profile for a new installation.")
-        return 2
+    if not removing and not args.verify_only:
+        log.begin("Preflight", "Checking prerequisites and selecting installation settings.")
+        options = preflight(target, version, commit, package, options[1:], log)
 
     # Windows TEMP can use an 8.3 alias. The installer requires canonical paths.
     temp_root = Path(tempfile.gettempdir()).resolve(strict=True)
@@ -71,7 +73,8 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
         archive = Path(work) / package["name"]
         log.begin("Download", "Staging the local archive." if args.archive else
                   f"Downloading {package['name']} (60s network inactivity timeout).")
-        log.next_action = "Check network access or supply a verified local copy with --archive, then retry."
+        archive_flag = "-Archive" if target == "windows-x64" else "--archive"
+        log.next_action = f"Check network access or supply a verified local copy with {archive_flag}, then retry."
         if args.archive:
             shutil.copyfile(args.archive, archive)
         else:
@@ -101,10 +104,10 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
             arguments = ["--purge"] if args.purge else []
         elif target == "linux-x86_64":
             command = [payload / INSTALLERS[target]]
-            arguments = [*options[1:], "--release", payload]
+            arguments = [*options, "--release", payload]
         else:
             command = [payload / "positronic-native-portable.py", "install"]
-            arguments = [*options[1:], "--release", payload, "--version", version, "--commit", commit,
+            arguments = [*options, "--release", payload, "--version", version, "--commit", commit,
                          "--archive-sha256", package["sha256"], "--inventory-sha256", inventory_sha256]
         status = subprocess.run([*python, *command, *arguments]).returncode
         if status == 0:
