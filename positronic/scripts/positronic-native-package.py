@@ -64,7 +64,10 @@ def pack(release, output, require_complete):
     required = {"LICENSE", INSTALLERS[target], UNINSTALLERS[target]}
     if target == "linux-x86_64":
         required.update({"positronic_native_package.py", "positronic_native_lock.py", "positronic_native_docker.py",
-                         "positronic-policy-authority-launch.py", "positronic-mcp-reconcile"})
+                         "positronic-policy-authority-launch.py", "positronic-mcp-reconcile",
+                         "positronic-native-uninstall.py"})
+    else:
+        required.update({"positronic-native-portable.py", "positronic_native_package.py"})
     missing = sorted(required - record["files"].keys())
     if require_complete and missing:
         raise ValueError(f"Release is missing required files: {', '.join(missing)}")

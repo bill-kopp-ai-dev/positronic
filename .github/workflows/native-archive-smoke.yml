@@ -48,9 +48,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install Windows pseudoterminal test dependency
+        if: matrix.target == 'windows-x64'
+        run: python -m pip install "--only-binary=:all:" pywinpty==3.1.0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.2"
+      - name: Ensure ripgrep is available for the installed smoke
+        if: matrix.target != 'linux-x86_64'
+        shell: bash
+        run: |
+          if ! command -v rg >/dev/null; then
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              choco install ripgrep -y --no-progress
+            else
+              brew install ripgrep
+            fi
+          fi
       - name: Build, package, and verify the archived executable
         shell: bash
         run: |
@@ -63,7 +77,7 @@ jobs:
           python positronic/scripts/positronic-native-build.py \
             --bun "$bun_path" --target "$NATIVE_TARGET" --version "$CANDIDATE_VERSION" --output "$stage/build"
           python positronic/scripts/positronic-native-package.py pack \
-            --release "$stage/build/release" --output "$stage/package"
+            --release "$stage/build/release" --output "$stage/package" --require-complete
           python positronic/tests/native-package-smoke.py \
             --build "$stage/build" --package "$stage/package" --target "$NATIVE_TARGET" \
             --version "$CANDIDATE_VERSION" --commit "$GITHUB_SHA"

@@ -2,14 +2,19 @@
 """Exercise the exact candidate archive on its target operating system."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import select
+import shutil
+import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 
 sys.dont_write_bytecode = True
@@ -72,6 +77,8 @@ def main():
         reported = subprocess.check_output([binary, "--version"], text=True, cwd=home, env=environment, timeout=60).strip()
         if reported != args.version:
             raise ValueError(f"Expected executable version {args.version}, got {reported}")
+        if args.target != "linux-x86_64":
+            exercise_installed_lifecycle(release, args, package["sha256"], identity)
 
     evidence = json.dumps({"package": package, "system": platform.platform(), "reportedVersion": reported,
                            "bundledLibraries": sorted(libraries), "dependencyInspection": links}, indent=2)
@@ -90,6 +97,130 @@ def extract(archive, destination, target):
         with tarfile.open(archive, "r:gz") as source:
             source.extractall(destination, filter="data")
     return destination / "release"
+
+
+def exercise_installed_lifecycle(release, args, checksum, inventory):
+    # Native supervisor smoke is enabled only on disposable hosted runners.
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    root = Path.home() / ".positronic-native"
+    if root.exists():
+        raise ValueError("Installed smoke requires a clean runner account")
+    windows = args.target == "windows-x64"
+    launcher = root / ("positronic.cmd" if windows else "positronic")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    if windows:
+        shell = ["pwsh", "-NoProfile", "-File"]
+        install = [*shell, release / "positronic-native-install.ps1", "-Version", args.version, "-Commit", args.commit,
+                   "-ArchiveSha256", checksum, "-InventorySha256", inventory, "-Port", str(port), "-DeferStart"]
+        uninstall = [*shell, release / "uninstall.ps1"]
+        purge = "-Purge"
+    else:
+        install = [release / "positronic-native-install", "--version", args.version, "--commit", args.commit,
+                   "--archive-sha256", checksum, "--inventory-sha256", inventory, "--port", str(port), "--defer-start"]
+        uninstall = [release / "uninstall"]
+        purge = "--purge"
+    environment = dict(os.environ, OPENCODE_DISABLE_MODELS_FETCH="true")
+
+    def run(*command, failure=None):
+        print(f"Installed lifecycle: {Path(command[0]).name} {command[1] if len(command) == 2 else ''}",
+              flush=True)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=130, env=environment,
+                                stdin=subprocess.DEVNULL)
+        if failure:
+            if result.returncode == 0 or failure not in result.stderr:
+                raise ValueError(f"Expected refusal: {failure}\n{result.stderr}")
+        elif result.returncode:
+            log = root / "server.log"
+            if log.is_file():
+                print(log.read_text(errors="replace")[-6000:])
+            raise ValueError(f"Lifecycle command failed: {result.stdout}\n{result.stderr}")
+        return result.stdout.strip()
+
+    run(*install)
+    lock = root / "deployment.lock"
+    if lock.exists():
+        raise ValueError("Deferred installation reported itself as active")
+    if run(launcher, "--version") != args.version:
+        raise ValueError("Installed launcher returned the wrong version")
+    run(launcher, "start")
+    if json.loads(lock.read_bytes())["archiveSha256"] != checksum:
+        raise ValueError("Activated deployment has the wrong archive identity")
+    run(*uninstall, failure="run the installed launcher with stop")
+    run(launcher, "stop")
+    config = root / "state/opencode.jsonc"
+    preserved = hashlib.sha256(config.read_bytes()).hexdigest()
+    run(*install)
+    deployment = json.loads((root / "native.json").read_bytes())
+    run(*uninstall)
+    print("Installed lifecycle: cancel purge and confirm purge", flush=True)
+    if launcher.exists() or Path(deployment["release"]).exists() or digest(config) != preserved:
+        raise ValueError("Removal left components or changed user configuration")
+    run(*uninstall, purge, failure="requires an interactive terminal")
+    run(*install)
+    if digest(config) != preserved:
+        raise ValueError("Reinstall did not preserve configuration")
+    run(*uninstall)
+    confirm_purge([*uninstall, purge], "cancel", windows)
+    if digest(config) != preserved:
+        raise ValueError("A cancelled purge changed user data")
+    confirm_purge([*uninstall, purge], "PURGE", windows)
+    if config.parent.exists() or (root / "native-removed.json").exists():
+        raise ValueError("Managed state remains after confirmed purge")
+    print("Installed lifecycle smoke passed (prepare, start, stop, reexecute, uninstall, reinstall and purge).")
+
+
+def confirm_purge(command, response, windows):
+    prompt = b"Type PURGE to confirm:"
+    if windows:
+        from winpty import PtyProcess
+
+        shell = shutil.which(str(command[0]))
+        process = PtyProcess.spawn([shell, *map(str, command[1:])], dimensions=(30, 140))
+        transcript = bytearray()
+        deadline = time.monotonic() + 60
+        answered = False
+        try:
+            while time.monotonic() < deadline:
+                if select.select([process.fileobj], [], [], 0.5)[0]:
+                    try:
+                        transcript.extend(process.read(65536).encode())
+                    except EOFError:
+                        break
+                    if not answered and prompt in transcript:
+                        process.write(response + "\r")
+                        answered = True
+                elif not process.isalive():
+                    break
+            if process.isalive() or not answered or process.wait() != 0:
+                raise ValueError(f"Interactive purge failed: {transcript.decode(errors='replace')[-1800:]}")
+        finally:
+            process.close()
+        return
+
+    import pty
+
+    master, slave = pty.openpty()
+    process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave)
+    os.close(slave)
+    try:
+        transcript = bytearray()
+        deadline = time.monotonic() + 60
+        while prompt not in transcript and process.poll() is None and time.monotonic() < deadline:
+            if select.select([master], [], [], 0.5)[0]:
+                transcript.extend(os.read(master, 65536))
+        if prompt not in transcript:
+            raise ValueError(f"Purge confirmation missing: {transcript.decode(errors='replace')[-1800:]}")
+        os.write(master, (response + "\n").encode())
+        if process.wait(timeout=60):
+            raise ValueError("Interactive purge failed")
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        os.close(master)
 
 
 def verify_executable(binary, target, release):

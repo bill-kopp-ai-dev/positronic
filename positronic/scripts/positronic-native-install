@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec python3 "$(dirname "$0")/positronic-native-portable.py" install --release "$(dirname "$0")" "$@"

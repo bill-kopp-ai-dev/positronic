@@ -47,6 +47,8 @@ def verify_assets(directory, manifest, expected):
         for asset in assets:
             if asset.get("target") is not None and asset["missingDistributionFiles"] != []:
                 raise ValueError(f"Incomplete archive: {asset['name']}")
+            if asset.get("target") is not None and not re.fullmatch(r"[a-f0-9]{64}", asset.get("inventorySha256", "")):
+                raise ValueError(f"Missing inventory identity: {asset['name']}")
     if len(assets) != len(names) or {asset["name"]: asset.get("target") for asset in assets} != names:
         raise ValueError("Manifest asset list differs from the expected distribution")
     if {path.name for path in directory.iterdir()} != {MANIFEST, *names}:
@@ -75,6 +77,7 @@ def assemble(args, expected):
                 raise ValueError(f"Package and smoke identity differ for {target}")
             shutil.copyfile(candidate / name, stage / name)
             assets.append({"target": target, "name": name, "sha256": record["sha256"],
+                           "inventorySha256": record["inventorySha256"],
                            "missingDistributionFiles": record["missingDistributionFiles"]})
         manifest = dict(expected, runId=args.run_id, runAttempt=args.attempt, assets=assets)
         (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

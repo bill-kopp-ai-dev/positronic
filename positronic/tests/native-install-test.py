@@ -33,7 +33,17 @@ account = Path.home()
 command = sys.argv[2]
 failure = account / "fail"
 if command == "show":
-    print("inactive" if "ActiveState" in sys.argv else "enabled")
+    unit = account / ".config/systemd/user/positronic-broker-native.service"
+    if "ActiveState" in sys.argv:
+        print("active" if (account / "pid").exists() else "inactive")
+    elif "FragmentPath" in sys.argv:
+        print(unit if unit.exists() else "")
+    elif "DropInPaths" in sys.argv:
+        print(" ".join(str(path) for path in unit.with_suffix(".service.d").glob("*.conf")))
+    elif "MainPID" in sys.argv:
+        print((account / "pid").read_text() if (account / "pid").exists() else "0")
+    else:
+        print("disabled")
 elif command == "daemon-reload":
     if failure.exists() and failure.read_text() == "reload":
         failure.unlink()
@@ -102,7 +112,7 @@ def test(release, fixture, supervision=False, without_docker=False):
     env = dict(PATH=str(tools) + ":" + os.environ["PATH"], HOME=str(account), TEST_DB=str(database),
                OPENCODE_DISABLE_MODELS_FETCH="true", PYTHONDONTWRITEBYTECODE="1", TERM="xterm-256color")
     if without_docker:
-        for name in ("python3", "git", "rg", "openssl", "sh", "bash"):
+        for name in ("python3", "git", "rg", "openssl", "sh", "bash", "uname", "dirname"):
             (tools / name).symlink_to(shutil.which(name))
         env.update(PATH=str(tools), DOCKER_HOST="unix://" + str(fixture / "absent-docker.sock"))
         assert shutil.which("docker", path=env["PATH"]) is None
@@ -224,10 +234,36 @@ def test(release, fixture, supervision=False, without_docker=False):
     assert Path(settings["passwordFile"]).read_text().strip() == password
     assert json.loads(deployment.read_text())["environment"]["POSITRONIC_JOURNAL_OKF"] == "1"
     assert not (account / "pid").exists()
+
+    def uninstall(fails=None):
+        result = subprocess.run([ROOT / "scripts/uninstall"], env=env, cwd=account,
+                                capture_output=True, text=True, timeout=30)
+        if fails:
+            assert result.returncode != 0 and fails in result.stderr, result.stderr
+        else:
+            assert result.returncode == 0, result.stderr
+
+    uninstall(fails="drop-ins")
+    dropin.unlink()
+    current_launcher = launcher.read_bytes()
+    launcher.write_bytes(current_launcher + b"# modified\n")
+    uninstall(fails="was modified")
+    launcher.write_bytes(current_launcher)
+    preserved = {path: path.read_bytes() for path in (database, config, skill, Path(settings["passwordFile"]))}
+    (account / "fail").write_text("reload")
+    uninstall(fails="daemon-reload")
+    invoke(changed, fails="Previous uninstall interrupted")
+    uninstall()
+    uninstall()
+    assert all(not path.exists() for path in (launcher, deployment, unit))
+    assert not Path(second["release"]).exists() and Path(first["release"]).exists()
+    assert all(path.read_bytes() == content for path, content in preserved.items())
+    invoke(changed)
+    assert all(path.exists() for path in (launcher, deployment, unit))
     database.rename(database.with_suffix(".saved"))
     invoke(changed, fails="existing database is missing")
     assert not database.exists()
-    print("PASS clean seed, symlink refusal, native TUI/search, upgrade, retry, reload/start rollback, missing DB refusal")
+    print("PASS clean seed, native TUI/search, upgrade, rollback, uninstall, resume, reinstall, missing DB refusal")
 
 
 if __name__ == "__main__":

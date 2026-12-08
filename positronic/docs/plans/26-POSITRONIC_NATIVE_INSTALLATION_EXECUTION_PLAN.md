@@ -215,8 +215,11 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
   necessários. Conferir no pacote extraído os imports do instalador e as
   ferramentas exigidas na máquina do usuário. Registrar se cada dependência
   vem no pacote ou é pré-requisito do host.
-- [ ] Incorporar o desinstalador Linux da fase 5 e verificar o arquivo com
-  `pack --require-complete`.
+- [x] Incorporar o desinstalador Linux da fase 5 e verificar o arquivo com
+  `pack --require-complete`. O build já copia `positronic/scripts/uninstall`
+  para o payload quando a entrada existe. Quando a fase 5 entregar o
+  desinstalador, gerar a candidata a partir do commit que o inclui, empacotar,
+  extrair e verificar o inventário e o SHA-256 final.
 - [x] Produzir os equivalentes para macOS arm64 e Windows x64 a partir do
   mesmo commit. Registrar por alvo o nome do arquivo, conteúdo e modo de
   verificação. Manter em `build.json` a versão, o commit, a plataforma e os
@@ -228,13 +231,13 @@ usam os ambientes de instalação da terceira coluna. [Runners do GitHub Actions
   publicação.
 - [x] Conferir `positronic --version`, arquitetura e bibliotecas no
   artefato extraído em cada alvo, com as dependências anunciadas.
-- [ ] Completar o [guia de instalação](../../../docs/getting-started/installation.md)
-  com os passos de instalação, upgrade, desinstalação e exclusão de dados
-  em macOS e Windows após as fases 3 e 5. O guia já cobre os comandos
-  manuais aplicáveis ao Linux, a verificação de arquivo nos três alvos
-  e uma prévia dos quatro procedimentos em macOS e Windows. Validar a
-  sintaxe dos instaladores e os passos finais com os componentes dessas
-  fases antes de apresentar os procedimentos como disponíveis.
+- [x] Documentar no [guia de instalação](../../../docs/getting-started/installation.md)
+  os comandos manuais das candidatas para instalação, upgrade,
+  desinstalação e exclusão de dados em macOS e Windows. Os runners
+  executaram os scripts extraídos dos pacotes, inclusive a reexecução da
+  mesma versão. O guia indica que são instruções para candidatas. A prova
+  de upgrade entre versões e a política padrão de downloads públicos
+  continuam nas fases 4 e 5.
 
 **Critério de conclusão.** Cada alvo tem arquivo identificável, inventário,
 SHA-256 externo, comando de verificação e instruções de instalação manual.
@@ -406,9 +409,19 @@ conferimos os três hashes de pacote. O manifesto baixado tem SHA-256
 Os controles negativos recusaram uma cópia alterada do manifesto e
 recusaram o original ao receber o SHA de outro commit.
 
+Uma verificação local adicional confirmou a atestação e os três hashes
+do mesmo ensaio antes de extrair os três pacotes em um diretório temporário
+privado no Linux. Para o PKG, a extração via libarchive abriu tanto o
+contêiner quanto o `Payload`. O verificador compartilhado confirmou
+versão, commit, alvo e inventário dos três payloads sem executar
+componentes dos pacotes nem alterar a instalação da conta.
+
 O manifesto do ensaio tem status `rehearsal`. A distribuição final
 depende dos arquivos completos, dos scripts versionados e dos ensaios
-das fases 3 a 5. A consulta de imutabilidade voltou a retornar HTTP 404
+das fases 3 a 5. O manifesto registra as entradas ausentes no payload
+Linux (`uninstall`), macOS (`positronic-native-install` e `uninstall`)
+e Windows (`positronic-native-install.ps1` e `uninstall.ps1`).
+A consulta de imutabilidade voltou a retornar HTTP 404
 e a credencial da consulta tem acesso de push ao repositório. A API
 exige leitura administrativa, portanto a configuração precisa ser
 confirmada em **Settings → General → Releases → Enable release immutability**
@@ -638,6 +651,46 @@ correspondente.
 
 #### Desinstalação
 
+No Linux, a remoção usa o lock da conta e exige que o operador reconcilie
+o trabalho em andamento e pare o serviço. Confere os componentes e o
+inventário, retira a unit, os launchers e o diretório do release ativo.
+O registro de remoção preserva as escolhas para reinstalação. O
+`--purge` exige um HOME registrado inicialmente vazio, confere a identidade
+dos diretórios e as credenciais de serviço geradas e pede confirmação.
+A fixture confirmou recusa por modificação, retomada após falha de
+`daemon-reload`, reexecução e reinstalação com dados preservados.
+
+Uma conta descartável em VM Ubuntu 24.04.5, sob `systemd --user` real,
+validou início e habilitação da unit, recusa de remoção enquanto havia uma
+autoridade, remoção após a parada, remoção de binários ativos e
+preservação de linger e do banco. O ensaio também comprovou recusa de
+purge sem terminal, cancelamento, exclusão confirmada do HOME, backups e
+credenciais geradas e reinstalação limpa. A execução final da VM usou
+os bytes do arquivo Linux do artefato `16124796071`, que passou
+`pack --require-complete` no commit
+`d69b5e9e5f5643de57c7dc148df154e56a819c30`. O SHA-256 do arquivo
+`5a58bd9a27d98eae7e81b6173c039e2f026156056ec592c36fda48d7af62ee4f`
+foi conferido antes de extrair. [Matriz de arquivos](https://github.com/p-bean-labs/positronic/actions/runs/47963038218)
+
+Os payloads macOS e Windows incluem as entradas manuais e o componente
+compartilhado de ciclo de vida para Python 3.11 ou superior. O modo
+standalone usa `~/.positronic-native/state` e os projetos da conta.
+A supervisão usa LaunchAgent no macOS e Task Scheduler no Windows.
+O registro do manifesto associa o SHA-256 do arquivo ao SHA-256 do
+inventário, que o instalador confere antes de criar a instalação.
+Os runners macOS 15 arm64 e Windows Server 2025 x64 validaram preparo,
+partida, recusa de remoção enquanto ativo, parada, reexecução, remoção,
+reinstalação, recusa de purge sem terminal, cancelamento e confirmação
+via pseudoterminal. A matriz `47965535824` passou nos três alvos com
+`pack --require-complete`, a partir do commit de ensaio
+`de97767ab3512cf5c2adca7f0e724e648f11377f`. IDs dos artefatos da
+matriz: Linux `16123959899`, macOS `16125761499` e Windows
+`16125738231`. Os scripts foram exercitados a partir dos payloads
+extraídos. A prova do Windows se refere ao runner Server 2025. A
+qualificação de downloads públicos sob as políticas padrão de macOS e
+Windows 11, logon e upgrade entre versões permanece nas fases 4 e 5.
+[Matriz final](https://github.com/p-bean-labs/positronic/actions/runs/47965535824)
+
 | Entrada do produto | Alvos | Operações |
 | --- | --- | --- |
 | `positronic/scripts/uninstall` | Linux x86-64 e macOS arm64 | Shell. Desinstalação com preservação de dados por padrão e exclusão mediante `--purge`. |
@@ -790,6 +843,11 @@ a publicação e os ensaios instalados seguem nas fases correspondentes.
 dos três alvos gerados do mesmo commit e binários extraídos verificados nos
 runners nativos. O pacote completo e as instruções restantes dependem das
 entradas das fases 3 e 5. [Evidências da Fase 1](#ensaio-nativo-no-github-actions)
+
+**Fase 1 concluída para candidatas em 2026-12-07.** A matriz de ensaio
+gerou os três arquivos completos e confirmou o inventário extraído. O
+guia descreve os comandos manuais dos três alvos, com os limites da
+qualificação instalada. [Evidências de instalação e remoção](#desinstalação)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,

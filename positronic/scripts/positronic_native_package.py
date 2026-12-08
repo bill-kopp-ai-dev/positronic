@@ -20,7 +20,10 @@ def inventory(root, architecture="linux-x86_64"):
     if not stat.S_ISDIR(root.lstat().st_mode):
         raise ValueError("release must be a directory")
     for path in sorted(root.rglob("*")):
-        mode = path.lstat().st_mode
+        info = path.lstat()
+        mode = info.st_mode
+        if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("release contains a reparse point")
         if stat.S_ISDIR(mode):
             continue
         if not stat.S_ISREG(mode):

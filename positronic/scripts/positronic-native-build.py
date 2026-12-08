@@ -27,9 +27,9 @@ REQUIREMENTS = {
                      "tui": "libopentui.so", "search": "libfff_c.so",
                      "tools": ["python3", "systemctl", "loginctl", "git", "rg", "openssl"]},
     "macos-arm64": {"os": "macOS 15", "cpu": "arm64", "tui": "libopentui.dylib", "search": "libfff_c.dylib",
-                    "tools": ["pkgutil", "launchctl", "git", "rg"]},
+                    "python": ">=3.11", "tools": ["python3", "pkgutil", "launchctl", "git", "rg"]},
     "windows-x64": {"os": "Windows 11", "cpu": "x64", "tui": "opentui.dll", "search": "fff_c.dll",
-                    "tools": ["PowerShell", "Task Scheduler", "git", "rg"]},
+                    "python": ">=3.11", "tools": ["py", "PowerShell", "Task Scheduler", "git", "rg"]},
 }
 
 
@@ -99,6 +99,9 @@ def main():
             shutil.copy2(script, release / name)
     if target == "linux-x86_64":
         build_linux(release, bun, environment, output)
+    else:
+        for name in ("positronic-native-portable.py", "positronic_native_package.py"):
+            shutil.copy2(ROOT / "positronic/scripts" / name, release / name)
     if not dirty and (subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
                       or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):
         raise SystemExit("Source changed during build")
@@ -125,7 +128,8 @@ def main():
 
 def build_linux(release, bun, environment, output):
     for name in ("positronic-serve-native.py", "positronic_native_lock.py", "positronic_native_docker.py",
-                 "positronic-policy-authority-launch.py", "positronic_native_package.py"):
+                 "positronic-policy-authority-launch.py", "positronic_native_package.py",
+                 "positronic-native-uninstall.py"):
         shutil.copy2(ROOT / "positronic/scripts" / name, release / name)
     shutil.copy2(ROOT / "positronic/systemd/positronic-broker-native.service", release / "positronic-broker-native.service")
     crypto = subprocess.run(["pkg-config", "--cflags", "--libs", "libcrypto >= 3", "libcrypto < 4"],

@@ -3,6 +3,7 @@
 import argparse
 from contextlib import closing
 import fcntl
+import hashlib
 import json
 import os
 import socket
@@ -104,6 +105,14 @@ def sync_directory(path):
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+
+
+def directory_identity(path):
+    info = path.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or path.resolve(strict=True) != path or
+            info.st_uid != os.getuid() or info.st_mode & 0o022):
+        raise ValueError(f"Unsafe managed directory: {path}")
+    return [info.st_dev, info.st_ino]
 
 
 def atomic_file(path, content, mode):
@@ -241,9 +250,17 @@ def install(args, account, root):
         raise ValueError("Explicit enable requires an ordinary enabled or disabled unit")
 
     config_path = account / ".config/positronic/native.json"
-    previous = json.loads(file_path(config_path, private=True).read_text()) if os.path.lexists(config_path) else {}
+    removed_path = config_path.with_name("native-removed.json")
+    config_source = config_path if os.path.lexists(config_path) else removed_path
+    previous = json.loads(file_path(config_source, private=True).read_text()) if os.path.lexists(config_source) else {}
+    previous.pop("managedComponents", None)
     if previous and Path(previous["home"]) != home:
         raise ValueError("HOME change requires an explicit migration outside the installer")
+    managed_home = previous.get("managedHome")
+    if managed_home is not None and managed_home != directory_identity(home):
+        raise ValueError("Recorded managed HOME has been replaced")
+    if not previous and home.is_relative_to(account) and home != account and not any(home.iterdir()):
+        managed_home = directory_identity(home)
     legacy = home / "runtime/config/opencode/opencode.jsonc"
     config = Path(args.opencode_config or previous.get("opencodeConfig") or legacy).absolute()
     if config != legacy or os.path.lexists(config):
@@ -339,6 +356,7 @@ def install(args, account, root):
         stage = Path(temp)
         staged_release = stage / "release"
         shutil.copytree(source, staged_release, symlinks=True)
+        staged_release.chmod(0o700)
         if verify(staged_release, architecture="linux-x86_64")[1] != package:
             raise ValueError("Release changed while being copied")
         assets = staged_release / "share/templates/global-skills"
@@ -371,6 +389,8 @@ def install(args, account, root):
                         policyAuthorityKey=str(policy_key) if policy_key else None)
         settings.pop("dockerContext", None)
         settings["environment"] = dict(previous.get("environment", {}))
+        if managed_home is not None:
+            settings["managedHome"] = managed_home
         if args.journal_okf:
             settings["environment"]["POSITRONIC_JOURNAL_OKF"] = "1"
         invocation = shlex.join(["/usr/bin/python3", str(destination / "positronic-serve-native.py"), str(config_path)])
@@ -383,14 +403,22 @@ def install(args, account, root):
         if record.get("nativePlacement") == "loopback-tls":
             settings["placement"], credentials = placement_credentials(stage, config_path, previous.get("placement"))
             files.update(credentials)
-            files[config_path] = (json.dumps(settings, indent=2) + "\n", 0o600)
         elif previous.get("placement"):
             raise ValueError("Restore the preserved deployment to return to a release without native placement")
+        settings["managedComponents"] = {
+            str(path): hashlib.sha256(files[path][0].encode()).hexdigest() for path in (launcher, cli, unit)
+        }
         if not password.exists():
             files[password] = (secrets.token_urlsafe(48) + "\n", 0o600)
+        settings["managedCredentials"] = dict(previous.get("managedCredentials", {}))
+        for path in files.keys() & {password, *(Path(value) for value in settings.get("placement", {}).values())}:
+            settings["managedCredentials"][str(path)] = hashlib.sha256(files[path][0].encode()).hexdigest()
         staged_files = stage / "files"
         staged_files.mkdir()
         backup = Path(tempfile.mkdtemp(prefix="native-", dir=backup_root))
+        settings["managedBackups"] = dict(previous.get("managedBackups", {}))
+        settings["managedBackups"][str(backup)] = directory_identity(backup)
+        files[config_path] = (json.dumps(settings, indent=2) + "\n", 0o600)
         for index, (target, (content, mode)) in enumerate(files.items()):
             atomic_file(staged_files / str(index), content.encode(), mode)
             if os.path.lexists(target) and not target.is_symlink() and not target.is_file():
@@ -534,6 +562,8 @@ def main():
         if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
             raise ValueError("Installer lock must be a regular file")
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.path.lexists(root / ".uninstall-pending"):
+            raise ValueError("Previous uninstall interrupted; resume it with the verified uninstall script")
         pending = root / ".install-pending"
         if os.path.lexists(pending):
             backup = file_path(pending, private=True).read_text().strip()

@@ -1,6 +1,6 @@
 # Install a native release
 
-The source build and manual installer support Linux x86-64 with glibc and AVX2. For a clean installation, use an account without a Positronic deployment. A different state directory in the same account still shares its launcher and systemd unit. See [Requirements](requirements.md) before installing. Public package publication is pending. The [macOS and Windows preview](#macos-and-windows-preview) describes the planned installation and removal procedures.
+The source build and manual installer support Linux x86-64 with glibc and AVX2. For a clean installation, use an account without a Positronic deployment. A different state directory in the same account still shares its launcher and systemd unit. See [Requirements](requirements.md) before installing. Public package publication is pending. The [macOS and Windows preview](#macos-and-windows-preview) documents the candidate installation and removal commands.
 
 ## Build a release
 
@@ -32,14 +32,14 @@ python3 positronic/scripts/positronic-native-package.py pack \
 | macOS Apple Silicon | `positronic-<version>-macos-arm64.pkg` | `positronic` | `libopentui.dylib`, `libfff_c.dylib` |
 | Windows 11 x64 | `positronic-<version>-windows-x64.zip` | `positronic.exe` | `opentui.dll`, `fff_c.dll` |
 
-The executables embed the terminal and file-search libraries. All payloads include the example configuration, templates, licenses, and `build.json`. The Linux payload includes the Python installer and its modules, the server wrapper, systemd unit, seed helper, and MCP reconciler. Linux requires the host tools and OpenSSL listed in [Requirements](requirements.md). The macOS payload is packaged with `pkgbuild` on macOS, and uses `pkgutil` for extraction and `launchctl` for optional login start. The Windows payload uses PowerShell and the Task Scheduler for its planned logon option. Git and ripgrep remain host tools. The candidate archives passed extraction and version checks on Ubuntu 24.04 x64, macOS 15 arm64, and Windows Server 2025 x64. The macOS and Windows account installers and installed-service qualification are pending.
+The executables embed the terminal and file-search libraries. All payloads include the example configuration, templates, licenses, and `build.json`. The Linux payload includes the Python installer and its modules, the server wrapper, systemd unit, seed helper, and MCP reconciler. Linux requires the host tools and OpenSSL listed in [Requirements](requirements.md). The macOS payload is packaged with `pkgbuild` on macOS, and uses `pkgutil` for extraction and `launchctl` for optional login start. The Windows payload uses PowerShell and the Task Scheduler for its planned logon option. Git and ripgrep remain host tools. The candidate archives passed extraction and version checks on Ubuntu 24.04 x64, macOS 15 arm64, and Windows Server 2025 x64. Complete candidates also include per-user installers and removal commands. See the [macOS and Windows candidate instructions](#macos-and-windows-preview) for qualification limits.
 
 ## Verify and extract an archive
 
-1. Select the explicit release version, commit, target, and archive SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. For public releases, verify the manifest attestation against the expected Positronic repository, release workflow, main ref, and commit, and confirm that the version tag resolves to that commit. Verify the SHA-256 of any separately downloaded install or uninstall script against the same manifest before running it.
+1. Select the explicit release version, commit, target, archive SHA-256, and inventory SHA-256 from a verified release record. For a local build, use the candidate record produced in the trusted build environment. For public releases, verify the manifest attestation against the expected Positronic repository, release workflow, main ref, and commit, and confirm that the version tag resolves to that commit. Verify the SHA-256 of any separately downloaded install or uninstall script against the same manifest before running it.
 2. Compare the archive SHA-256 before extracting. Use `sha256sum "$ARCHIVE"` on Linux, `shasum -a 256 "$ARCHIVE"` on macOS, or `Get-FileHash -Algorithm SHA256 -LiteralPath $Archive` in PowerShell. Stop on a mismatch.
 3. Extract into a fresh private directory. Use `tar -xzf "$ARCHIVE" -C "$EXTRACT"` on Linux. On macOS, use `pkgutil --expand-full "$ARCHIVE" "$EXTRACT"` with a destination that does not exist yet. The payload is in `"$EXTRACT/Payload/release"`. On Windows, use `Expand-Archive -LiteralPath $Archive -DestinationPath $Extract`.
-4. Check the extracted inventory and compare the platform, version, and commit with the verified record. With Python 3.11 or newer and the packager from the checkout, run the command below with the extracted `release/` path and values from step 1. After verification, compare the executable's `--version` output to the same record.
+4. Check the extracted inventory and compare the platform, version, and commit with the verified record. With Python 3.11 or newer and the packager from the checkout, run the command below with the extracted `release/` path and values from step 1. Compare the reported `inventorySha256` with the verified record before executing the payload. Then compare the executable's `--version` output to the same record.
 
 ```sh
 python3 positronic/scripts/positronic-native-package.py verify \
@@ -85,7 +85,18 @@ Check that the version matches the build record and that the TUI connects. See [
 
 ## Remove an existing Linux installation
 
-The versioned uninstall commands and their ownership inventory are pending. Until they are available, an operator can reconcile and remove a legacy Linux deployment manually using its deployment record.
+For an installation that has a component inventory, reconcile open sessions, pending inputs, and jobs. Stop the service and use a verified, separately extracted copy of the installed release.
+
+```sh
+systemctl --user stop positronic-broker-native.service
+"$RELEASE/uninstall"
+```
+
+This removes the user unit, launchers, and active binary directory. The state, settings, backups, projects, prior releases, and the account's linger policy are kept. Reinstall with the recorded state directory to reuse the data.
+
+To permanently delete the managed data, use `"$RELEASE/uninstall" --purge` during removal or later with a freshly verified copy of the same package. Review the exact paths and type `PURGE` in the terminal. Purge requires a private state directory recorded as empty on initial installation. Reconcile any managed MCPs and keep protected or externally managed paths.
+
+For a legacy deployment without a component inventory, use its deployment record and the manual procedure below.
 
 1. Identify the unit and its overrides, the two account launchers, the registered release directory, and the Positronic state and backup paths. Confirm that each belongs to this installation. Keep a private record of the state and configuration paths for reinstatement.
 2. Reconcile sessions, pending inputs and jobs. Stop the Positronic user service, disable it if enabled, and confirm that the authority released its state directory. Keep the account's `linger` setting.
@@ -94,27 +105,51 @@ The versioned uninstall commands and their ownership inventory are pending. Unti
 
 ## macOS and Windows preview
 
-Use the candidate archives for verification and inspection. The account installers, removal scripts, and installed lifecycle checks are pending. The steps below describe the planned procedures for complete releases on macOS Apple Silicon and Windows 11 x64.
+These commands apply to complete candidates on macOS Apple Silicon and Windows x64. Verify the package first using [Verify and extract an archive](#verify-and-extract-an-archive). You need Python 3.11 or newer, Git, and ripgrep. On Windows, make sure `py -3` uses a supported Python. Use your regular account.
 
-The planned public releases use the GitHub build attestation and SHA-256 verification. The macOS package will ship without Developer ID signing or notarization, and the Windows executable without Authenticode. Gatekeeper, SmartScreen, or local PowerShell policy may warn or block execution even after you verify the download. Follow the instructions qualified for your platform and respect any restrictions set by your administrator.
+The candidate installation, removal, reinstall, and interactive purge passed on macOS 15 ARM64 and Windows Server 2025 x64. Qualification of public downloads on Windows 11 and macOS is pending.
+
+Verify the GitHub build attestation and SHA-256 hashes before running an installer. The macOS package ships without Developer ID signing or notarization. The Windows executable ships without Authenticode. Gatekeeper, SmartScreen, and local PowerShell policy can still affect execution. Use the existing system protections and respect restrictions set by your administrator.
 
 ### Install and start
 
-1. Select the release for your platform and follow [Verify and extract an archive](#verify-and-extract-an-archive). The macOS account installer will be `positronic-native-install` in `Payload/release/`. The Windows account installer will be `positronic-native-install.ps1` in `release\`.
-2. Run the verified account installer with the installation settings for your user. For a fresh install, choose a private, empty state directory, the parent directory for `Projects/`, the standalone profile, and port 4096 unless it is already in use. The guided entry points will be `positronic/scripts/install` on macOS and `positronic/scripts/install.ps1` on Windows.
-3. Choose when to start the server. For automatic start at login, opt in to the macOS LaunchAgent or the Windows logon task. If you defer startup, finish activation on the first healthy start.
-4. Compare `positronic --version` with the build record. Check server readiness, then open `positronic` and connect to the server. Close and reopen the TUI to verify that the session persists.
+Use the version, commit, archive hash, and inventory hash from the verified record. The macOS example sets `RELEASE` to the extracted `Payload/release` directory. The Windows example sets `$Release` to the extracted `release` directory.
+
+```sh
+"$RELEASE/positronic-native-install" \
+  --version "$VERSION" --commit "$COMMIT" \
+  --archive-sha256 "$ARCHIVE_SHA256" --inventory-sha256 "$INVENTORY_SHA256"
+"$HOME/.positronic-native/positronic" --version
+"$HOME/.positronic-native/positronic"
+```
+
+```powershell
+& "$Release\positronic-native-install.ps1" -Version $Version -Commit $Commit `
+  -ArchiveSha256 $ArchiveSha256 -InventorySha256 $InventorySha256
+& "$env:USERPROFILE\.positronic-native\positronic.cmd" --version
+& "$env:USERPROFILE\.positronic-native\positronic.cmd"
+```
+
+The candidate installs the standalone profile under `.positronic-native` in your user profile. Projects use the account home as the parent of `Projects/`. The server listens on loopback port 4096 by default. On a fresh install, use `--port` on macOS or `-Port` on Windows if that port is occupied.
+
+Use `--login` on macOS or `-Login` on Windows to opt in to start at login. Use `--defer-start` or `-DeferStart` to prepare the installation and run the installed launcher with `start` when ready. Open the launcher and use `/connect` to configure your model provider.
 
 ### Upgrade
 
-1. Verify the newer release and retain the previous verified package for recovery. Reconcile active sessions, pending inputs, and jobs before stopping the current authority. Confirm that it released the state directory and that a consistent backup is available.
-2. Run the installer from the newer verified release for the registered installation. Keep the state directory, projects location, configuration, credential references, and startup policy. Rerunning the same release preserves the registered settings and data.
-3. Check server readiness and compare the installed version and `deployment.lock` with the selected release. Reopen the TUI and verify that existing sessions are available. If activation fails, confirm recovery of the previous release and restore a compatible backup if the database was migrated.
+Verify the higher version's package and retain the previous verified package for recovery. Reconcile active sessions, pending inputs and jobs, then run the installed launcher with `stop`. Rerun the installation command from the newer package with its version, commit, and hashes. The installer reuses the registered state and startup settings and takes a SQLite backup when a database exists. Check the reported version, then reopen the TUI and verify your sessions.
 
 ### Uninstall and optionally delete data
 
-1. Reconcile active sessions, pending inputs, and jobs. Verify and extract the package for the installed release, then review the installation record before running its removal script.
-2. Run `uninstall` from the macOS payload or `uninstall.ps1` from the Windows payload. The script will use the installation inventory to stop the server and remove the managed launchers, binaries, and any registered LaunchAgent or logon task. By default, the state directory, database, history, settings, backups, and projects are kept for reinstall.
-3. To permanently delete managed data, run the same script with `--purge` on macOS or `-Purge` on Windows. Review the exact paths shown and confirm in the terminal. Projects, external configuration and credentials, and shared Docker, Percival, and MCP resources are preserved. Reconcile any managed MCP resources that still depend on the state before deleting it.
+Reconcile active sessions, pending inputs, and jobs, then run the installed launcher with `stop`. Use a separately extracted, verified copy of the installed package.
 
-To delete data after a standard uninstall, download and verify the package for the removed release again. Run its removal script with the purge option against the retained installation record.
+```sh
+"$RELEASE/uninstall"
+```
+
+```powershell
+& "$Release\uninstall.ps1"
+```
+
+The script removes the registered supervisor entry, launcher, and active release. It preserves the data and settings for reinstall.
+
+To permanently delete the managed data, add `--purge` on macOS or `-Purge` on Windows. Review the listed paths and type `PURGE` in the terminal. This also works after a standard uninstall. Verify and extract the removed version's package again if you need another copy of the removal command. Projects and shared external resources remain outside the removal scope.
