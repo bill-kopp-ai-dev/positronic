@@ -347,7 +347,7 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
   e Windows. Atestar o manifesto e confirmar a procedência após baixar
   os arquivos em um job separado.
 - [x] Integrar o job de publicação com as permissões de escrita isoladas.
-- [ ] Produzir os arquivos completos para publicação. Verificar a
+- [x] Produzir os arquivos completos para publicação. Verificar a
   procedência e o SHA-256 de cada arquivo final antes da extração.
   Conferir versão, commit, alvo e inventário extraído antes de executar
   os componentes do pacote ou alterar a conta.
@@ -433,7 +433,25 @@ inventário nos três alvos, com recusa de pacote incompleto, bytes
 alterados e inventário divergente. Essa montagem veio do branch de
 ensaio e não tem a atestação do workflow canônico de release.
 
-O manifesto do ensaio tem status `rehearsal`. A distribuição final
+O [ensaio canônico 47967428390](https://github.com/p-bean-labs/positronic/actions/runs/47967428390)
+passou na tentativa 1 com a versão `0.1.1` e o commit
+`8417cdc3550158ae79331dc3665d3fe90ad49780` em `main`. O artefato
+temporário `16127181367` tem SHA-256
+`cc139c214b3204565e742c612949bfad7fb001737574f51f6d1dcbf967278d10`.
+A atestação cobre o `native-release.json` de SHA-256
+`eb92150954a2c85463b35d8df7f7484480da7385e90f170046dbd42841d91934`.
+Os três jobs `verify-download` validaram a atestação e todos os hashes
+de pacote antes da extração. Em seguida confirmaram versão, commit, alvo
+e inventário do respectivo payload, sem executar os componentes baixados
+nem alterar a conta.
+
+| Pacote completo | SHA-256 do pacote | SHA-256 do inventário |
+| --- | --- | --- |
+| Linux x86-64 | `2e0d0198e8e82b580643b60568636d5dead17fd57dc5843527da172e35a57a00` | `12f01e4364c85b293c9bb560655b7e9496fbe2123483e1fb6c8fade28b30926b` |
+| macOS ARM64 | `af1ade0e1e609c1bf70d20e94107d2037f9eeac1212ee2bc0d37c77ae7015764` | `1d938aa0de16b4f898949b72b41bd44e1b36e65dc5c59ebee6311d58c9e83e60` |
+| Windows x64 | `4a8ff180769efeb02c91cf0c2c851e76f07d8a1e05d1aa0a81ab6235510bb309` | `bd87b91f879f7b6ee82895182f58b0e646abf9a330b55f6ebfa9238f81ed9455` |
+
+O manifesto da candidata canônica tem status `rehearsal`. A distribuição final
 depende dos scripts versionados e dos ensaios das fases 3 a 5.
 O manifesto histórico do ensaio `47929321384` registra as entradas ausentes no payload
 Linux (`uninstall`), macOS (`positronic-native-install` e `uninstall`)
