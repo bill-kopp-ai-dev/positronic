@@ -73,16 +73,40 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def file_operation(operation, *args):
+def file_operation(operation, *args, seconds=15):
     # Windows can retain a sharing lock while it scans a newly copied executable.
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + seconds
     while True:
         try:
             return operation(*args)
         except OSError as error:
-            if not WINDOWS or error.winerror not in (5, 32, 33) or time.monotonic() >= deadline:
+            if not WINDOWS or getattr(error, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
                 raise
             time.sleep(0.25)
+
+
+def remove_tree(path):
+    """Delete a managed directory, including Windows read-only files."""
+    if WINDOWS:
+        for entry in (path, *path.rglob("*")):
+            try:
+                os.chmod(entry, stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass
+
+        def retry(function, target, _error):
+            try:
+                os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass
+            function(target)
+
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=retry)
+        else:
+            shutil.rmtree(path, onerror=lambda function, target, _error: retry(function, target, _error))
+        return
+    shutil.rmtree(path)
 
 
 def atomic(path, data, mode=0o600):
@@ -764,8 +788,10 @@ def uninstall(root, account, active, removed, purge, log):
         log.emit("WARNING", "This permanently deletes managed configuration, database, history and backups.")
         for path in data:
             log.emit("INFO", str(path))
-        log.emit("INFO", "Type PURGE to confirm:")
-        if sys.stdin.readline().rstrip("\r\n") != "PURGE":
+        # Stay on this line, as the guided prompts do. After a newline, Windows
+        # ConPTY submitted the word drawn in the prompt instead of the typed text.
+        print("Type PURGE to confirm: ", file=sys.stderr, end="", flush=True)
+        if sys.stdin.readline().strip() != "PURGE":
             log.emit("CANCELLED", f"Purge cancelled. {log.state}")
             return
     log.done("Supervisor, component inventory and selected data checked.")
@@ -784,7 +810,7 @@ def uninstall(root, account, active, removed, purge, log):
             file_operation(release.rename, retired)
         if retired.exists():
             check_tree(retired, release_identity)
-            file_operation(shutil.rmtree, retired)
+            file_operation(remove_tree, retired, seconds=30)
         retained = {key: value for key, value in settings.items()
                     if key not in ("release", "package", "binarySha256", "launcher", "supervisor")}
         if not purge:
@@ -796,7 +822,10 @@ def uninstall(root, account, active, removed, purge, log):
         for path, expected in data.items():
             if os.path.lexists(path):
                 check_tree(path, expected)
-                file_operation(shutil.rmtree, path)
+                try:
+                    file_operation(remove_tree, path, seconds=30)
+                except OSError:
+                    raise DiagnosticError(f"Cannot delete managed data: {path}") from None
         removed.unlink(missing_ok=True)
     pending.unlink()
     log.begin("Summary", "Removal complete.")

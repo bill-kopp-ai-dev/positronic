@@ -54,7 +54,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
 def run(*command, **options):
     result = subprocess.run(command, capture_output=True, text=True, timeout=130, **options)
     if result.returncode:
-        raise ValueError(f"{Path(command[0]).name} failed ({result.returncode})")
+        detail = (result.stderr or result.stdout or "").strip()
+        suffix = f": {detail[-1500:]}" if detail else ""
+        raise ValueError(f"{Path(command[0]).name} failed ({result.returncode}){suffix}")
     return result.stdout.strip()
 
 
@@ -203,7 +205,13 @@ def exercise(version, commit, *, already_running):
                 raise ValueError("Reopening the session changed the authority or repeated provider work")
         finally:
             provider.shutdown()
-            run(*stop)
+            # A failure while stopping must not replace the session error.
+            body = sys.exc_info()[1]
+            try:
+                run(*stop)
+            except Exception:
+                if body is None:
+                    raise
     print("Installed version, authenticated readiness, exclusive HOME, first turn, project isolation and TUI reconnect passed.",
           flush=True)
 
