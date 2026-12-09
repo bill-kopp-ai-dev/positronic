@@ -936,10 +936,45 @@ com o registro do build.
 | `sh install -- --profile docker --docker-host unix:///<socket-ausente>` | A CLI Docker 29.1.3 estava disponível. O preflight recusou o Engine ausente antes do download e da gravação de `native.json`. A VM de ensaio não tinha Percival. |
 | Mesmo arquivo e bootstrap, em nova conta descartável, com uma fixture de coexistência | O preflight recusou a seleção de `18790` e `8765` ocupadas antes de gravar `native.json`. A instalação em `4096` completou o teste da sessão instalada. Os mesmos listeners responderam e o arquivo sentinela em `~/.percival` manteve conteúdo, inode, modo e data de modificação. O cenário com Percival instalado não se aplicou à VM. |
 
+#### Qualificação Linux do arquivo exato em 2026-12-08
+
+A qualificação acima usou uma candidata local. O ensaio
+[48193025575](https://github.com/p-bean-labs/positronic/actions/runs/48193025575)
+produziu outro arquivo, `positronic-0.1.1-linux-x86_64.tar.gz`, versão
+`0.1.1`, commit `a7cab5a4ba85950485e60023888b632ce838ce74`. O SHA-256 do
+arquivo é `a5efb78bad02755d77e8fb65eeb5dd5201eec498be158ae200f562a901a3f02f`
+e o do inventário é
+`30b63411a3a49cd382af15b3b661cbbfce4cc96435ec0b0be717eaa245044a87`.
+A VM conferiu o SHA-256 do arquivo antes de instalar. Em cada conta, o
+diretório publicado foi esse inventário, e `build.json` e `native.json`
+registraram o mesmo commit. O arquivo veio do artefato do workflow. A URL
+pública de `v0.1.1` continua na Fase 2.
+
+A VM é Ubuntu 24.04.5 LTS x86-64 com AVX2, glibc 2.39 e systemd 255.4,
+em QEMU com KVM e a CPU do host. O Python do sistema é 3.12.3. Cada
+percurso usou uma conta descartável com sessão real do systemd-logind.
+`--enable --linger` foi uma conta nova: o instalador desta revisão recusa
+alterar essas escolhas num registro já gravado.
+
+| Percurso em conta limpa | Resultado observado |
+| --- | --- |
+| `install --archive` em PTY, com os padrões guiados | A unit ficou ativa na porta 4096, desabilitada no login e com `Linger=no`. O health autenticado reportou `0.1.1`. `MainPID` 7536 coincidiu com o PID da autoridade. |
+| [Teste da sessão instalada](../../tests/native-installed-session.py) na conta guiada | A primeira execução terminou sem a resposta do provedor de ensaio na TUI. O banco não tinha sessão. A segunda execução do mesmo teste, depois de iniciar a unit de novo, imprimiu a frase de sucesso: versão, prontidão autenticada, HOME exclusivo, primeiro turno, isolamento de projetos e reabertura da TUI. |
+| Instalador manual com `--profile standalone --port 41936 --defer-start` | A unit ficou inativa, desabilitada e com `Linger=no`. A porta recusou conexão. O launcher reportou `0.1.1`. Após `systemctl --user start`, o health autenticado reportou `0.1.1` e `MainPID` 9062 coincidiu com o PID da autoridade. |
+| Conta nova com `--profile standalone --port 14096 --enable --linger` | A unit ficou ativa e habilitada, com `Linger=yes`. O health autenticado reportou `0.1.1` e `MainPID` 9222 coincidiu com o PID da autoridade. |
+| Reboot, antes de qualquer login da conta `linger` | O user manager da conta `linger` estava ativo. O da conta guiada estava inativo. A única sessão do logind era a conta `ubuntu`. As portas 4096 e 41936 estavam fechadas. O health na porta 14096 reportou `0.1.1` e o novo `MainPID` 856 coincidiu com o PID da autoridade. |
+| Fixture de portas numa conta nova | O preflight recusou `18790` e `8765` ocupadas antes de gravar `native.json`, com a mensagem de porta indisponível e sem mudanças de deployment. A instalação em `4096` com `--start` passou o teste da sessão na primeira execução. Os listeners continuaram respondendo `percival-18790` e `percival-8765`. O sentinela `~/.percival/KEEP` manteve conteúdo, inode, modo e data de modificação. A unit ficou ativa, desabilitada e com `Linger=no`; `MainPID` 1308 coincidiu com o PID da autoridade. |
+
+A recusa de Engine Docker ausente permanece a da candidata local de
+2026-12-08. Este arquivo exato percorreu os caminhos guiado, manual com
+partida adiada, `--enable --linger` depois do reboot, sessão da TUI e
+fixture das portas.
+
 #### Verificação da primeira ativação
 
 No ensaio específico de 2026-12-08, duas novas contas na mesma VM
-usaram o bootstrap e o arquivo Linux identificados acima. No percurso
+usaram o bootstrap e o arquivo Linux da candidata local
+`748a7c2dc3535fe769fbe82d35495312eeac9305`. No percurso
 padrão, a instalação saiu com a unit ativa na porta 4096. No percurso
 guiado com resposta negativa a *Start the server now*, o instalador
 registrou o preparo em diagnóstico e publicou `native.json` e a unit,
@@ -1035,8 +1070,9 @@ sessão, presente no log do macOS, não aparece no log do Windows.
 
 A camada automatizada ficou concluída em 2026-12-09 no ensaio
 [48193025575](https://github.com/p-bean-labs/positronic/actions/runs/48193025575),
-commit `a7cab5a4ba`, junto com a qualificação Linux já registrada na VM
-em 2026-12-08. O limite desta camada são os runners `ubuntu-24.04`,
+commit `a7cab5a4ba`. A qualificação interativa desse arquivo Linux foi
+repetida na VM em 2026-12-08. A VM do mesmo dia, mais cedo, usou a
+candidata local `748a7c2dc3`. O limite desta camada são os runners `ubuntu-24.04`,
 `macos-15` e `windows-2025`. Ela cobre a instalação guiada, a prontidão,
 a sessão da TUI exigida pelo smoke, a recusa da política Restricted, a
 parada, a reinstalação e o purge. O `positronic stop` do arquivo macOS
@@ -1045,8 +1081,10 @@ não trouxe `net.inet.tcp.msl` nem a tabela de sockets, então não houve
 mudança de comportamento. O diagnóstico permanece no smoke para a
 próxima vez em que o `stop` encontrar a porta ocupada.
 
-A camada interativa permanece aberta. As duas caixas acima continuam
-por marcar. Faltam Gatekeeper, SmartScreen, a marca de download do
+A camada interativa de macOS e Windows permanece aberta. As duas caixas
+acima continuam por marcar: a TUI Linux do arquivo exato passou, e a
+caixa segue aberta até a prova correspondente no Mac e no Windows 11.
+Faltam Gatekeeper, SmartScreen, a marca de download do
 navegador, `Zone.Identifier`, a sessão do Windows 11 e o LaunchAgent
 depois de sair e entrar na conta. A prova da URL pública de `v0.1.1`
 pertence à Fase 2.
@@ -1320,8 +1358,9 @@ tentativas do job ARM64 foram canceladas pelo GitHub por falta de runner.
 **Camada automatizada da Fase 4 concluída em 2026-12-09.** O ensaio
 `48193025575`, commit `a7cab5a4ba`, deixou verdes os três arquivos, o
 manifesto e o `verify-download` em `ubuntu-24.04`, `macos-15` e
-`windows-2025`. A VM Linux de 2026-12-08 permanece a qualificação
-interativa desse alvo. Gatekeeper, SmartScreen, a marca de download, a
+`windows-2025`. A VM Ubuntu 24.04.5 repetiu, em 2026-12-08, a
+qualificação interativa Linux contra o arquivo exato desse ensaio.
+Gatekeeper, SmartScreen, a marca de download, a
 sessão do Windows 11 e o ciclo real de logout e login continuam abertos.
 A URL pública de `v0.1.1` respondeu HTTP 404 e segue na Fase 2.
 [Evidência](#evidência-pendente-nos-alvos-portáteis)
