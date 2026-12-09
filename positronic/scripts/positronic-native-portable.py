@@ -865,12 +865,13 @@ def install_summary(root, settings, deferred, first, log):
              + (" Use /connect to configure your provider." if first else ""))
 
 
-def stop_identified_supervisor(supervisor, settings, home, log, resuming):
+def stop_identified_supervisor(supervisor, settings, home, log, resuming, *, stop=True, pending_written=False):
     """Stop this installation's LaunchAgent or logon task once its work is idle.
 
     The plist and task definition stay unchanged until the entry is removed, so
     a refusal does not leave a supervisor record that no longer matches the
-    inventory. Another agent or task is never addressed.
+    inventory. Another agent or task is never addressed. `stop=False` only
+    reads the supervisor and the open work, before the pending record exists.
     """
     if not supervisor.running():
         if authority_released(home):
@@ -883,16 +884,109 @@ def stop_identified_supervisor(supervisor, settings, home, log, resuming):
         require_quiescent(home, Path(settings["home"]) / "opencode.db", Path(settings["projects"]),
                           settings.get("port"), Path(password))
     except DiagnosticError as error:
-        if not resuming:
+        if not resuming and not pending_written:
             log.state = "No files were removed."
         log.next_action = (
             "Finish or cancel sessions, pending inputs and jobs, then rerun the verified uninstaller."
             if str(error) == OUTSTANDING else
             "Inspect the authority and rerun the verified uninstaller after its work is idle.")
         raise
+    if not stop:
+        return
     supervisor.stop()
     if supervisor.running() or not authority_released(home):
         raise DiagnosticError("The identified service did not release the state directory.")
+
+
+def portable_credentials_remain(inventory):
+    for path, entry in inventory["data"].items():
+        if entry["role"] != "credential":
+            continue
+        candidate = Path(path)
+        if not candidate.is_absolute() or not os.path.lexists(candidate) or redirected(candidate):
+            return False
+    return True
+
+
+def portable_data_preserved(inventory):
+    if not portable_credentials_remain(inventory):
+        return False
+    for path, entry in inventory["data"].items():
+        if entry["role"] == "credential":
+            continue
+        try:
+            confirm_entry(path, entry, kind="data")
+        except DiagnosticError:
+            return False
+    return True
+
+
+def portable_deletions_done(plan):
+    if any(os.path.lexists(path) for path in plan.files):
+        return False
+    return all(not os.path.lexists(path) for path, _identity in plan.directories)
+
+
+def portable_removal_complete(inventory, purge, plan, removing, root, supervisor, home, release):
+    """Return whether this removal has nothing left to apply."""
+    active = root / "native.json"
+    removed = root / "native-removed.json"
+    lock = root / "deployment.lock"
+    if removing:
+        retired = None if release is None else release.with_name(".retiring-" + release.name)
+        watched = [launcher(root), active, lock]
+        if release is not None:
+            watched.append(release)
+            if retired is not None:
+                watched.append(retired)
+        if not WINDOWS:
+            watched.append(supervisor.plist)
+        if any(os.path.lexists(path) for path in watched):
+            return False
+        if supervisor.running() or not authority_released(home):
+            return False
+    elif os.path.lexists(active) or os.path.lexists(lock):
+        return False
+    if not portable_credentials_remain(inventory):
+        return False
+    if not purge:
+        return os.path.lexists(removed) and portable_data_preserved(inventory)
+    if plan is None or not portable_deletions_done(plan):
+        return False
+    if plan.cleared():
+        return not os.path.lexists(removed)
+    return os.path.lexists(removed)
+
+
+def finish_portable_pending(pending, inventory):
+    """Re-read the resume inventory, then clear the marker after that check."""
+    body = read(pending)
+    if (not isinstance(body, dict) or not isinstance(body.get("settings"), dict) or
+            body["settings"].get("installationInventory") != inventory):
+        raise DiagnosticError("Installation inventory is inconsistent.")
+    pending.unlink()
+
+
+def portable_summary(purge, plan, removed, home, projects, *, already):
+    if purge and plan is not None and plan.cleared():
+        return (f"Removed the registered deployment and managed data. Projects remain under {projects}. "
+                "Use the verified installer for the selected release to reinstall.")
+    if purge:
+        return (f"Removed registered components when they were still installed. "
+                f"Preserved paths remain, including projects under {projects}. "
+                f"Removed installation record: {removed}. "
+                "Resolve the preserved paths, then rerun the verified uninstaller with the same purge option.")
+    if already:
+        return ("The registered deployment is already removed. Its data is preserved. "
+                f"Removed installation record: {removed}. "
+                "Use the verified installer to reinstall, or download and verify the removed release's "
+                "uninstall script and rerun it with the purge option to delete managed data.")
+    return (f"Removed the supervisor registration, launcher and active release. Data remains at {home}. "
+            f"Removed installation record: {removed}. "
+            "History, configuration, backups and projects remain. "
+            "To delete managed data later, download and verify the removed release's uninstall script, "
+            "then rerun it with the purge option. "
+            "Use the verified installer for the selected release to reinstall.")
 
 
 def launch_mcp(root, home, projects, account, args):
@@ -965,6 +1059,8 @@ def uninstall(root, account, active, removed, purge, log):
     inventory = load_portable_inventory(settings, supervisor, root, resuming, log)
     for line in scope_lines(inventory, remove_components=removing_components, purge=purge):
         log.emit("INFO", line)
+    release = None
+    release_identity = None
     if removing_components:
         confirm_entry(launcher(root), inventory["components"][str(launcher(root))], missing_ok=resuming)
         if not WINDOWS:
@@ -976,6 +1072,18 @@ def uninstall(root, account, active, removed, purge, log):
             raise DiagnosticError(f"Installed component is missing: {supervisor.name}")
         if actual is not None and actual != settings["supervisor"]:
             raise DiagnosticError(f"Installed component was modified: {supervisor.name}")
+        check_launcher(root, settings, missing_ok=resuming)
+        retired = release.with_name(".retiring-" + release.name)
+        if release.exists():
+            if retired.exists() or verify(release, architecture=TARGET)[1] != settings["package"]:
+                raise DiagnosticError("Installed release inventory differs")
+            release_identity = identity(release)
+            if resuming and release_identity != pending_record["releaseIdentity"]:
+                raise DiagnosticError("Installed release directory was replaced")
+        elif resuming:
+            release_identity = pending_record["releaseIdentity"]
+        else:
+            raise DiagnosticError("Installed release is missing")
     log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {projects}.")
     log.emit("INFO", "Open work is reconciled and the identified service is stopped before its registration, "
              "launcher and active release are removed. "
@@ -1015,45 +1123,38 @@ def uninstall(root, account, active, removed, purge, log):
         for line in plan.lines:
             log.emit("INFO", line)
         log.emit("WARNING", IRREVERSIBLE)
-        if not confirm_purge(log, resuming=resuming):
+        # A fresh purge confirms before any supervisor query or pending record.
+        if not resuming and not confirm_purge(log, resuming=False):
             return
-        try:
-            if plan.touches(home / "mcp"):
-                reconcile_mcp(home, lambda args: launch_mcp(root, home, projects, account, args))
-        except DiagnosticError:
-            if not resuming:
-                log.state = "No installation files were removed. MCP activation may have changed."
-            log.next_action = (
-                "Reconcile MCP servers with positronic mcp server, then rerun the verified uninstaller "
-                "with the same purge option.")
-            raise
     if removing_components:
-        stop_identified_supervisor(supervisor, settings, home, log, resuming)
+        stop_identified_supervisor(supervisor, settings, home, log, resuming, stop=False)
     elif supervisor.running() or not authority_released(home):
         raise DiagnosticError("The state directory is still in use. The installation was preserved.")
-    if not settings.get("removed"):
-        check_launcher(root, settings, missing_ok=resuming)
-        release = installed_release(root, settings)
-        retired = release.with_name(".retiring-" + release.name)
-        if release.exists():
-            if retired.exists() or verify(release, architecture=TARGET)[1] != settings["package"]:
-                raise DiagnosticError("Installed release inventory differs")
-            release_identity = identity(release)
-            if resuming and release_identity != pending_record["releaseIdentity"]:
-                raise DiagnosticError("Installed release directory was replaced")
-        elif resuming:
-            release_identity = pending_record["releaseIdentity"]
-        else:
-            raise DiagnosticError("Installed release is missing")
-    else:
-        release_identity = None
     log.done("Supervisor, component inventory and selected data checked.")
+    if resuming and portable_removal_complete(
+            inventory, purge, plan, removing_components, root, supervisor, home, release):
+        finish_portable_pending(pending, inventory)
+        log.done(portable_summary(purge, plan, removed, home, projects, already=True))
+        return
+    # Resuming a purge asks again, after the record, supervisor and paths were checked.
+    if resuming and purge and not confirm_purge(log, resuming=True):
+        return
     log.begin("Removal", "Removing the supervisor registration, launcher and active release as applicable.")
     if not resuming:
         record(pending, dict(settings=settings, purge=purge, releaseIdentity=release_identity,
                              activation=activation_receipt))
     log.state = "Removal may be partial. Supervisor registration, release files or selected data may still be present."
     log.next_action = f"Inspect {pending} and the supervisor, then retry with the same options."
+    if purge:
+        try:
+            if plan.touches(home / "mcp"):
+                reconcile_mcp(home, lambda args: launch_mcp(root, home, projects, account, args))
+        except DiagnosticError:
+            log.state = "Removal may be partial. MCP activation may have changed."
+            log.next_action = (
+                "Reconcile MCP servers with positronic mcp server, then rerun the verified uninstaller "
+                "with the same purge option.")
+            raise
     if not settings.get("removed"):
         try:
             observe_activation(root / "deployment.lock", activation_receipt, saved_known=True)
@@ -1061,7 +1162,7 @@ def uninstall(root, account, active, removed, purge, log):
             log.next_action = ACTIVATION_NEXT
             raise
         # A logon or launchd entry can start again while confirmation is open.
-        stop_identified_supervisor(supervisor, settings, home, log, resuming)
+        stop_identified_supervisor(supervisor, settings, home, log, resuming, pending_written=True)
         supervisor.unregister(settings["supervisor"], missing_ok=resuming)
         if not authority_released(home):
             raise DiagnosticError("State directory is still in use")
@@ -1092,24 +1193,12 @@ def uninstall(root, account, active, removed, purge, log):
             removed.unlink(missing_ok=True)
         elif not settings.get("removed"):
             record(removed, retained)
-    pending.unlink()
+    if not portable_removal_complete(
+            inventory, purge, plan, removing_components, root, supervisor, home, release):
+        raise DiagnosticError("Removal is incomplete. Rerun the verified uninstaller with the same options.")
+    finish_portable_pending(pending, inventory)
     log.begin("Summary", "Removal complete.")
-    if purge and plan.cleared():
-        summary = (f"Removed the registered deployment and managed data. Projects remain under {projects}. "
-                   "Use the verified installer for the selected release to reinstall.")
-    elif purge:
-        summary = (f"Removed registered components when they were still installed. "
-                   f"Preserved paths remain, including projects under {projects}. "
-                   f"Removed installation record: {removed}. "
-                   "Resolve the preserved paths, then rerun the verified uninstaller with the same purge option.")
-    else:
-        summary = (f"Removed the supervisor registration, launcher and active release. Data remains at {home}. "
-                   f"Removed installation record: {removed}. "
-                   "History, configuration, backups and projects remain. "
-                   "To delete managed data later, download and verify the removed release's uninstall script, "
-                   "then rerun it with the purge option. "
-                   "Use the verified installer for the selected release to reinstall.")
-    log.done(summary)
+    log.done(portable_summary(purge, plan, removed, home, projects, already=False))
 
 
 def main(log):

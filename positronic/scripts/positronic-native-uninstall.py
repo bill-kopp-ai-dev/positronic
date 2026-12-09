@@ -135,8 +135,8 @@ def note_activation(log, resuming, pending_written=False):
     log.next_action = ACTIVATION_NEXT
 
 
-def note_work(log, error, resuming):
-    if not resuming:
+def note_work(log, error, resuming, pending_written=False):
+    if not resuming and not pending_written:
         log.state = "No files were removed."
     log.next_action = (
         "Finish or cancel sessions, pending inputs and jobs, then rerun the verified uninstaller."
@@ -144,11 +144,23 @@ def note_work(log, error, resuming):
         "Inspect the authority and rerun the verified uninstaller after its work is idle.")
 
 
-def release_identified_service(settings, home, unit, unit_name, run, systemctl, resuming, log):
-    """Stop only this installation's unit after its work is idle.
+def quiesce_active_service(settings, home, run, systemctl, resuming, log, pending_written=False):
+    placement = settings.get("placement") or {}
+    certificate = placement.get("tls-server") if isinstance(placement, dict) else None
+    try:
+        require_quiescent(
+            home, Path(settings["database"]) if settings.get("database") else None, Path(settings["projects"]),
+            settings.get("port"), Path(settings["passwordFile"]), Path(certificate) if certificate else None)
+    except DiagnosticError as error:
+        note_work(log, error, resuming, pending_written=pending_written)
+        raise
 
-    Linger is read and compared so the account policy is not changed. Socket
-    and path units are not part of the registered service and stay in place.
+
+def inspect_identified_service(settings, home, unit, unit_name, run, systemctl, resuming, log):
+    """Read this installation's unit and its work without stopping or disabling it.
+
+    Socket and path units are not part of the registered service and stay in
+    place. A refusal here is before the pending-removal record is written.
     """
     linger = account_linger(run)
     active = run(*systemctl, "show", unit_name, "-p", "ActiveState", "--value")
@@ -161,15 +173,14 @@ def release_identified_service(settings, home, unit, unit_name, run, systemctl, 
         raise DiagnosticError("The native unit has an unexpected startup policy")
     reject_foreign_startup(unit)
     if active not in ("inactive", "failed"):
-        placement = settings.get("placement") or {}
-        certificate = placement.get("tls-server") if isinstance(placement, dict) else None
-        try:
-            require_quiescent(
-                home, Path(settings["database"]) if settings.get("database") else None, Path(settings["projects"]),
-                settings.get("port"), Path(settings["passwordFile"]), Path(certificate) if certificate else None)
-        except DiagnosticError as error:
-            note_work(log, error, resuming)
-            raise
+        quiesce_active_service(settings, home, run, systemctl, resuming, log)
+    return active, boot, linger
+
+
+def stop_identified_service(settings, home, unit_name, run, systemctl, active, linger, resuming, log):
+    """Stop the unit after the pending removal record exists."""
+    if active not in ("inactive", "failed"):
+        quiesce_active_service(settings, home, run, systemctl, resuming, log, pending_written=True)
         run(*systemctl, "stop", unit_name)
         if (run(*systemctl, "show", unit_name, "-p", "ActiveState", "--value") not in ("inactive", "failed") or
                 run(*systemctl, "show", unit_name, "-p", "MainPID", "--value") not in ("", "0")):
@@ -178,7 +189,101 @@ def release_identified_service(settings, home, unit, unit_name, run, systemctl, 
         raise DiagnosticError("The state directory is still in use. The installation was preserved.")
     if account_linger(run) != linger:
         raise DiagnosticError("Account linger policy changed during removal.")
-    return linger, boot
+
+
+def credentials_remain(inventory):
+    for path, entry in inventory["data"].items():
+        if entry["role"] != "credential":
+            continue
+        candidate = Path(path)
+        if not candidate.is_absolute() or not os.path.lexists(candidate) or candidate.is_symlink():
+            return False
+    return True
+
+
+def data_preserved(inventory):
+    """Return whether preserved managed data still matches the resume inventory."""
+    if not credentials_remain(inventory):
+        return False
+    for path, entry in inventory["data"].items():
+        if entry["role"] == "credential":
+            continue
+        try:
+            confirm_entry(path, entry, kind="data")
+        except DiagnosticError:
+            return False
+    return True
+
+
+def deletions_done(plan):
+    if any(os.path.lexists(path) for path in plan.files):
+        return False
+    return all(not os.path.lexists(path) for path, _identity in plan.directories)
+
+
+def supervisor_clear(unit, unit_name, run, systemctl):
+    active = run(*systemctl, "show", unit_name, "-p", "ActiveState", "--value")
+    fragment = run(*systemctl, "show", unit_name, "-p", "FragmentPath", "--value")
+    if active not in ("inactive", "failed") or fragment not in ("", str(unit)):
+        return False
+    if run(*systemctl, "show", unit_name, "-p", "UnitFileState", "--value") == "enabled":
+        return False
+    if os.path.lexists(login_wants(unit)):
+        return False
+    return all(not os.path.lexists(startup_file(unit, suffix)) for suffix in (".socket", ".path"))
+
+
+def removal_complete(inventory, purge, plan, remove_components, paths, release, retiring,
+                     config, removed, lock, unit, unit_name, run, systemctl):
+    """Return whether this removal has nothing left to apply."""
+    if remove_components:
+        watched = (*paths, release, retiring, config, lock)
+        if any(path is not None and os.path.lexists(path) for path in watched):
+            return False
+        if not supervisor_clear(unit, unit_name, run, systemctl):
+            return False
+    elif os.path.lexists(config) or os.path.lexists(lock):
+        return False
+    if not credentials_remain(inventory):
+        return False
+    if not purge:
+        return os.path.lexists(removed) and data_preserved(inventory)
+    if plan is None or not deletions_done(plan):
+        return False
+    if plan.cleared():
+        return not os.path.lexists(removed)
+    return os.path.lexists(removed)
+
+
+def finish_pending(pending, file_path, inventory):
+    """Re-read the resume inventory, then clear the marker after that check."""
+    body = json.loads(file_path(pending, private=True).read_text())
+    if (not isinstance(body, dict) or body.get("schema") != 1 or not isinstance(body.get("settings"), dict) or
+            body["settings"].get("installationInventory") != inventory):
+        raise DiagnosticError("Installation inventory is inconsistent.")
+    pending.unlink()
+
+
+def removal_summary(purge, plan, removed, home, projects, *, already):
+    if purge and plan is not None and plan.cleared():
+        return (f"Removed the registered native deployment and managed data. Projects remain under {projects}. "
+                "Use the verified installer for the selected release to reinstall.")
+    if purge:
+        return (f"Removed registered components when they were still installed. "
+                f"Preserved paths remain, including projects under {projects}. "
+                f"Removed installation record: {removed}. "
+                "Resolve the preserved paths, then rerun the verified uninstaller with the same purge option.")
+    if already:
+        return ("The registered deployment is already removed. Its data is preserved. "
+                f"Removed installation record: {removed}. "
+                "Use the verified installer to reinstall, or download and verify the removed release's "
+                "uninstall script and rerun it with --purge to delete managed data.")
+    return (f"Removed the native unit, launchers and active release. Data remains at {home}. "
+            f"Removed installation record: {removed}. "
+            "History, configuration, backups and projects remain. "
+            "To delete managed data later, download and verify the removed release's uninstall script, "
+            "then rerun it with --purge. "
+            "Use the verified installer for the selected release to reinstall.")
 
 
 def verify_service_removed(unit, unit_name, run, systemctl, installer, home, linger):
@@ -262,6 +367,7 @@ def remove(account, root, installer, purge, log):
     inventory = load_inventory(settings, paths, root, unit_name, remove_components, resuming, log)
     for line in scope_lines(inventory, remove_components=remove_components, purge=purge):
         log.emit("INFO", line)
+    release = retiring = None
     if remove_components:
         for path in paths:
             confirm_entry(path, inventory["components"][str(path)], missing_ok=resuming)
@@ -322,37 +428,52 @@ def remove(account, root, installer, purge, log):
         for line in plan.lines:
             log.emit("INFO", line)
         log.emit("WARNING", IRREVERSIBLE)
-        if not confirm_purge(log, resuming=resuming):
+        # A fresh purge confirms before any supervisor query or pending record.
+        if not resuming and not confirm_purge(log, resuming=False):
             return
-        try:
-            if plan.touches(home / "mcp"):
-                reconcile_mcp(home, lambda args: launch_mcp(
-                    run, account / ".local/bin/positronic", home, settings["projects"], account, args))
-        except DiagnosticError:
-            if not resuming:
-                log.state = "No installation files were removed. MCP activation may have changed."
-            log.next_action = (
-                "Reconcile MCP servers with positronic mcp server, then rerun the verified uninstaller "
-                "with the same purge option.")
-            raise
     if remove_components:
-        linger, boot = release_identified_service(settings, home, unit, unit_name, run, systemctl, resuming, log)
+        active, boot, linger = inspect_identified_service(
+            settings, home, unit, unit_name, run, systemctl, resuming, log)
+        if active in ("inactive", "failed") and authority_live(home):
+            raise DiagnosticError("The state directory is still in use. The installation was preserved.")
     else:
-        linger = boot = None
+        active = boot = linger = None
         installer["authority"](home)
-        active = run(*systemctl, "show", unit_name, "-p", "ActiveState", "--value")
+        active_state = run(*systemctl, "show", unit_name, "-p", "ActiveState", "--value")
         fragment = run(*systemctl, "show", unit_name, "-p", "FragmentPath", "--value")
         dropins = run(*systemctl, "show", unit_name, "-p", "DropInPaths", "--value")
-        if active not in ("inactive", "failed") or fragment or dropins:
+        if active_state not in ("inactive", "failed") or fragment or dropins:
             raise DiagnosticError("The effective unit or its drop-ins require manual reconciliation")
-
     log.done("The supervisor, component inventory and selected data were checked.")
+    lock = root / "deployment.lock"
+    if resuming and removal_complete(
+            inventory, purge, plan, remove_components, paths, release, retiring,
+            config, removed, lock, unit, unit_name, run, systemctl):
+        finish_pending(pending, file_path, inventory)
+        sync(root)
+        log.done(removal_summary(purge, plan, removed, home, settings["projects"], already=True))
+        return
+    # Resuming a purge asks again, after the record, supervisor and paths were checked.
+    if resuming and purge and not confirm_purge(log, resuming=True):
+        return
     log.begin("Removal", "Removing registered service files, launchers and the active release as applicable.")
     if not resuming:
         atomic_file(pending, json.dumps(transaction).encode(), 0o600)
     log.state = "Removal may be partial. Service registration, release files or selected data may still be present."
     log.next_action = f"Inspect {pending}, stop the user service if running, and rerun the verified uninstaller with the same options."
+    if purge:
+        try:
+            if plan.touches(home / "mcp"):
+                reconcile_mcp(home, lambda args: launch_mcp(
+                    run, account / ".local/bin/positronic", home, settings["projects"], account, args))
+        except DiagnosticError:
+            log.state = "Removal may be partial. MCP activation may have changed."
+            log.next_action = (
+                "Reconcile MCP servers with positronic mcp server, then rerun the verified uninstaller "
+                "with the same purge option.")
+            raise
     if remove_components:
+        stop_identified_service(settings, home, unit_name, run, systemctl, active, linger, resuming, log)
         # Disable only after confirmation, so a cancelled purge keeps login startup.
         if boot == "enabled":
             run(*systemctl, "disable", unit_name)
@@ -403,25 +524,14 @@ def remove(account, root, installer, purge, log):
         elif remove_components:
             atomic_file(removed, (json.dumps(retained, indent=2) + "\n").encode(), 0o600)
             sync(removed.parent)
-    pending.unlink()
+    if not removal_complete(
+            inventory, purge, plan, remove_components, paths, release, retiring,
+            config, removed, lock, unit, unit_name, run, systemctl):
+        raise DiagnosticError("Removal is incomplete. Rerun the verified uninstaller with the same options.")
+    finish_pending(pending, file_path, inventory)
     sync(root)
     log.begin("Summary", "Removal complete.")
-    if purge and plan.cleared():
-        summary = (f"Removed the registered native deployment and managed data. Projects remain under {settings['projects']}. "
-                   "Use the verified installer for the selected release to reinstall.")
-    elif purge:
-        summary = (f"Removed registered components when they were still installed. "
-                   f"Preserved paths remain, including projects under {settings['projects']}. "
-                   f"Removed installation record: {removed}. "
-                   "Resolve the preserved paths, then rerun the verified uninstaller with the same purge option.")
-    else:
-        summary = (f"Removed the native unit, launchers and active release. Data remains at {home}. "
-                   f"Removed installation record: {removed}. "
-                   "History, configuration, backups and projects remain. "
-                   "To delete managed data later, download and verify the removed release's uninstall script, "
-                   "then rerun it with --purge. "
-                   "Use the verified installer for the selected release to reinstall.")
-    log.done(summary)
+    log.done(removal_summary(purge, plan, removed, home, settings["projects"], already=False))
 
 
 def main(log):
