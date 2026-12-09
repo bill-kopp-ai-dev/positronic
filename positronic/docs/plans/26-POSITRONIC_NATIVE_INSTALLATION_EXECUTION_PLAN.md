@@ -993,6 +993,39 @@ automação do pacote. A sessão Windows 11 e a partida após logon são provas
 do ambiente interativo. [Primeira tentativa](https://github.com/p-bean-labs/positronic/actions/runs/48139249912/attempts/1) ·
 [Segunda tentativa](https://github.com/p-bean-labs/positronic/actions/runs/48139249912/attempts/2)
 
+Quatro ensaios seguintes, ainda em `0.1.1`, executaram `native-release.yml`
+em `main`. Os runners continuam a ser `ubuntu-24.04`, `macos-15` e
+`windows-2025`. Esta matriz observa a instalação automatizada. Gatekeeper,
+SmartScreen, `Zone.Identifier`, a sessão do Windows 11 e um LaunchAgent
+depois de sair e entrar na conta ficam fora dela.
+
+| Ensaio | Commit | Resultado |
+| --- | --- | --- |
+| [48179357771](https://github.com/p-bean-labs/positronic/actions/runs/48179357771) | `530a591381` | Arquivos e manifesto verdes. `verify-download` Linux verde. Windows recusou `ExecutionPolicy Restricted` e não criou o diretório de instalação; a asserção pedia `PSSecurityException`, texto ausente na vista concisa do PowerShell 7. macOS completou a sessão instalada e a reinstalação falhou com a porta de loopback ainda indisponível. |
+| [48183894031](https://github.com/p-bean-labs/positronic/actions/runs/48183894031) | `d2ad9e8323` | Arquivos, manifesto e `verify-download` de Linux e macOS verdes. O macOS percorreu instalação guiada, prontidão, sessão, parada, reinstalação, remoção e purge. Windows passou a recusa da política e a prontidão. O purge cancelado no PTY saiu com estado 1 e o log não trouxe a transcrição do terminal. |
+| [48187965171](https://github.com/p-bean-labs/positronic/actions/runs/48187965171) | `d43cf8a738` | Arquivos, manifesto e `verify-download` Linux verdes. macOS falhou em `native-installed-session.py` com `positronic failed (1)`; o teste descartou a saída do launcher. Windows leu uma linha no purge. O texto `cancel` foi aceito como `PURGE`, a remoção de dados começou e terminou com permissão negada. |
+| [48190755357](https://github.com/p-bean-labs/positronic/actions/runs/48190755357) | `d8f5af2fa9` | Arquivos Linux e Windows verdes. O arquivo Windows inclui o ciclo não guiado até ao purge. O arquivo macOS passou a prontidão e `positronic stop` falhou com `Server port is still in use`, cerca de 30 s depois do início do comando. O `server.log` já tinha `opencode server listening`. Manifesto e `verify-download` ficaram ignorados. |
+
+O commit `d8f5af2fa9` passa a ler a confirmação de purge na mesma linha
+do prompt e a preservar o erro original da sessão quando a parada também
+falha. O `verify-download` não exerceu essas duas alterações, porque o
+ensaio parou no arquivo macOS. A espera da porta no `stop` é de 30 s, o
+mesmo valor típico do `TIME_WAIT` do macOS (`2 * net.inet.tcp.msl`). O
+log ainda não distingue um socket em `TIME_WAIT` de um processo que
+continua a escutar depois de largar o `serve.lock`.
+
+#### Fecho em duas camadas
+
+A Fase 4 fecha em duas camadas. A camada automatizada, junto com a
+qualificação Linux já registrada na VM, fica concluída quando um ensaio
+canônico tiver os três arquivos, o manifesto e o `verify-download` dos
+três alvos verdes. O registo dessa camada nomeia o limite dos runners.
+A camada interativa de macOS e Windows 11 permanece aberta até existir
+essa máquina. As duas caixas acima continuam por marcar enquanto a
+matriz não estiver verde e enquanto Gatekeeper, SmartScreen, a marca de
+download do navegador, a sessão Windows 11 e o LaunchAgent após um
+logout e login reais não tiverem ensaio próprio.
+
 Para concluir a prova instalada, usar contas descartáveis em um Mac
 Apple Silicon e em Windows 11 x64. Baixar pelo navegador os assets da
 mesma candidata selecionada e preservar as marcas de download. Conferir
@@ -1009,10 +1042,10 @@ parte da evidência. [Gatekeeper](https://support.apple.com/en-us/102445) ·
 [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) ·
 [Políticas do PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies)
 
-O fechamento nos três sistemas requer os ambientes interativos e os
-assets portáteis desta revisão. A prova da URL pública pertence à
-promoção da candidata na Fase 2. A consulta da release por `v0.1.1`
-retornou HTTP 404 durante este ensaio.
+O fechamento da camada interativa requer os ambientes e os assets
+portáteis desta revisão. A prova da URL pública pertence à promoção da
+candidata na Fase 2. A consulta da release por `v0.1.1` retornou HTTP
+404 durante este ensaio.
 
 ### Fase 5 — Upgrade, reexecução, desinstalação e recuperação
 
@@ -1258,6 +1291,17 @@ Server 2025. O macOS interativo e Windows 11 seguem pendentes. Bill
 confirmou que não há Mac Apple Silicon ou VM macOS disponíveis. As duas
 tentativas do job ARM64 foram canceladas pelo GitHub por falta de runner.
 [Resultados e limites da Fase 4](#evidência-pendente-nos-alvos-portáteis)
+
+**Ensaios canônicos seguintes da Fase 4, em 2026-12-08.** Quatro
+execuções de `native-release.yml` depois de `48139249912` deixaram a
+matriz automatizada parcial. Linux permaneceu verde no `verify-download`.
+macOS teve um `verify-download` completo em `d2ad9e8323` e, em
+`d8f5af2fa9`, o arquivo falhou no `stop` com a porta ainda ocupada.
+Windows Server 2025 aprovou o arquivo não guiado e a recusa da política;
+o purge guiado continua por medir. O fecho fica em duas camadas: a
+matriz automatizada com a VM Linux, quando a matriz estiver verde, e a
+sessão interativa de Mac e Windows 11, à espera de máquina.
+[Evidência](#evidência-pendente-nos-alvos-portáteis)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,

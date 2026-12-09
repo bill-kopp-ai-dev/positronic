@@ -100,6 +100,59 @@ def main():
     print(evidence)
 
 
+def port_hold_diagnostic(port, state):
+    """Print the TCP MSL, the serve lock owner and the sockets on this port.
+
+    A busy loopback port after stop is either TIME_WAIT or a live listener.
+    The MSL and the socket table choose which one. This never replaces the
+    original lifecycle error.
+    """
+    print(f"Port hold diagnostic for 127.0.0.1:{port}", flush=True)
+
+    def emit(command, keep=None):
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"{Path(command[0]).name} failed: {error}", flush=True)
+            return
+        text = result.stdout or ""
+        rows = text.splitlines()
+        if keep is not None:
+            rows = [line for line in rows if keep(line)]
+        detail = "\n".join(rows).strip() or (result.stderr or "").strip() or "(no output)"
+        print(f"{Path(command[0]).name} exit {result.returncode}: {detail}", flush=True)
+
+    if sys.platform == "darwin":
+        token = f".{port}"
+        emit(["/usr/sbin/sysctl", "net.inet.tcp.msl"])
+        emit(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}"])
+        emit(["/usr/sbin/netstat", "-anv", "-p", "tcp"],
+             keep=lambda line: any(piece.endswith(token) for piece in line.split()))
+    owner_path = state / "runtime" / "serve.lock" / "owner.json"
+    print(f"serve.lock owner present: {owner_path.is_file()}", flush=True)
+    if not owner_path.is_file():
+        return
+    try:
+        info = json.loads(owner_path.read_bytes())
+        pid = info.get("pid")
+    except (OSError, json.JSONDecodeError, UnicodeError) as error:
+        print(f"serve.lock owner unreadable: {error}", flush=True)
+        return
+    alive = "absent"
+    if type(pid) is int and 0 < pid < 2**32:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            alive = "dead"
+        except PermissionError:
+            alive = "alive"
+        except OSError as error:
+            alive = f"oserror {getattr(error, 'errno', '')}"
+        else:
+            alive = "alive"
+    print(f"serve.lock pid {pid} is {alive}", flush=True)
+
+
 def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstrap_archive=None):
     # Native supervisor smoke is enabled only on disposable hosted runners.
     if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -147,6 +200,12 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
             if result.returncode == 0 or failure not in result.stderr:
                 raise ValueError(f"Expected refusal: {failure}\n{result.stderr}")
         elif result.returncode:
+            detail = result.stdout + result.stderr
+            if "Server port is still in use" in detail:
+                try:
+                    port_hold_diagnostic(port, state)
+                except Exception as error:
+                    print(f"Port hold diagnostic failed: {error}", flush=True)
             log = root / "server.log"
             if log.is_file():
                 print(log.read_text(errors="replace")[-6000:])
