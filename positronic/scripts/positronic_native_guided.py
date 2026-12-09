@@ -194,7 +194,9 @@ def preflight(target, version, commit, package, options, log):
     if args.defer_start and linux and (args.enable or args.start):
         raise DiagnosticError("Choose either deferred start or --start/--enable")
     with socket.socket() as probe:
-        if linux:
+        # Windows SO_REUSEADDR can bind over a live listener. POSIX uses it so
+        # TIME_WAIT does not look like an occupied port.
+        if os.name != "nt":
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(("127.0.0.1", port))

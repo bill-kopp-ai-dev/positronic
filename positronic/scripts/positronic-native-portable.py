@@ -25,7 +25,7 @@ import urllib.request
 sys.dont_write_bytecode = True
 
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
-from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
+from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics, restrict_windows_directory
 from positronic_native_activation import activation, sync_directory
 from positronic_native_lock import activation_permit, lifecycle_lock, supervisor_admission
 from positronic_native_package import BINARIES, digest, verify
@@ -274,10 +274,15 @@ class Supervisor:
 
 
 def port_available(port):
-    """Match the installer's bind probe, including Linux SO_REUSEADDR only."""
+    """Return whether this account's server can bind the loopback port.
+
+    Node sets SO_REUSEADDR on Linux and macOS, so TIME_WAIT does not block the
+    next server. That option still fails while another socket is listening.
+    On Windows it can take a live listener, so the probe stays strict.
+    """
     try:
         with socket.socket() as probe:
-            if sys.platform.startswith("linux"):
+            if not WINDOWS:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(("127.0.0.1", int(port)))
         return True
@@ -548,16 +553,24 @@ def verify_source(args):
     return source, build, package
 
 
+def assert_private_windows_dacl(directory):
+    sid = windows_sid()
+    powershell(
+        f"$acl = Get-Acl -LiteralPath {ps_literal(directory)}; "
+        f"$allowed = @({ps_literal(sid)}, 'S-1-5-18'); "
+        "if (!$acl.AreAccessRulesProtected) { throw 'The Positronic directory ACL inherits permissions' }; "
+        "$rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])); "
+        "$allow = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' }); "
+        "if ($allow.Count -lt 1) { throw 'The Positronic directory ACL has no access entry' }; "
+        "$unexpected = @($allow | Where-Object { $_.IdentityReference.Value -notin $allowed }); "
+        "if ($unexpected.Count -gt 0) { throw 'The Positronic directory ACL grants access to another identity' }"
+    )
+
+
 def restrict_directory(directory):
     if WINDOWS:
-        path = ps_literal(directory)
-        descriptor = ps_literal(f"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{windows_sid()})")
-        powershell(
-            f"$acl = Get-Acl -LiteralPath {path}; "
-            f"$acl.SetSecurityDescriptorSddlForm({descriptor}, "
-            "[System.Security.AccessControl.AccessControlSections]::Access); "
-            f"Set-Acl -LiteralPath {path} -AclObject $acl"
-        )
+        restrict_windows_directory(directory)
+        assert_private_windows_dacl(directory)
 
 
 def stage_release(releases, source, package, version):
@@ -912,15 +925,7 @@ def main(log):
         return
     identity(root)
     if WINDOWS:
-        sid = windows_sid()
-        powershell(
-            f"$acl = Get-Acl -LiteralPath {ps_literal(root)}; "
-            f"$allowed = @({ps_literal(sid)}, 'S-1-5-18'); "
-            "if (!$acl.AreAccessRulesProtected) { throw 'The Positronic root ACL inherits permissions' }; "
-            "$unexpected = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | "
-            "Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed }); "
-            "if ($unexpected.Count -gt 0) { throw 'The Positronic root ACL grants access to another identity' }"
-        )
+        assert_private_windows_dacl(root)
     active = root / "native.json"
     removed = root / "native-removed.json"
     if args.action == "record-login-start":
@@ -991,7 +996,7 @@ def main(log):
         if action == "stop":
             supervisor.stop()
             wait_for(lambda: authority_released(Path(settings["home"])), "Server still owns the HOME")
-            # The HOME lock is released before the kernel gives the listen port back.
+            # TIME_WAIT can outlive the listener. The probe matches the server bind.
             wait_for(lambda: port_available(settings["port"]), "Server port is still in use")
             return
         if action == "start" or not action or action.startswith(("--dir", "--continue", "--session")):
