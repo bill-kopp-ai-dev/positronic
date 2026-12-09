@@ -1004,27 +1004,52 @@ depois de sair e entrar na conta ficam fora dela.
 | [48179357771](https://github.com/p-bean-labs/positronic/actions/runs/48179357771) | `530a591381` | Arquivos e manifesto verdes. `verify-download` Linux verde. Windows recusou `ExecutionPolicy Restricted` e não criou o diretório de instalação; a asserção pedia `PSSecurityException`, texto ausente na vista concisa do PowerShell 7. macOS completou a sessão instalada e a reinstalação falhou com a porta de loopback ainda indisponível. |
 | [48183894031](https://github.com/p-bean-labs/positronic/actions/runs/48183894031) | `d2ad9e8323` | Arquivos, manifesto e `verify-download` de Linux e macOS verdes. O macOS percorreu instalação guiada, prontidão, sessão, parada, reinstalação, remoção e purge. Windows passou a recusa da política e a prontidão. O purge cancelado no PTY saiu com estado 1 e o log não trouxe a transcrição do terminal. |
 | [48187965171](https://github.com/p-bean-labs/positronic/actions/runs/48187965171) | `d43cf8a738` | Arquivos, manifesto e `verify-download` Linux verdes. macOS falhou em `native-installed-session.py` com `positronic failed (1)`; o teste descartou a saída do launcher. Windows leu uma linha no purge. O texto `cancel` foi aceito como `PURGE`, a remoção de dados começou e terminou com permissão negada. |
-| [48190755357](https://github.com/p-bean-labs/positronic/actions/runs/48190755357) | `d8f5af2fa9` | Arquivos Linux e Windows verdes. O arquivo Windows inclui o ciclo não guiado até ao purge. O arquivo macOS passou a prontidão e `positronic stop` falhou com `Server port is still in use`, cerca de 30 s depois do início do comando. O `server.log` já tinha `opencode server listening`. Manifesto e `verify-download` ficaram ignorados. |
+| [48190755357](https://github.com/p-bean-labs/positronic/actions/runs/48190755357) | `d8f5af2fa9` | Arquivos Linux e Windows verdes. O arquivo Windows inclui o ciclo não guiado até o purge. O arquivo macOS passou a prontidão e `positronic stop` falhou com `Server port is still in use`, cerca de 30 s depois do início do comando. O `server.log` já tinha `opencode server listening`. Manifesto e `verify-download` ficaram ignorados. |
+| [48193025575](https://github.com/p-bean-labs/positronic/actions/runs/48193025575) | `a7cab5a4ba` | Arquivos, manifesto e os três `verify-download` verdes. O diagnóstico da porta só é impresso quando o `stop` falha. No arquivo macOS, `positronic stop` terminou em cerca de 30,3 s e a porta ficou livre dentro do prazo. |
 
-O commit `d8f5af2fa9` passa a ler a confirmação de purge na mesma linha
-do prompt e a preservar o erro original da sessão quando a parada também
-falha. O `verify-download` não exerceu essas duas alterações, porque o
-ensaio parou no arquivo macOS. A espera da porta no `stop` é de 30 s, o
-mesmo valor típico do `TIME_WAIT` do macOS (`2 * net.inet.tcp.msl`). O
-log ainda não distingue um socket em `TIME_WAIT` de um processo que
-continua a escutar depois de largar o `serve.lock`.
+O ensaio [48193025575](https://github.com/p-bean-labs/positronic/actions/runs/48193025575)
+usa o commit `a7cab5a4ba85950485e60023888b632ce838ce74` e a versão
+`0.1.1`. Os pacotes abaixo foram conferidos a partir do artefato do
+workflow. A URL pública de download continuou em HTTP 404.
+
+| Alvo | Arquivo | SHA-256 | Inventário |
+| --- | --- | --- | --- |
+| macos-arm64 | `positronic-0.1.1-macos-arm64.pkg` | `9dc4b33297a3cc1ee929b3a67644a4865018bd30b3f33a7fb051b49c8067ea79` | `9137872fb3ff6bad941ccbaafb23a6cc12c5ade278d3b7bfe66596b338c44537` |
+| windows-x64 | `positronic-0.1.1-windows-x64.zip` | `5b380732c7bbacec2f1b0a5e2f001f639cafcb9b22f28b1a26c811affb6185ca` | `46ad728c58293534559f65c09ce08f913ae3270b88a31a46d4515302de4b44d8` |
+| linux-x86_64 | `positronic-0.1.1-linux-x86_64.tar.gz` | `a5efb78bad02755d77e8fb65eeb5dd5201eec498be158ae200f562a901a3f02f` | `30b63411a3a49cd382af15b3b661cbbfce4cc96435ec0b0be717eaa245044a87` |
+
+No `verify-download` do macOS 15, o log contém a frase da sessão
+instalada: versão, prontidão autenticada, HOME exclusivo, primeiro
+turno, isolamento de projetos e reabertura da TUI. O ciclo seguinte
+passou por parada, reinstalação, remoção e purge. No Windows Server
+2025, o log contém a recusa com `ExecutionPolicy Restricted`, a
+prontidão e a frase final do ciclo de vida. Essa frase só é impressa
+depois de o purge cancelado preservar os dados e de o purge confirmado
+apagar o estado gerenciado. Entre a recusa de desinstalar com o
+servidor em execução, às 00:12:19Z, e o instalador seguinte, às
+00:13:03Z, o smoke executa `native-installed-session.py` e interrompe o
+job se o script termina com erro. O intervalo é de cerca de 44 s. A frase final da
+sessão, presente no log do macOS, não aparece no log do Windows.
 
 #### Fecho em duas camadas
 
-A Fase 4 fecha em duas camadas. A camada automatizada, junto com a
-qualificação Linux já registrada na VM, fica concluída quando um ensaio
-canônico tiver os três arquivos, o manifesto e o `verify-download` dos
-três alvos verdes. O registo dessa camada nomeia o limite dos runners.
-A camada interativa de macOS e Windows 11 permanece aberta até existir
-essa máquina. As duas caixas acima continuam por marcar enquanto a
-matriz não estiver verde e enquanto Gatekeeper, SmartScreen, a marca de
-download do navegador, a sessão Windows 11 e o LaunchAgent após um
-logout e login reais não tiverem ensaio próprio.
+A camada automatizada ficou concluída em 2026-12-09 no ensaio
+[48193025575](https://github.com/p-bean-labs/positronic/actions/runs/48193025575),
+commit `a7cab5a4ba`, junto com a qualificação Linux já registrada na VM
+em 2026-12-08. O limite desta camada são os runners `ubuntu-24.04`,
+`macos-15` e `windows-2025`. Ela cobre a instalação guiada, a prontidão,
+a sessão da TUI exigida pelo smoke, a recusa da política Restricted, a
+parada, a reinstalação e o purge. O `positronic stop` do arquivo macOS
+consumiu cerca de 30,3 s, no limite do prazo de 30 s. O log de sucesso
+não trouxe `net.inet.tcp.msl` nem a tabela de sockets, então não houve
+mudança de comportamento. O diagnóstico permanece no smoke para a
+próxima vez em que o `stop` encontrar a porta ocupada.
+
+A camada interativa permanece aberta. As duas caixas acima continuam
+por marcar. Faltam Gatekeeper, SmartScreen, a marca de download do
+navegador, `Zone.Identifier`, a sessão do Windows 11 e o LaunchAgent
+depois de sair e entrar na conta. A prova da URL pública de `v0.1.1`
+pertence à Fase 2.
 
 Para concluir a prova instalada, usar contas descartáveis em um Mac
 Apple Silicon e em Windows 11 x64. Baixar pelo navegador os assets da
@@ -1292,15 +1317,13 @@ confirmou que não há Mac Apple Silicon ou VM macOS disponíveis. As duas
 tentativas do job ARM64 foram canceladas pelo GitHub por falta de runner.
 [Resultados e limites da Fase 4](#evidência-pendente-nos-alvos-portáteis)
 
-**Ensaios canônicos seguintes da Fase 4, em 2026-12-08.** Quatro
-execuções de `native-release.yml` depois de `48139249912` deixaram a
-matriz automatizada parcial. Linux permaneceu verde no `verify-download`.
-macOS teve um `verify-download` completo em `d2ad9e8323` e, em
-`d8f5af2fa9`, o arquivo falhou no `stop` com a porta ainda ocupada.
-Windows Server 2025 aprovou o arquivo não guiado e a recusa da política;
-o purge guiado continua por medir. O fecho fica em duas camadas: a
-matriz automatizada com a VM Linux, quando a matriz estiver verde, e a
-sessão interativa de Mac e Windows 11, à espera de máquina.
+**Camada automatizada da Fase 4 concluída em 2026-12-09.** O ensaio
+`48193025575`, commit `a7cab5a4ba`, deixou verdes os três arquivos, o
+manifesto e o `verify-download` em `ubuntu-24.04`, `macos-15` e
+`windows-2025`. A VM Linux de 2026-12-08 permanece a qualificação
+interativa desse alvo. Gatekeeper, SmartScreen, a marca de download, a
+sessão do Windows 11 e o ciclo real de logout e login continuam abertos.
+A URL pública de `v0.1.1` respondeu HTTP 404 e segue na Fase 2.
 [Evidência](#evidência-pendente-nos-alvos-portáteis)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
