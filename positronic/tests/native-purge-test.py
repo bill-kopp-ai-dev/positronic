@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from positronic_native_activation import removed_installation
+from positronic_native_choices import state_path
 from positronic_native_diagnostics import DiagnosticError
 from positronic_native_inventory import directory_entry, file_entry, make_inventory, scope_lines
 from positronic_native_purge import (
@@ -321,6 +322,82 @@ class PurgePlanTest(unittest.TestCase):
             self.assertFalse(config.exists())
             self.assertEqual(password.read_text(), "secret\n")
             self.assertTrue(home.is_dir())
+
+    def test_state_directory_named_projects_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            account = Path(directory).resolve()
+            if Path(account).absolute().resolve() != account:
+                self.skipTest("temporary directory is not canonical")
+            work = account / "work"
+            work.mkdir(mode=0o700)
+            for name in ("Projects", "projects", "PROJECTS", ".config", ".Config"):
+                with self.assertRaises(DiagnosticError):
+                    state_path(account, account / name)
+            home = account / ".positronic-new"
+            home.mkdir(mode=0o700)
+            self.assertEqual(state_path(account, home), home)
+
+    def test_empty_protected_project_directories_stay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            account = Path(directory)
+            home = account / ".positronic-new"
+            projects = home / "Projects"
+            empty = projects / "demo" / "notes"
+            empty.mkdir(parents=True, mode=0o700)
+            proof = projects / "demo" / "proof.txt"
+            proof.write_text("project\n")
+            proof.chmod(0o600)
+            runtime = home / "runtime"
+            runtime.mkdir(mode=0o700)
+            note = runtime / "note.txt"
+            note.write_text("state\n")
+            note.chmod(0o600)
+            identity = inode(home)
+            settings = {
+                "home": str(home), "projects": str(projects), "managedHome": identity, "managedBackups": {},
+            }
+            plan = plan_purge(settings, self.inventory(home, identity),
+                              account=account, root=account / "root", layout="linux")
+            apply_purge(plan)
+            self.assertFalse(note.exists())
+            self.assertFalse(runtime.exists())
+            self.assertTrue(empty.is_dir())
+            self.assertEqual(proof.read_text(), "project\n")
+            self.assertTrue(home.is_dir())
+
+    def test_parent_symlink_cannot_delete_outside_the_managed_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            account = Path(directory)
+            home = account / ".positronic-new"
+            projects = home / "Projects" / "demo"
+            projects.mkdir(parents=True, mode=0o700)
+            (projects / "proof.txt").write_text("project\n")
+            runtime = home / "runtime"
+            runtime.mkdir(mode=0o700)
+            note = runtime / "note.txt"
+            note.write_text("inside\n")
+            note.chmod(0o600)
+            outside = account / "outside"
+            outside.mkdir(mode=0o700)
+            victim = outside / "note.txt"
+            victim.write_text("keep\n")
+            victim.chmod(0o600)
+            identity = inode(home)
+            settings = {
+                "home": str(home), "projects": str(home / "Projects"),
+                "managedHome": identity, "managedBackups": {},
+            }
+            plan = plan_purge(settings, self.inventory(home, identity),
+                              account=account, root=account / "root", layout="linux")
+            self.assertIn(note, plan.files)
+            note.unlink()
+            runtime.rmdir()
+            runtime.symlink_to(outside)
+            with self.assertRaises(DiagnosticError) as raised:
+                apply_purge(plan)
+            self.assertIn("Unsafe link or redirect", str(raised.exception))
+            self.assertEqual(victim.read_text(), "keep\n")
+            self.assertTrue((projects / "proof.txt").is_file())
 
 
 class LinuxPurgeRemovalTest(unittest.TestCase):
@@ -661,6 +738,24 @@ class PortablePurgeRemovalTest(unittest.TestCase):
             self.assertTrue(home.is_dir())
             self.assertTrue(json.loads(removed.read_text())["removed"])
             self.assertFalse((root / "uninstall-pending.json").exists())
+
+    def test_broken_record_symlink_is_not_treated_as_absent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            account = Path(directory) / "account"
+            account.mkdir(mode=0o700)
+            root = account / ".positronic-native"
+            root.mkdir(mode=0o700)
+            launcher = root / "positronic"
+            launcher.write_text("launcher\n")
+            launcher.chmod(0o700)
+            active = root / "native.json"
+            active.symlink_to(root / "missing.json")
+            log = Log()
+            with self.assertRaises(DiagnosticError) as raised:
+                self.portable.uninstall(root, account, active, root / "native-removed.json", False, log)
+            self.assertIn("regular file", str(raised.exception))
+            self.assertTrue(launcher.is_file())
+            self.assertFalse(any("No active" in message for _status, message in log.events))
 
 
 if __name__ == "__main__":

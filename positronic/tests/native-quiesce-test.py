@@ -140,6 +140,24 @@ class QuiesceTest(unittest.TestCase):
             "state": "running", "pid": os.getpid(), "location": str(self.projects / "demo"),
         })
         self.assert_outstanding(lambda: quiesce.inspect_jobs(self.home, self.projects))
+        (shared / "owned.json").unlink()
+        (shared / "owned.command").unlink()
+        self.write_job(shared, "other-account", {
+            "state": "running", "pid": os.getpid(), "location": str(self.home),
+        })
+        original_uid = quiesce.os.getuid
+        quiesce.os.getuid = lambda: original_uid() + 1
+        try:
+            quiesce.inspect_jobs(self.home, self.projects)
+        finally:
+            quiesce.os.getuid = original_uid
+        private_other = self.home / "runtime/tmp/opencode/shell-jobs"
+        self.write_job(private_other, "private-other", {"state": "running", "pid": os.getpid()})
+        quiesce.os.getuid = lambda: original_uid() + 1
+        try:
+            self.assert_outstanding(lambda: quiesce.inspect_jobs(self.home, self.projects))
+        finally:
+            quiesce.os.getuid = original_uid
         jobs = self.home / "runtime/tmp/opencode/shell-jobs"
         linked = self.root / "linked-jobs"
         linked.mkdir()

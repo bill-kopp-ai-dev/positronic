@@ -162,23 +162,33 @@ def plan_purge(settings, inventory, *, account, root, layout):
 def apply_purge(plan):
     """Delete the planned paths after checking them again. Refused paths stay."""
     mounts = _mounts()
+    roots = list(plan.prune_roots)
     for path, identity in plan.directories:
         _recheck_directory(path, identity, plan.protected, mounts)
     for path in plan.files:
         _recheck_file(path)
+    owned = []
+    for path in plan.files:
+        match = [(root, identity) for root, identity in roots if _inside(path, root)]
+        if len(match) != 1:
+            raise DiagnosticError(unsafe_message(path))
+        owned.append((path, match[0][0], match[0][1]))
+    for root, identity in roots:
+        _recheck_root(root, identity, mounts)
+    for path, root, identity in owned:
+        _unlink_within(root, identity, path, delete=False)
     for path, _identity in plan.directories:
         if os.path.lexists(path):
             _remove_tree(path)
             if path.parent.exists():
                 sync_directory(path.parent)
-    for path in plan.files:
-        if not os.path.lexists(path):
-            continue
-        path.unlink()
-        sync_directory(path.parent)
-    for root in plan.prune_roots:
+    for path, root, identity in owned:
+        _unlink_within(root, identity, path, delete=True)
+        if path.parent.exists():
+            sync_directory(path.parent)
+    for root, identity in roots:
         if os.path.lexists(root):
-            _prune_empty(root)
+            _prune_empty(root, identity, plan.protected, plan.files)
 
 
 def reconcile_mcp(home, launch):
@@ -287,7 +297,7 @@ def _select_tree(plan, root, identity, database, config, *, category, partial):
         plan.lines.append(f"{category} (preserve): {root}")
         for path in safe:
             _add_file(plan, path, database, config, category)
-        plan.prune_roots.append(root)
+        plan.prune_roots.append((root, identity))
         return
     for path in safe:
         _add_line(plan, path, database, config, category)
@@ -397,6 +407,139 @@ def _recheck_directory(path, identity, protected, mounts):
         raise DiagnosticError(_problem_message(*refused[0]))
 
 
+def _recheck_root(path, identity, mounts):
+    if not os.path.lexists(path):
+        raise DiagnosticError(replaced_message(path))
+    info = path.lstat()
+    if [info.st_dev, info.st_ino] != identity:
+        raise DiagnosticError(replaced_message(path))
+    problem = _entry_problem(path, info.st_dev, mounts, directory=True)
+    if problem:
+        raise DiagnosticError(_problem_message(path, problem))
+
+
+def _unlink_within(root, identity, path, *, delete):
+    """Delete one planned file without following a symlink planted above it.
+
+    Path lookup follows intermediate symlinks, so checking only the final
+    component would delete a file in the symlink target. Walk from the recorded
+    root with O_NOFOLLOW and unlink through that directory handle.
+    """
+    # A missing final component has nothing to delete. A parent symlink that still
+    # resolves to a file stays visible to lexists and is refused by the walk below.
+    if not os.path.lexists(path):
+        return
+    if not _inside(path, root):
+        raise DiagnosticError(unsafe_message(path))
+    relative = path.relative_to(root)
+    if any(part in ("", ".", "..") for part in relative.parts):
+        raise DiagnosticError(unsafe_message(path))
+    if os.name == "nt":
+        _unlink_within_windows(root, identity, path, relative, delete)
+        return
+    directory = _open_tree(root, identity, relative.parts[:-1])
+    try:
+        name = relative.parts[-1]
+        try:
+            # lstat through the directory handle does not follow a final symlink
+            # and does not require read permission on the file itself.
+            info = os.lstat(name, dir_fd=directory)
+        except OSError:
+            raise DiagnosticError(unsafe_message(path)) from None
+        problem = _file_problem(info, identity[0])
+        if problem == "ownership":
+            raise DiagnosticError(ownership_message(path))
+        if problem:
+            raise DiagnosticError(unsafe_message(path))
+        if not delete:
+            return
+        try:
+            os.unlink(name, dir_fd=directory)
+        except OSError:
+            raise DiagnosticError(f"Cannot delete managed data: {path}") from None
+    finally:
+        os.close(directory)
+
+
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+
+
+def _open_tree(root, identity, parts):
+    directory = os.open(root, _DIR_FLAGS)
+    try:
+        info = os.fstat(directory)
+        if [info.st_dev, info.st_ino] != identity or not stat.S_ISDIR(info.st_mode):
+            raise DiagnosticError(replaced_message(root))
+        if info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise DiagnosticError(ownership_message(root))
+        for part in parts:
+            try:
+                nxt = os.open(part, _DIR_FLAGS, dir_fd=directory)
+            except OSError:
+                raise DiagnosticError(unsafe_message(root.joinpath(*parts))) from None
+            os.close(directory)
+            directory = nxt
+            info = os.fstat(directory)
+            if info.st_dev != identity[0] or not stat.S_ISDIR(info.st_mode):
+                raise DiagnosticError(unsafe_message(root.joinpath(*parts)))
+            if info.st_uid != os.getuid() or info.st_mode & 0o022:
+                raise DiagnosticError(ownership_message(root.joinpath(*parts)))
+        opened = directory
+        directory = None
+        return opened
+    finally:
+        if directory is not None:
+            os.close(directory)
+
+
+def _unlink_within_windows(root, identity, path, relative, delete):
+    current = root
+    try:
+        info = current.lstat()
+    except OSError:
+        raise DiagnosticError(replaced_message(root)) from None
+    if _redirected(info) or [info.st_dev, info.st_ino] != identity:
+        raise DiagnosticError(replaced_message(root))
+    for part in relative.parts[:-1]:
+        current = current / part
+        try:
+            info = current.lstat()
+        except OSError:
+            raise DiagnosticError(unsafe_message(current)) from None
+        if _redirected(info) or not stat.S_ISDIR(info.st_mode) or info.st_dev != identity[0]:
+            raise DiagnosticError(unsafe_message(current))
+    target = current / relative.parts[-1]
+    try:
+        info = target.lstat()
+    except OSError:
+        if not delete:
+            return
+        raise DiagnosticError(unsafe_message(target)) from None
+    if _redirected(info):
+        raise DiagnosticError(unsafe_message(target))
+    problem = _file_problem(info, identity[0])
+    if problem == "ownership":
+        raise DiagnosticError(ownership_message(target))
+    if problem:
+        raise DiagnosticError(unsafe_message(target))
+    if not delete:
+        return
+    try:
+        target.unlink()
+    except OSError:
+        raise DiagnosticError(f"Cannot delete managed data: {target}") from None
+
+
+def _file_problem(info, device):
+    if not stat.S_ISREG(info.st_mode) or info.st_dev != device:
+        return "unsafe"
+    if os.name != "nt" and info.st_nlink != 1:
+        return "unsafe"
+    if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o022):
+        return "ownership"
+    return None
+
+
 def _recheck_file(path):
     if not os.path.lexists(path):
         return
@@ -426,17 +569,36 @@ def _remove_tree(path):
         raise DiagnosticError(f"Cannot delete managed data: {path}") from None
 
 
-def _prune_empty(root):
-    for directory, _dirnames, _filenames in os.walk(root, topdown=False):
+def _prune_empty(root, identity, protected, deleted_files):
+    info = root.lstat()
+    if _redirected(info) or [info.st_dev, info.st_ino] != identity:
+        raise DiagnosticError(replaced_message(root))
+    ancestors = set()
+    for candidate in deleted_files:
+        if not _inside(candidate, root):
+            continue
+        parent = candidate.parent
+        while parent != root and _inside(parent, root):
+            ancestors.add(parent)
+            parent = parent.parent
+    for directory, _dirnames, _filenames in os.walk(root, topdown=False, followlinks=False):
         path = Path(directory)
-        if path == root or not path.is_dir():
+        if path == root or path not in ancestors or _prune_blocked(path, protected):
             continue
         try:
-            if not any(path.iterdir()):
-                path.rmdir()
-                sync_directory(path.parent)
+            info = path.lstat()
+            if _redirected(info) or not stat.S_ISDIR(info.st_mode) or info.st_dev != identity[0]:
+                continue
+            if any(path.iterdir()):
+                continue
+            path.rmdir()
+            sync_directory(path.parent)
         except OSError:
             return
+
+
+def _prune_blocked(path, protected):
+    return any(path == item or _inside(path, item) or _inside(item, path) for item in protected)
 
 
 def _claimed_identity(settings, inventory, home, layout):

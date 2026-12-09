@@ -130,6 +130,10 @@ def read_password(path):
 def pid_alive(pid):
     if type(pid) is not int or pid <= 0:
         return None
+    # os.kill(pid, 0) is CTRL_C_EVENT on Windows and can signal a live process,
+    # or report it dead when the console event is refused.
+    if os.name == "nt":
+        return _windows_pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -141,13 +145,51 @@ def pid_alive(pid):
     return True
 
 
+def _windows_pid_alive(pid):
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel.CloseHandle.restype = ctypes.c_int
+    handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 87:  # ERROR_INVALID_PARAMETER: the pid is not running.
+            return False
+        if error == 5:  # ERROR_ACCESS_DENIED: the process exists.
+            return True
+        return None
+    try:
+        state = kernel.WaitForSingleObject(ctypes.c_void_p(handle), 0)
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+    if state == 0:  # WAIT_OBJECT_0: the process handle is signaled.
+        return False
+    if state == 258:  # WAIT_TIMEOUT: the process is still running.
+        return True
+    return None
+
+
 def _jobs(directory, home, projects, *, private):
     if not os.path.lexists(directory):
         return False
     if directory.is_symlink() or not directory.is_dir():
         raise DiagnosticError(UNCONFIRMED)
     for path in directory.glob("*.json"):
-        if path.is_symlink() or not path.is_file() or (path.with_suffix(".command")).is_symlink():
+        try:
+            info = path.lstat()
+        except OSError:
+            raise DiagnosticError(UNCONFIRMED) from None
+        # Another account's jobs in the shared temp directory are not this installation's work.
+        # An unreadable file we own, and anything unreadable under the private directory, still refuses.
+        if not private and os.name != "nt" and info.st_uid != os.getuid():
+            continue
+        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or
+                path.with_suffix(".command").is_symlink()):
             raise DiagnosticError(UNCONFIRMED)
         if not path.with_suffix(".command").is_file():
             continue

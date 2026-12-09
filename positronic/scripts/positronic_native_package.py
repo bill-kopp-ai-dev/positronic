@@ -70,5 +70,13 @@ def extract(archive, destination, target):
             source.extractall(destination)
     if target == "linux-x86_64":
         with tarfile.open(archive, "r:gz") as source:
-            source.extractall(destination, filter="data")
+            _extract_tar(source, destination)
     return destination / "release"
+
+
+def _extract_tar(source, destination):
+    """Extract with tarfile's data filter. Python 3.11.0–3.11.3 lack that argument."""
+    extractall = source.extractall
+    if "filter" not in getattr(extractall, "__code__", type("", (), {"co_varnames": ()})()).co_varnames:
+        raise DiagnosticError("Python 3.11.4 or newer is required to extract the release archive")
+    extractall(destination, filter="data")

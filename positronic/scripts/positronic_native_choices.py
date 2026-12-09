@@ -8,11 +8,16 @@ import stat
 from positronic_native_diagnostics import DiagnosticError
 
 
+RESERVED_STATE_NAMES = frozenset(
+    name.casefold() for name in ("Projects", ".config", ".local", ".positronic-native"))
+
+
 def state_path(account, value, portable_root=None):
     home = Path(value).expanduser().absolute()
+    portable_state = portable_root / "state" if portable_root else None
     if (home.resolve() != home or
-            (home.parent != account and home != (portable_root / "state" if portable_root else None)) or
-            home.name.casefold() in ("Projects", ".config", ".local", ".positronic-native") or
+            (home.parent != account and home != portable_state) or
+            home.name.casefold() in RESERVED_STATE_NAMES or
             home.name.casefold().startswith(".positronic-diagnostics-")):
         raise DiagnosticError("Choose a canonical state directory directly under your account HOME")
     return home

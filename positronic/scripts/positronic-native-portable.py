@@ -84,6 +84,35 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
+def record_present(path):
+    """Return whether a JSON record is present.
+
+    A symlink or other non-file is refused. Treating it as absent made a broken
+    native.json look like no installation while its launcher and release remained.
+    """
+    if not os.path.lexists(path):
+        return False
+    if redirected(path) or not path.is_file():
+        raise DiagnosticError(f"Expected a regular file: {path}")
+    return True
+
+
+def directory_present(path):
+    """Return whether a managed directory is present. A symlink is refused."""
+    if not os.path.lexists(path):
+        return False
+    if redirected(path) or not stat.S_ISDIR(path.lstat().st_mode):
+        raise DiagnosticError(f"Unsafe managed directory: {path}")
+    return True
+
+
+def publish_activation(root, settings):
+    receipt = activation(settings)
+    if receipt is None:
+        raise DiagnosticError("The registered release has no verified archive identity")
+    record(root / "deployment.lock", receipt)
+
+
 def file_operation(operation, *args, seconds=15):
     # Windows can retain a sharing lock while it scans a newly copied executable.
     deadline = time.monotonic() + seconds
@@ -172,8 +201,12 @@ class Supervisor:
         if WINDOWS:
             self.sid = windows_sid()
             self.name = LABEL + "." + self.sid
-            self.query = ("$task = Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq "
-                          + ps_literal(self.name) + " }; ")
+            # Query this task only. Enumerating every task with ErrorAction Stop
+            # aborts when another account's task is unreadable.
+            self.query = ("$task = $null; try { $task = Get-ScheduledTask -TaskName " + ps_literal(self.name)
+                          + " -TaskPath '\\' } catch { if ($_.FullyQualifiedErrorId -notlike "
+                          "'CmdletizationQuery_NotFound*' -and $_.Exception.Message -notlike "
+                          "'No MSFT_ScheduledTask objects found*') { throw } }; ")
         else:
             self.domain = f"gui/{os.getuid()}"
             self.name = f"{self.domain}/{LABEL}"
@@ -253,9 +286,9 @@ class Supervisor:
             if not self.running():
                 return
             instance = self.root / "server-instance.json"
-            wait_for(lambda: instance.exists() or not self.running(),
+            wait_for(lambda: record_present(instance) or not self.running(),
                      "The task has no registered server instance")
-            if instance.exists():
+            if record_present(instance):
                 request = self.root / "stop-request.json"
                 record(request, read(instance))
                 wait_for(lambda: not self.running(), "The task did not finish stopping its server")
@@ -395,7 +428,9 @@ def observe_login_start(root, settings, pid, **output):
     if not settings["login"]:
         return
     receipt = root / "deployment.lock"
-    if os.path.lexists(receipt) and read(receipt) == activation(settings):
+    expected = activation(settings)
+    # A missing archive hash must not match a JSON null lock or publish one.
+    if expected is None or (os.path.lexists(receipt) and read(receipt) == expected):
         return
     invocation = [sys.executable, Path(__file__).resolve(), "record-login-start", str(pid)]
     if WINDOWS:
@@ -422,10 +457,10 @@ def record_login_start(root, account, active, pid):
     wait_for(lambda: health(settings, supervisor, pid), "Login start did not reach readiness")
     with lifecycle_lock(root / "installation.lock"):
         if (os.path.lexists(root / "install-pending.json") or os.path.lexists(root / "uninstall-pending.json") or
-                not active.exists() or read(active) != settings or supervisor.registered() != settings["supervisor"] or
+                not record_present(active) or read(active) != settings or supervisor.registered() != settings["supervisor"] or
                 not health(settings, supervisor, pid)):
             return
-        record(root / "deployment.lock", activation(settings))
+        publish_activation(root, settings)
 
 
 def run_windows_server(root, invocation, settings, account, env, delegated):
@@ -439,7 +474,7 @@ def run_windows_server(root, invocation, settings, account, env, delegated):
             if not delegated:
                 observe_login_start(root, settings, process.pid, stdout=log, stderr=log)
             while process.poll() is None:
-                if request.exists() and read(request) == receipt:
+                if record_present(request) and read(request) == receipt:
                     process.terminate()
                     process.wait(timeout=15)
                     return 0
@@ -502,7 +537,7 @@ def check_launcher(root, settings, missing_ok=False):
 
 def backup_database(home, root, expected):
     source = home / "opencode.db"
-    if not source.exists():
+    if not os.path.lexists(source):
         return expected, None
     if redirected(source) or not source.is_file():
         raise DiagnosticError("Unsafe installed database")
@@ -703,9 +738,73 @@ def load_portable_inventory(settings, supervisor, root, resuming, log):
     return inventory
 
 
+def activation_reconcilable(root, account, active, journal):
+    """Return whether the candidate is healthy and can still record its activation."""
+    candidate = journal.get("candidate") if isinstance(journal, dict) else None
+    if not isinstance(journal, dict) or not journal.get("activationPending") or not isinstance(candidate, dict):
+        return False
+    try:
+        if not record_present(active) or read(active) != candidate:
+            return False
+        supervisor = Supervisor(root, account, bool(candidate.get("login")))
+        return health(candidate, supervisor) is True
+    except (DiagnosticError, OSError, sqlite3.Error, KeyError, TypeError, ValueError):
+        return False
+
+
+def rollback_install(root, account, active, removed, journal):
+    """Reverse a published candidate and remove the install journal.
+
+    activationPending stays in the journal until this completes. A failure leaves
+    the marker so a healthy candidate can still be reconciled. A later install
+    retries this rollback when the candidate is not healthy.
+    """
+    if not isinstance(journal, dict) or not isinstance(journal.get("candidate"), dict):
+        raise DiagnosticError("The installation journal is inconsistent.")
+    candidate = journal["candidate"]
+    previous = journal.get("previous")
+    if (previous is not None and not isinstance(previous, dict)) or "home" not in candidate:
+        raise DiagnosticError("The installation journal is inconsistent.")
+    home = Path(candidate["home"])
+    backup = Path(journal["databaseBackup"]) if journal.get("databaseBackup") else None
+    supervisor = Supervisor(root, account, bool(candidate.get("login")))
+    actual = supervisor.registered()
+    candidate_supervisor = candidate.get("supervisor")
+    if candidate_supervisor and actual == candidate_supervisor:
+        supervisor.unregister(candidate_supervisor)
+        wait_for(lambda: authority_released(home), "Candidate server is still using the HOME")
+        actual = None
+    if candidate_supervisor and actual is None and os.path.lexists(home):
+        restore_database(home, backup)
+    previous_supervisor = previous.get("supervisor") if previous else None
+    if journal.get("previousActive"):
+        if actual not in (None, previous_supervisor):
+            raise DiagnosticError("Supervisor entry changed. Reconcile it before continuing.")
+        if actual is None:
+            if previous is None:
+                raise DiagnosticError("The installation journal is inconsistent.")
+            previous["supervisor"] = supervisor.register(previous)
+            previous["backupIdentity"] = candidate.get("backupIdentity")
+            record(active, previous)
+            atomic(launcher(root), launcher_bytes(previous), 0o700)
+    elif actual is not None:
+        raise DiagnosticError("Supervisor entry changed. Reconcile it before continuing.")
+    else:
+        active.unlink(missing_ok=True)
+        launcher(root).unlink(missing_ok=True)
+        if previous:
+            previous["backupIdentity"] = candidate.get("backupIdentity")
+            record(removed, previous)
+        elif os.path.lexists(home) and not os.path.lexists(home / "opencode.db"):
+            check_tree(home, candidate["homeIdentity"])
+            shutil.rmtree(home)
+    (root / "install-pending.json").unlink()
+    sync_directory(root)
+
+
 def install(root, account, active, removed, args, verified, log):
     source, build, package = verified
-    previous = read(active) if active.exists() else read(removed) if removed.exists() else None
+    previous = read(active) if record_present(active) else read(removed) if record_present(removed) else None
     if previous and "homeIdentity" not in previous:
         raise DiagnosticError(f"No installation inventory. {PRESERVE}")
     home = state_path(account, previous["home"] if previous else args.home or root / "state", root)
@@ -714,7 +813,7 @@ def install(root, account, active, removed, args, verified, log):
         raise DiagnosticError("Reuse the registered state and projects paths")
     login = previous["login"] if previous else args.login
     supervisor = Supervisor(root, account, login)
-    was_active = active.exists()
+    was_active = record_present(active)
     if previous:
         log.operation = "Upgrade" if previous["version"] != args.version else "Install"
     log.emit("INFO", f"Installed version: {previous['version'] if previous else 'none recorded'}. "
@@ -738,7 +837,9 @@ def install(root, account, active, removed, args, verified, log):
             raise DiagnosticError("Installed supervisor differs from its record")
         if supervisor.running() or not authority_released(home):
             raise DiagnosticError("Reconcile sessions and jobs, then run the installed launcher with stop")
-    elif launcher(root).exists() or supervisor.registered() or supervisor.running():
+    elif os.path.lexists(launcher(root)) or supervisor.registered() or supervisor.running():
+        if os.path.lexists(launcher(root)) and (redirected(launcher(root)) or not launcher(root).is_file()):
+            raise DiagnosticError(f"Expected a regular file: {launcher(root)}")
         raise DiagnosticError("Unregistered launcher or supervisor entry already exists")
     if not previous:
         empty_state(home)
@@ -763,7 +864,7 @@ def install(root, account, active, removed, args, verified, log):
                 log.state = "The existing deployment was retained. The service may have started."
                 log.next_action = f"Check the registered supervisor and use the launcher to stop or start it ({launcher(root)})."
                 start(root, supervisor, previous, log)
-                record(root / "deployment.lock", activation(previous))
+                publish_activation(root, previous)
             removed.unlink(missing_ok=True)
             sync_directory(root)
             install_summary(root, previous, args.defer_start, False, log)
@@ -796,7 +897,6 @@ def install(root, account, active, removed, args, verified, log):
     record(pending, journal)
     log.state = "The supervisor, launcher or database may require reconciliation."
     log.next_action = f"Inspect {pending} and the registered supervisor before retrying. Preserve database backups."
-    previous_unregistered = False
     try:
         if not previous:
             atomic(home / "opencode.jsonc", (destination / "opencode.jsonc").read_bytes())
@@ -806,7 +906,6 @@ def install(root, account, active, removed, args, verified, log):
             raise DiagnosticError("An unrelated server credential exists in the registered state directory")
         if was_active:
             supervisor.unregister(previous["supervisor"])
-            previous_unregistered = True
         settings["supervisor"] = supervisor.register(settings)
         record_portable_inventory(settings, supervisor, root, destination)
         record(pending, journal)
@@ -821,27 +920,9 @@ def install(root, account, active, removed, args, verified, log):
         failed_stage = log.stage
         log.begin("Recovery", "Removing the candidate supervisor and restoring the previous deployment.")
         log.state = "Recovery interrupted. Supervisor registration, launcher and database require reconciliation."
-        if journal.pop("activationPending", False):
-            record(pending, journal)
-        if settings.get("supervisor"):
-            supervisor.unregister(settings["supervisor"])
-            wait_for(lambda: authority_released(home), "Candidate server is still using the HOME")
-            restore_database(home, backup)
-        if previous_unregistered:
-            previous["supervisor"] = supervisor.register(previous)
-            previous["backupIdentity"] = backup_identity
-            record(active, previous)
-            atomic(launcher(root), launcher_bytes(previous), 0o700)
-        elif not was_active:
-            active.unlink(missing_ok=True)
-            launcher(root).unlink(missing_ok=True)
-            if not previous and not (home / "opencode.db").exists():
-                check_tree(home, settings["homeIdentity"])
-                shutil.rmtree(home)
-            if previous:
-                previous["backupIdentity"] = backup_identity
-                record(removed, previous)
-        pending.unlink()
+        # Leave activationPending in the journal until rollback finishes. Clearing it
+        # first made a failed rollback impossible to reconcile or resume.
+        rollback_install(root, account, active, removed, journal)
         log.done("Recovery completed. Previous registration and available database state restored.")
         log.stage = failed_stage
         log.state = "Recovery completed. The service is stopped. Staged release files may remain."
@@ -849,7 +930,7 @@ def install(root, account, active, removed, args, verified, log):
         raise
     if not args.defer_start:
         log.next_action = f"Run {launcher(root)} with reconcile-activation while the verified service is running."
-        record(root / "deployment.lock", activation(settings))
+        publish_activation(root, settings)
     finish_install(root, pending, removed)
     install_summary(root, settings, args.defer_start, previous is None, log)
 
@@ -995,8 +1076,10 @@ def launch_mcp(root, home, projects, account, args):
     if not binary.is_file() or redirected(binary):
         raise DiagnosticError(mcp_message(home / "mcp"))
     env = {"HOME": str(account), "POSITRONIC_HOME": str(home), "POSITRONIC_PROJECTS": str(projects)}
+    # The Windows launcher is a .cmd file. CreateProcess does not execute it.
+    # This process is already the packaged entry the launcher would start.
     try:
-        result = command(str(binary), *args, check=False, env=env)
+        result = command(sys.executable, str(Path(__file__).resolve()), "launch", *args, check=False, env=env)
     except OSError:
         raise DiagnosticError(mcp_message(home / "mcp")) from None
     if result.returncode:
@@ -1015,20 +1098,20 @@ def finish_install(root, pending, removed):
 
 def uninstall(root, account, active, removed, purge, log):
     pending = root / "uninstall-pending.json"
-    resuming = pending.exists()
+    resuming = record_present(pending)
     if resuming:
         log.state = "A previous removal may have applied some changes."
         log.next_action = f"Inspect {pending} and retry with the original purge option."
         log.emit("WARNING", "Resuming a recorded removal.")
         pending_record = read(pending)
         settings = pending_record["settings"]
-        if active.exists() and read(active) != settings:
+        if record_present(active) and read(active) != settings:
             raise DiagnosticError("Installed record changed during removal")
         if pending_record["purge"] != purge:
             raise DiagnosticError("Resume with the same purge option")
-    elif active.exists():
+    elif record_present(active):
         settings = read(active)
-    elif removed.exists() and not purge:
+    elif record_present(removed) and not purge:
         retained = read(removed)
         if not isinstance(retained, dict):
             raise DiagnosticError("The removed installation record is inconsistent.")
@@ -1043,7 +1126,7 @@ def uninstall(root, account, active, removed, purge, log):
                  "Use the verified installer to reinstall, or download and verify the removed release's "
                  "uninstall script and rerun it with the purge option to delete managed data.")
         return
-    elif removed.exists():
+    elif record_present(removed):
         settings = read(removed)
     else:
         log.done("No active Positronic installation is registered. "
@@ -1074,8 +1157,8 @@ def uninstall(root, account, active, removed, purge, log):
             raise DiagnosticError(f"Installed component was modified: {supervisor.name}")
         check_launcher(root, settings, missing_ok=resuming)
         retired = release.with_name(".retiring-" + release.name)
-        if release.exists():
-            if retired.exists() or verify(release, architecture=TARGET)[1] != settings["package"]:
+        if directory_present(release):
+            if directory_present(retired) or verify(release, architecture=TARGET)[1] != settings["package"]:
                 raise DiagnosticError("Installed release inventory differs")
             release_identity = identity(release)
             if resuming and release_identity != pending_record["releaseIdentity"]:
@@ -1167,10 +1250,10 @@ def uninstall(root, account, active, removed, purge, log):
         if not authority_released(home):
             raise DiagnosticError("State directory is still in use")
         launcher(root).unlink(missing_ok=True)
-        if release.exists():
+        if directory_present(release):
             check_tree(release, release_identity)
             file_operation(release.rename, retired)
-        if retired.exists():
+        if directory_present(retired):
             check_tree(retired, release_identity)
             file_operation(remove_tree, retired, seconds=30)
         retained = removed_installation(
@@ -1291,10 +1374,20 @@ def main(log):
         action = args.arguments[0] if args.action == "launch" and args.arguments else ""
         pending = root / "install-pending.json"
         if action not in ("stop", "reconcile-activation") and os.path.lexists(pending):
-            if log:
-                log.state = "A previous installation requires reconciliation."
-                log.next_action = f"Inspect {root / 'install-pending.json'} and the supervisor before retrying."
-            raise DiagnosticError("An installation was interrupted. If the candidate is running, use reconcile-activation.")
+            journal = read(pending)
+            if args.action == "install" and not activation_reconcilable(root, account, active, journal):
+                if log:
+                    log.begin("Recovery", "Restoring the previous deployment from the installation journal.")
+                    log.state = "Recovery interrupted. Supervisor registration, launcher and database require reconciliation."
+                rollback_install(root, account, active, removed, journal)
+                if log:
+                    log.done("Recovery completed. Previous registration and available database state restored.")
+                    log.state = "Recovery completed. The service is stopped. Staged release files may remain."
+            else:
+                if log:
+                    log.state = "A previous installation requires reconciliation."
+                    log.next_action = f"Inspect {root / 'install-pending.json'} and the supervisor before retrying."
+                raise DiagnosticError("An installation was interrupted. If the candidate is running, use reconcile-activation.")
         if args.action == "uninstall":
             return uninstall(root, account, active, removed, args.purge, log)
         if action != "stop" and os.path.lexists(root / "uninstall-pending.json"):
@@ -1320,7 +1413,7 @@ def main(log):
             check_launcher(root, settings)
             if identity(Path(settings["home"])) != settings["homeIdentity"] or not health(settings, supervisor):
                 raise DiagnosticError("The registered candidate is not healthy under its supervisor")
-            record(root / "deployment.lock", activation(settings))
+            publish_activation(root, settings)
             if incomplete:
                 finish_install(root, pending, removed)
             print(f"Recorded healthy activation of Positronic {settings['version']}.")
@@ -1333,7 +1426,7 @@ def main(log):
             return
         if action == "start" or not action or action.startswith(("--dir", "--continue", "--session")):
             start(root, supervisor, settings)
-            record(root / "deployment.lock", activation(settings))
+            publish_activation(root, settings)
             if action == "start":
                 return
             arguments = ["attach", f"http://127.0.0.1:{settings['port']}", *arguments]

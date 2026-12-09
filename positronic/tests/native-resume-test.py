@@ -367,6 +367,65 @@ class PortableResumeTest(unittest.TestCase):
             self.assertTrue(any("already removed" in message for _status, message in log.events))
             self.assertFalse((root / "uninstall-pending.json").exists())
 
+    def test_rollback_keeps_the_activation_marker_when_unregister_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            account = Path(directory) / "account"
+            root = account / ".positronic-native"
+            home = root / "state"
+            home.mkdir(parents=True, mode=0o700)
+            pending = root / "install-pending.json"
+            candidate = {
+                "home": str(home), "homeIdentity": self.portable.identity(home),
+                "login": False, "supervisor": "f" * 64, "account": str(account),
+            }
+            self.portable.record(pending, {
+                "previous": None, "candidate": candidate, "previousActive": False,
+                "databaseBackup": None, "activationPending": True,
+            })
+            original_registered = self.portable.Supervisor.registered
+            original_unregister = self.portable.Supervisor.unregister
+            self.portable.Supervisor.registered = lambda _self: "f" * 64
+
+            def unregister(_self, _expected, missing_ok=False):
+                raise DiagnosticError("stop failed")
+
+            self.portable.Supervisor.unregister = unregister
+            try:
+                with self.assertRaises(DiagnosticError) as raised:
+                    self.portable.rollback_install(
+                        root, account, root / "native.json", root / "native-removed.json",
+                        json.loads(pending.read_text()))
+                self.assertEqual(str(raised.exception), "stop failed")
+                self.assertTrue(json.loads(pending.read_text())["activationPending"])
+                self.assertTrue(home.is_dir())
+            finally:
+                self.portable.Supervisor.registered = original_registered
+                self.portable.Supervisor.unregister = original_unregister
+
+    def test_rollback_of_an_unmarked_journal_removes_the_fresh_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            account = Path(directory) / "account"
+            root = account / ".positronic-native"
+            home = root / "state"
+            home.mkdir(parents=True, mode=0o700)
+            (home / "opencode.jsonc").write_text("{}\n")
+            launcher = root / "positronic"
+            launcher.write_text("launcher\n")
+            active = root / "native.json"
+            active.write_text("{}\n")
+            pending = root / "install-pending.json"
+            journal = {
+                "previous": None,
+                "candidate": {"home": str(home), "homeIdentity": self.portable.identity(home), "login": False},
+                "previousActive": False, "databaseBackup": None,
+            }
+            self.portable.record(pending, journal)
+            self.portable.rollback_install(root, account, active, root / "native-removed.json", journal)
+            self.assertFalse(pending.exists())
+            self.assertFalse(active.exists())
+            self.assertFalse(launcher.exists())
+            self.assertFalse(home.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

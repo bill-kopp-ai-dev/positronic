@@ -502,8 +502,6 @@ def install(args, account, root, log):
             failed_stage = log.stage
             log.begin("Recovery", "Restoring the previous deployment from its backup.")
             try:
-                activation_pending.unlink(missing_ok=True)
-                sync_directory(backup)
                 if started:
                     log.emit("INFO", f"Stopping {UNIT} (command timeout 180s).")
                     run(*SYSTEMCTL, "stop", UNIT)
@@ -521,6 +519,10 @@ def install(args, account, root, log):
             except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
                 log.state = "Recovery interrupted. Service, database and published files require reconciliation."
                 raise
+            # Drop the activation intent only after rollback finishes. Removing it
+            # first left a pending install that reconcile could no longer accept.
+            activation_pending.unlink(missing_ok=True)
+            sync_directory(backup)
             pending.unlink()
             sync_directory(root)
             log.done("Recovery completed. Previous deployment files and database restored where applicable.")
