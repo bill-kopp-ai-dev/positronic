@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -756,6 +757,24 @@ class PortablePurgeRemovalTest(unittest.TestCase):
             self.assertIn("regular file", str(raised.exception))
             self.assertTrue(launcher.is_file())
             self.assertFalse(any("No active" in message for _status, message in log.events))
+
+
+class PurgeImportTest(unittest.TestCase):
+    def test_import_does_not_require_posix_directory_flags(self):
+        script = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+for name in ("O_DIRECTORY", "O_NOFOLLOW"):
+    if hasattr(os, name):
+        delattr(os, name)
+import positronic_native_purge
+expected = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+raise SystemExit(0 if positronic_native_purge._DIR_FLAGS == expected else 1)
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(Path(__file__).resolve().parents[1] / "scripts")],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

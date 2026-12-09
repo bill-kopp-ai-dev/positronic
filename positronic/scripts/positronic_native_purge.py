@@ -461,7 +461,9 @@ def _unlink_within(root, identity, path, *, delete):
         os.close(directory)
 
 
-_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+# Windows imports this module and has neither O_DIRECTORY nor O_NOFOLLOW.
+_DIR_FLAGS = (os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) |
+              getattr(os, "O_CLOEXEC", 0))
 
 
 def _open_tree(root, identity, parts):

@@ -975,8 +975,9 @@ def stop_identified_supervisor(supervisor, settings, home, log, resuming, *, sto
     if not stop:
         return
     supervisor.stop()
-    if supervisor.running() or not authority_released(home):
-        raise DiagnosticError("The identified service did not release the state directory.")
+    # launchctl bootout returns before the process leaves the state directory.
+    wait_for(lambda: not supervisor.running() and authority_released(home),
+             "The identified service did not release the state directory.")
 
 
 def portable_credentials_remain(inventory):
