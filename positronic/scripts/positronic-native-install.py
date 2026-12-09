@@ -24,6 +24,7 @@ sys.dont_write_bytecode = True
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_docker import require_no_mcp_state, resolve_engine
+from positronic_native_inventory import account_owner, directory_entry, file_entry, make_inventory
 from positronic_native_lock import activation_permit, lifecycle_lock, owner_is_dead
 from positronic_native_activation import activation, atomic_file, sync_directory, write_activation
 
@@ -245,6 +246,11 @@ def install(args, account, root, log):
     config_source = config_path if os.path.lexists(config_path) else removed_path
     previous = json.loads(file_path(config_source, private=True).read_text()) if os.path.lexists(config_source) else {}
     previous.pop("managedComponents", None)
+    previous.pop("installationInventory", None)
+    # A removed installation may keep the last healthy activation. Neither field
+    # describes the deployment being published.
+    previous.pop("removed", None)
+    previous.pop("activation", None)
     archive = args.archive_sha256
     if previous.get("package") == package:
         retained_archive = previous.get("archiveSha256")
@@ -408,6 +414,9 @@ def install(args, account, root, log):
         backup = Path(tempfile.mkdtemp(prefix="native-", dir=backup_root))
         settings["managedBackups"] = dict(previous.get("managedBackups", {}))
         settings["managedBackups"][str(backup)] = directory_identity(backup)
+        # A same-directory rename keeps the inode, including when the release is still staged.
+        release_identity = directory_identity(destination if destination.exists() else staged_release)
+        record_installation_inventory(settings, files, launcher, cli, unit, destination, release_identity, home, managed_home)
         files[config_path] = (json.dumps(settings, indent=2) + "\n", 0o600)
         for index, (target, (content, mode)) in enumerate(files.items()):
             atomic_file(staged_files / str(index), content.encode(), mode)
@@ -525,7 +534,9 @@ def install(args, account, root, log):
             log.next_action = f"Run {launcher} reconcile-activation while the verified service is running."
             write_activation(root, settings)
         pending.unlink()
+        removed_path.unlink(missing_ok=True)
         sync_directory(root)
+        sync_directory(removed_path.parent)
     log.begin("Summary", "Installation result.")
     if args.start or args.enable:
         log.done(f"Version {record['version']} is active. Open the TUI with {launcher}."
@@ -536,6 +547,24 @@ def install(args, account, root, log):
                  + (" Use /connect to configure your provider." if not previous else ""))
     print(json.dumps(dict(release=str(destination), package=package, sha256=record["sha256"],
                           backup=str(backup), unit=str(unit), database=str(database)), indent=2))
+
+
+def record_installation_inventory(settings, files, launcher, cli, unit, release, release_identity, home, managed_home):
+    owner = account_owner()
+    components = {
+        str(path): file_entry(role, owner, hashlib.sha256(files[path][0].encode()).hexdigest())
+        for path, role in ((launcher, "launcher"), (cli, "cli"), (unit, "unit"))
+    }
+    components[str(release)] = directory_entry("release", owner, release_identity)
+    data = {}
+    if managed_home is not None:
+        data[str(home)] = directory_entry("state", owner, managed_home)
+    for path, identity in settings["managedBackups"].items():
+        data[path] = directory_entry("backup", owner, identity)
+    for path, digest in settings["managedCredentials"].items():
+        data[path] = file_entry("credential", owner, digest)
+    settings["installationInventory"] = make_inventory(
+        settings["version"], {"kind": "systemd-user", "id": UNIT, "owner": owner}, components, data)
 
 
 def restore_database(database, backup):

@@ -292,13 +292,13 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     if json.loads(lock.read_bytes()) != receipt:
         raise ValueError("Activated deployment differs from the verified package identity")
     print("Installed readiness smoke passed (verified build, supervised authority, activation record).", flush=True)
-    run(*uninstall, failure="run the installed launcher with stop")
     if guided:
+        # The session script stops the server after the TUI reconnect. Removal then
+        # sees an idle, stopped installation and still clears the login entry.
         subprocess.run([sys.executable, Path(__file__).with_name("native-installed-session.py"),
                         "--version", args.version, "--commit", args.commit, "--already-running"],
                        env=environment, check=True, timeout=240)
-    else:
-        run(launcher, "stop")
+    run(*uninstall)
     config = state / "opencode.jsonc"
     preserved = hashlib.sha256(config.read_bytes()).hexdigest()
     run(*install)

@@ -26,8 +26,15 @@ sys.dont_write_bytecode = True
 
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics, restrict_windows_directory
-from positronic_native_activation import activation, sync_directory
+from positronic_native_activation import (
+    ACTIVATION_NEXT, ACTIVATION_REMAINS, activation, observe_activation, read_activation,
+    release_active_activation, removed_installation, sync_directory,
+)
 from positronic_native_lock import activation_permit, lifecycle_lock, supervisor_admission
+from positronic_native_inventory import (
+    PRESERVE, account_owner, confirm_entry, directory_entry, file_entry, make_inventory, require_inventory, scope_lines,
+)
+from positronic_native_quiesce import OUTSTANDING, UNCONFIRMED, require_quiescent
 from positronic_native_package import BINARIES, digest, verify
 
 
@@ -595,9 +602,109 @@ def stage_release(releases, source, package, version):
     return destination
 
 
+def expected_service(supervisor, supervisor_hash):
+    service = {"kind": "scheduled-task" if WINDOWS else "launchd", "id": supervisor.name, "owner": account_owner()}
+    if supervisor_hash is not None:
+        service["sha256"] = supervisor_hash
+    return service
+
+
+def data_entries(inventory):
+    observed = {"state": {}, "backup": {}}
+    for path, entry in inventory["data"].items():
+        if entry["role"] not in observed or "identity" not in entry:
+            return None
+        observed[entry["role"]][path] = entry["identity"]
+    return observed
+
+
+def expected_data(settings, root):
+    if "homeIdentity" not in settings or not isinstance(settings.get("home"), str):
+        return None
+    state = {str(Path(settings["home"])): settings["homeIdentity"]}
+    backups = {}
+    if settings.get("backupIdentity"):
+        backups[str(root / "backups")] = settings["backupIdentity"]
+    return {"state": state, "backup": backups}
+
+
+def inventory_matches(previous, supervisor, root):
+    recorded = previous.get("installationInventory")
+    if "homeIdentity" not in previous or not isinstance(recorded, dict):
+        return False
+    try:
+        inventory = require_inventory(recorded, expected_service(supervisor, previous.get("supervisor")))
+        release = Path(previous["release"])
+        components = inventory["components"]
+        expected = {str(launcher(root)): previous.get("launcher")}
+        if not WINDOWS:
+            expected[str(supervisor.plist)] = previous.get("supervisor")
+        hashed = {path: entry["sha256"] for path, entry in components.items() if "sha256" in entry}
+        releases = [(path, entry) for path, entry in components.items() if entry["role"] == "release"]
+        if (inventory["version"] != previous.get("version") or hashed != expected or len(releases) != 1 or
+                Path(releases[0][0]) != release or releases[0][1]["identity"] != identity(release)):
+            return False
+        return data_entries(inventory) == expected_data(previous, root)
+    except (DiagnosticError, KeyError, OSError, TypeError):
+        return False
+
+
+def record_portable_inventory(settings, supervisor, root, destination):
+    if Path(settings["release"]) != Path(destination):
+        raise DiagnosticError("Installation inventory is inconsistent.")
+    owner = account_owner()
+    components = {str(launcher(root)): file_entry("launcher", owner, settings["launcher"])}
+    components[str(destination)] = directory_entry("release", owner, identity(destination))
+    if not WINDOWS:
+        components[str(supervisor.plist)] = file_entry("launch-agent", owner, settings["supervisor"])
+    data = {settings["home"]: directory_entry("state", owner, settings["homeIdentity"])}
+    if settings.get("backupIdentity"):
+        data[str(root / "backups")] = directory_entry("backup", owner, settings["backupIdentity"])
+    settings["installationInventory"] = make_inventory(
+        settings["version"], expected_service(supervisor, settings["supervisor"]), components, data)
+
+
+def load_portable_inventory(settings, supervisor, root, resuming, log):
+    if not resuming:
+        log.state = "No files were removed."
+    log.next_action = PRESERVE
+    removed = bool(settings.get("removed"))
+    recorded = settings.get("installationInventory")
+    supervisor_hash = None if removed else settings.get("supervisor")
+    if removed and isinstance(recorded, dict) and isinstance(recorded.get("service"), dict):
+        # The task or plist is already gone, so keep its recorded content hash
+        # only to identify this account's service. Data identity is checked separately.
+        supervisor_hash = recorded["service"].get("sha256")
+    service = expected_service(supervisor, supervisor_hash)
+    try:
+        inventory = require_inventory(recorded, service)
+    except DiagnosticError as error:
+        reason = "No installation inventory." if str(error) == "No installation inventory." else "Installation inventory is inconsistent."
+        raise DiagnosticError(reason) from None
+    if inventory["version"] != settings.get("version") or data_entries(inventory) != expected_data(settings, root):
+        raise DiagnosticError("Installation inventory is inconsistent.")
+    if removed:
+        return inventory
+    components = inventory["components"]
+    expected = {str(launcher(root)): settings.get("launcher")}
+    if not WINDOWS:
+        expected[str(supervisor.plist)] = settings.get("supervisor")
+    hashed = {path: entry["sha256"] for path, entry in components.items() if entry["role"] != "release"}
+    releases = [(path, entry) for path, entry in components.items() if entry["role"] == "release"]
+    package = settings.get("package")
+    release_value = settings.get("release")
+    if (not isinstance(package, str) or re.fullmatch(r"[a-f0-9]{64}", package) is None or
+            not isinstance(release_value, str) or hashed != expected or len(releases) != 1 or
+            Path(releases[0][0]) != Path(release_value) or Path(release_value) != root / "releases" / package):
+        raise DiagnosticError("Installation inventory is inconsistent.")
+    return inventory
+
+
 def install(root, account, active, removed, args, verified, log):
     source, build, package = verified
     previous = read(active) if active.exists() else read(removed) if removed.exists() else None
+    if previous and "homeIdentity" not in previous:
+        raise DiagnosticError(f"No installation inventory. {PRESERVE}")
     home = state_path(account, previous["home"] if previous else args.home or root / "state", root)
     projects = (Path(previous["projects"]) if previous else projects_path(args.projects or account, home, root))
     if previous and ((args.home and args.home != home) or (args.projects and args.projects != projects)):
@@ -646,13 +753,18 @@ def install(root, account, active, removed, args, verified, log):
     if was_active and previous["package"] == package:
         if previous["archiveSha256"] != args.archive_sha256:
             raise DiagnosticError("Archive SHA-256 differs from the recorded release")
-        if not args.defer_start:
-            log.state = "The existing deployment was retained. The service may have started."
-            log.next_action = f"Check the registered supervisor and use the launcher to stop or start it ({launcher(root)})."
-            start(root, supervisor, previous, log)
-            record(root / "deployment.lock", activation(previous))
-        install_summary(root, previous, args.defer_start, False, log)
-        return
+        # The same package stays in place only when its inventory already agrees.
+        # Otherwise this rerun publishes the record a legacy installation lacks.
+        if inventory_matches(previous, supervisor, root):
+            if not args.defer_start:
+                log.state = "The existing deployment was retained. The service may have started."
+                log.next_action = f"Check the registered supervisor and use the launcher to stop or start it ({launcher(root)})."
+                start(root, supervisor, previous, log)
+                record(root / "deployment.lock", activation(previous))
+            removed.unlink(missing_ok=True)
+            sync_directory(root)
+            install_summary(root, previous, args.defer_start, False, log)
+            return
 
     backup_identity = None
     backup = None
@@ -693,6 +805,7 @@ def install(root, account, active, removed, args, verified, log):
             supervisor.unregister(previous["supervisor"])
             previous_unregistered = True
         settings["supervisor"] = supervisor.register(settings)
+        record_portable_inventory(settings, supervisor, root, destination)
         record(pending, journal)
         record(active, settings)
         atomic(launcher(root), content, 0o700)
@@ -749,6 +862,36 @@ def install_summary(root, settings, deferred, first, log):
              + (" Use /connect to configure your provider." if first else ""))
 
 
+def stop_identified_supervisor(supervisor, settings, home, log, resuming):
+    """Stop this installation's LaunchAgent or logon task once its work is idle.
+
+    The plist and task definition stay unchanged until the entry is removed, so
+    a refusal does not leave a supervisor record that no longer matches the
+    inventory. Another agent or task is never addressed.
+    """
+    if not supervisor.running():
+        if authority_released(home):
+            return
+        raise DiagnosticError("The state directory is still in use. The installation was preserved.")
+    try:
+        password = settings.get("passwordFile")
+        if not isinstance(password, str):
+            raise DiagnosticError(UNCONFIRMED)
+        require_quiescent(home, Path(settings["home"]) / "opencode.db", Path(settings["projects"]),
+                          settings.get("port"), Path(password))
+    except DiagnosticError as error:
+        if not resuming:
+            log.state = "No files were removed."
+        log.next_action = (
+            "Finish or cancel sessions, pending inputs and jobs, then rerun the verified uninstaller."
+            if str(error) == OUTSTANDING else
+            "Inspect the authority and rerun the verified uninstaller after its work is idle.")
+        raise
+    supervisor.stop()
+    if supervisor.running() or not authority_released(home):
+        raise DiagnosticError("The identified service did not release the state directory.")
+
+
 def finish_install(root, pending, removed):
     removed.unlink(missing_ok=True)
     pending.unlink(missing_ok=True)
@@ -770,7 +913,22 @@ def uninstall(root, account, active, removed, purge, log):
             raise DiagnosticError("Resume with the same purge option")
     elif active.exists():
         settings = read(active)
-    elif removed.exists() and purge:
+    elif removed.exists() and not purge:
+        retained = read(removed)
+        if not isinstance(retained, dict):
+            raise DiagnosticError("The removed installation record is inconsistent.")
+        try:
+            release_active_activation(root / "deployment.lock", retained.get("activation"))
+        except DiagnosticError:
+            log.state = "No files were removed."
+            log.next_action = ACTIVATION_NEXT
+            raise
+        log.done("The registered deployment is already removed. Its data is preserved. "
+                 f"Removed installation record: {removed}. "
+                 "Use the verified installer to reinstall, or download and verify the removed release's "
+                 "uninstall script and rerun it with the purge option to delete managed data.")
+        return
+    elif removed.exists():
         settings = read(removed)
     else:
         log.done("No active Positronic installation is registered. "
@@ -781,15 +939,60 @@ def uninstall(root, account, active, removed, purge, log):
     if (not projects.is_absolute() or projects.resolve() != projects or
             projects.is_relative_to(home) or home.is_relative_to(projects / "Projects")):
         raise DiagnosticError("Registered project paths overlap managed state or are redirected")
-    log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {projects}.")
-    log.emit("INFO", "The service must already be stopped. Its registration, launcher and active release will be removed. "
-             + ("Managed data will be deleted after confirmation. Projects are preserved." if purge else
-                "State, configuration, backups and projects are preserved."))
-    if not resuming:
-        log.next_action = f"Reconcile sessions and jobs and run the installed launcher with stop ({launcher(root)}), then retry."
     supervisor = Supervisor(root, account, settings["login"])
-    if supervisor.running() or not authority_released(home):
-        raise DiagnosticError("Reconcile sessions and jobs, then run the installed launcher with stop")
+    removing_components = not settings.get("removed")
+    inventory = load_portable_inventory(settings, supervisor, root, resuming, log)
+    for line in scope_lines(inventory, remove_components=removing_components, purge=purge):
+        log.emit("INFO", line)
+    if removing_components:
+        confirm_entry(launcher(root), inventory["components"][str(launcher(root))], missing_ok=resuming)
+        if not WINDOWS:
+            confirm_entry(supervisor.plist, inventory["components"][str(supervisor.plist)], missing_ok=resuming)
+        release = installed_release(root, settings)
+        confirm_entry(release, inventory["components"][str(release)], missing_ok=resuming)
+        actual = supervisor.registered()
+        if actual is None and not resuming:
+            raise DiagnosticError(f"Installed component is missing: {supervisor.name}")
+        if actual is not None and actual != settings["supervisor"]:
+            raise DiagnosticError(f"Installed component was modified: {supervisor.name}")
+    if purge:
+        for path, entry in inventory["data"].items():
+            confirm_entry(path, entry, missing_ok=resuming, kind="data")
+    log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {projects}.")
+    log.emit("INFO", "Open work is reconciled and the identified service is stopped before its registration, "
+             "launcher and active release are removed. "
+             + ("Managed data will be deleted after confirmation. Projects are preserved." if purge else
+                "State, history, configuration, backups and projects are preserved."))
+    activation_receipt = None
+    if removing_components:
+        try:
+            if resuming and "activation" in pending_record:
+                activation_receipt = observe_activation(
+                    root / "deployment.lock", pending_record["activation"], saved_known=True)
+            else:
+                activation_receipt = observe_activation(root / "deployment.lock")
+        except DiagnosticError:
+            if not resuming:
+                log.state = "No files were removed."
+            log.next_action = ACTIVATION_NEXT
+            raise
+    else:
+        try:
+            live_activation = read_activation(root / "deployment.lock")
+        except DiagnosticError:
+            if not resuming:
+                log.state = "No files were removed."
+            log.next_action = ACTIVATION_NEXT
+            raise
+        if live_activation is not None:
+            if not resuming:
+                log.state = "No files were removed."
+            log.next_action = "Rerun the verified uninstaller without the purge option so it can record the activation."
+            raise DiagnosticError(ACTIVATION_REMAINS)
+    if removing_components:
+        stop_identified_supervisor(supervisor, settings, home, log, resuming)
+    elif supervisor.running() or not authority_released(home):
+        raise DiagnosticError("The state directory is still in use. The installation was preserved.")
     if not settings.get("removed"):
         check_launcher(root, settings, missing_ok=resuming)
         release = installed_release(root, settings)
@@ -831,10 +1034,18 @@ def uninstall(root, account, active, removed, purge, log):
     log.done("Supervisor, component inventory and selected data checked.")
     log.begin("Removal", "Removing the supervisor registration, launcher and active release as applicable.")
     if not resuming:
-        record(pending, dict(settings=settings, purge=purge, releaseIdentity=release_identity))
+        record(pending, dict(settings=settings, purge=purge, releaseIdentity=release_identity,
+                             activation=activation_receipt))
     log.state = "Removal may be partial. Supervisor registration, release files or selected data may still be present."
     log.next_action = f"Inspect {pending} and the supervisor, then retry with the same options."
     if not settings.get("removed"):
+        try:
+            observe_activation(root / "deployment.lock", activation_receipt, saved_known=True)
+        except DiagnosticError:
+            log.next_action = ACTIVATION_NEXT
+            raise
+        # A logon or launchd entry can start again while confirmation is open.
+        stop_identified_supervisor(supervisor, settings, home, log, resuming)
         supervisor.unregister(settings["supervisor"], missing_ok=resuming)
         if not authority_released(home):
             raise DiagnosticError("State directory is still in use")
@@ -845,12 +1056,19 @@ def uninstall(root, account, active, removed, purge, log):
         if retired.exists():
             check_tree(retired, release_identity)
             file_operation(remove_tree, retired, seconds=30)
-        retained = {key: value for key, value in settings.items()
-                    if key not in ("release", "package", "binarySha256", "launcher", "supervisor")}
+        retained = removed_installation(
+            settings, activation_receipt, ("release", "package", "binarySha256", "launcher", "supervisor"))
         if not purge:
-            record(removed, dict(retained, removed=True))
+            record(removed, retained)
         active.unlink(missing_ok=True)
-        (root / "deployment.lock").unlink(missing_ok=True)
+        if purge:
+            (root / "deployment.lock").unlink(missing_ok=True)
+        else:
+            try:
+                release_active_activation(root / "deployment.lock", retained.get("activation"))
+            except DiagnosticError:
+                log.next_action = ACTIVATION_NEXT
+                raise
     if purge:
         log.begin("Data removal", "Deleting the verified managed paths.")
         for path, expected in data.items():
@@ -863,10 +1081,17 @@ def uninstall(root, account, active, removed, purge, log):
         removed.unlink(missing_ok=True)
     pending.unlink()
     log.begin("Summary", "Removal complete.")
-    log.done((f"Removed the registered deployment and managed data. Projects remain under {projects}."
-              if purge else f"Removed the supervisor registration, launcher and active release. Data remains at {home}. "
-              "Use the verified uninstaller with the purge option to delete managed data.")
-             + " Use the verified installer for the selected release to reinstall.")
+    if purge:
+        summary = (f"Removed the registered deployment and managed data. Projects remain under {projects}. "
+                   "Use the verified installer for the selected release to reinstall.")
+    else:
+        summary = (f"Removed the supervisor registration, launcher and active release. Data remains at {home}. "
+                   f"Removed installation record: {removed}. "
+                   "History, configuration, backups and projects remain. "
+                   "To delete managed data later, download and verify the removed release's uninstall script, "
+                   "then rerun it with the purge option. "
+                   "Use the verified installer for the selected release to reinstall.")
+    log.done(summary)
 
 
 def main(log):

@@ -120,7 +120,7 @@ def test(release, fixture, supervision=False, without_docker=False):
     home.mkdir()
     tools = fixture / "tools"
     tools.mkdir()
-    for name, content in (("systemctl", SUPERVISOR), ("loginctl", "#!/bin/sh\necho yes\n")):
+    for name, content in (("systemctl", SUPERVISOR), ("loginctl", "#!/bin/sh\necho \"$*\" >> \"$HOME/linger-calls\"\necho yes\n")):
         (tools / name).write_text(content)
         (tools / name).chmod(0o700)
     database = home / "runtime/data/opencode/opencode-positronic-oci.db"
@@ -239,6 +239,26 @@ def test(release, fixture, supervision=False, without_docker=False):
             time.sleep(.2)
         server_pid = (account / "pid").read_text()
         assert loaded_library(server_pid, "libfff_c.so", b"fff_create_instance")
+        sleeper = subprocess.Popen(["/bin/sleep", "60"], start_new_session=True)
+        job_dir = home / "runtime/tmp/opencode/shell-jobs"
+        job_dir.mkdir(parents=True, exist_ok=True)
+        job_receipt = job_dir / "fixture-job.json"
+        job_command = job_dir / "fixture-job.command"
+        try:
+            assert sleeper.pid not in (os.getpid(), int(server_pid))
+            job_receipt.write_text(json.dumps({"state": "running", "pid": sleeper.pid, "location": str(home)}))
+            job_command.write_text("/bin/sleep 60\n")
+            refused = subprocess.run([ROOT / "scripts/uninstall"], env=env, cwd=account,
+                                     capture_output=True, text=True, timeout=30)
+            assert refused.returncode != 0 and "Reconcile sessions, pending inputs and jobs" in refused.stderr, refused.stderr
+            assert (account / "pid").is_file() and launcher.is_file() and unit.is_file()
+            assert (account / "enabled").is_file() and not (root / ".uninstall-pending").exists()
+            assert sleeper.poll() is None
+        finally:
+            sleeper.kill()
+            sleeper.wait(timeout=5)
+            job_receipt.unlink(missing_ok=True)
+            job_command.unlink(missing_ok=True)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
         tui = subprocess.Popen([launcher], stdin=slave, stdout=slave, stderr=slave, env=env, cwd=account)
@@ -320,9 +340,9 @@ def test(release, fixture, supervision=False, without_docker=False):
     subprocess.run([tools / "systemctl", "--user", "start", UNIT], env=env, check=True, timeout=105)
     stop()
 
-    def uninstall(fails=None, *, pending=False):
+    def uninstall(fails=None, *, pending=False, scope=None, timeout=30):
         result = subprocess.run([ROOT / "scripts/uninstall"], env=env, cwd=account,
-                                capture_output=True, text=True, timeout=30)
+                                capture_output=True, text=True, timeout=timeout)
         logged = diagnostics(result)
         if pending:
             assert "Removal may be partial" in logged and ".uninstall-pending" in logged
@@ -330,6 +350,42 @@ def test(release, fixture, supervision=False, without_docker=False):
             assert result.returncode != 0 and fails in result.stderr, result.stderr
         else:
             assert result.returncode == 0, result.stderr
+        if scope is True:
+            assert "Removal scope" in result.stderr and str(launcher) in result.stderr, result.stderr
+            assert "Removed installation record" in result.stderr, result.stderr
+        elif scope is False:
+            assert "Removal scope" not in result.stderr, result.stderr
+            assert "already removed" in result.stderr, result.stderr
+        return result
+
+    def assert_inventory(record):
+        recorded = record["installationInventory"]
+        assert recorded["schema"] == 1 and recorded["version"] == record["version"]
+        assert recorded["service"] == {"kind": "systemd-user", "id": UNIT, "owner": os.getuid()}
+        components = recorded["components"]
+        assert components[str(launcher)]["role"] == "launcher"
+        assert components[str(account / ".local/bin/positronic-server-cli")]["role"] == "cli"
+        assert components[str(unit)]["role"] == "unit"
+        assert [path for path, entry in components.items() if entry["role"] == "release"] == [record["release"]]
+        assert {path: entry["sha256"] for path, entry in components.items() if entry["role"] != "release"} == record["managedComponents"]
+        data = recorded["data"]
+        if record.get("managedHome") is None:
+            assert str(home) not in data
+        else:
+            assert data[str(home)] == {"role": "state", "owner": os.getuid(), "identity": record["managedHome"]}
+        for path, identity in record["managedBackups"].items():
+            assert data[path] == {"role": "backup", "owner": os.getuid(), "identity": identity}
+        for path, digest in record["managedCredentials"].items():
+            assert data[path] == {"role": "credential", "owner": os.getuid(), "sha256": digest}
+
+    installed = json.loads(deployment.read_text())
+    assert_inventory(installed)
+    installed.pop("installationInventory")
+    deployment.write_text(json.dumps(installed, indent=2) + "\n")
+    uninstall(fails="No installation inventory")
+    assert launcher.is_file() and unit.is_file() and not (root / ".uninstall-pending").exists()
+    invoke(changed)
+    assert_inventory(json.loads(deployment.read_text()))
 
     uninstall(fails="drop-ins")
     dropin.unlink()
@@ -338,20 +394,77 @@ def test(release, fixture, supervision=False, without_docker=False):
     uninstall(fails="was modified")
     launcher.write_bytes(current_launcher)
     preserved = {path: path.read_bytes() for path in (database, config, skill, Path(settings["passwordFile"]))}
+    expected_activation = json.loads(receipt.read_text())
     lock = root / ".install.lock"
     lock_identity = lock.stat()
     (account / "fail").write_text("reload")
     uninstall(fails="daemon-reload", pending=True)
     invoke(changed, fails="Previous uninstall interrupted")
-    uninstall()
-    uninstall()
+    uninstall(scope=True)
+    removed_path = deployment.with_name("native-removed.json")
+    removed_record = json.loads(removed_path.read_text())
+    assert removed_record["removed"] is True
+    assert removed_record["activation"] == expected_activation
+    for key in ("binary", "release", "package", "sha256", "managedComponents", "cli"):
+        assert key not in removed_record, key
+    assert removed_record["home"] == str(home)
+    assert removed_record["database"] == str(database)
+    assert Path(removed_record["projects"]).is_dir()
+    assert Path(removed_record["opencodeConfig"]).read_bytes() == preserved[config]
+    assert removed_record["managedBackups"]
+    assert all(Path(path).is_dir() for path in removed_record["managedBackups"])
+    assert (project / "proof.txt").read_text() == "native-search-fixture\n"
+    uninstall(scope=False)
+    assert json.loads(removed_path.read_text())["activation"] == expected_activation
     assert not receipt.exists()
     assert os.path.samestat(lock_identity, lock.stat())
     assert all(not path.exists() for path in (launcher, deployment, unit))
     assert not Path(second["release"]).exists() and Path(first["release"]).exists()
     assert all(path.read_bytes() == content for path, content in preserved.items())
     invoke(changed)
+    assert not removed_path.exists()
+    published = json.loads(deployment.read_text())
+    assert "removed" not in published and "activation" not in published
     assert not receipt.exists()
+    assert all(path.exists() for path in (launcher, deployment, unit))
+    other = unit.with_name("other.service")
+    other_text = "[Service]\nExecStart=/bin/true\n"
+    other.write_text(other_text)
+    socket_unit = unit.with_suffix(".socket")
+    socket_unit.write_text("[Socket]\nListenStream=1\n")
+    uninstall(fails="On-demand startup")
+    assert launcher.is_file() and unit.is_file() and socket_unit.is_file() and other.is_file()
+    assert not (root / ".uninstall-pending").exists()
+    socket_unit.unlink()
+    (account / "enabled").touch()
+    wants = unit.parent / "default.target.wants" / UNIT
+    wants.parent.mkdir()
+    wants.symlink_to(Path("..") / UNIT)
+    subprocess.run([tools / "systemctl", "--user", "start", UNIT], env=env, check=True, timeout=105)
+    try:
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5) as before:
+            sessions_before = before.execute("SELECT count(*) FROM session").fetchone()[0]
+        config_before = config.read_bytes()
+        uninstall(scope=True, timeout=60)
+        assert not wants.exists() and not unit.exists() and not launcher.exists() and not (account / "pid").exists()
+        assert other.read_text() == other_text
+        assert not receipt.exists()
+        running_removed = json.loads(deployment.with_name("native-removed.json").read_text())
+        assert running_removed["removed"] is True
+        assert running_removed["activation"]["archiveSha256"] == archives[changed]
+        assert config.read_bytes() == config_before
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as after:
+            assert after.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            assert after.execute("SELECT count(*) FROM session").fetchone()[0] == sessions_before
+        assert (project / "proof.txt").is_file()
+    finally:
+        if (account / "pid").exists():
+            stop()
+    linger_log = (account / "linger-calls").read_text()
+    assert "enable-linger" not in linger_log and "disable-linger" not in linger_log and "Linger" in linger_log
+    invoke(changed)
+    assert not deployment.with_name("native-removed.json").exists()
+    assert "removed" not in json.loads(deployment.read_text())
     assert all(path.exists() for path in (launcher, deployment, unit))
     database.rename(database.with_suffix(".saved"))
     invoke(changed, fails="existing database is missing")

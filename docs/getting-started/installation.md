@@ -60,7 +60,7 @@ Continue only if verification succeeds. The verifier checks the manifest's GitHu
 
 Use `sh ./install --describe` on Linux or macOS, or `.\install.ps1 -Describe` in PowerShell, to display the package identity without downloading it. When installing, the verified bootstrap displays the target, version, commit and hashes before download. It verifies the archive SHA-256, then verifies the extracted version, commit, target and inventory before invoking the packaged installer. The bootstrap supports `--verify-only` or `-VerifyOnly` to check the payload before making changes to the account.
 
-For a published version, you can also verify and run `sh ./uninstall` on Linux or macOS, or `.\uninstall.ps1` on Windows. Select the asset from the version being removed. The script verifies its release archive and delegates to the packaged uninstaller, which uses the local installation record. This also works after standard removal if you later choose `--purge` or `-Purge` and confirm in the terminal. The scripts accept `--archive` or `-Archive` to verify and use a previously downloaded copy.
+For a published version, you can also verify and run `sh ./uninstall` on Linux or macOS, or `.\uninstall.ps1` on Windows. Select the asset from the version being removed. After a standard removal, read `version` and `commit` from the removed-installation record (`~/.config/positronic/native-removed.json` on Linux, `~/.positronic-native/native-removed.json` on macOS and Windows) and download that release's script. The script verifies its release archive and delegates to the packaged uninstaller, which uses the local record. Run it with `--purge` or `-Purge` and confirm in the terminal when you want to delete the preserved data. The scripts accept `--archive` or `-Archive` to verify and use a previously downloaded copy.
 
 ## Run the guided installer
 
@@ -145,18 +145,37 @@ The installed supervisor checks the account lock used by installation, upgrade, 
 
 ## Remove an existing Linux installation
 
-For an installation that has a component inventory, reconcile open sessions, pending inputs, and jobs. Stop the service and use a verified, separately extracted copy of the installed release.
+For an installation whose account record includes `installationInventory`, use a verified, separately extracted copy of the installed release.
 
 ```sh
-systemctl --user stop positronic-broker-native.service
 "$RELEASE/uninstall"
 ```
 
-This removes the user unit, launchers, and active binary directory. It keeps the state, settings, backups, projects, prior releases, the account lock, and the account's linger policy. Reinstall with the recorded state directory to reuse the data.
+The uninstaller reconciles open sessions, pending inputs, and jobs. When that work is idle, it stops the identified user service and continues only after the authority has released the state directory and the unit is inactive. It disables login startup for that unit, removes the unit, launchers, and the active release directory named by the inventory, and checks that the managed process and its startup entries are gone, including on-demand startup for that unit. The account linger policy stays as it was. Other user services stay in place. A socket or path unit beside the Positronic unit stays for the manual procedure.
 
-To permanently delete the managed data, use `"$RELEASE/uninstall" --purge` during removal or later with a freshly verified copy of the same package. Review the exact paths and type `PURGE` in the terminal. Purge requires a private state directory recorded as empty on initial installation. Reconcile any managed MCPs and keep protected or externally managed paths.
+When sessions, pending inputs, or jobs are still open, or that work cannot be confirmed, the uninstaller leaves the installation unchanged.
 
-For a legacy deployment without a component inventory, use its deployment record and the manual procedure below.
+Default removal keeps the agent HOME, the database and its session history, OpenCode configuration, installer backups, and projects. It also keeps earlier release directories, the account lock, and the account linger policy. It removes the active reference to the release that was just uninstalled: `~/.config/positronic/native.json` and `~/.local/share/positronic/native/deployment.lock`, plus the release directory named by that record.
+
+It writes `~/.config/positronic/native-removed.json`. That file is a removed installation. It keeps the home, database, configuration, backups, projects, and service choices needed to reinstall with the preserved state or to delete that state later. When `deployment.lock` recorded a healthy archive, the file keeps that metadata in `activation`. The record stays a removed installation when that metadata is present. Read `version`, `commit`, and `archiveSha256` at the top of the file to identify the removed release. `activation` can name an earlier archive when a later release was prepared and then removed before it became the healthy activation.
+
+The uninstaller prints the installed version, the user service, the removal scope, and the path of `native-removed.json`.
+
+Reinstall with a verified installer for the release you select. It reuses the recorded state directory, database, configuration, and projects. After the new deployment is published, `native-removed.json` is retired.
+
+The `uninstall` copy inside the removed release is deleted with that release. To delete the preserved data later, download and verify the uninstall script of the removed release:
+
+1. From `native-removed.json`, take `version` and `commit`, and `archiveSha256` when it is present.
+2. Follow [Verify versioned release assets](#verify-versioned-release-assets) for that version and commit. Download `native-release.json` and the `uninstall` asset from the same tag. The asset URL is `https://github.com/p-bean-labs/positronic/releases/download/v<version>/uninstall` when that version is published.
+3. Continue only after verification succeeds. `sh ./uninstall --describe` shows the package identity. `sh ./uninstall --verify-only` checks the archive and stops before changing the account. Then run `sh ./uninstall --purge`, review the listed paths, and type `PURGE`.
+
+To delete managed data during the original removal, while the extracted package is still on disk, run `"$RELEASE/uninstall" --purge`. Review the exact paths and type `PURGE` in the terminal. Purge requires a private state directory recorded as empty on initial installation. Reconcile any managed MCPs and keep protected or externally managed paths.
+
+If `installationInventory` is missing or does not agree with the registered unit, launchers, release, and managed data, or a recorded path was modified and its ownership cannot be confirmed, the uninstaller leaves the installation in place. Create the inventory with the qualified upgrade below, or follow the manual procedure. Keep any path whose ownership you cannot confirm.
+
+A verified rerun creates the inventory for an older deployment that already has a registered state directory and database. Stop the service, then run the installer from that verified release with `--upgrade`, `--release`, and `--home` set to the registered state directory. This includes a same-version rerun. The installer rewrites the account record and adds `installationInventory`.
+
+For a deployment that has no registered state identity, or when you cannot confirm that a path belongs to this installation, use the manual procedure.
 
 1. Identify the unit and its overrides, the two account launchers, the registered release directory, and the Positronic state and backup paths. Confirm that each belongs to this installation. Keep a private record of the state and configuration paths for reinstatement.
 2. Reconcile sessions, pending inputs and jobs. Stop the Positronic user service, disable it if enabled, and confirm that the authority released its state directory. Keep the account's `linger` setting.
@@ -202,7 +221,7 @@ Verify the higher version's package and retain the previous verified package for
 
 ### Uninstall and optionally delete data
 
-Reconcile active sessions, pending inputs, and jobs, then run the installed launcher with `stop`. Use a separately extracted, verified copy of the installed package.
+For an installation whose account record includes `installationInventory`, use a separately extracted, verified copy of the installed package.
 
 ```sh
 "$RELEASE/uninstall"
@@ -212,6 +231,36 @@ Reconcile active sessions, pending inputs, and jobs, then run the installed laun
 & "$Release\uninstall.ps1"
 ```
 
-The script removes the registered supervisor entry, launcher, and active release. It preserves the data and settings for reinstall and retains the account lock through removal and purge.
+The uninstaller reconciles open sessions, pending inputs, and jobs. When that work is idle, it stops the identified LaunchAgent or scheduled task and continues only after the authority has released the state directory and that service is stopped. It removes that supervisor entry, the launcher, and the active release named by `installationInventory`, and checks that the managed process and its login startup entry are gone. Other agents and tasks stay in place. The plist and the scheduled-task definition stay unchanged until that entry is removed.
 
-To permanently delete the managed data, add `--purge` on macOS or `-Purge` on Windows. Review the listed paths and type `PURGE` in the terminal. This also works after a standard uninstall. Verify and extract the removed version's package again if you need another copy of the removal command. Projects and shared external resources remain outside the removal scope.
+When sessions, pending inputs, or jobs are still open, or that work cannot be confirmed, the uninstaller leaves the installation unchanged.
+
+Default removal keeps the agent HOME, the database and its session history, configuration, backups, and projects. It retains the account lock. It removes the active reference to the release that was just uninstalled: `~/.positronic-native/native.json` and `~/.positronic-native/deployment.lock`, plus the launcher and the release directory named by that record.
+
+It writes `~/.positronic-native/native-removed.json`. That file is a removed installation. It keeps the home, database, configuration, backups, projects, and login choice needed to reinstall with the preserved state or to delete that state later. When `deployment.lock` recorded a healthy archive, the file keeps that metadata in `activation`. The record stays a removed installation when that metadata is present. Read `version`, `commit`, and `archiveSha256` at the top of the file to identify the removed release.
+
+The uninstaller prints the installed version, the LaunchAgent or scheduled task, the removal scope, and the path of `native-removed.json`.
+
+Reinstall with a verified installer for the release you select. It reuses the recorded state directory, configuration, and projects. After the new deployment is published, `native-removed.json` is retired.
+
+The removal command inside the removed release is deleted with that release. To delete the preserved data later, download and verify the uninstall script of the removed release. Use [Verify versioned release assets](#verify-versioned-release-assets) with the `version` and `commit` from `native-removed.json`. Download `native-release.json` and `uninstall` on macOS, or `uninstall.ps1` on Windows, from that tag. Continue only after verification succeeds. `sh ./uninstall --describe` or `.\uninstall.ps1 -Describe` shows the package identity. `sh ./uninstall --verify-only` or `.\uninstall.ps1 -VerifyOnly` checks the archive and stops before changing the account. Then run `sh ./uninstall --purge` or `.\uninstall.ps1 -Purge`, review the listed paths, and type `PURGE`.
+
+To delete managed data during the original removal, while the extracted package is still on disk, add `--purge` on macOS or `-Purge` on Windows. Review the listed paths and type `PURGE` in the terminal. Projects and shared external resources remain outside the removal scope.
+
+If `installationInventory` is missing or does not agree with the registered launcher, release, supervisor, and state identity, or a recorded path was modified and its ownership cannot be confirmed, the uninstaller leaves the installation in place. A same-version rerun of the verified installer writes the inventory when the deployment already has a state identity. Stop the service with the installed launcher, then run the installer again from the verified package of that version, with its version, commit, and hashes. When the inventory already agrees, that rerun leaves the installation unchanged. When the record has no state identity, the installer stops and points here.
+
+For a deployment without that identity, or when ownership of a path cannot be confirmed, remove it manually.
+
+On macOS:
+
+1. Identify `~/.positronic-native/positronic`, the LaunchAgent `com.positronicbean.positronic.native`, and the release directory under `~/.positronic-native/releases`. The plist is `~/Library/LaunchAgents/com.positronicbean.positronic.native.plist` when start at login is enabled, and `~/.positronic-native/com.positronicbean.positronic.native.plist` otherwise. Confirm that each path belongs to this installation.
+2. Reconcile sessions, pending inputs, and jobs. Stop the service with the launcher's `stop`. If the loaded agent is this installation, remove it from launchd with `launchctl bootout gui/<uid>/com.positronicbean.positronic.native`, replacing `<uid>` with your user id. Keep projects and `~/.positronic-native/installation.lock`.
+3. Remove only the confirmed launcher, plist, and release directory. Keep the state directory, backups, projects, and any path whose ownership you cannot confirm.
+4. To delete data manually, review the registered state and backup paths, verify ownership, and check for links, projects, and external configuration. Delete only the confirmed managed paths.
+
+On Windows:
+
+1. Identify `%USERPROFILE%\.positronic-native\positronic.cmd`, the scheduled task `com.positronicbean.positronic.native.<SID>`, and the release directory under `.positronic-native\releases`. `<SID>` is the current account's security identifier. Confirm that the task belongs to this installation before unregistering it.
+2. Reconcile sessions, pending inputs, and jobs. Stop the service with the launcher's `stop`. Unregister that task only when it is this installation's task: `Unregister-ScheduledTask -TaskName 'com.positronicbean.positronic.native.<SID>' -Confirm:$false`.
+3. Remove only the confirmed launcher and release directory. Keep the state directory, projects, `installation.lock`, and any path whose ownership you cannot confirm.
+4. To delete data manually, review the registered state and backup paths, verify ownership, and check for links, projects, and external configuration. Delete only the confirmed managed paths.
