@@ -60,7 +60,7 @@ def run(*command, **options):
     return result.stdout.strip()
 
 
-def exercise(version, commit, *, already_running):
+def exercise(version, commit, *, already_running, before_reopen=None):
     account = Path.home().resolve()
     linux = sys.platform == "linux"
     windows = os.name == "nt"
@@ -199,6 +199,11 @@ def exercise(version, commit, *, already_running):
             with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
                 if db.execute("SELECT 1 FROM session WHERE id = ?", (session,)).fetchone() != (1,):
                     raise ValueError("The first session was not persisted to the configured database")
+            if before_reopen:
+                run(*stop)
+                before_reopen(settings)
+                run(*start)
+                pid = ready()
             with terminal([*launch, "--dir", first, "--session", session], env=env) as client:
                 client.expect(Provider.reply)
                 exit_tui(client)
