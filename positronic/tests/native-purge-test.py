@@ -669,13 +669,13 @@ class PortablePurgeRemovalTest(unittest.TestCase):
         self.portable.Supervisor.running = self.original_running
         os.umask(self.saved_umask)
 
-    def removed_installation(self, account):
+    def removed_installation(self, account, *, projects=None):
         root = account / ".positronic-native"
         home = root / "state"
-        projects = account / "Projects"
+        projects = account / "Projects" if projects is None else projects
         release = root / "releases" / ("c" * 64)
         home.mkdir(parents=True, mode=0o700)
-        projects.mkdir(mode=0o700)
+        projects.mkdir(mode=0o700, exist_ok=True)
         release.mkdir(parents=True, mode=0o700)
         database = home / "opencode.db"
         database.write_bytes(b"db")
@@ -739,6 +739,22 @@ class PortablePurgeRemovalTest(unittest.TestCase):
             self.assertTrue(home.is_dir())
             self.assertTrue(json.loads(removed.read_text())["removed"])
             self.assertFalse((root / "uninstall-pending.json").exists())
+
+    def test_account_projects_parent_still_deletes_managed_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            account = Path(directory) / "account"
+            account.mkdir(mode=0o700)
+            root, home, database, config, password, proof, removed = self.removed_installation(
+                account, projects=account)
+            self.portable.confirm_purge = lambda log, *, resuming: True
+            self.portable.Supervisor.running = lambda _self: False
+            self.portable.uninstall(root, account, root / "native.json", removed, True, Log())
+            self.assertFalse(database.exists())
+            self.assertFalse(config.exists())
+            self.assertEqual(password.read_text(), "secret\n")
+            self.assertEqual(proof.read_text(), "project\n")
+            self.assertTrue(home.is_dir())
+            self.assertTrue(removed.is_file())
 
     def test_broken_record_symlink_is_not_treated_as_absent(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -285,7 +285,7 @@ def _select_tree(plan, root, identity, database, config, *, category, partial):
         plan.refusals.append(_problem_message(root, problem))
         plan.lines.append(f"{category} (preserve): {root}")
         return
-    safe, refused = _classify(root, plan.protected, info.st_dev)
+    safe, refused = _classify(root, _protections_within(plan.protected, root), info.st_dev)
     if refused and not partial:
         plan.kept.append(root)
         plan.refusals.extend(_problem_message(path, kind) for path, kind in refused)
@@ -402,7 +402,7 @@ def _recheck_directory(path, identity, protected, mounts):
     problem = _entry_problem(path, info.st_dev, mounts, directory=True)
     if problem:
         raise DiagnosticError(_problem_message(path, problem))
-    _safe, refused = _classify(path, protected, info.st_dev)
+    _safe, refused = _classify(path, _protections_within(protected, path), info.st_dev)
     if refused:
         raise DiagnosticError(_problem_message(*refused[0]))
 
@@ -585,7 +585,7 @@ def _prune_empty(root, identity, protected, deleted_files):
             parent = parent.parent
     for directory, _dirnames, _filenames in os.walk(root, topdown=False, followlinks=False):
         path = Path(directory)
-        if path == root or path not in ancestors or _prune_blocked(path, protected):
+        if path == root or path not in ancestors or _prune_blocked(path, _protections_within(protected, root)):
             continue
         try:
             info = path.lstat()
@@ -715,6 +715,16 @@ def _inside(path, parent):
         return path == parent or path.is_relative_to(parent)
     except ValueError:
         return False
+
+
+def _protections_within(protected, root):
+    """Return protections that apply inside a managed root.
+
+    The projects parent defaults to the account, and the managed home lives
+    inside that account. The ancestor must not shield the files selected for
+    deletion. A credential or Projects directory inside the home still does.
+    """
+    return [path for path in protected if path != root and not _inside(root, path)]
 
 
 def _inside_protected(path, protected):
