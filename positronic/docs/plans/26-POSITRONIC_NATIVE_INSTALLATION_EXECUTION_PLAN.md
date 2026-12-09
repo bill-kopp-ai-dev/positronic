@@ -1136,18 +1136,16 @@ candidata na Fase 2. A consulta da release por `v0.1.1` retornou HTTP
   dados compatíveis, restaurando o backup quando a migração impedir
   reuso do banco. Conferir a TUI, o banco e a identidade ativa depois da
   recuperação.
-- [ ] Exercitar conta com instalação registrada, HOME divergente e
+- [x] Exercitar conta com instalação registrada, HOME divergente e
   tentativas concorrentes. Reusar os cenários de integridade e estado
   existentes no [teste do instalador](../../tests/native-install-test.py)
   e no [teste de lock](../../tests/native-lock-test.py). Usar a
   [fixture de chat](../../tests/native-tui-chat-fixture.py) onde ela
   cobre o fluxo afetado. Registrar a prova instalada por plataforma.
-  Linux x86-64 e Windows Server 2025 passaram. No macOS arm64, os cenários
-  passaram até a parada final, que falhou com a porta ainda ocupada. No
-  Windows 11, a instalação não chegou a ser registrada porque a preparação
-  do HOME falhou ao aplicar a ACL. Faltam repetir a prova macOS após resolver
-  a parada e executar no Windows 11 com registro ativo, HOME divergente e
-  contenção concorrente. A evidência e os hashes estão no registro abaixo.
+  Linux x86-64, macOS arm64, Windows Server 2025 e Windows 11 x64
+  passaram com registro ativo, recusa de HOME divergente, contenção
+  concorrente e parada final. A evidência e os hashes estão no registro
+  abaixo.
 
 #### Serialização do ciclo de instalação em 2026-12-08
 
@@ -1299,9 +1297,9 @@ chamada ao provedor local.
 | Alvo | Prova e alcance |
 | --- | --- |
 | Linux x86-64 | Passou na conta `p26registered`, em cópia isolada da VM Ubuntu 24.04.5 com AVX2, glibc 2.39 e `systemd --user` 255.4 reais. A unit permaneceu habilitada. O arquivo `0.1.2` do commit `ead7428b879e26aa19b9c257d2a93f4e88c036b4` tem SHA-256 `7d001593b1c34c46dd49b4cd43665294d5955b440ad9812de3fd4e9f25198934` e inventário `0866e1077014cf164b742d372455d9d079668e6f8f6ddf1671ba34d47f55a26e`. [Artefato da matriz](https://github.com/p-bean-labs/positronic/actions/runs/48281236066/artifacts/16272791108) |
-| macOS arm64 | No runner `macos-15` com LaunchAgent real, o segundo job passou pelas recusas, pela contenção e pela reexecução, preservou SQLite e a ativação e reabriu a sessão na TUI. A primeira tentativa encerrou no smoke anterior, e a segunda falhou na parada final após a reabertura, ambas com `Server port is still in use`. Na primeira, o diagnóstico mostrou `TIME_WAIT` com MSL de 15 s, sem listener nem owner do HOME. O PKG `0.1.1` do commit `e816eba93f8a537575982ed3799f1e17b34df283`, usado no segundo ensaio, tem SHA-256 `36557518663b1db95a13cc79da25a92cdf72ed743268a828b2332377e26b490b` e inventário `712cf66a5d7adee7557508c23d847a3f9e5ea37157507a5c5afa903061ad40a3`. [Primeira tentativa](https://github.com/p-bean-labs/positronic/actions/runs/48286988152/job/148244222588) · [Segundo job](https://github.com/p-bean-labs/positronic/actions/runs/48286988152/job/148248241921) |
+| macOS arm64 | No runner `macos-15` com LaunchAgent real, a repetição da `0.1.2` do commit `3d6e1293c6975dea666d898e92fb8a16ba1a0c03` passou. O comando foi `python -B positronic/tests/native-registered-install.py --package <candidata do job>`. As recusas, a contenção, a reexecução, a reabertura da TUI e a parada final concluíram. O PKG tem SHA-256 `0d036c61f347e939ef8f53f72c9187b2816598790fcdd4fd0ca422aae6b0e08a` e inventário `a55a5bada1d3326f3dd742b17d1ce83338a5d150dd03d4da391f3f599fe606bc`. A tentativa anterior, com o PKG `0.1.1` do commit `e816eba93f8a537575982ed3799f1e17b34df283` (SHA-256 `36557518663b1db95a13cc79da25a92cdf72ed743268a828b2332377e26b490b`, inventário `712cf66a5d7adee7557508c23d847a3f9e5ea37157507a5c5afa903061ad40a3`), chegou a reabrir a sessão e parou com `Server port is still in use` em `TIME_WAIT`, MSL de 15 s, sem listener. [Repetição](https://github.com/p-bean-labs/positronic/actions/runs/48303187536/job/148300628184) · [Falha anterior](https://github.com/p-bean-labs/positronic/actions/runs/48286988152/job/148248241921) |
 | Windows Server 2025 x64 | O novo ensaio passou com Task Scheduler real, incluindo recusa do pacote modificado e do HOME divergente, espera no lock, reexecução e reabertura da sessão. O ZIP `0.1.1` do commit `e816eba93f8a537575982ed3799f1e17b34df283` tem SHA-256 `7803ed1260cc49ac7ddf5748dac930b1233b8e853b260f219bd2674c15beb0fd` e inventário `92306c7f04dce105c96bbe7f9afcbe5b08bffada01583efba32437bda5e7bc5f`. [Job Windows](https://github.com/p-bean-labs/positronic/actions/runs/48286988152/job/148244222274) |
-| Windows 11 x64 | Na cópia isolada da VM Windows 11 Enterprise Evaluation, build `26300.9457`, a candidata `0.1.2` passou pela validação do pacote. A preparação do HOME personalizado em sessão sem elevação falhou antes de registrar a instalação. A reprodução mostrou que `Set-Acl` requisitou `SeSecurityPrivilege` tanto no HOME personalizado de propriedade da conta quanto no diretório padrão vazio. As tentativas com o padrão deixaram a release preparada sem `native.json`, impedindo o ensaio com registro ativo. O ZIP de commit `ead7428b879e26aa19b9c257d2a93f4e88c036b4` tem SHA-256 `175f545e42ebc91fabc753143741a777b0f41ba995f4f9ee90cc44592acfc9b6` e inventário `3852fb0373a88ad61633503616278fe0aa6ddd6f0a29d0efdd54148f1dd1f09c`. [Artefato da matriz](https://github.com/p-bean-labs/positronic/actions/runs/48281236066/artifacts/16271522734) |
+| Windows 11 x64 | Na cópia isolada da VM Windows 11 Enterprise Evaluation, build `26300.9457`, a conta padrão `phase4guided` executou sem elevação `python -B positronic\tests\native-registered-install.py --package candidate` e saiu com código 0. A instalação foi registrada. O pacote modificado e o HOME divergente foram recusados, os dois instaladores esperaram no lock, o supervisor recusou admissão, a reexecução preservou o SQLite e o recibo de ativação, e a TUI reabriu a sessão antes da parada. O ZIP `0.1.2` do commit `3d6e1293c6975dea666d898e92fb8a16ba1a0c03`, empacotado neste host com `--require-complete`, tem SHA-256 `23cb503c9d9dcb27876487fde38865cbfee9f6075906558478ac8f76804f41ea` e inventário `9f96d11be31b5e5033111214aebaf74f76c5e45d27c55f44b96a16f191c31bb1`. A candidata anterior, commit `ead7428b879e26aa19b9c257d2a93f4e88c036b4` (SHA-256 `175f545e42ebc91fabc753143741a777b0f41ba995f4f9ee90cc44592acfc9b6`, inventário `3852fb0373a88ad61633503616278fe0aa6ddd6f0a29d0efdd54148f1dd1f09c`), falhou em `Set-Acl` por falta de `SeSecurityPrivilege` e não gravou `native.json`. |
 
 No Ubuntu, o comando instalado foi `python3 -B
 positronic/tests/native-registered-install.py --package
@@ -1313,9 +1311,10 @@ em HOME e PTY próprios, incluindo reabertura pelo ID, streaming e
 recusa de modelo que perdeu elegibilidade.
 
 A fixture e a etapa do workflow foram publicadas no commit
-`e816eba93f8a537575982ed3799f1e17b34df283`. A tarefa permanece aberta
-pela falha de ACL antes do registro no Windows 11 e pela parada final
-que deixou a matriz macOS com falha. [Ensaio de CI](https://github.com/p-bean-labs/positronic/actions/runs/48286988152)
+`e816eba93f8a537575982ed3799f1e17b34df283`. A repetição no commit
+`3d6e1293c6975dea666d898e92fb8a16ba1a0c03` fechou a parada do macOS e o
+registro sem elevação no Windows 11. [Ensaio macOS](https://github.com/p-bean-labs/positronic/actions/runs/48303187536/job/148300628184) ·
+[Ensaio anterior](https://github.com/p-bean-labs/positronic/actions/runs/48286988152)
 
 #### Desinstalação
 
