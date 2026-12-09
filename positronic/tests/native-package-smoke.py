@@ -352,7 +352,13 @@ entry(namespace["Diagnostics"]("Install", namespace["TARGET"], persist=False))
         raise ValueError("A cancelled purge changed user data")
     terminal_responses([*uninstall, purge], [(b"Type PURGE to confirm:", "PURGE")])
     if config.exists() or (state / "opencode.db").exists():
-        raise ValueError("Managed database or configuration remains after confirmed purge")
+        details = []
+        for path in (config, state / "opencode.db"):
+            if not os.path.lexists(path):
+                continue
+            info = path.lstat()
+            details.append(f"{path.name} mode={oct(info.st_mode)} nlink={info.st_nlink}")
+        raise ValueError("Managed database or configuration remains after confirmed purge: " + ", ".join(details))
     for suffix in ("-wal", "-shm", "-journal"):
         if Path(str(state / "opencode.db") + suffix).exists():
             raise ValueError("Session history remains after confirmed purge")

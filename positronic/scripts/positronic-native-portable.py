@@ -186,7 +186,9 @@ def powershell(script):
     result = command(str(system / "powershell.exe"), "-NoLogo", "-NoProfile", "-NonInteractive",
                      "-EncodedCommand", encoded, env=env, check=False)
     if result.returncode:
-        raise DiagnosticError(f"Windows account or Task Scheduler operation failed (status {result.returncode})")
+        detail = " ".join(result.stderr.decode(errors="replace").split())[:400]
+        raise DiagnosticError("Windows account or Task Scheduler operation failed"
+                              + f" (status {result.returncode})" + (f" {detail}" if detail else ""))
     return result.stdout.strip()
 
 
@@ -204,9 +206,11 @@ class Supervisor:
             # Query this task only. Enumerating every task with ErrorAction Stop
             # aborts when another account's task is unreadable.
             self.query = ("$task = $null; try { $task = Get-ScheduledTask -TaskName " + ps_literal(self.name)
-                          + " -TaskPath '\\' } catch { if ($_.FullyQualifiedErrorId -notlike "
-                          "'CmdletizationQuery_NotFound*' -and $_.Exception.Message -notlike "
-                          "'No MSFT_ScheduledTask objects found*') { throw } }; ")
+                          + " -TaskPath '\\' } catch { $missing = $_.CategoryInfo.Category -eq 'ObjectNotFound' "
+                          "-or $_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*' "
+                          "-or $_.Exception.Message -like 'No MSFT_ScheduledTask objects found*' "
+                          "-or $_.Exception.Message -like '*cannot find the file specified*'; "
+                          "if (-not $missing) { throw } }; ")
         else:
             self.domain = f"gui/{os.getuid()}"
             self.name = f"{self.domain}/{LABEL}"
