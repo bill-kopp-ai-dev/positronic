@@ -1,5 +1,4 @@
 """Remove registered Linux native components and optionally delete managed data."""
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,8 +21,10 @@ from positronic_native_activation import (
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
 from positronic_native_inventory import PRESERVE, account_owner, confirm_entry, require_inventory, scope_lines
 from positronic_native_lock import lifecycle_lock, owner_is_dead
+from positronic_native_purge import (
+    IRREVERSIBLE, apply_purge, confirm_purge, mcp_message, plan_purge, reconcile_mcp,
+)
 from positronic_native_quiesce import OUTSTANDING, require_quiescent
-from positronic_native_docker import require_no_mcp_state
 from positronic_native_package import verify
 
 
@@ -41,31 +42,6 @@ def check_tree(path, identity, installer):
         if (info.st_uid != os.getuid() or info.st_dev != identity[0] or
                 not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode) and info.st_nlink == 1)):
             raise DiagnosticError(f"Unsafe entry in managed directory: {entry}")
-
-
-def purge_paths(settings, account, root):
-    home = Path(settings["home"])
-    if (not settings.get("managedHome") or home == account or not home.is_relative_to(account)):
-        raise DiagnosticError("Data removal requires a HOME recorded as empty at initial installation")
-    protected = [root, account / ".config", account / ".local", account / ".ssh",
-                 account / ".percival", Path(settings["projects"]) / "Projects"]
-    for key in ("passwordFile", "policyAuthorityKey"):
-        if settings.get(key):
-            protected.append(Path(settings[key]))
-    protected.extend(Path(value) for value in (settings.get("bridge") or {}).values())
-    protected.extend(Path(value) for value in (settings.get("placement") or {}).values())
-    backups = settings.get("managedBackups", {})
-    backup_root = account / ".local/state/positronic/backups"
-    if any(Path(path).parent != backup_root or not Path(path).name.startswith("native-") for path in backups):
-        raise DiagnosticError("Managed backup inventory is invalid")
-    if any(home.is_relative_to(path) or path.is_relative_to(home) for path in protected):
-        raise DiagnosticError("The managed HOME overlaps a protected directory, project, or credential")
-    for key, expected in (("opencodeConfig", home / "runtime/config/opencode/opencode.jsonc"),
-                          ("database", home / "runtime/data/opencode/opencode-positronic-oci.db")):
-        path = Path(settings[key])
-        if path.is_relative_to(home) and path != expected:
-            raise DiagnosticError(f"Reconcile externally selected data within the managed HOME: {path}")
-    return {str(home): settings["managedHome"], **backups}
 
 
 def load_inventory(settings, paths, root, unit_name, remove_components, resuming, log):
@@ -103,22 +79,6 @@ def load_inventory(settings, paths, root, unit_name, remove_components, resuming
             credentials != settings.get("managedCredentials", {})):
         raise DiagnosticError("Installation inventory is inconsistent.")
     return inventory
-
-
-def check_credentials(credentials, settings, config, installer, missing_ok):
-    allowed = {str(config.with_name(name)) for name in (
-        "server-password", "native-placement-private.pem", "native-placement-public.pem",
-        "native-tls-server.pem", "native-tls-server-key.pem",
-    )}
-    placement = set((settings.get("placement") or {}).values())
-    if not placement <= credentials.keys() or not credentials.keys() <= allowed:
-        raise DiagnosticError("Reconcile the recorded installation credentials before purging")
-    for name, digest in credentials.items():
-        path = Path(name)
-        if not os.path.lexists(path) and missing_ok:
-            continue
-        if hashlib.sha256(installer["file_path"](path, private=True).read_bytes()).hexdigest() != digest:
-            raise DiagnosticError(f"Managed credential changed: {path}")
 
 
 def account_linger(run):
@@ -235,6 +195,17 @@ def verify_service_removed(unit, unit_name, run, systemctl, installer, home, lin
         raise DiagnosticError("Account linger policy changed during removal.")
 
 
+def launch_mcp(run, binary, home, projects, account, args):
+    """Run `positronic mcp server` without putting the server password in the environment."""
+    if not binary.is_file() or binary.is_symlink():
+        raise DiagnosticError(mcp_message(home / "mcp"))
+    env = {"HOME": str(account), "POSITRONIC_HOME": str(home), "POSITRONIC_PROJECTS": str(projects)}
+    try:
+        return run(str(binary), *args, env=env)
+    except DiagnosticError:
+        raise DiagnosticError(mcp_message(home / "mcp")) from None
+
+
 def remove(account, root, installer, purge, log):
     config = account / ".config/positronic/native.json"
     removed = config.with_name("native-removed.json")
@@ -310,11 +281,6 @@ def remove(account, root, installer, purge, log):
             raise DiagnosticError("Installed release is missing")
         elif os.path.lexists(retiring):
             check_tree(retiring, transaction["releaseIdentity"], installer)
-    if purge:
-        # Confirm ownership before replacing the preserve instruction or writing the pending record.
-        for path, entry in inventory["data"].items():
-            confirm_entry(path, entry, missing_ok=resuming, kind="data")
-
     home = Path(settings["home"])
     if (not home.is_absolute() or home.resolve() != home or
             (home.exists() and (home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077)) or
@@ -324,7 +290,9 @@ def remove(account, root, installer, purge, log):
              f"State: {home}. Projects parent: {settings['projects']}.")
     log.emit("INFO", "Open work is reconciled and the identified service is stopped before its registration, "
              "launchers and active release are removed. "
-             + ("Managed data will be deleted after confirmation. Projects are preserved." if purge else
+             + ("Managed database, history, configuration, state and backups are deleted only after confirmation. "
+                "Projects, external configuration, credentials, Docker, Percival and shared MCP resources are preserved."
+                if purge else
                 "State, history, configuration, backups and projects are preserved."))
     activation_receipt = None
     if remove_components:
@@ -348,6 +316,25 @@ def remove(account, root, installer, purge, log):
             note_activation(log, resuming)
             log.next_action = "Rerun the verified uninstaller without --purge so it can record the activation."
             raise DiagnosticError(ACTIVATION_REMAINS)
+    plan = None
+    if purge:
+        plan = plan_purge(settings, inventory, account=account, root=root, layout="linux")
+        for line in plan.lines:
+            log.emit("INFO", line)
+        log.emit("WARNING", IRREVERSIBLE)
+        if not confirm_purge(log, resuming=resuming):
+            return
+        try:
+            if plan.touches(home / "mcp"):
+                reconcile_mcp(home, lambda args: launch_mcp(
+                    run, account / ".local/bin/positronic", home, settings["projects"], account, args))
+        except DiagnosticError:
+            if not resuming:
+                log.state = "No installation files were removed. MCP activation may have changed."
+            log.next_action = (
+                "Reconcile MCP servers with positronic mcp server, then rerun the verified uninstaller "
+                "with the same purge option.")
+            raise
     if remove_components:
         linger, boot = release_identified_service(settings, home, unit, unit_name, run, systemctl, resuming, log)
     else:
@@ -358,27 +345,6 @@ def remove(account, root, installer, purge, log):
         dropins = run(*systemctl, "show", unit_name, "-p", "DropInPaths", "--value")
         if active not in ("inactive", "failed") or fragment or dropins:
             raise DiagnosticError("The effective unit or its drop-ins require manual reconciliation")
-
-    data = purge_paths(settings, account, root) if purge else {}
-    credentials = settings.get("managedCredentials", {})
-    if purge:
-        # Even a standalone deployment can have been switched to Docker outside the installer.
-        require_no_mcp_state(home)
-        for name, identity in data.items():
-            path = Path(name)
-            if not os.path.lexists(path) and resuming:
-                continue
-            check_tree(path, identity, installer)
-        check_credentials(credentials, settings, config, installer, resuming)
-        if not sys.stdin.isatty() or not sys.stderr.isatty():
-            raise DiagnosticError("Purge requires an interactive terminal")
-        log.emit("WARNING", "This permanently deletes the managed state, history, configuration, backups and credentials below.")
-        for path in (*data, *credentials):
-            log.emit("INFO", str(path))
-        log.emit("INFO", "Type PURGE to confirm:")
-        if sys.stdin.readline().rstrip("\r\n") != "PURGE":
-            log.emit("CANCELLED", f"Purge cancelled. {log.state}")
-            return
 
     log.done("The supervisor, component inventory and selected data were checked.")
     log.begin("Removal", "Removing registered service files, launchers and the active release as applicable.")
@@ -429,24 +395,25 @@ def remove(account, root, installer, purge, log):
                 note_activation(log, resuming, pending_written=True)
                 raise
     if purge:
-        log.begin("Data removal", "Deleting the verified managed paths and local service credentials.")
-        for name, identity in data.items():
-            path = Path(name)
-            if os.path.lexists(path):
-                check_tree(path, identity, installer)
-                shutil.rmtree(path)
-                sync(path.parent)
-        check_credentials(credentials, settings, config, installer, resuming)
-        for name in credentials:
-            Path(name).unlink(missing_ok=resuming)
-        removed.unlink(missing_ok=True)
-        sync(removed.parent)
+        log.begin("Data removal", "Deleting the verified managed database, history, configuration, state and backups.")
+        apply_purge(plan)
+        if plan.cleared():
+            removed.unlink(missing_ok=True)
+            sync(removed.parent)
+        elif remove_components:
+            atomic_file(removed, (json.dumps(retained, indent=2) + "\n").encode(), 0o600)
+            sync(removed.parent)
     pending.unlink()
     sync(root)
     log.begin("Summary", "Removal complete.")
-    if purge:
+    if purge and plan.cleared():
         summary = (f"Removed the registered native deployment and managed data. Projects remain under {settings['projects']}. "
                    "Use the verified installer for the selected release to reinstall.")
+    elif purge:
+        summary = (f"Removed registered components when they were still installed. "
+                   f"Preserved paths remain, including projects under {settings['projects']}. "
+                   f"Removed installation record: {removed}. "
+                   "Resolve the preserved paths, then rerun the verified uninstaller with the same purge option.")
     else:
         summary = (f"Removed the native unit, launchers and active release. Data remains at {home}. "
                    f"Removed installation record: {removed}. "

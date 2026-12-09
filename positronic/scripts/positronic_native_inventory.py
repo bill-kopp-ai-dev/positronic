@@ -81,7 +81,8 @@ def scope_lines(inventory, *, remove_components, purge):
     if not inventory["data"]:
         lines.append("managed data: none recorded")
     for path, entry in sorted(inventory["data"].items()):
-        lines.append(f"managed data {entry['role']} ({'delete' if purge else 'preserve'}): {path}")
+        action = "preserve" if entry["role"] == "credential" or not purge else "delete"
+        lines.append(f"managed data {entry['role']} ({action}): {path}")
     return lines
 
 

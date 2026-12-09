@@ -34,6 +34,9 @@ from positronic_native_lock import activation_permit, lifecycle_lock, supervisor
 from positronic_native_inventory import (
     PRESERVE, account_owner, confirm_entry, directory_entry, file_entry, make_inventory, require_inventory, scope_lines,
 )
+from positronic_native_purge import (
+    IRREVERSIBLE, apply_purge, confirm_purge, mcp_message, plan_purge, reconcile_mcp,
+)
 from positronic_native_quiesce import OUTSTANDING, UNCONFIRMED, require_quiescent
 from positronic_native_package import BINARIES, digest, verify
 
@@ -892,6 +895,24 @@ def stop_identified_supervisor(supervisor, settings, home, log, resuming):
         raise DiagnosticError("The identified service did not release the state directory.")
 
 
+def launch_mcp(root, home, projects, account, args):
+    """Run `positronic mcp server` without putting the server password in the environment."""
+    binary = launcher(root)
+    if not binary.is_file() or redirected(binary):
+        raise DiagnosticError(mcp_message(home / "mcp"))
+    env = {"HOME": str(account), "POSITRONIC_HOME": str(home), "POSITRONIC_PROJECTS": str(projects)}
+    try:
+        result = command(str(binary), *args, check=False, env=env)
+    except OSError:
+        raise DiagnosticError(mcp_message(home / "mcp")) from None
+    if result.returncode:
+        raise DiagnosticError(mcp_message(home / "mcp"))
+    try:
+        return result.stdout.decode()
+    except UnicodeError:
+        raise DiagnosticError(mcp_message(home / "mcp")) from None
+
+
 def finish_install(root, pending, removed):
     removed.unlink(missing_ok=True)
     pending.unlink(missing_ok=True)
@@ -955,13 +976,12 @@ def uninstall(root, account, active, removed, purge, log):
             raise DiagnosticError(f"Installed component is missing: {supervisor.name}")
         if actual is not None and actual != settings["supervisor"]:
             raise DiagnosticError(f"Installed component was modified: {supervisor.name}")
-    if purge:
-        for path, entry in inventory["data"].items():
-            confirm_entry(path, entry, missing_ok=resuming, kind="data")
     log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {projects}.")
     log.emit("INFO", "Open work is reconciled and the identified service is stopped before its registration, "
              "launcher and active release are removed. "
-             + ("Managed data will be deleted after confirmation. Projects are preserved." if purge else
+             + ("Managed database, history, configuration, state and backups are deleted only after confirmation. "
+                "Projects, external configuration, credentials, Docker, Percival and shared MCP resources are preserved."
+                if purge else
                 "State, history, configuration, backups and projects are preserved."))
     activation_receipt = None
     if removing_components:
@@ -989,6 +1009,24 @@ def uninstall(root, account, active, removed, purge, log):
                 log.state = "No files were removed."
             log.next_action = "Rerun the verified uninstaller without the purge option so it can record the activation."
             raise DiagnosticError(ACTIVATION_REMAINS)
+    plan = None
+    if purge:
+        plan = plan_purge(settings, inventory, account=account, root=root, layout="portable")
+        for line in plan.lines:
+            log.emit("INFO", line)
+        log.emit("WARNING", IRREVERSIBLE)
+        if not confirm_purge(log, resuming=resuming):
+            return
+        try:
+            if plan.touches(home / "mcp"):
+                reconcile_mcp(home, lambda args: launch_mcp(root, home, projects, account, args))
+        except DiagnosticError:
+            if not resuming:
+                log.state = "No installation files were removed. MCP activation may have changed."
+            log.next_action = (
+                "Reconcile MCP servers with positronic mcp server, then rerun the verified uninstaller "
+                "with the same purge option.")
+            raise
     if removing_components:
         stop_identified_supervisor(supervisor, settings, home, log, resuming)
     elif supervisor.running() or not authority_released(home):
@@ -1009,28 +1047,6 @@ def uninstall(root, account, active, removed, purge, log):
             raise DiagnosticError("Installed release is missing")
     else:
         release_identity = None
-    data = {home: settings["homeIdentity"]}
-    backups = root / "backups"
-    if settings.get("backupIdentity"):
-        data[backups] = settings["backupIdentity"]
-    if purge:
-        mcp = home / "mcp"
-        if os.path.lexists(mcp) and (redirected(mcp) or not mcp.is_dir() or any(mcp.iterdir())):
-            raise DiagnosticError("Reconcile the managed MCP state before purge")
-        for path, expected in data.items():
-            if not resuming or os.path.lexists(path):
-                check_tree(path, expected)
-        if not sys.stdin.isatty() or not sys.stderr.isatty():
-            raise DiagnosticError("Purge requires an interactive terminal")
-        log.emit("WARNING", "This permanently deletes managed configuration, database, history and backups.")
-        for path in data:
-            log.emit("INFO", str(path))
-        # Stay on this line, as the guided prompts do. After a newline, Windows
-        # ConPTY submitted the word drawn in the prompt instead of the typed text.
-        print("Type PURGE to confirm: ", file=sys.stderr, end="", flush=True)
-        if sys.stdin.readline().strip() != "PURGE":
-            log.emit("CANCELLED", f"Purge cancelled. {log.state}")
-            return
     log.done("Supervisor, component inventory and selected data checked.")
     log.begin("Removal", "Removing the supervisor registration, launcher and active release as applicable.")
     if not resuming:
@@ -1070,20 +1086,22 @@ def uninstall(root, account, active, removed, purge, log):
                 log.next_action = ACTIVATION_NEXT
                 raise
     if purge:
-        log.begin("Data removal", "Deleting the verified managed paths.")
-        for path, expected in data.items():
-            if os.path.lexists(path):
-                check_tree(path, expected)
-                try:
-                    file_operation(remove_tree, path, seconds=30)
-                except OSError:
-                    raise DiagnosticError(f"Cannot delete managed data: {path}") from None
-        removed.unlink(missing_ok=True)
+        log.begin("Data removal", "Deleting the verified managed database, history, configuration, state and backups.")
+        apply_purge(plan)
+        if plan.cleared():
+            removed.unlink(missing_ok=True)
+        elif not settings.get("removed"):
+            record(removed, retained)
     pending.unlink()
     log.begin("Summary", "Removal complete.")
-    if purge:
+    if purge and plan.cleared():
         summary = (f"Removed the registered deployment and managed data. Projects remain under {projects}. "
                    "Use the verified installer for the selected release to reinstall.")
+    elif purge:
+        summary = (f"Removed registered components when they were still installed. "
+                   f"Preserved paths remain, including projects under {projects}. "
+                   f"Removed installation record: {removed}. "
+                   "Resolve the preserved paths, then rerun the verified uninstaller with the same purge option.")
     else:
         summary = (f"Removed the supervisor registration, launcher and active release. Data remains at {home}. "
                    f"Removed installation record: {removed}. "

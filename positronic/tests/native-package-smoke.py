@@ -351,8 +351,17 @@ entry(namespace["Diagnostics"]("Install", namespace["TARGET"], persist=False))
     if digest(config) != preserved:
         raise ValueError("A cancelled purge changed user data")
     terminal_responses([*uninstall, purge], [(b"Type PURGE to confirm:", "PURGE")])
-    if config.parent.exists() or (root / "native-removed.json").exists():
-        raise ValueError("Managed state remains after confirmed purge")
+    if config.exists() or (state / "opencode.db").exists():
+        raise ValueError("Managed database or configuration remains after confirmed purge")
+    for suffix in ("-wal", "-shm", "-journal"):
+        if Path(str(state / "opencode.db") + suffix).exists():
+            raise ValueError("Session history remains after confirmed purge")
+    if not credential.is_file() or digest(credential) != credential_digest:
+        raise ValueError("Confirmed purge removed or changed the server credential")
+    if not (root / "native-removed.json").is_file():
+        raise ValueError("Removed installation record was deleted while managed state remains")
+    if not Path(deployment["projects"]).is_dir():
+        raise ValueError("Confirmed purge removed the projects directory")
     if not os.path.samestat(lifecycle_identity, lifecycle.stat()):
         raise ValueError("Removal or reinstall replaced the account lifecycle lock")
     print("Installed lifecycle smoke passed (prepare, start, stop, reexecute, uninstall, reinstall and purge).")
