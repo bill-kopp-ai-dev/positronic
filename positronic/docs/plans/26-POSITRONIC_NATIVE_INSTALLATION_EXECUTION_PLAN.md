@@ -1112,7 +1112,7 @@ candidata na Fase 2. A consulta da release por `v0.1.1` retornou HTTP
 
 ### Fase 5 — Upgrade, reexecução, desinstalação e recuperação
 
-- [ ] Serializar instalação, ativação, upgrade e desinstalação por conta.
+- [x] Serializar instalação, ativação, upgrade e desinstalação por conta.
   Reusar o lock e os mecanismos de recuperação do Linux. Manter o lock
   fora do conjunto removível ou preservar seu arquivo durante a
   desinstalação para evitar que outra operação adquira um lock diferente
@@ -1120,7 +1120,7 @@ candidata na Fase 2. A consulta da release por `v0.1.1` retornou HTTP
   reconciliação de uma instalação interrompida. Preservar HOME, banco,
   configuração, credenciais por referência e política de partida quando a
   instalação registrada for atualizada.
-- [ ] Gravar `deployment.lock` atomicamente após ativação saudável, com
+- [x] Gravar `deployment.lock` atomicamente após ativação saudável, com
   versão, revisão, SO, arquitetura e SHA-256 do arquivo final. Integrar
   a gravação à transação de instalação e verificar que uma instalação
   só preparada ou uma ativação falha conserva o último lock verificado
@@ -1128,7 +1128,7 @@ candidata na Fase 2. A consulta da release por `v0.1.1` retornou HTTP
   da última ativação saudável e exercitar a reconciliação se houver
   interrupção entre a prontidão e a gravação do lock. A reexecução da mesma
   release mantém os dados e escolhas existentes.
-- [ ] Exercitar upgrade de um serviço em execução, reconciliando sessões,
+- [x] Exercitar upgrade de um serviço em execução, reconciliando sessões,
   entradas pendentes e jobs antes de parar a autoridade. Confirmar que
   ela liberou o HOME e que o backup consistente do banco e o pacote
   anterior estão disponíveis antes da troca. Simular falha de prontidão e
@@ -1142,6 +1142,138 @@ candidata na Fase 2. A consulta da release por `v0.1.1` retornou HTTP
   e no [teste de lock](../../tests/native-lock-test.py). Usar a
   [fixture de chat](../../tests/native-tui-chat-fixture.py) onde ela
   cobre o fluxo afetado. Registrar a prova instalada por plataforma.
+
+#### Serialização do ciclo de instalação em 2026-12-08
+
+Linux continua usando `~/.local/share/positronic/native/.install.lock`.
+macOS e Windows usam `~/.positronic-native/installation.lock` com o mesmo
+componente de serialização, via `flock` em POSIX e o lock de arquivo do
+Windows. A remoção, inclusive a exclusão dos dados gerenciados, mantém
+esses arquivos. O supervisor verifica o lock antes de ler a configuração
+de partida. A partida imediata recebe autorização temporária enquanto o
+instalador mantém o lock principal. Se o supervisor encontra uma instalação
+interrompida, recusa a partida até a reconciliação do registro e do backup.
+O launcher portátil permite parar uma autoridade cuja inscrição ainda
+corresponde ao registro para liberar o HOME durante a reconciliação.
+No upgrade portátil, registros com a credencial de serviço embutida passam
+a referenciar um arquivo privado no HOME, preservando o valor existente.
+[Guia de instalação](../../../docs/getting-started/installation.md)
+
+No checkout `364f05a84044` com o delta desta tarefa, passaram
+`native-lock-test.py`, `native-attach-test.py`,
+`native-bootstrap-console-test.py` e `native-install-test.py --without-docker`.
+A fixture Linux x86-64 standalone usou servidor e TUI reais com
+supervisor simulado. Cobriu partida imediata e adiada, rollback, recusa
+de HOME divergente, preservação de configuração, banco, credencial e
+política de login, remoção e reinstalação com o mesmo lock e recusa de
+partida, instalação e remoção após `SIGKILL` durante a troca. O executável
+reaproveitado foi `0.1.0-native.ab9fa0556ada.47f79d2901a8`
+(commit `ab9fa0556ada`). O pacote misto da fixture passou
+`pack --require-complete`, com inventário
+`0a42c5d7785e4640bab14494b010f420c3859c7fcd91c61d51150db34c4c8ece`
+e SHA-256 externo
+`609decffe83ff0d84ba12ab5e26962bd6891575928952e96ec0083393c0a650c`.
+
+O componente portátil foi exercitado no Linux com supervisor e executáveis
+de ensaio (`0.1.1` → `0.1.2`), SQLite real, registro legado, preservação da
+política de login e reinstalação. O smoke da matriz portátil agora verifica
+a recusa de partida com instalação interrompida e a identidade do lock
+após purge. A execução desse delta com systemd, launchd e Task Scheduler
+reais permanece na qualificação instalada da Fase 5.
+
+#### Registro de ativação saudável em 2026-12-08
+
+`native.json` identifica a release preparada. `deployment.lock` registra
+a última ativação saudável de um arquivo verificado, com versão, commit,
+alvo, SO, arquitetura e SHA-256 externo. O instalador versionado encaminha
+os hashes externo e do inventário que conferiu. No Linux, o modo manual
+aceita essa mesma associação. Um build direto sem arquivo mantém a última
+identidade verificada disponível. A preparação, a reexecução com partida
+adiada e a falha de prontidão deixam o registro saudável anterior intacto.
+
+A instalação que pede partida imediata mantém o registro pendente até a
+gravação atômica da ativação. `positronic reconcile-activation` confere
+que a candidata coincide com o registro da transação e revalida a
+autoridade saudável sob o supervisor antes de concluir a gravação. Uma
+interrupção anterior à publicação dos componentes continua no fluxo de
+recuperação pelo backup. A partida adiada usa a mesma prova de prontidão
+pelo supervisor ou pelo launcher. [Guia de instalação](../../../docs/getting-started/installation.md)
+
+No checkout `364f05a84044` com este delta, a fixture Linux
+`native-install-test.py --without-docker` usou servidor e TUI reais,
+supervisor simulado e o binário reaproveitado
+`0.1.0-native.ab9fa0556ada.47f79d2901a8`. Exercitou a ausência do registro
+em instalação nova adiada e em falha de ativação, a preservação do último
+registro no upgrade adiado e no rollback, e a reexecução com as escolhas
+existentes. Um `SIGKILL` após prontidão e antes da gravação manteve o
+registro anterior. O launcher revalidou a candidata e publicou só então
+o novo SHA-256. Uma interrupção durante a publicação dos componentes foi
+recusada pelo mesmo comando. Também passaram os testes de lock, attach
+e console de bootstrap. O pacote de fixture passou
+`pack --require-complete` e a verificação após extração, com inventário
+`270b42f7932aa1fa027d1c2b50f269f0e7bb9ad1b0ab66d8ed2e27a39a43eba7`
+e SHA-256 externo
+`13db4d67f7d41f5d32e3ca7bfffcf345ad1a0f91577d15db9f4710d37dec84d9`.
+
+Uma fixture portátil em Linux, com supervisor e executáveis de ensaio
+e SQLite real, confirmou preservação do registro anterior, retomada da
+gravação interrompida e preservação do banco. A matriz portátil ganhou
+um ensaio que interrompe o instalador antes da publicação e reconcilia
+com o supervisor real. A execução atual desse ensaio nos runners e a
+qualificação instalada nos três alvos seguem pendentes.
+
+#### Upgrade e recuperação no Linux em 2026-12-08
+
+Ensaio `standalone` na conta descartável `p26upgz` da VM Ubuntu 24.04.5
+x86-64, com AVX2, glibc 2.39 e `systemd --user` 255.4 reais. A origem
+foi o arquivo exato da Fase 4, que já tinha inventário e prontidão
+qualificados. O destino foi construído com Bun 1.4.2 de um commit limpo
+em checkout local isolado de `364f05a84044`, com o delta das duas tarefas
+anteriores. O destino passou `pack --require-complete`. Os SHA-256 dos
+dois arquivos e os inventários extraídos foram conferidos na VM.
+
+| Papel | Versão e commit | SHA-256 do arquivo | SHA-256 do inventário |
+| --- | --- | --- | --- |
+| Origem | `0.1.1`, `a7cab5a4ba85950485e60023888b632ce838ce74` | `a5efb78bad02755d77e8fb65eeb5dd5201eec498be158ae200f562a901a3f02f` | `30b63411a3a49cd382af15b3b661cbbfce4cc96435ec0b0be717eaa245044a87` |
+| Destino local | `0.1.2`, `d078febf4198647f170feaaa9747919b9cf33fba` | `4b0c5798dbf8be025de2784684174545b21a8a7b918640cfd535e116ad38960c` | `8bcba2eebd5b82a30749d6e2209ea8420e4b81ec673ecfeeeb4bd5a1b5b684de` |
+
+1. A TUI da `0.1.1` iniciou uma sessão V2 com provedor local de ensaio.
+   O instalador recusou a troca enquanto a sessão tinha um drain ativo,
+   uma entrada admitida na fila e um job de shell em execução. A API de
+   atividade confirmou o cancelamento do job. O turno seguinte consumiu
+   a entrada. Os inventários de sessões legadas e V2, entradas pendentes,
+   delegações e jobs pendentes estavam vazios antes da parada.
+2. Após `systemctl --user stop`, o PID anterior saiu, a porta pôde ser
+   aberta e a checagem de autoridade confirmou a liberação do HOME.
+   A cópia SQLite offline passou `PRAGMA integrity_check`, com cinco
+   mensagens e duas entradas. O release anterior continuava disponível
+   pelo inventário. Os backups transacionais do instalador corresponderam
+   à cópia offline antes de cada falha.
+3. Um drop-in de ensaio fez uma migração sintética em `session_message`
+   e recusou a prontidão quando o esquema deixou de servir à versão
+   anterior. O rollback parou a candidata e restaurou o SQLite e os
+   componentes anteriores. Após reativar a `0.1.1`, a TUI reabriu a sessão
+   e mostrou o histórico preservado.
+4. Outro ensaio interrompeu o instalador com `SIGKILL` após a mesma
+   migração e antes de concluir a ativação. A recuperação parou a
+   candidata, validou o backup apontado por `.install-pending`, restaurou
+   banco, configuração e componentes sob o lock da conta e recarregou a
+   unit antes de liberar o marcador. A `0.1.1` voltou com as mesmas linhas
+   no banco e a TUI reabriu a sessão. Nas duas recuperações, o PID da
+   prontidão autenticada coincidiu com o da unit, e o executável com o
+   caminho e o SHA-256 do build anterior.
+5. As partidas consecutivas atingiram `start-limit-hit` no reteste.
+   Após `systemctl --user reset-failed positronic-broker-native.service`
+   na conta de ensaio e a retirada do gancho de falha, o upgrade manual
+   com `--upgrade --start` passou com a prontidão da unit empacotada.
+   A `0.1.2` preservou a sessão na TUI, as linhas do SQLite, as
+   referências de configuração e credenciais e a política `enabled`.
+   O `deployment.lock` identificou o arquivo de destino da tabela.
+
+O ensaio executou `qualify-upgrade.py` e a retomada `qualify-upgrade.py finish`
+na VM. O código de ensaio ficou em `.cache/positronic-phase5-upgrade-pzf9egrf`.
+A migração incompatível pertence à fixture. A prova instalada de upgrade
+em macOS e Windows permanece pendente.
 
 #### Desinstalação
 

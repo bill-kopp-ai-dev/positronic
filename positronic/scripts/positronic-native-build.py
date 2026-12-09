@@ -97,12 +97,12 @@ def main():
         script = ROOT / "positronic/scripts" / name
         if script.is_file():
             shutil.copy2(script, release / name)
-    for name in ("positronic_native_diagnostics.py", "positronic_native_choices.py"):
+    for name in ("positronic_native_diagnostics.py", "positronic_native_choices.py", "positronic_native_activation.py"):
         shutil.copy2(ROOT / "positronic/scripts" / name, release)
     if target == "linux-x86_64":
         build_linux(release, bun, environment, output)
     else:
-        for name in ("positronic-native-portable.py", "positronic_native_package.py"):
+        for name in ("positronic-native-portable.py", "positronic_native_package.py", "positronic_native_lock.py"):
             shutil.copy2(ROOT / "positronic/scripts" / name, release / name)
     if not dirty and (subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
                       or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):

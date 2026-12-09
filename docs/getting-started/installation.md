@@ -116,6 +116,8 @@ python3 "$RELEASE/positronic-native-install.py" \
 
 The installer writes the user launcher, configuration and systemd unit and checks ownership and the server port. It starts the service with `--start` but does not enable startup at login or boot. `--enable` changes that policy; `--linger` additionally permits the user manager to run without a login. Choose these options deliberately. The default port is 4096; use `--port` if needed.
 
+For a manually extracted Linux archive, pass `--archive-sha256 "$ARCHIVE_SHA256" --inventory-sha256 "$INVENTORY_SHA256"` with the verified digests. The versioned installer passes both after checking the archive and the extracted inventory. A source-build installation without an archive has no archive digest to record.
+
 For Docker MCPs, use the `docker` profile and select the intended Engine using the installer's `--docker-context` or `--docker-host` and, where appropriate, `--docker-engine`. Confirm the Engine and account permissions first. Do not run another authority against the same home.
 
 For an older Linux build directory that predates the packaged installer, use `positronic/scripts/positronic-native-install.py` from its matching checkout.
@@ -129,6 +131,10 @@ positronic
 ```
 
 If you deferred startup, run `systemctl --user start positronic-broker-native.service` first. The unit waits for an authenticated response from the configured loopback port and checks the server version and process that owns the state directory. Compare `positronic --version` with the build record, then open the TUI. See [First session](first-session.md) to configure a provider. If Docker MCPs are configured, check their readiness separately.
+
+The local `native.json` records the prepared release. After the expected server passes authenticated readiness, `~/.local/share/positronic/native/deployment.lock` records the last healthy archive activation, including version, commit, operating system, architecture, and archive SHA-256. Preparing another release or failing to activate it leaves the last healthy record in place.
+
+The installed supervisor checks the account lock used by installation, upgrade, and removal. An interrupted install leaves `~/.local/share/positronic/native/.install-pending` pointing to a backup. If the candidate is still running, use `positronic reconcile-activation` to recheck its identity, service policy, and readiness and finish recording the activation. If the check fails, stop the candidate, confirm that it released the state directory, and compare the unit, launchers, configuration, database, and startup policy with the backup's `deployment.json`. Restore the previous deployment as needed and reload the user manager before clearing the marker. Resume an interrupted removal with the verified uninstaller and the original purge option.
 
 ## Upgrade an existing Linux installation
 
@@ -146,7 +152,7 @@ systemctl --user stop positronic-broker-native.service
 "$RELEASE/uninstall"
 ```
 
-This removes the user unit, launchers, and active binary directory. The state, settings, backups, projects, prior releases, and the account's linger policy are kept. Reinstall with the recorded state directory to reuse the data.
+This removes the user unit, launchers, and active binary directory. It keeps the state, settings, backups, projects, prior releases, the account lock, and the account's linger policy. Reinstall with the recorded state directory to reuse the data.
 
 To permanently delete the managed data, use `"$RELEASE/uninstall" --purge` during removal or later with a freshly verified copy of the same package. Review the exact paths and type `PURGE` in the terminal. Purge requires a private state directory recorded as empty on initial installation. Reconcile any managed MCPs and keep protected or externally managed paths.
 
@@ -188,6 +194,8 @@ The candidate installs the standalone profile under `.positronic-native` in your
 
 Use `--login` on macOS or `-Login` on Windows to opt in to start at login. With `--defer-start` or `-DeferStart`, you can compare the installed launcher's `--version` with the build record while the server is stopped. Run the launcher with `start` to activate it. The command waits for authenticated readiness from the registered supervisor's server before recording the activation. Open the launcher and use `/connect` to configure your model provider.
 
+Under `~/.positronic-native`, `native.json` records the prepared release and `deployment.lock` records the last healthy archive activation. A deferred or failed activation preserves the existing lock. If an installation was interrupted while a healthy candidate was running, run the installed launcher with `reconcile-activation`. The command checks the supervisor and health again before completing the activation record. If it fails, compare `install-pending.json` with the installed launcher and the LaunchAgent or scheduled task. Stop the candidate and confirm it released the state directory before restoring the previous registration and, if needed, its recorded SQLite backup. Clear the marker only after the registration, launcher, and data agree. Resume an interrupted removal with the verified uninstaller and the original purge option.
+
 ### Upgrade
 
 Verify the higher version's package and retain the previous verified package for recovery. Reconcile active sessions, pending inputs and jobs, then run the installed launcher with `stop`. Rerun the installation command from the newer package with its version, commit, and hashes. The installer reuses the registered state and startup settings and takes a SQLite backup when a database exists. Check the reported version, then reopen the TUI and verify your sessions.
@@ -204,6 +212,6 @@ Reconcile active sessions, pending inputs, and jobs, then run the installed laun
 & "$Release\uninstall.ps1"
 ```
 
-The script removes the registered supervisor entry, launcher, and active release. It preserves the data and settings for reinstall.
+The script removes the registered supervisor entry, launcher, and active release. It preserves the data and settings for reinstall and retains the account lock through removal and purge.
 
 To permanently delete the managed data, add `--purge` on macOS or `-Purge` on Windows. Review the listed paths and type `PURGE` in the terminal. This also works after a standard uninstall. Verify and extract the removed version's package again if you need another copy of the removal command. Projects and shared external resources remain outside the removal scope.

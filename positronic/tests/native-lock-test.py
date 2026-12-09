@@ -12,10 +12,47 @@ import unittest
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
-from positronic_native_lock import owner_is_dead
+from positronic_native_lock import activation_permit, lifecycle_lock, owner_is_dead
 
 
 class NativeLockTest(unittest.TestCase):
+    def test_supervisor_admission(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = root / ".install.lock"
+            pending = root / ".install-pending"
+            removing = root / ".uninstall-pending"
+
+            def attempt(expected=None):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c",
+                     "from pathlib import Path\nfrom sys import argv\n"
+                     "from positronic_native_lock import supervisor_admission\n"
+                     "with supervisor_admission(*map(Path, argv[1:])): print('admitted')",
+                     lock, pending, removing], capture_output=True, text=True,
+                    env=dict(os.environ, PYTHONPATH=sys.path[0]), timeout=5,
+                )
+                if expected:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected, result.stderr)
+                else:
+                    self.assertEqual(result.stdout.strip(), "admitted", result.stderr)
+
+            attempt()
+            identity = lock.stat()
+            with lifecycle_lock(lock):
+                attempt("Another lifecycle operation")
+                pending.touch()
+                with activation_permit(lock):
+                    attempt()
+                    removing.touch()
+                    attempt("Resume the interrupted removal")
+                    removing.unlink()
+            attempt("Reconcile the interrupted installation")
+            pending.unlink()
+            attempt()
+            self.assertTrue(os.path.samestat(identity, lock.stat()))
+
     def test_identity(self):
         stat = Path(f"/proc/{os.getpid()}/stat").read_text()
         owner = dict(pid=os.getpid(), host=socket.gethostname(),

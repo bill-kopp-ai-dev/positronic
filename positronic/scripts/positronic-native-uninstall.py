@@ -1,5 +1,4 @@
 """Remove registered Linux native components and optionally delete managed data."""
-import fcntl
 import hashlib
 import json
 import os
@@ -16,6 +15,7 @@ import sys
 sys.dont_write_bytecode = True
 
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
+from positronic_native_lock import lifecycle_lock
 from positronic_native_docker import require_no_mcp_state
 from positronic_native_package import verify
 
@@ -230,6 +230,7 @@ def remove(account, root, installer, purge, log):
             atomic_file(removed, (json.dumps(retained, indent=2) + "\n").encode(), 0o600)
         config.unlink(missing_ok=True)
         sync(config.parent)
+        (root / "deployment.lock").unlink(missing_ok=True)
     if purge:
         log.begin("Data removal", "Deleting the verified managed paths and local service credentials.")
         for name, identity in data.items():
@@ -263,22 +264,19 @@ def main(log):
     if account.resolve(strict=True) != account or account.stat().st_uid != uid:
         raise DiagnosticError("Account HOME must be canonical and owned by the current UID")
     root = account / ".local/share/positronic/native"
-    for location in (root, account / ".config/positronic", account / ".local/bin",
-                     account / ".config/systemd/user"):
-        for path in (location, *location.parents):
-            if path == account:
-                break
-            if (path.is_symlink() or not path.is_dir() or path.stat().st_uid != uid or
-                    path.stat().st_mode & 0o022):
-                raise DiagnosticError(f"Unsafe or missing deployment directory: {path}")
-    fd = os.open(root / ".install.lock", os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as lock:
-        info = os.fstat(lock.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_mode & 0o077:
-            raise DiagnosticError("Unsafe installer lock")
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    for path in (root, *root.parents):
+        if path == account:
+            break
+        installer["directory_identity"](path)
+    with lifecycle_lock(root / ".install.lock"):
         if os.path.lexists(root / ".install-pending"):
             raise DiagnosticError("An interrupted installation must be reconciled before removal")
+        for location in (account / ".config/positronic", account / ".local/bin", account / ".config/systemd/user"):
+            for path in (location, *location.parents):
+                if path == account:
+                    break
+                if os.path.lexists(path):
+                    installer["directory_identity"](path)
         signal.signal(signal.SIGTERM, installer["interrupt"])
         remove(account, root, installer, args.purge, log)
 

@@ -89,7 +89,8 @@ def exercise(version, commit, *, already_running):
     tls = ssl.create_default_context(cafile=placement["tls-server"]) if placement else None
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=tls))
     endpoint = f"{'https' if tls else 'http'}://127.0.0.1:{settings['port']}"
-    password = Path(settings["passwordFile"]).read_text().strip() if linux else settings["password"]
+    password = (Path(settings["passwordFile"]).read_text().strip()
+                if "passwordFile" in settings else settings["password"])
     authorization = "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode()
     owner = home / "runtime/serve.lock/owner.json"
 

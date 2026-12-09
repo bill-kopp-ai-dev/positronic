@@ -3,12 +3,14 @@
 import argparse
 import base64
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import pty
 import re
 import select
+import shlex
 import shutil
 import socket
 import sqlite3
@@ -16,6 +18,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import termios
 import time
@@ -24,7 +27,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "scripts"))
-from positronic_native_package import inventory
+from positronic_native_package import inventory, verify
 
 UNIT = "positronic-broker-native.service"
 SUPERVISOR = """#!/usr/bin/python3
@@ -42,10 +45,16 @@ if command == "show":
     elif "DropInPaths" in sys.argv:
         print(" ".join(str(path) for path in unit.with_suffix(".service.d").glob("*.conf")))
     elif "MainPID" in sys.argv:
+        if failure.exists() and failure.read_text() == "commit":
+            failure.unlink()
+            os.kill(os.getppid(), signal.SIGKILL)
         print((account / "pid").read_text() if (account / "pid").exists() else "0")
     else:
-        print("disabled")
+        print("enabled" if (account / "enabled").exists() else "disabled")
 elif command == "daemon-reload":
+    if failure.exists() and failure.read_text() == "interrupt":
+        failure.unlink()
+        os.kill(os.getppid(), signal.SIGKILL)
     if failure.exists() and failure.read_text() == "reload":
         failure.unlink()
         print("fixture-private-subprocess-output", file=sys.stderr)
@@ -80,6 +89,10 @@ elif command == "stop":
         else:
             sys.exit(1)
         pidfile.unlink()
+elif command == "enable":
+    (account / "enabled").touch()
+elif command == "disable":
+    (account / "enabled").unlink(missing_ok=True)
 else:
     raise RuntimeError("Unexpected boot-policy mutation")
 """
@@ -125,6 +138,25 @@ def test(release, fixture, supervision=False, without_docker=False):
     deployment = account / ".config/positronic/native.json"
     unit = account / ".config/systemd/user" / UNIT
     config = home / "runtime/config/opencode/opencode.jsonc"
+    root = account / ".local/share/positronic/native"
+    receipt = root / "deployment.lock"
+    archives = {}
+
+    def archive_hash(source):
+        path = fixture / (source.name + ".tar.gz")
+        with tarfile.open(path, "w:gz", compresslevel=1) as archive:
+            archive.add(source, arcname="release")
+        with path.open("rb") as stream:
+            archives[source] = hashlib.file_digest(stream, "sha256").hexdigest()
+
+    archive_hash(release)
+
+    def assert_activation(source):
+        build = json.loads((source / "build.json").read_text())
+        assert json.loads(receipt.read_text()) == dict(
+            version=build["version"], commit=build["commit"], target="linux-x86_64",
+            os="linux", architecture="x86_64", archiveSha256=archives[source],
+        )
 
     def diagnostics(result):
         paths = re.findall(r"Private diagnostic log: (.+)\. It remains", result.stderr)
@@ -137,10 +169,16 @@ def test(release, fixture, supervision=False, without_docker=False):
         assert "fixture-private-subprocess-output" not in result.stderr + logged
         return logged
 
-    def invoke(source, *options, fails=None, stage=None):
+    def invoke(source, *options, fails=None, stage=None, killed=False, with_archive=True):
+        archive_options = (["--archive-sha256", archives[source], "--inventory-sha256", verify(source)[1]]
+                           if with_archive and source in archives else [])
         result = subprocess.run([sys.executable, ROOT / "scripts/positronic-native-install.py",
                                  "--release", source, "--home", home, "--profile", "standalone", "--port", str(port),
-                                 *options], env=env, cwd=account, capture_output=True, text=True, timeout=120)
+                                 *archive_options, *options], env=env, cwd=account,
+                                capture_output=True, text=True, timeout=120)
+        if killed:
+            assert result.returncode == -9, result.stderr
+            return None
         logged = diagnostics(result)
         if stage:
             assert stage in logged, logged
@@ -168,7 +206,14 @@ def test(release, fixture, supervision=False, without_docker=False):
     subprocess.run(["git", "init", "-q", project], env=env, check=True)
     (project / "proof.txt").write_text("native-search-fixture\n")
     try:
-        first = invoke(release, "--start", "--journal-okf")
+        (account / "fail").write_text("start")
+        invoke(release, "--start", fails="start failed")
+        assert not receipt.exists()
+        first = invoke(release, "--journal-okf")
+        assert not receipt.exists()
+        subprocess.run([tools / "systemctl", "--user", "start", UNIT], env=env, check=True, timeout=105)
+        assert_activation(release)
+        subprocess.run([tools / "systemctl", "--user", "enable", UNIT], env=env, check=True)
         assert config.exists() and (home / "identity/SOUL.md").is_file()
         assert (skills / "mcp-docker-workflow/SKILL.md").is_file()
         assert subprocess.check_output([launcher, "db", "path"], env=env, text=True).strip() == str(database)
@@ -232,19 +277,34 @@ def test(release, fixture, supervision=False, without_docker=False):
     record = json.loads((changed / "build.json").read_text())
     record["files"] = inventory(changed)
     (changed / "build.json").write_text(json.dumps(record))
+    archive_hash(changed)
 
+    previous_receipt = receipt.read_bytes()
     try:
         for fault in ("reload", "start"):
             (account / "fail").write_text(fault)
             invoke(changed, "--start", fails="daemon-reload" if fault == "reload" else "start failed",
                    stage="[Recovery] OK Recovery completed")
             assert all(path.read_bytes() == content for path, content in previous.items())
+            assert receipt.read_bytes() == previous_receipt
             with sqlite3.connect(database) as db:
                 assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name='failed_candidate_change'").fetchone()
-        second = invoke(changed, "--start")
+        second = invoke(changed)
+        assert json.loads(deployment.read_text())["archiveSha256"] == archives[changed]
+        assert receipt.read_bytes() == previous_receipt
+        (account / "fail").write_text("commit")
+        invoke(changed, "--start", killed=True)
+        assert (root / ".install-pending").is_file()
+        assert receipt.read_bytes() == previous_receipt
+        subprocess.run([launcher, "reconcile-activation"], env=env, check=True, timeout=15)
+        assert not (root / ".install-pending").exists()
+        assert_activation(changed)
     finally:
         stop()
-    retry = invoke(changed)
+    checked = receipt.read_bytes()
+    retry = invoke(changed, with_archive=False)
+    assert receipt.read_bytes() == checked
+    assert json.loads(deployment.read_text())["archiveSha256"] == archives[changed]
     assert second["package"] != first["package"] and second["sha256"] == first["sha256"]
     assert retry["package"] == second["package"] and retry["backup"] != second["backup"]
     assert Path(second["backup"], "database.sqlite").is_file()
@@ -252,6 +312,13 @@ def test(release, fixture, supervision=False, without_docker=False):
     assert Path(settings["passwordFile"]).read_text().strip() == password
     assert json.loads(deployment.read_text())["environment"]["POSITRONIC_JOURNAL_OKF"] == "1"
     assert not (account / "pid").exists()
+    assert (account / "enabled").exists()
+    alternative = account / ".other-state"
+    alternative.mkdir()
+    invoke(changed, "--home", alternative, fails="HOME change requires")
+    assert not list(alternative.iterdir())
+    subprocess.run([tools / "systemctl", "--user", "start", UNIT], env=env, check=True, timeout=105)
+    stop()
 
     def uninstall(fails=None, *, pending=False):
         result = subprocess.run([ROOT / "scripts/uninstall"], env=env, cwd=account,
@@ -271,20 +338,41 @@ def test(release, fixture, supervision=False, without_docker=False):
     uninstall(fails="was modified")
     launcher.write_bytes(current_launcher)
     preserved = {path: path.read_bytes() for path in (database, config, skill, Path(settings["passwordFile"]))}
+    lock = root / ".install.lock"
+    lock_identity = lock.stat()
     (account / "fail").write_text("reload")
     uninstall(fails="daemon-reload", pending=True)
     invoke(changed, fails="Previous uninstall interrupted")
     uninstall()
     uninstall()
+    assert not receipt.exists()
+    assert os.path.samestat(lock_identity, lock.stat())
     assert all(not path.exists() for path in (launcher, deployment, unit))
     assert not Path(second["release"]).exists() and Path(first["release"]).exists()
     assert all(path.read_bytes() == content for path, content in preserved.items())
     invoke(changed)
+    assert not receipt.exists()
     assert all(path.exists() for path in (launcher, deployment, unit))
     database.rename(database.with_suffix(".saved"))
     invoke(changed, fails="existing database is missing")
     assert not database.exists()
-    print("PASS clean seed, native TUI/search, upgrade, rollback, uninstall, resume, reinstall, missing DB refusal")
+    database.with_suffix(".saved").rename(database)
+    (account / "fail").write_text("interrupt")
+    interrupted = subprocess.run(
+        [sys.executable, ROOT / "scripts/positronic-native-install.py", "--release", changed, "--home", home],
+        env=env, cwd=account, capture_output=True, text=True, timeout=120,
+    )
+    assert interrupted.returncode == -9 and (root / ".install-pending").is_file(), interrupted.stderr
+    serve = next(line for line in unit.read_text().splitlines() if line.startswith("ExecStart="))
+    rejected = subprocess.run(shlex.split(serve.partition("=")[2]), env=env, cwd=account,
+                              capture_output=True, text=True, timeout=10)
+    assert rejected.returncode == 78 and "Reconcile the interrupted installation" in rejected.stderr
+    recovery = subprocess.run([launcher, "reconcile-activation"], env=env, capture_output=True, text=True, timeout=10)
+    assert recovery.returncode == 78 and "did not reach activation" in recovery.stderr
+    assert not receipt.exists()
+    invoke(changed, fails="Previous install interrupted")
+    uninstall(fails="interrupted installation")
+    print("PASS install, TUI/search, deferred start, activation receipt and reconciliation, upgrade, rollback and removal")
 
 
 if __name__ == "__main__":

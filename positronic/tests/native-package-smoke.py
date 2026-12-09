@@ -261,17 +261,34 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     if supervisor.registered() != deployment["supervisor"]:
         raise ValueError("The supervisor differs from the prepared deployment")
     lock = root / "deployment.lock"
+    lifecycle = root / "installation.lock"
+    lifecycle_identity = lifecycle.stat()
+    credential = Path(deployment["passwordFile"])
+    credential_digest = digest(credential)
     if not guided:
         if lock.exists() or supervisor.running() or not portable.authority_released(state):
             raise ValueError("Deferred installation started or recorded an active authority")
         verify_login_registration(windows)
+        pending = root / "install-pending.json"
+        pending.write_text("{}\n")
+        try:
+            run(launcher, "start", failure="An installation was interrupted")
+            run(sys.executable, installed / "positronic-native-portable.py", "serve",
+                failure="Reconcile the interrupted installation")
+            run(launcher, "stop")
+            if lock.exists() or supervisor.running():
+                raise ValueError("Startup proceeded during interrupted installation")
+        finally:
+            pending.unlink()
         # Use the supervisor entry point that login uses. The launcher also records
         # activation, so invoking it here would hide a missing login receipt.
         supervisor.start()
         portable.wait_for(lock.is_file, "Supervisor start did not record the first healthy activation", seconds=45)
     if not portable.health(deployment, supervisor):
         raise ValueError("The recorded supervisor does not own a ready authority of the installed version")
-    receipt = dict(version=args.version, commit=args.commit, target=args.target, archiveSha256=checksum)
+    system, architecture = args.target.split("-", 1)
+    receipt = dict(version=args.version, commit=args.commit, target=args.target, os=system,
+                   architecture=architecture, archiveSha256=checksum)
     if json.loads(lock.read_bytes()) != receipt:
         raise ValueError("Activated deployment differs from the verified package identity")
     print("Installed readiness smoke passed (verified build, supervised authority, activation record).", flush=True)
@@ -291,9 +308,44 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     if launcher.exists() or Path(deployment["release"]).exists() or digest(config) != preserved:
         raise ValueError("Removal left components or changed user configuration")
     run(*uninstall, purge, failure="requires an interactive terminal")
-    run(*install)
-    if digest(config) != preserved:
-        raise ValueError("Reinstall did not preserve configuration")
+    if guided:
+        run(*install)
+    else:
+        # Use the verified installer and the real supervisor. Lose the
+        # installer process at the first attempt to persist healthy activation.
+        interrupt = """
+import os
+from pathlib import Path
+import runpy
+import sys
+
+sys.argv = sys.argv[1:]
+sys.path.insert(0, str(Path(sys.argv[0]).parent))
+entry = runpy.run_path(sys.argv[0])["main"]
+namespace = entry.__globals__
+record = namespace["record"]
+
+def interrupted_record(path, value):
+    if path.name == "deployment.lock":
+        os._exit(87)
+    record(path, value)
+
+namespace["record"] = interrupted_record
+entry(namespace["Diagnostics"]("Install", namespace["TARGET"], persist=False))
+"""
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", interrupt, release / "positronic-native-portable.py", "install",
+             "--release", release, "--version", args.version, "--commit", args.commit, "--archive-sha256", checksum,
+             "--inventory-sha256", inventory], env=environment, capture_output=True, text=True, timeout=130,
+        )
+        if result.returncode != 87 or lock.exists() or not (root / "install-pending.json").is_file():
+            raise ValueError(f"Expected interruption before activation publication. {result.stderr}")
+        run(launcher, "reconcile-activation")
+        if json.loads(lock.read_bytes()) != receipt or (root / "install-pending.json").exists():
+            raise ValueError("Reconciliation did not commit the healthy activation")
+        run(launcher, "stop")
+    if digest(config) != preserved or digest(credential) != credential_digest:
+        raise ValueError("Reinstall did not preserve configuration and credentials")
     run(*uninstall)
     terminal_responses([*uninstall, purge], [(b"Type PURGE to confirm:", "cancel")])
     if digest(config) != preserved:
@@ -301,6 +353,8 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
     terminal_responses([*uninstall, purge], [(b"Type PURGE to confirm:", "PURGE")])
     if config.parent.exists() or (root / "native-removed.json").exists():
         raise ValueError("Managed state remains after confirmed purge")
+    if not os.path.samestat(lifecycle_identity, lifecycle.stat()):
+        raise ValueError("Removal or reinstall replaced the account lifecycle lock")
     print("Installed lifecycle smoke passed (prepare, start, stop, reexecute, uninstall, reinstall and purge).")
 
 

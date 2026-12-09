@@ -1,7 +1,6 @@
 """Install and operate a verified standalone Positronic payload on macOS or Windows."""
 import argparse
 import base64
-from contextlib import contextmanager
 import csv
 import ctypes
 import hashlib
@@ -27,6 +26,8 @@ sys.dont_write_bytecode = True
 
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
+from positronic_native_activation import activation, sync_directory
+from positronic_native_lock import activation_permit, lifecycle_lock, supervisor_admission
 from positronic_native_package import BINARIES, digest, verify
 
 
@@ -121,6 +122,7 @@ def atomic(path, data, mode=0o600):
             stream.close()
             temporary.chmod(mode)
             file_operation(temporary.replace, path)
+            sync_directory(path.parent)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -271,22 +273,6 @@ class Supervisor:
             raise DiagnosticError("Supervisor entry is still present after removal")
 
 
-@contextmanager
-def locked(root):
-    path = root / "installation.lock"
-    if os.path.lexists(path) and (redirected(path) or not path.is_file()):
-        raise DiagnosticError("Unsafe installation lock")
-    with path.open("a+b") as handle:
-        if WINDOWS:
-            import msvcrt
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
-
-
 def port_available(port):
     """Match the installer's bind probe, including Linux SO_REUSEADDR only."""
     try:
@@ -330,6 +316,22 @@ def authority_released(home):
         return False
 
 
+def server_password(settings):
+    if "passwordFile" not in settings:
+        # Legacy deployment records and the isolated version probe.
+        return settings["password"]
+    path = Path(settings["passwordFile"])
+    info = path.lstat()
+    if (path != Path(settings["home"]) / "server-password" or path.resolve() != path or
+            redirected(path) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            (not WINDOWS and (info.st_uid != os.getuid() or info.st_mode & 0o077)) or info.st_size > 16384):
+        raise DiagnosticError("Unsafe native server credential reference")
+    value = path.read_text().removesuffix("\n")
+    if not value or any(character in value for character in "\r\n\0"):
+        raise DiagnosticError("Invalid native server credential")
+    return value
+
+
 def environment(settings):
     path = Path(settings["home"])
     release = Path(settings["release"])
@@ -337,7 +339,7 @@ def environment(settings):
            if not key.upper().startswith(("XDG_", "OPENCODE_", "POSITRONIC_"))}
     env.update(HOME=settings["account"], POSITRONIC_HOME=str(path), POSITRONIC_PROJECTS=settings["projects"],
                EXPERIMENTAL_POSITRONIC="true", OPENCODE_CONFIG=str(path / "opencode.jsonc"),
-               OPENCODE_SERVER_USERNAME="opencode", OPENCODE_SERVER_PASSWORD=settings["password"],
+               OPENCODE_SERVER_USERNAME="opencode", OPENCODE_SERVER_PASSWORD=server_password(settings),
                OPENCODE_DB=str(path / "opencode.db"), OPENCODE_DISABLE_AUTOUPDATE="true",
                POSITRONIC_IMMUTABLE_RUNTIME="true",
                POSITRONIC_PROJECT_TEMPLATES_DIR=str(release / "share/templates/project"),
@@ -352,8 +354,8 @@ def health(settings, supervisor, expected_pid=None):
     if authority_released(home):
         return False
     url = f"http://127.0.0.1:{settings['port']}/global/health"
-    authorization = base64.b64encode(f"opencode:{settings['password']}".encode()).decode()
     try:
+        authorization = base64.b64encode(f"opencode:{server_password(settings)}".encode()).decode()
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(urllib.request.Request(url, headers={"Authorization": "Basic " + authorization}), timeout=2) as response:
             result = json.load(response)
@@ -372,10 +374,6 @@ def wait_for(predicate, diagnostic, seconds=30):
             return
         time.sleep(0.2)
     raise DiagnosticError(diagnostic)
-
-
-def activation(settings):
-    return {key: settings[key] for key in ("version", "commit", "target", "archiveSha256")}
 
 
 def observe_login_start(root, settings, pid, **output):
@@ -407,23 +405,24 @@ def record_login_start(root, account, active, pid):
     supervisor = Supervisor(root, account, True)
     # Wait outside the account lock: a foreground start may be waiting for the same process.
     wait_for(lambda: health(settings, supervisor, pid), "Login start did not reach readiness")
-    with locked(root):
-        if ((root / "install-pending.json").exists() or (root / "uninstall-pending.json").exists() or
+    with lifecycle_lock(root / "installation.lock"):
+        if (os.path.lexists(root / "install-pending.json") or os.path.lexists(root / "uninstall-pending.json") or
                 not active.exists() or read(active) != settings or supervisor.registered() != settings["supervisor"] or
                 not health(settings, supervisor, pid)):
             return
         record(root / "deployment.lock", activation(settings))
 
 
-def run_windows_server(root, invocation, settings, account):
+def run_windows_server(root, invocation, settings, account, env, delegated):
     instance = root / "server-instance.json"
     request = root / "stop-request.json"
     with (root / "server.log").open("ab") as log:
-        process = subprocess.Popen(invocation, env=environment(settings), cwd=account, stdout=log, stderr=log)
+        process = subprocess.Popen(invocation, env=env, cwd=account, stdout=log, stderr=log)
         try:
             receipt = {"pid": process.pid, "token": secrets.token_hex(24)}
             record(instance, receipt)
-            observe_login_start(root, settings, process.pid, stdout=log, stderr=log)
+            if not delegated:
+                observe_login_start(root, settings, process.pid, stdout=log, stderr=log)
             while process.poll() is None:
                 if request.exists() and read(request) == receipt:
                     process.terminate()
@@ -444,17 +443,17 @@ def start(root, supervisor, settings, log=None):
     if supervisor.registered() != settings["supervisor"]:
         raise DiagnosticError("Supervisor entry differs from the installed record")
     if not health(settings, supervisor):
-        if not authority_released(Path(settings["home"])) and not supervisor.running():
-            raise DiagnosticError("A different or unverifiable process owns the state directory")
-        if not supervisor.running():
-            supervisor.start()
-        if log:
-            log.done("The supervisor accepted the start.")
-            log.begin("Readiness", "Waiting up to 30s for the registered service and expected version.")
-        wait_for(lambda: health(settings, supervisor), "The registered supervisor did not own a ready server")
+        with activation_permit(root / "installation.lock"):
+            if not authority_released(Path(settings["home"])) and not supervisor.running():
+                raise DiagnosticError("A different or unverifiable process owns the state directory")
+            if not supervisor.running():
+                supervisor.start()
+            if log:
+                log.done("The supervisor accepted the start.")
+                log.begin("Readiness", "Waiting up to 30s for the registered service and expected version.")
+            wait_for(lambda: health(settings, supervisor), "The registered supervisor did not own a ready server")
     if log:
         log.done("Service is ready.")
-    record(root / "deployment.lock", activation(settings))
 
 
 def installed_release(root, settings):
@@ -632,10 +631,13 @@ def install(root, account, active, removed, args, verified, log):
     destination = stage_release(releases, source, package, args.version)
     log.done("Staged release verified.")
     if was_active and previous["package"] == package:
+        if previous["archiveSha256"] != args.archive_sha256:
+            raise DiagnosticError("Archive SHA-256 differs from the recorded release")
         if not args.defer_start:
             log.state = "The existing deployment was retained. The service may have started."
             log.next_action = f"Check the registered supervisor and use the launcher to stop or start it ({launcher(root)})."
             start(root, supervisor, previous, log)
+            record(root / "deployment.lock", activation(previous))
         install_summary(root, previous, args.defer_start, False, log)
         return
 
@@ -648,12 +650,13 @@ def install(root, account, active, removed, args, verified, log):
     else:
         home.mkdir(mode=0o700, exist_ok=not WINDOWS)
         restrict_directory(home)
-        atomic(home / "opencode.jsonc", (destination / "opencode.jsonc").read_bytes())
+    password_file = home / "server-password"
+    password = server_password(previous) if previous else secrets.token_urlsafe(36)
     log.begin("Deployment", "Publishing the registered supervisor and launcher.")
     settings = dict(account=str(account), home=str(home), homeIdentity=identity(home),
                     projects=str(projects), login=login,
                     port=previous["port"] if previous else args.port,
-                    password=previous["password"] if previous else secrets.token_urlsafe(36),
+                    passwordFile=str(password_file),
                     release=str(destination), package=package, version=args.version, commit=args.commit,
                     backupIdentity=backup_identity,
                     target=TARGET, archiveSha256=args.archive_sha256, binarySha256=build["sha256"])
@@ -667,6 +670,12 @@ def install(root, account, active, removed, args, verified, log):
     log.next_action = f"Inspect {pending} and the registered supervisor before retrying. Preserve database backups."
     previous_unregistered = False
     try:
+        if not previous:
+            atomic(home / "opencode.jsonc", (destination / "opencode.jsonc").read_bytes())
+        if not os.path.lexists(password_file):
+            atomic(password_file, (password + "\n").encode())
+        elif server_password(settings) != password:
+            raise DiagnosticError("An unrelated server credential exists in the registered state directory")
         if was_active:
             supervisor.unregister(previous["supervisor"])
             previous_unregistered = True
@@ -676,11 +685,15 @@ def install(root, account, active, removed, args, verified, log):
         atomic(launcher(root), content, 0o700)
         log.done("Supervisor and launcher published.")
         if not args.defer_start:
+            journal["activationPending"] = True
+            record(pending, journal)
             start(root, supervisor, settings, log)
     except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError, KeyboardInterrupt):
         failed_stage = log.stage
         log.begin("Recovery", "Removing the candidate supervisor and restoring the previous deployment.")
         log.state = "Recovery interrupted. Supervisor registration, launcher and database require reconciliation."
+        if journal.pop("activationPending", False):
+            record(pending, journal)
         if settings.get("supervisor"):
             supervisor.unregister(settings["supervisor"])
             wait_for(lambda: authority_released(home), "Candidate server is still using the HOME")
@@ -705,8 +718,10 @@ def install(root, account, active, removed, args, verified, log):
         log.state = "Recovery completed. The service is stopped. Staged release files may remain."
         log.next_action = f"Correct the reported issue before retrying. To start a restored deployment, run {launcher(root)} with start."
         raise
-    removed.unlink(missing_ok=True)
-    pending.unlink()
+    if not args.defer_start:
+        log.next_action = f"Run {launcher(root)} with reconcile-activation while the verified service is running."
+        record(root / "deployment.lock", activation(settings))
+    finish_install(root, pending, removed)
     install_summary(root, settings, args.defer_start, previous is None, log)
 
 
@@ -719,6 +734,12 @@ def install_summary(root, settings, deferred, first, log):
               else f"Version {settings['version']} is active.")
     log.done(f"{result} Open the TUI with {tui_command}."
              + (" Use /connect to configure your provider." if first else ""))
+
+
+def finish_install(root, pending, removed):
+    removed.unlink(missing_ok=True)
+    pending.unlink(missing_ok=True)
+    sync_directory(root)
 
 
 def uninstall(root, account, active, removed, purge, log):
@@ -873,8 +894,19 @@ def main(log):
         log.done(f"Positronic {args.version}: release inventory, prerequisites and target verified.")
     if args.action == "install" and not os.path.lexists(root):
         log.state = f"The setup directory at {root} may have been created. No service switch was attempted."
-        root.mkdir(mode=0o700)
-        restrict_directory(root)
+        if WINDOWS:
+            # Publish the root only after its ACL is private. Concurrent first
+            # installs then open the same installation.lock under that root.
+            with tempfile.TemporaryDirectory(prefix=".positronic-setup-", dir=account) as temporary:
+                staged = Path(temporary) / root.name
+                staged.mkdir()
+                restrict_directory(staged)
+                try:
+                    staged.rename(root)
+                except FileExistsError:
+                    pass
+        else:
+            root.mkdir(mode=0o700, exist_ok=True)
     if not os.path.lexists(root) and args.action == "uninstall":
         log.done("No Positronic installation is registered.")
         return
@@ -894,37 +926,41 @@ def main(log):
     if args.action == "record-login-start":
         return record_login_start(root, account, active, args.pid)
     if args.action == "serve":
-        settings = read(active)
-        release = installed_release(root, settings)
-        if Path(__file__).resolve().parent != release:
-            raise DiagnosticError("Supervisor is pointing to an obsolete release")
-        home = Path(settings["home"])
-        if identity(home) != settings["homeIdentity"]:
-            raise DiagnosticError("The registered state directory was replaced")
-        if os.path.lexists(root / "uninstall-pending.json"):
-            raise DiagnosticError("Resume the interrupted removal before starting the server")
-        mcp = home / "mcp"
-        if os.path.lexists(mcp) and (redirected(mcp) or not mcp.is_dir() or any(mcp.iterdir())):
-            raise DiagnosticError("Standalone requires a HOME without managed Docker MCP state")
-        binary = release / BINARIES[TARGET]
-        if digest(binary) != settings["binarySha256"]:
-            raise DiagnosticError("Installed executable differs from the verified release")
-        invocation = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(settings["port"])]
+        with supervisor_admission(root / "installation.lock", root / "install-pending.json",
+                                  root / "uninstall-pending.json") as delegated:
+            settings = read(active)
+            release = installed_release(root, settings)
+            if Path(__file__).resolve().parent != release:
+                raise DiagnosticError("Supervisor is pointing to an obsolete release")
+            home = Path(settings["home"])
+            if identity(home) != settings["homeIdentity"]:
+                raise DiagnosticError("The registered state directory was replaced")
+            mcp = home / "mcp"
+            if os.path.lexists(mcp) and (redirected(mcp) or not mcp.is_dir() or any(mcp.iterdir())):
+                raise DiagnosticError("Standalone requires a HOME without managed Docker MCP state")
+            binary = release / BINARIES[TARGET]
+            if digest(binary) != settings["binarySha256"]:
+                raise DiagnosticError("Installed executable differs from the verified release")
+            invocation = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(settings["port"])]
+            env = environment(settings)
         if WINDOWS:
-            sys.exit(run_windows_server(root, invocation, settings, account))
-        observe_login_start(root, settings, os.getpid())
+            sys.exit(run_windows_server(root, invocation, settings, account, env, delegated))
+        if not delegated:
+            observe_login_start(root, settings, os.getpid())
         os.chdir(account)
-        os.execve(binary, invocation, environment(settings))
+        os.execve(binary, invocation, env)
 
-    with locked(root):
-        if (root / "install-pending.json").exists():
+    with lifecycle_lock(root / "installation.lock"):
+        action = args.arguments[0] if args.action == "launch" and args.arguments else ""
+        pending = root / "install-pending.json"
+        if action not in ("stop", "reconcile-activation") and os.path.lexists(pending):
             if log:
                 log.state = "A previous installation requires reconciliation."
                 log.next_action = f"Inspect {root / 'install-pending.json'} and the supervisor before retrying."
-            raise DiagnosticError("An installation was interrupted. Reconcile install-pending.json and the supervisor.")
+            raise DiagnosticError("An installation was interrupted. If the candidate is running, use reconcile-activation.")
         if args.action == "uninstall":
             return uninstall(root, account, active, removed, args.purge, log)
-        if (root / "uninstall-pending.json").exists():
+        if action != "stop" and os.path.lexists(root / "uninstall-pending.json"):
             raise DiagnosticError("Resume the interrupted removal first")
         if args.action == "install":
             if args.guided_record is not None:
@@ -938,7 +974,20 @@ def main(log):
         if supervisor.registered() != settings["supervisor"]:
             raise DiagnosticError("The supervisor differs from the registered installation")
         arguments = args.arguments
-        action = arguments[0] if arguments else ""
+        if action == "reconcile-activation":
+            incomplete = os.path.lexists(pending)
+            if incomplete:
+                journal = read(pending)
+                if not journal.get("activationPending") or journal["candidate"] != settings:
+                    raise DiagnosticError("Candidate differs from the activation journal. Reconcile the installation against its backup.")
+            check_launcher(root, settings)
+            if identity(Path(settings["home"])) != settings["homeIdentity"] or not health(settings, supervisor):
+                raise DiagnosticError("The registered candidate is not healthy under its supervisor")
+            record(root / "deployment.lock", activation(settings))
+            if incomplete:
+                finish_install(root, pending, removed)
+            print(f"Recorded healthy activation of Positronic {settings['version']}.")
+            return
         if action == "stop":
             supervisor.stop()
             wait_for(lambda: authority_released(Path(settings["home"])), "Server still owns the HOME")
@@ -947,6 +996,7 @@ def main(log):
             return
         if action == "start" or not action or action.startswith(("--dir", "--continue", "--session")):
             start(root, supervisor, settings)
+            record(root / "deployment.lock", activation(settings))
             if action == "start":
                 return
             arguments = ["attach", f"http://127.0.0.1:{settings['port']}", *arguments]

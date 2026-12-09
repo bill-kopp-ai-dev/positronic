@@ -2,12 +2,14 @@
 """Launch and check the pinned native opencode authority or attach a host TUI."""
 import argparse
 import base64
+from contextlib import nullcontext
 import errno
 import hashlib
 import http.client
 import json
 import os
 from pathlib import Path
+import pwd
 import socket
 import ssl
 import stat
@@ -17,7 +19,9 @@ import time
 
 # Release directories are immutable and may not allow writing bytecode.
 sys.dont_write_bytecode = True
-from positronic_native_lock import owner_is_dead
+from positronic_native_diagnostics import DiagnosticError
+from positronic_native_activation import activation, sync_directory, write_activation
+from positronic_native_lock import lifecycle_lock, owner_is_dead, supervisor_admission
 from positronic_native_docker import DockerError, check_engine, docker_environment, require_no_mcp_state
 
 
@@ -146,12 +150,94 @@ def readiness(home, binary, port, version, username, password, tls, pin, wait):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("action", choices=["serve", "attach", "health", "wait-health", "mcp-reconcile", "mcp-readiness", "recover", "cli", "executor"])
+    parser.add_argument("action", choices=["serve", "attach", "health", "wait-health", "reconcile-activation",
+                                          "mcp-reconcile", "mcp-readiness", "recover", "cli", "executor"])
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
-    config = json.loads(private_file(args.config))
+    account = Path.home()
+    admission = nullcontext()
+    managed = (args.action in ("serve", "wait-health", "reconcile-activation") and
+               args.config == account / ".config/positronic/native.json")
+    if args.action == "reconcile-activation" and not managed:
+        raise DiagnosticError("Activation reconciliation requires the registered account configuration")
+    if managed:
+        root = account / ".local/share/positronic/native"
+        info = root.lstat()
+        if (root.resolve() != root or not stat.S_ISDIR(info.st_mode) or
+                info.st_uid != os.getuid() or info.st_mode & 0o022):
+            raise PreflightError("Unsafe native deployment directory")
+        pending = root / ".install-pending"
+        removal = root / ".uninstall-pending"
+        if args.action == "reconcile-activation":
+            admission = lifecycle_lock(root / ".install.lock")
+        elif args.action == "serve":
+            admission = supervisor_admission(root / ".install.lock", pending, removal)
+    with admission:
+        config_bytes = private_file(args.config)
+        config = json.loads(config_bytes)
+        reconciling = managed and args.action == "reconcile-activation"
+        if reconciling:
+            if os.path.lexists(removal):
+                raise DiagnosticError("Resume the interrupted removal first")
+            if not activation(config):
+                raise DiagnosticError("The registered release has no verified archive identity")
+            if os.path.lexists(pending):
+                verify_activation_intent(account, pending, config_bytes, config)
+        launch = prepare(args, managed, config)
+        if isinstance(launch, dict):
+            if reconciling:
+                if str(launch["pid"]) != unit_property("MainPID"):
+                    raise DiagnosticError("Healthy authority does not match the native unit")
+                write_activation(root, config)
+                pending.unlink(missing_ok=True)
+                sync_directory(root)
+            if managed and args.action == "wait-health" and activation(config):
+                # ExecStart and ExecStartPost can overlap. Readiness proves
+                # that ExecStart already released the admission lock.
+                with supervisor_admission(root / ".install.lock", pending, removal):
+                    if not os.path.lexists(pending):
+                        if private_file(args.config) != config_bytes or str(launch["pid"]) != unit_property("MainPID"):
+                            raise DiagnosticError("Healthy authority does not match the registered native unit")
+                        write_activation(root, config)
+            print(json.dumps(launch))
+            return
+    if launch:
+        command, environment = launch
+        os.execve(command[0], command, environment)
+
+
+def unit_property(name):
+    return subprocess.run(["systemctl", "--user", "show", "positronic-broker-native.service", "-p", name, "--value"],
+                          capture_output=True, check=True, text=True, timeout=10).stdout.strip()
+
+
+def verify_activation_intent(account, pending, config_bytes, config):
+    backup = Path(private_file(pending).strip())
+    if (backup.parent != account / ".local/state/positronic/backups" or backup.resolve(strict=True) != backup or
+            not backup.is_dir() or backup.stat().st_uid != os.getuid() or backup.stat().st_mode & 0o077):
+        raise DiagnosticError("Unsafe installation backup")
+    intent = backup / "activation.json"
+    if not os.path.lexists(intent):
+        raise DiagnosticError("Installation did not reach activation. Reconcile the deployment against its backup")
+    expected = json.loads(private_file(intent))
+    if (expected["configurationSha256"] != hashlib.sha256(config_bytes.encode()).hexdigest() or
+            expected["boot"] != unit_property("UnitFileState") or unit_property("ActiveState") != "active"):
+        raise DiagnosticError("Candidate configuration or supervisor differs from the installation journal")
+    user = pwd.getpwuid(os.getuid()).pw_name
+    linger = subprocess.run(["loginctl", "show-user", user, "-p", "Linger", "--value"],
+                            capture_output=True, check=True, text=True, timeout=10).stdout.strip()
+    if linger != expected["linger"]:
+        raise DiagnosticError("Candidate linger policy differs from the installation journal")
+    for path, digest in config["managedComponents"].items():
+        if hashlib.sha256(Path(path).read_bytes()).hexdigest() != digest:
+            raise DiagnosticError("A managed activation component changed during installation")
+
+
+def prepare(args, managed, config):
     if not isinstance(config, dict) or config.get("profile", "docker") not in ("docker", "standalone"):
         raise PreflightError("invalid native deployment configuration")
+    if managed and Path(__file__).resolve().parent != Path(config["release"]):
+        raise PreflightError("Supervisor is pointing to an obsolete release")
     standalone = config.get("profile") == "standalone"
     if args.action == "recover" and (standalone or os.environ.get("EXIT_STATUS") == "78"):
         return
@@ -261,7 +347,7 @@ def main():
             environment.update(POSITRONIC_TLS_CA_FILE=cert, POSITRONIC_TLS_SERVER_CERT_FILE=cert,
                                POSITRONIC_TLS_SERVER_NAME="127.0.0.1", POSITRONIC_TLS_SERVER_CERT_SHA256=pin,
                                POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE=private, NODE_EXTRA_CA_CERTS=cert)
-    if args.action in ("health", "wait-health", "mcp-readiness", "mcp-reconcile") or (args.action == "attach" and placement):
+    if args.action in ("health", "wait-health", "reconcile-activation", "mcp-readiness", "mcp-reconcile") or (args.action == "attach" and placement):
         result = readiness(home, binary, port, config["version"], environment.get("OPENCODE_SERVER_USERNAME", "opencode"),
                            password, tls, pin, args.action == "wait-health")
         if args.action in ("mcp-readiness", "mcp-reconcile"):
@@ -273,8 +359,7 @@ def main():
                 environment.pop("NODE_TLS_REJECT_UNAUTHORIZED", None)
             os.execve(companion, [companion], environment)
         if args.action != "attach":
-            print(json.dumps(result))
-            return
+            return result
     if args.action in ("serve", "recover"):
         lock = home / "runtime/serve.lock"
         if lock.is_symlink() or (lock.exists() and not owner_is_dead(lock / "owner.json")):
@@ -303,7 +388,7 @@ def main():
         command = [str(binary), "attach", url, *arguments]
     else:
         command = [str(binary), *args.arguments]
-    os.execve(command[0], command, environment)
+    return command, environment
 
 
 if __name__ == "__main__":
@@ -312,6 +397,9 @@ if __name__ == "__main__":
     except (PreflightError, DockerError) as error:
         print(f"positronic native: {error}", file=sys.stderr)
         sys.exit(error.status)
+    except DiagnosticError as error:
+        print(f"positronic native: {error}", file=sys.stderr)
+        sys.exit(78)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         print("positronic native: preflight failed; check private config, runtime hash, ownership, attach directory, Engine and port", file=sys.stderr)
         sys.exit(78)

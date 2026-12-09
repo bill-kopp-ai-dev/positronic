@@ -105,7 +105,8 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
             arguments = ["--purge"] if args.purge else []
         elif target == "linux-x86_64":
             command = [payload / INSTALLERS[target]]
-            arguments = [*options, "--release", payload]
+            arguments = [*options, "--release", payload, "--archive-sha256", package["sha256"],
+                         "--inventory-sha256", inventory_sha256]
         else:
             command = [payload / "positronic-native-portable.py", "install"]
             arguments = [*options, "--release", payload, "--version", version, "--commit", commit,
