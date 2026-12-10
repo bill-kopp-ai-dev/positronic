@@ -11,7 +11,7 @@ import socket
 import subprocess
 import sys
 
-from positronic_native_choices import empty_state, projects_path, record_bytes, recorded_deployment, record_token, state_path
+from positronic_native_choices import new_state_path, projects_path, record_bytes, recorded_deployment, record_token
 from positronic_native_diagnostics import (
     PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, install_service,
 )
@@ -93,6 +93,17 @@ def yes_no(label, default):
         print("Enter yes or no.", file=sys.stderr)
 
 
+def choose_path(label, default, validate, *, guided, flag):
+    while True:
+        value = prompt(label, default) if guided else default
+        try:
+            return validate(value)
+        except DiagnosticError as error:
+            if not guided:
+                raise DiagnosticError(f"{error}. Set {flag} to another path and retry.") from None
+            print(f"{error}.", file=sys.stderr)
+
+
 def preflight(target, version, commit, package, options, log):
     linux = target == "linux-x86_64"
     guided = not options
@@ -102,7 +113,7 @@ def preflight(target, version, commit, package, options, log):
         raise DiagnosticError(f"Guided installation requires an interactive terminal. {hint}")
     parser = DiagnosticParser(prog="install --", allow_abbrev=False)
     parser.add_argument("--home")
-    parser.add_argument("--projects")
+    parser.add_argument("--projects", help="directory containing Projects")
     parser.add_argument("--port", type=int)
     parser.add_argument("--profile", choices=("standalone", "docker"))
     if linux:
@@ -175,14 +186,16 @@ def preflight(target, version, commit, package, options, log):
             raise DiagnosticError("The recorded state directory is missing or redirected. Follow the recovery guide")
         projects_path(projects, home)
     else:
-        default_home = account / ".positronic-new" if linux else root / "state"
-        home = state_path(account, prompt("Private state directory", default_home) if guided
-                          else args.home or default_home, None if linux else root)
-        if not linux and os.name == "nt" and os.path.lexists(home):
-            raise DiagnosticError("Choose a new state path so the installer can apply a private Windows ACL")
-        empty_state(home)
-        projects = projects_path(prompt("Projects parent directory", account) if guided
-                                 else args.projects or account, home, root)
+        default_home = account / ".positronic" if linux else root / "state"
+        windows = target == "windows-x64"
+        home = choose_path(
+            "Private state directory", args.home or default_home,
+            lambda value: new_state_path(account, value, None if linux else root),
+            guided=guided, flag="-StateDirectory" if windows else "--home")
+        projects = choose_path(
+            "Projects directory (must be named Projects)", account / "Projects" if guided else args.projects or account,
+            lambda value: projects_path(value, home, root, destination=guided),
+            guided=guided, flag="-Projects" if windows else "--projects")
         profile_label = "Profile (standalone or docker)" if linux else "Profile (standalone)"
         profile = prompt(profile_label, "standalone") if guided else args.profile or "standalone"
         port = prompt("Loopback port", "4096") if guided else (4096 if args.port is None else args.port)

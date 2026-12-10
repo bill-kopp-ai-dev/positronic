@@ -10,6 +10,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | [6 — Skill Docker/MCP](06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir orientação operacional depois da qualificação dos fluxos que ela descreve. |
 | [25 — Revisão de código da primeira versão](25-POSITRONIC_FIRST_RELEASE_CODE_REVIEW_PLAN.md) | Concluído em 2026-11-29. Achados `FR-0002` a `FR-0024` corrigidos no checkout; `FR-0001` não se reproduziu. A release instalada não foi substituída. |
 | [26 — Instalação guiada do Positronic](26-POSITRONIC_NATIVE_INSTALLATION_EXECUTION_PLAN.md) | Aberto. Qualificar pacote, instalação guiada, supervisão e recuperação em Linux, macOS e Windows. Publicar o comando da release verificada na página do produto. |
+| [27 — Experiência de instalação e primeiro uso](27-POSITRONIC_INSTALLATION_UX_PLAN.md) | Aberto. Caminhos de instalação corrigidos no checkout. A abertura com `positronic` e a revisão das mensagens seguem pendentes. |
 
 A numeração expressa precedência recomendada quando há dependência; trabalho independente pode avançar. O escopo e as dependências efetivas estão em cada plano. A existência de uma build ou instalador não prova qualificação geral ou estado de um deployment.
 

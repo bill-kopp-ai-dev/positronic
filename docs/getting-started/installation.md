@@ -142,7 +142,11 @@ sh ./install
 .\install.ps1
 ```
 
-Press Enter to use each displayed default. A new installation uses the `standalone` profile, port `4096`, and the account home as the parent of `Projects/`. The default state directory is `~/.positronic-new` on Linux and `~/.positronic-native/state` on macOS and Windows. You can select a private state directory directly under your account home. On Windows, select a new path so the installer can set its private ACL. The default starts the server immediately. Starting at login and, on Linux, enabling lingering are separate opt-ins. Linux login startup also starts the unit immediately. Docker on Linux requires a reachable Engine running Linux containers. Docker on macOS and Windows awaits qualification.
+Press Enter to use each displayed default. A new installation uses the `standalone` profile, port `4096`, and `~/Projects` for projects. The prompt displays the full path under your account home. To customize it, enter a destination named `Projects`, such as `/data/Projects`. Its parent directory must already exist and be accessible.
+
+The default state directory is `~/.positronic` on Linux with the updated installer (`~/.positronic-new` in the `v0.1.1` installer) and `~/.positronic-native/state` on macOS and Windows. You can select a private state directory directly under your account home. If the default already contains data, is a link, or has incompatible permissions, select another path. Windows requires a new state path so the installer can set its private ACL.
+
+The default starts the server immediately. Starting at login and, on Linux, enabling lingering are separate opt-ins. Linux login startup also starts the unit immediately. Docker on Linux requires a reachable Engine running Linux containers. Docker on macOS and Windows awaits qualification.
 
 Linux flags use the same preflight as the prompts. This command selects standalone on port 4096 and starts the server.
 
@@ -150,9 +154,11 @@ Linux flags use the same preflight as the prompts. This command selects standalo
 sh ./install -- --profile standalone --port 4096 --start
 ```
 
-Pass `--home` or `--projects` to select other paths. Use `--defer-start` to prepare the release and start it later, `--enable` for login startup, and `--linger` to enable service operation outside login sessions. For Docker, pass `--profile docker` and, when needed, `--docker-context` or `--docker-host`, with `--docker-engine` to require a specific Engine ID. PowerShell accepts `-StateDirectory`, `-Projects`, `-Port`, `-Login`, and `-DeferStart`. On macOS, the corresponding Unix flags include `--home`, `--projects`, `--port`, `--login`, and `--defer-start`.
+Use `--home` on Linux or macOS and `-StateDirectory` in PowerShell to select the private state directory. The flags `--projects` and `-Projects` take the parent directory. For example, `--projects /data` produces the same destination as entering `/data/Projects` at the prompt. The installer checks the paths before downloading the archive.
 
-For a registered installation, reexecution of the same release reuses its recorded paths, profile, port and startup policy. Reconcile sessions, pending inputs and jobs and stop the existing server before reexecuting. Use the [Linux manual upgrade procedure](#upgrade-an-existing-linux-installation) or the [macOS and Windows](#macos-and-windows) procedure for a newer package. Guided upgrade from one published package to a newer one awaits a recorded qualification. To return to a prior version, follow the applicable recovery procedure with the preserved release and backup.
+Use `--defer-start` to prepare the release and start it later, `--enable` for Linux login startup, and `--linger` to enable service operation outside login sessions. For Docker, pass `--profile docker` and, when needed, `--docker-context` or `--docker-host`, with `--docker-engine` to require a specific Engine ID. On macOS, use `--port` and `--login` for port and login startup. In PowerShell, use `-Port`, `-Login`, and `-DeferStart`.
+
+For a registered installation, reexecution of the same release reuses its recorded paths, profile, port and startup policy. This includes installations with state in `~/.positronic-new` and reinstallations that retain their data. Reconcile sessions, pending inputs and jobs and stop the existing server before reexecuting. Use the [Linux manual upgrade procedure](#upgrade-an-existing-linux-installation) or the [macOS and Windows](#macos-and-windows) procedure for a newer package. Guided upgrade from one published package to a newer one awaits a recorded qualification. To return to a prior version, follow the applicable recovery procedure with the preserved release and backup.
 
 If system policy blocks the script or executable, use the platform guidance in the [macOS and Windows](#macos-and-windows) section and follow your account administrator’s policy. After the server starts, open the installed launcher and use `/connect` in the first session to configure the provider.
 
@@ -170,13 +176,13 @@ python3 positronic/scripts/positronic-native-package.py verify \
 
 ## Install and start
 
-On Linux, set `RELEASE` to the verified `release/` directory from the archive or the source build. Use an empty private state directory. This example uses the standalone profile and the account's home as the parent of `Projects/`.
+On Linux, set `RELEASE` to the verified `release/` directory from the archive or the source build. Use an empty private state directory. If the path in this example already exists, pick a new path in both commands. This example uses the standalone profile and the account's home as the parent of `Projects/`.
 
 ```sh
-mkdir -m 700 "$HOME/.positronic-new"
+mkdir -m 700 "$HOME/.positronic" &&
 python3 "$RELEASE/positronic-native-install.py" \
   --release "$RELEASE" \
-  --home "$HOME/.positronic-new" \
+  --home "$HOME/.positronic" \
   --projects "$HOME" \
   --profile standalone \
   --start
@@ -277,7 +283,7 @@ Use the version, commit, archive hash, and inventory hash from the verified reco
 & "$env:USERPROFILE\.positronic-native\positronic.cmd"
 ```
 
-A new installation uses the standalone profile under `.positronic-native` in your user profile. Projects use the account home as the parent of `Projects/`. The server listens on loopback port 4096 by default. On a fresh install, use `--port` on macOS or `-Port` on Windows if that port is occupied.
+A new installation uses the standalone profile under `.positronic-native` in your user profile. It uses `~/Projects` for projects unless you specify a different parent directory. The server listens on loopback port 4096 by default. On a fresh install, use `--port` on macOS or `-Port` on Windows if that port is occupied.
 
 Use `--login` on macOS or `-Login` on Windows to opt in to start at login. With `--defer-start` or `-DeferStart`, you can compare the installed launcher's `--version` with the build record while the server is stopped. Run the launcher with `start` to activate it. The command waits for authenticated readiness from the registered supervisor's server before recording the activation. Open the launcher and use `/connect` to configure your model provider.
 

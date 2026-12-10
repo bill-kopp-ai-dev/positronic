@@ -165,6 +165,10 @@ def removal_messages(purge):
     return PRESERVED_REMOVAL, REMOVED_COMPONENTS, service
 
 
+def installation_paths(state, projects):
+    return f"State: {state}. Projects directory: {Path(projects) / 'Projects'}."
+
+
 class Diagnostics:
     def __init__(self, operation, target, *, version=None, persist=True):
         self.operation = operation
@@ -243,7 +247,7 @@ class Diagnostics:
             extra += f" Profile: {profile}."
         if port is not None:
             extra += f" Loopback port: {port}."
-        self.emit("INFO", f"State: {state}. Projects parent: {projects}.{extra}")
+        self.emit("INFO", installation_paths(state, projects) + extra)
         self.emit("INFO", f"Preserved: {preserved}")
         self.emit("INFO", f"Removed: {removed}")
         self.emit("INFO", f"Service: {service}")

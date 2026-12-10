@@ -45,7 +45,7 @@ class NativeMessagesTest(unittest.TestCase):
         text = self.capture(None, show)
         self.assertIn("[Upgrade] [Preflight] INFO Operation: Upgrade. Platform: linux-x86_64. Applicable version: 0.1.1.", text)
         self.assertIn("Installed version: 0.1.0. Requested version: 0.1.1.", text)
-        self.assertIn("State: /tmp/state. Projects parent: /tmp/projects.", text)
+        self.assertIn(f"State: /tmp/state. Projects directory: {Path('/tmp/projects') / 'Projects'}.", text)
         self.assertIn(f"Preserved: {PRESERVED_INSTALL}", text)
         self.assertIn(f"Removed: {REMOVED_INSTALL}", text)
         self.assertIn("Service: The service must already be stopped. Service start is deferred. "

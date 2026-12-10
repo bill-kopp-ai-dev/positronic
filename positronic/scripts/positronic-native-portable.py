@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_diagnostics import (
     ALREADY_REMOVED, ALREADY_REMOVED_SERVICE, PRESERVED_INSTALL, PRESERVED_REMOVAL, REMOVED_INSTALL,
-    DiagnosticError, DiagnosticParser, Diagnostics, install_service, public_failure, removal_messages,
+    DiagnosticError, DiagnosticParser, Diagnostics, install_service, installation_paths, public_failure, removal_messages,
     restrict_windows_directory,
 )
 from positronic_native_activation import (
@@ -1103,7 +1103,7 @@ def install(root, account, active, removed, args, verified, log):
 
 
 def install_summary(root, settings, deferred, first, log):
-    log.begin("Summary", "Installation result.")
+    log.begin("Summary", f"Installation result. {installation_paths(settings['home'], settings['projects'])}")
     path = launcher(root)
     start_command = f'& "{path}" start' if WINDOWS else f'"{path}" start'
     tui_command = f'& "{path}"' if WINDOWS else f'"{path}"'
@@ -1487,7 +1487,7 @@ def main(log):
     setup.add_argument("--inventory-sha256", required=True)
     setup.add_argument("--guided-record", help=argparse.SUPPRESS)
     setup.add_argument("--home", type=Path)
-    setup.add_argument("--projects", type=Path)
+    setup.add_argument("--projects", type=Path, help="directory containing Projects")
     setup.add_argument("--port", type=int, default=4096)
     setup.add_argument("--login", action="store_true")
     setup.add_argument("--defer-start", action="store_true")

@@ -1,17 +1,143 @@
 #!/usr/bin/env python3
-"""The Windows purge handoff runs the packaged entry in-process."""
+"""Exercise native bootstrap preflight and the Windows console handoff."""
 from contextlib import redirect_stderr
 import io
+import json
+import os
+import socket
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
-from positronic_native_bootstrap import run_packaged_console
-from positronic_native_diagnostics import DiagnosticError
+import positronic_native_bootstrap
+import positronic_native_guided
+from positronic_native_diagnostics import DiagnosticError, Diagnostics
+
+
+class Terminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class InstallationPaths(unittest.TestCase):
+    release = dict(repository="p-bean-labs/positronic", tag="v0.1.1", version="0.1.1", commit="a" * 40)
+    package = dict(name="native.tar.gz", inventorySha256="b" * 64, sha256="c" * 64)
+
+    def setUp(self):
+        self.account = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict(os.environ, HOME=str(self.account), USERPROFILE=str(self.account)))
+        self.enterContext(patch.object(positronic_native_guided, "host_preflight", return_value="inactive"))
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = str(probe.getsockname()[1])
+
+    def preflight(self, options, answers="", target="linux-x86_64"):
+        with redirect_stderr(Terminal()) as console, patch.object(sys, "stdin", Terminal(answers)):
+            log = Diagnostics("Install", target, persist=False)
+            result = positronic_native_guided.preflight(
+                target, self.release["version"], self.release["commit"], self.package, options, log)
+        return dict(zip(result[::2], result[1::2])), console.getvalue()
+
+    def test_linux_modes_use_the_same_defaults(self):
+        guided, console = self.preflight([], f"\n\n\n{self.port}\n\n\nno\n")
+        unattended, output = self.preflight(["--port", self.port, "--defer-start"])
+        for args in (guided, unattended):
+            self.assertEqual(args["--home"], str(self.account / ".positronic"))
+            self.assertEqual(args["--projects"], str(self.account))
+        destination = self.account / "Projects"
+        self.assertIn(f"[{destination}]", console)
+        self.assertIn(f"Projects directory: {destination}.", console)
+        self.assertIn(f"Projects directory: {destination}.", output)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX fresh state can be an existing private directory")
+    def test_guided_retries_and_flags_take_the_parent(self):
+        default = self.account / ".positronic"
+        default.mkdir(mode=0o700)
+        (default / "history").write_text("existing data")
+        parent = self.account / "data"
+        parent.mkdir()
+        chosen = self.account / ".agent"
+        destination = parent / "Projects"
+        guided, output = self.preflight(
+            [], f"\n{chosen}\n{parent}\n{parent / 'missing/Projects'}\n{destination}\n\n{self.port}\n\n\nno\n")
+        flags, _ = self.preflight(["--home", str(chosen), "--projects", str(parent), "--port", self.port])
+        for args in (guided, flags):
+            self.assertEqual(args["--home"], str(chosen))
+            self.assertEqual(args["--projects"], str(parent))
+        for message in ("already contains data", "must be named Projects", "existing, accessible parent",
+                        f"Projects directory: {destination}."):
+            self.assertIn(message, output)
+        self.assertFalse(destination.exists())
+        self.assertFalse(chosen.exists())
+        self.assertEqual((default / "history").read_text(), "existing data")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permissions and symlinks")
+    def test_unsafe_default_stops_before_download(self):
+        default = self.account / ".positronic"
+        target = "linux-x86_64"
+        args = types.SimpleNamespace(describe=False, verify_only=False, archive=None)
+
+        def refused(message):
+            with redirect_stderr(io.StringIO()) as output, patch.object(positronic_native_bootstrap, "urlopen") as download:
+                log = Diagnostics("Install", target, persist=False)
+                with self.assertRaisesRegex(DiagnosticError, message + r".*Set --home"):
+                    positronic_native_bootstrap.run_bootstrap(
+                        args, ["--", "--port", self.port], "install", self.release, {target: self.package}, target, log)
+            download.assert_not_called()
+            self.assertNotIn("[Download]", output.getvalue())
+            self.assertFalse((self.account / ".config").exists())
+            self.assertFalse((self.account / ".local").exists())
+
+        default.symlink_to(self.account / "missing")
+        refused("link or redirects")
+        self.assertTrue(default.is_symlink())
+        default.unlink()
+        default.mkdir(mode=0o755)
+        default.chmod(0o755)
+        refused("mode 0700")
+        default.chmod(0o700)
+        (default / "history").touch()
+        refused("already contains data")
+
+    def test_reexecution_uses_the_recorded_paths_with_preserved_data(self):
+        home = self.account / ".positronic-new"
+        home.mkdir(mode=0o700)
+        parent = self.account / "data"
+        parent.mkdir()
+        history = home / "history"
+        history.write_text("recorded data")
+        config = self.account / ".config/positronic"
+        config.mkdir(parents=True)
+        record = config / "native.json"
+        record.write_text(json.dumps(dict(version=self.release["version"], commit=self.release["commit"],
+                                          home=str(home), projects=str(parent), port=int(self.port),
+                                          profile="standalone")))
+        record.chmod(0o600)
+        with patch.object(positronic_native_guided, "query", side_effect=["disabled", "no"] * 2):
+            for name in ("native.json", "native-removed.json"):
+                with self.subTest(record=name):
+                    args, console = self.preflight(["--defer-start"])
+                    self.assertEqual(args["--home"], str(home))
+                    self.assertEqual(args["--projects"], str(parent))
+                    self.assertTrue(args["--guided-record"].startswith(name + ":"))
+                    self.assertIn(f"Projects directory: {parent / 'Projects'}.", console)
+                    self.assertFalse((self.account / ".positronic").exists())
+                    self.assertEqual(history.read_text(), "recorded data")
+                if name == "native.json":
+                    record.rename(config / "native-removed.json")
+
+    def test_portable_defaults_keep_the_portable_state_location(self):
+        for target in ("macos-arm64", "windows-x64"):
+            with self.subTest(target=target):
+                args, console = self.preflight(["--port", self.port], target=target)
+                self.assertEqual(args["--home"], str(self.account / ".positronic-native/state"))
+                self.assertEqual(args["--projects"], str(self.account))
+                self.assertIn(f"Projects directory: {self.account / 'Projects'}.", console)
 
 
 class ConsolePackagedEntry(unittest.TestCase):
@@ -28,7 +154,7 @@ class ConsolePackagedEntry(unittest.TestCase):
             sys.modules["positronic_native_marker"] = fake
             diagnostics = sys.modules["positronic_native_diagnostics"]
             try:
-                status = run_packaged_console([root / "tool.py"], [])
+                status = positronic_native_bootstrap.run_packaged_console([root / "tool.py"], [])
                 self.assertEqual(status, 2)
                 self.assertIs(sys.modules["positronic_native_marker"], fake)
                 self.assertIs(sys.modules["positronic_native_diagnostics"], diagnostics)
@@ -41,11 +167,11 @@ class ConsolePackagedEntry(unittest.TestCase):
             root = Path(directory)
             done = root / "done.py"
             done.write_text("VALUE = 'finished'\n", encoding="utf-8")
-            self.assertEqual(run_packaged_console([done], ["uninstall"]), 0)
+            self.assertEqual(positronic_native_bootstrap.run_packaged_console([done], ["uninstall"]), 0)
             message = root / "message.py"
             message.write_text("import sys\nsys.exit('packaged operation failed')\n", encoding="utf-8")
             with redirect_stderr(io.StringIO()) as captured:
-                status = run_packaged_console([message], [])
+                status = positronic_native_bootstrap.run_packaged_console([message], [])
             self.assertEqual(status, 1)
             self.assertIn("packaged operation failed", captured.getvalue())
 

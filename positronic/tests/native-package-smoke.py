@@ -235,7 +235,7 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
         projects = release
         terminal_responses(guided, [
             (b"Private state directory", str(state)),
-            (b"Projects parent directory", str(projects)),
+            (b"Projects directory", str(projects / "Projects")),
             (b"Profile (standalone)", ""),
             (b"Loopback port", str(port)),
             (b"Start at login", ""),

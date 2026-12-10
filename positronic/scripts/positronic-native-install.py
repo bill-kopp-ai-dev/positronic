@@ -22,9 +22,9 @@ import subprocess
 sys.dont_write_bytecode = True
 
 from positronic_native_diagnostics import (
-    PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, Diagnostics, install_service,
+    PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, Diagnostics, install_service, installation_paths,
 )
-from positronic_native_choices import check_record, empty_state, projects_path, state_path
+from positronic_native_choices import check_record, new_state_path, projects_path
 from positronic_native_docker import require_no_mcp_state, resolve_engine
 from positronic_native_inventory import account_owner, directory_entry, file_entry, make_inventory
 from positronic_native_lock import activation_permit, lifecycle_lock, owner_is_dead
@@ -272,6 +272,8 @@ def install(args, account, root, log):
     elif any(os.path.lexists(legacy.with_name(name)) for name in ("config", "config.json", "opencode.json")):
         raise DiagnosticError("Select existing OpenCode configuration explicitly")
     projects = Path(args.projects or previous.get("projects") or account).resolve(strict=True)
+    if previous.get("projects") and projects != Path(previous["projects"]):
+        raise DiagnosticError("Reuse the registered projects directory for this installation")
     if not projects.is_dir() or not os.access(projects, os.R_OK | os.X_OK):
         raise DiagnosticError("Projects must be an accessible directory")
     database, upgrading = select_database(args, previous, home)
@@ -555,7 +557,7 @@ def install(args, account, root, log):
         removed_path.unlink(missing_ok=True)
         sync_directory(root)
         sync_directory(removed_path.parent)
-    log.begin("Summary", "Installation result.")
+    log.begin("Summary", f"Installation result. {installation_paths(home, projects)}")
     if args.start or args.enable:
         log.done(f"Version {record['version']} is active. Open the TUI with {launcher}."
                  + (" Use /connect to configure your provider." if not previous else ""))
@@ -669,7 +671,7 @@ def main(log):
     parser.add_argument("--archive-sha256", help="SHA-256 of the independently verified archive")
     parser.add_argument("--inventory-sha256", help="inventory SHA-256 from the verified archive record")
     parser.add_argument("--home", type=Path, required=True)
-    parser.add_argument("--projects", type=Path)
+    parser.add_argument("--projects", type=Path, help="directory containing Projects")
     parser.add_argument("--opencode-config", type=Path)
     parser.add_argument("--database", type=Path, help="existing database selected by the previous deployment")
     parser.add_argument("--upgrade", action="store_true", help="require the existing database even on first native install")
@@ -721,9 +723,8 @@ def main(log):
         if args.guided_record is not None:
             check_record(account / ".config/positronic", args.guided_record)
         if args.guided_record == "new":
-            args.home = state_path(account, args.home)
+            args.home = new_state_path(account, args.home)
             args.projects = projects_path(args.projects, args.home, root)
-            empty_state(args.home)
             args.home.mkdir(mode=0o700, exist_ok=True)
         install(args, account, root, log)
 
