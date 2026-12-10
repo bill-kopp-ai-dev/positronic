@@ -133,6 +133,11 @@ class QuiesceTest(unittest.TestCase):
         for name in ("uncertain",):
             (private / f"{name}.json").unlink()
             (private / f"{name}.command").unlink()
+        scheduled = self.home / "shell-jobs"
+        self.write_job(scheduled, "scheduled", {"state": "running", "pid": os.getpid(), "location": str(self.home)})
+        self.assert_outstanding(lambda: quiesce.inspect_jobs(self.home, self.projects))
+        (scheduled / "scheduled.json").unlink()
+        (scheduled / "scheduled.command").unlink()
         shared = self.shared / "opencode/shell-jobs"
         self.write_job(shared, "foreign", {"state": "running", "pid": os.getpid(), "location": "/usr"})
         quiesce.inspect_jobs(self.home, self.projects)
@@ -202,12 +207,30 @@ class QuiesceTest(unittest.TestCase):
             db.execute("CREATE TABLE schedule_runs (status TEXT)")
             db.execute("INSERT INTO schedule_runs VALUES ('running')")
             db.commit()
-            self.assert_outstanding(lambda: quiesce.inspect_durable(database))
-            db.execute("UPDATE schedule_runs SET status = 'done'")
-            db.commit()
             quiesce.inspect_durable(database)
         finally:
             db.close()
+
+        schedule = self.home / "schedules" / "schedules.sqlite"
+        schedule.parent.mkdir(mode=0o700)
+        store = sqlite3.connect(schedule)
+        try:
+            store.execute("CREATE TABLE schedule_runs (status TEXT)")
+            store.execute("INSERT INTO schedule_runs VALUES ('running')")
+            store.commit()
+            self.assert_outstanding(lambda: quiesce.inspect_durable(database, self.home))
+            store.execute("UPDATE schedule_runs SET status = 'uncertain'")
+            store.commit()
+            self.assert_outstanding(lambda: quiesce.inspect_durable(None, self.home))
+            store.execute("UPDATE schedule_runs SET status = 'succeeded'")
+            store.commit()
+            quiesce.inspect_durable(database, self.home)
+        finally:
+            store.close()
+        schedule.unlink()
+        schedule.symlink_to(self.root / "outside.sqlite")
+        self.assert_unconfirmed(lambda: quiesce.inspect_durable(None, self.home))
+        schedule.unlink()
 
     def test_http_idle_busy_and_unreadable_password(self):
         password = self.password_file()
@@ -271,6 +294,20 @@ class QuiesceTest(unittest.TestCase):
         for path in lock.iterdir():
             path.unlink()
         lock.rmdir()
+
+        schedule = self.home / "schedules" / "schedules.sqlite"
+        schedule.parent.mkdir(mode=0o700)
+        store = sqlite3.connect(schedule)
+        store.execute("CREATE TABLE schedule_runs (status TEXT)")
+        store.execute("INSERT INTO schedule_runs VALUES ('running')")
+        store.commit()
+        store.close()
+        log.state = ""
+        with self.assertRaises(DiagnosticError) as raised:
+            portable.stop_identified_supervisor(FakeSupervisor(False), settings, self.home, log, False)
+        self.assertEqual(str(raised.exception), OUTSTANDING)
+        self.assertEqual(log.state, "No files were removed.")
+        schedule.unlink()
 
         password = self.password_file()
         settings["passwordFile"] = str(password)

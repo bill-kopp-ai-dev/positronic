@@ -338,9 +338,16 @@ def install(args, account, root, log):
             log.operation = "Upgrade"
             log.identify(record["version"])
         log.compare_versions(installed, record["version"])
+    # Enable and linger are one-way here: an already-enabled unit or an
+    # existing linger policy is left in place when the flag is absent.
+    login_on = bool(args.enable or (previous and boot == "enabled"))
+    linger_on = bool(args.linger or (previous and linger == "yes"))
+    startup_known = (not previous) or (boot in ("", "disabled", "enabled") and linger in ("yes", "no"))
     log.account_effect(
         home, projects, PRESERVED_INSTALL, REMOVED_INSTALL,
-        install_service(starts=bool(args.start or args.enable), login=bool(args.enable), linger=bool(args.linger)))
+        install_service(
+            starts=bool(args.start or args.enable), login=login_on, linger=linger_on,
+            preserve_startup=bool(previous) and not startup_known))
     log.begin("Staging", "Validating the executable and configuration in an isolated directory.")
     log.state = "Staging files or directories may remain. The active deployment has not been switched."
     log.next_action = "Correct the staging or validation failure and rerun the verified installer."
@@ -486,11 +493,16 @@ def install(args, account, root, log):
                 log.done("Linger enabled.")
             if args.start or args.enable:
                 if archive:
-                    # The config and startup policy are complete. A retry can
-                    # verify the same candidate if the installer loses its reply.
+                    # Record the policy after the unit exists. A first install
+                    # reads an empty UnitFileState before daemon-reload, then
+                    # the published unit is disabled. Reconcile compares this
+                    # journal with the live unit, so the pre-install value
+                    # would reject a healthy candidate.
+                    recorded_boot = run(*SYSTEMCTL, "show", UNIT, "-p", "UnitFileState", "--value")
+                    recorded_linger = run("loginctl", "show-user", user, "-p", "Linger", "--value")
                     atomic_file(activation_pending, json.dumps(dict(
                         configurationSha256=hashlib.sha256(files[config_path][0].encode()).hexdigest(),
-                        boot="enabled" if args.enable else boot, linger="yes" if args.linger else linger,
+                        boot=recorded_boot, linger=recorded_linger,
                     )).encode(), 0o600)
                 log.begin("Service", f"Starting {UNIT} (command timeout 180s).")
                 started = True
@@ -573,25 +585,82 @@ def record_installation_inventory(settings, files, launcher, cli, unit, release,
         settings["version"], {"kind": "systemd-user", "id": UNIT, "owner": owner}, components, data)
 
 
+def _database_file(path):
+    info = path.lstat()
+    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or
+            info.st_nlink != 1 or info.st_uid != os.getuid()):
+        raise DiagnosticError("Cannot restore a database over an unsafe path")
+
+
 def restore_database(database, backup):
-    # Only after systemd stopped the candidate and HOME ownership was rechecked.
-    if backup.exists():
-        with tempfile.NamedTemporaryFile(dir=database.parent, delete=False) as stream:
-            staged = Path(stream.name)
+    """Replace or remove the database without discarding its WAL first.
+
+    The previous files move aside and return if the replacement is not published.
+    A symlink backup is refused. Only a stopped candidate reaches this function.
+    """
+    sidecars = [Path(str(database) + suffix) for suffix in ("-wal", "-shm", "-journal")]
+    for path in (database, *sidecars):
+        if os.path.lexists(path):
+            _database_file(path)
+    source = None
+    if os.path.lexists(backup):
+        _database_file(backup)
+        source = backup
+    staged = None
+    aside = []
+    published = False
+    try:
+        if source is not None:
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+            descriptor = os.open(source, flags)
+            staged = database.with_name(".restore-" + secrets.token_hex(8) + ".sqlite")
             try:
-                with backup.open("rb") as source:
-                    shutil.copyfileobj(source, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
-                for suffix in ("-wal", "-shm", "-journal"):
-                    Path(str(database) + suffix).unlink(missing_ok=True)
-                staged.replace(database)
-                sync_directory(database.parent)
+                opened = os.fstat(descriptor)
+                current = source.lstat()
+                if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1 or
+                        (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino)):
+                    raise DiagnosticError("Cannot restore a database from an unsafe path")
+                with os.fdopen(descriptor, "rb") as incoming:
+                    descriptor = None
+                    with staged.open("xb") as outgoing:
+                        shutil.copyfileobj(incoming, outgoing)
+                        outgoing.flush()
+                        os.fsync(outgoing.fileno())
             finally:
-                staged.unlink(missing_ok=True)
-    else:
-        for suffix in ("", "-wal", "-shm", "-journal"):
-            Path(str(database) + suffix).unlink(missing_ok=True)
+                if descriptor is not None:
+                    os.close(descriptor)
+            staged.chmod(0o600)
+        for path in (database, *sidecars):
+            if not os.path.lexists(path):
+                continue
+            held = path.with_name(".aside-" + secrets.token_hex(8) + "-" + path.name)
+            path.replace(held)
+            aside.append((path, held))
+        if staged is not None:
+            staged.replace(database)
+            staged = None
+            published = True
+            sync_directory(database.parent)
+        for _path, held in aside:
+            held.unlink()
+    except (OSError, DiagnosticError):
+        if not published:
+            restored = True
+            for path, held in reversed(aside):
+                if os.path.lexists(held) and not os.path.lexists(path):
+                    try:
+                        held.replace(path)
+                    except OSError:
+                        restored = False
+            if not restored:
+                if staged is not None:
+                    staged.unlink(missing_ok=True)
+                    staged = None
+                raise DiagnosticError("Cannot restore the previous database.") from None
+        if staged is not None:
+            staged.unlink(missing_ok=True)
+            staged = None
+        raise
 
 
 def main(log):

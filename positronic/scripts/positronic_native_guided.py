@@ -50,9 +50,11 @@ def host_preflight(target):
         except OSError:
             raise DiagnosticError("Install the OpenSSL 3 runtime providing libcrypto.so.3") from None
         if not Path("/usr/bin/python3").is_file():
-            raise DiagnosticError("Install system Python 3.11 or newer at /usr/bin/python3")
-        query(["/usr/bin/python3", "-I", "-c", "import sys; sys.exit(sys.version_info < (3, 11))"],
-              "Install system Python 3.11 or newer at /usr/bin/python3")
+            raise DiagnosticError("Install system Python 3.11.4 or newer at /usr/bin/python3")
+        # The Linux archive extractor calls extractall(filter="data"), which
+        # Python 3.11.0–3.11.3 rejects. macOS and Windows do not use that argument.
+        query(["/usr/bin/python3", "-I", "-c", "import sys; sys.exit(sys.version_info < (3, 11, 4))"],
+              "Install system Python 3.11.4 or newer at /usr/bin/python3")
         query(["loginctl", "show-user", str(os.getuid()), "-p", "Linger", "--value"],
               "Open a login session with systemd-logind before running the installer")
         return query(["systemctl", "--user", "show", UNIT, "-p", "ActiveState", "--value"],
@@ -226,9 +228,31 @@ def preflight(target, version, commit, package, options, log):
         result.extend(flag for enabled, flag in ((login, "--login"), (not start, "--defer-start")) if enabled)
     if previous is None:
         log.identify(version)
+    service_login = bool(login)
+    service_linger = linger if linux else None
+    preserve_startup = False
+    if previous is not None and linux:
+        # Reexecution does not pass --enable or --linger. Those flags would
+        # describe a new policy and would also skip the start prompt.
+        boot = query(["systemctl", "--user", "show", UNIT, "-p", "UnitFileState", "--value"],
+                     "Open a login session with a working systemd user manager")
+        linger_state = query(["loginctl", "show-user", str(os.getuid()), "-p", "Linger", "--value"],
+                             "Open a login session with systemd-logind before running the installer")
+        if boot in ("", "disabled", "enabled") and linger_state in ("yes", "no"):
+            service_login = boot == "enabled"
+            service_linger = linger_state == "yes"
+        else:
+            preserve_startup = True
+    elif previous is not None:
+        recorded_login = previous.get("login")
+        if isinstance(recorded_login, bool):
+            service_login = recorded_login
+        else:
+            preserve_startup = True
     log.account_effect(
         home, projects, PRESERVED_INSTALL, REMOVED_INSTALL,
-        install_service(starts=start, login=bool(login), linger=linger if linux else None),
+        install_service(
+            starts=start, login=service_login, linger=service_linger, preserve_startup=preserve_startup),
         profile=profile, port=port)
     if previous is not None:
         log.emit("INFO", "Reexecution will reuse the recorded state, projects, profile and startup policy.")

@@ -4,6 +4,7 @@ import base64
 import csv
 import ctypes
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -20,14 +21,14 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 
 sys.dont_write_bytecode = True
 
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_diagnostics import (
     ALREADY_REMOVED, ALREADY_REMOVED_SERVICE, PRESERVED_INSTALL, PRESERVED_REMOVAL, REMOVED_INSTALL,
-    DiagnosticError, DiagnosticParser, Diagnostics, install_service, removal_messages, restrict_windows_directory,
+    DiagnosticError, DiagnosticParser, Diagnostics, install_service, public_failure, removal_messages,
+    restrict_windows_directory,
 )
 from positronic_native_activation import (
     ACTIVATION_NEXT, ACTIVATION_REMAINS, activation, observe_activation, read_activation,
@@ -38,7 +39,7 @@ from positronic_native_inventory import (
     PRESERVE, account_owner, confirm_entry, directory_entry, file_entry, make_inventory, require_inventory, scope_lines,
 )
 from positronic_native_purge import (
-    IRREVERSIBLE, apply_purge, confirm_purge, mcp_message, plan_purge, reconcile_mcp,
+    IRREVERSIBLE, apply_purge, confirm_purge, delete_managed_tree, mcp_message, plan_purge, reconcile_mcp,
 )
 from positronic_native_quiesce import OUTSTANDING, UNCONFIRMED, require_quiescent
 from positronic_native_package import BINARIES, digest, verify
@@ -149,7 +150,9 @@ def remove_tree(path):
         else:
             shutil.rmtree(path, onerror=lambda function, target, _error: retry(function, target, _error))
         return
-    shutil.rmtree(path)
+    # A release can contain a group-writable file. Purge still refuses those.
+    # The walk itself does not follow a symlink substituted for one of them.
+    delete_managed_tree(path, identity(path), allow_shared_write=True)
 
 
 def atomic(path, data, mode=0o600):
@@ -339,7 +342,7 @@ class Supervisor:
         if actual is None and missing_ok:
             if self.running():
                 raise DiagnosticError("Supervisor is still running without its registered entry")
-            if WINDOWS and home is not None:
+            if home is not None:
                 wait_for(lambda: authority_released(home),
                          "The identified service did not release the state directory.")
             return
@@ -356,6 +359,11 @@ class Supervisor:
             powershell(self.query + "if ($task) { Unregister-ScheduledTask -InputObject $task -Confirm:$false }")
         else:
             self.stop()
+            # bootout returns before the process closes the state directory.
+            # Keep the plist until that wait succeeds so a retry can still see it.
+            if home is not None:
+                wait_for(lambda: not self.running() and authority_released(home),
+                         "The identified service did not release the state directory.")
             self.plist.unlink()
         if self.registered() or self.running():
             raise DiagnosticError("Supervisor entry is still present after removal")
@@ -394,21 +402,46 @@ def authority_released(home):
                 type(pid) is not int or not 0 < pid < 2**32):
             return False
         if WINDOWS:
-            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-            kernel.OpenProcess.restype = ctypes.c_void_p
-            handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
-            if handle:
-                try:
-                    return kernel.WaitForSingleObject(ctypes.c_void_p(handle), 0) == 0
-                finally:
-                    kernel.CloseHandle(ctypes.c_void_p(handle))
-            return ctypes.get_last_error() == 87  # ERROR_INVALID_PARAMETER for a dead PID.
+            # A pid at or above 2**31 overflows the default c_int conversion.
+            # Inconclusive and failed probes stay held so removal does not continue.
+            alive = _windows_process_alive(pid)
+            if alive is None:
+                return False
+            return not alive
         os.kill(pid, 0)
         return False
     except ProcessLookupError:
         return True
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, ValueError, OverflowError, ctypes.ArgumentError):
         return False
+
+
+def _windows_process_alive(pid):
+    """Return whether a Windows pid is running. None means the probe failed."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel.CloseHandle.restype = ctypes.c_int
+    handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 87:  # ERROR_INVALID_PARAMETER: the pid is not running.
+            return False
+        if error == 5:  # ERROR_ACCESS_DENIED: the process exists.
+            return True
+        return None
+    try:
+        state = kernel.WaitForSingleObject(ctypes.c_void_p(handle), 0)
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+    if state == 0:  # WAIT_OBJECT_0: the process handle is signaled.
+        return False
+    if state == 258:  # WAIT_TIMEOUT: the process is still running.
+        return True
+    return None
 
 
 def server_password(settings):
@@ -448,17 +481,33 @@ def health(settings, supervisor, expected_pid=None):
     home = Path(settings["home"])
     if authority_released(home):
         return False
-    url = f"http://127.0.0.1:{settings['port']}/global/health"
+    port = settings.get("port")
+    if type(port) is not int:
+        return False
     try:
-        authorization = base64.b64encode(f"opencode:{server_password(settings)}".encode()).decode()
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(urllib.request.Request(url, headers={"Authorization": "Basic " + authorization}), timeout=2) as response:
-            result = json.load(response)
+        authorization = "Basic " + base64.b64encode(
+            f"opencode:{server_password(settings)}".encode()).decode()
+        # One request to loopback. urllib follows redirects and would repeat
+        # this header, including the password, at Location.
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        try:
+            connection.connect()
+            peer = connection.sock.getpeername()
+            if not peer or peer[0] != "127.0.0.1":
+                return False
+            connection.request("GET", "/global/health", headers={"Authorization": authorization})
+            response = connection.getresponse()
+            body = response.read(1_000_001)
+        finally:
+            connection.close()
+        if response.status != 200 or len(body) > 1_000_000:
+            return False
+        result = json.loads(body)
         owner = read(home / "runtime/serve.lock/owner.json")["pid"]
         return (isinstance(result, dict) and result.get("healthy") is True and
                 result.get("version") == settings["version"] and
                 (expected_pid is None or owner == expected_pid) and supervisor.running(owner))
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, ValueError, http.client.HTTPException, TypeError, AttributeError):
         return False
 
 
@@ -611,22 +660,93 @@ def backup_database(home, root, expected):
     return identified, target
 
 
+def _regular_database_file(path):
+    info = path.lstat()
+    if (redirected(path) or not stat.S_ISREG(info.st_mode) or
+            (not WINDOWS and (info.st_nlink != 1 or info.st_uid != os.getuid()))):
+        raise DiagnosticError(f"Cannot restore a database over an unsafe path: {path}")
+
+
+def _copy_regular_database(source, destination):
+    """Copy one regular file without following a link swapped onto the source."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    descriptor = os.open(source, flags)
+    try:
+        opened = os.fstat(descriptor)
+        current = source.lstat()
+        if (redirected(source) or not stat.S_ISREG(opened.st_mode) or
+                (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino) or
+                (not WINDOWS and opened.st_nlink != 1)):
+            raise DiagnosticError(f"Cannot restore a database from an unsafe path: {source}")
+        with os.fdopen(descriptor, "rb") as incoming:
+            descriptor = None
+            with destination.open("xb") as outgoing:
+                shutil.copyfileobj(incoming, outgoing)
+                outgoing.flush()
+                os.fsync(outgoing.fileno())
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+    destination.chmod(0o600)
+
+
 def restore_database(home, backup):
+    """Replace or remove the database without discarding its WAL first.
+
+    The previous database and its sidecars are moved aside. They are deleted
+    only after the restored file is in place. A failure before that publication
+    puts those files back.
+    """
     database = home / "opencode.db"
-    paths = [database, *(Path(str(database) + suffix) for suffix in ("-wal", "-shm", "-journal"))]
-    for path in paths:
-        if os.path.lexists(path) and (redirected(path) or not path.is_file()):
-            raise DiagnosticError(f"Cannot restore a database over an unsafe path: {path}")
-    with tempfile.TemporaryDirectory(dir=home) as temporary:
-        staged = Path(temporary) / "opencode.db"
-        if backup is not None:
-            shutil.copyfile(backup, staged)
-        for path in paths[1:]:
-            path.unlink(missing_ok=True)
-        if backup is None:
-            database.unlink(missing_ok=True)
-        else:
-            staged.replace(database)
+    sidecars = [Path(str(database) + suffix) for suffix in ("-wal", "-shm", "-journal")]
+    for path in (database, *sidecars):
+        if os.path.lexists(path):
+            _regular_database_file(path)
+    source = Path(backup) if backup is not None else None
+    if source is not None:
+        _regular_database_file(source)
+    staged = None
+    aside = []
+    published = False
+    try:
+        if source is not None:
+            staged = database.with_name(".restore-" + secrets.token_hex(8) + ".sqlite")
+            _copy_regular_database(source, staged)
+        for path in (database, *sidecars):
+            if not os.path.lexists(path):
+                continue
+            held = path.with_name(".aside-" + secrets.token_hex(8) + "-" + path.name)
+            file_operation(path.replace, held)
+            aside.append((path, held))
+        if staged is not None:
+            file_operation(staged.replace, database)
+            staged = None
+            published = True
+        for _path, held in aside:
+            file_operation(held.unlink)
+    except (OSError, DiagnosticError):
+        # Once the new database is in place, an old sidecar must not return
+        # beside it. SQLite would replay that WAL onto the restored file.
+        if not published:
+            restored = True
+            for path, held in reversed(aside):
+                if os.path.lexists(held) and not os.path.lexists(path):
+                    try:
+                        file_operation(held.replace, path)
+                    except OSError:
+                        restored = False
+            if not restored:
+                if staged is not None:
+                    staged.unlink(missing_ok=True)
+                    staged = None
+                raise DiagnosticError("Cannot restore the previous database.") from None
+        if staged is not None:
+            staged.unlink(missing_ok=True)
+            staged = None
+        raise
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
 
 
 def verify_source(args):
@@ -818,7 +938,7 @@ def rollback_install(root, account, active, removed, journal):
     actual = supervisor.registered()
     candidate_supervisor = candidate.get("supervisor")
     if candidate_supervisor and actual == candidate_supervisor:
-        supervisor.unregister(candidate_supervisor)
+        supervisor.unregister(candidate_supervisor, home=home)
         wait_for(lambda: authority_released(home), "Candidate server is still using the HOME")
         actual = None
     if candidate_supervisor and actual is None and os.path.lexists(home):
@@ -844,7 +964,7 @@ def rollback_install(root, account, active, removed, journal):
             record(removed, previous)
         elif os.path.lexists(home) and not os.path.lexists(home / "opencode.db"):
             check_tree(home, candidate["homeIdentity"])
-            shutil.rmtree(home)
+            delete_managed_tree(home, candidate["homeIdentity"], allow_shared_write=True)
     (root / "install-pending.json").unlink()
     sync_directory(root)
 
@@ -952,7 +1072,7 @@ def install(root, account, active, removed, args, verified, log):
         elif server_password(settings) != password:
             raise DiagnosticError("An unrelated server credential exists in the registered state directory")
         if was_active:
-            supervisor.unregister(previous["supervisor"])
+            supervisor.unregister(previous["supervisor"], home=home)
         settings["supervisor"] = supervisor.register(settings)
         record_portable_inventory(settings, supervisor, root, destination)
         record(pending, journal)
@@ -1002,9 +1122,19 @@ def stop_identified_supervisor(supervisor, settings, home, log, resuming, *, sto
     reads the supervisor and the open work, before the pending record exists.
     """
     if not supervisor.running():
-        if authority_released(home):
-            return
-        raise DiagnosticError("The state directory is still in use. The installation was preserved.")
+        if not authority_released(home):
+            raise DiagnosticError("The state directory is still in use. The installation was preserved.")
+        try:
+            require_quiescent(home, Path(settings["home"]) / "opencode.db", Path(settings["projects"]), http=False)
+        except DiagnosticError as error:
+            if not resuming and not pending_written:
+                log.state = "No files were removed."
+            log.next_action = (
+                "Finish or cancel sessions, pending inputs and jobs, then rerun the verified uninstaller."
+                if str(error) == OUTSTANDING else
+                "Inspect the authority and rerun the verified uninstaller after its work is idle.")
+            raise
+        return
     try:
         password = settings.get("passwordFile")
         if not isinstance(password, str):
@@ -1264,6 +1394,17 @@ def uninstall(root, account, active, removed, purge, log):
         stop_identified_supervisor(supervisor, settings, home, log, resuming, stop=False)
     elif supervisor.running() or not authority_released(home):
         raise DiagnosticError("The state directory is still in use. The installation was preserved.")
+    else:
+        try:
+            require_quiescent(home, Path(settings["home"]) / "opencode.db", projects, http=False)
+        except DiagnosticError as error:
+            if not resuming:
+                log.state = "No files were removed."
+            log.next_action = (
+                "Finish or cancel sessions, pending inputs and jobs, then rerun the verified uninstaller."
+                if str(error) == OUTSTANDING else
+                "Inspect the authority and rerun the verified uninstaller after its work is idle.")
+            raise
     log.done("Supervisor, component inventory and selected data checked.")
     if resuming and portable_removal_complete(
             inventory, purge, plan, removing_components, root, supervisor, home, release):
@@ -1496,4 +1637,4 @@ if __name__ == "__main__":
             sys.exit(log.fail(error))
         if isinstance(error, KeyboardInterrupt):
             sys.exit(130)
-        sys.exit(f"Positronic native: {error}")
+        sys.exit(public_failure(error))

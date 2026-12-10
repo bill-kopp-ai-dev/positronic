@@ -5,7 +5,6 @@ from pathlib import Path
 import pwd
 import re
 import runpy
-import shutil
 import signal
 import sqlite3
 import stat
@@ -25,7 +24,7 @@ from positronic_native_diagnostics import (
 from positronic_native_inventory import PRESERVE, account_owner, confirm_entry, require_inventory, scope_lines
 from positronic_native_lock import lifecycle_lock, owner_is_dead
 from positronic_native_purge import (
-    IRREVERSIBLE, apply_purge, confirm_purge, mcp_message, plan_purge, reconcile_mcp,
+    IRREVERSIBLE, apply_purge, confirm_purge, delete_managed_tree, mcp_message, plan_purge, reconcile_mcp,
 )
 from positronic_native_quiesce import OUTSTANDING, require_quiescent
 from positronic_native_package import verify
@@ -159,6 +158,21 @@ def quiesce_active_service(settings, home, run, systemctl, resuming, log, pendin
         raise
 
 
+def quiesce_stopped_service(settings, home, resuming, log, pending_written=False):
+    """Read durable work when the unit is already inactive.
+
+    HTTP readiness is not available. Pending inputs, schedule rows and shell
+    receipts still have to be idle before managed data can be deleted.
+    """
+    try:
+        require_quiescent(
+            home, Path(settings["database"]) if settings.get("database") else None,
+            Path(settings["projects"]), http=False)
+    except DiagnosticError as error:
+        note_work(log, error, resuming, pending_written=pending_written)
+        raise
+
+
 def inspect_identified_service(settings, home, unit, unit_name, run, systemctl, resuming, log):
     """Read this installation's unit and its work without stopping or disabling it.
 
@@ -177,6 +191,8 @@ def inspect_identified_service(settings, home, unit, unit_name, run, systemctl, 
     reject_foreign_startup(unit)
     if active not in ("inactive", "failed"):
         quiesce_active_service(settings, home, run, systemctl, resuming, log)
+    else:
+        quiesce_stopped_service(settings, home, resuming, log)
     return active, boot, linger
 
 
@@ -188,6 +204,8 @@ def stop_identified_service(settings, home, unit_name, run, systemctl, active, l
         if (run(*systemctl, "show", unit_name, "-p", "ActiveState", "--value") not in ("inactive", "failed") or
                 run(*systemctl, "show", unit_name, "-p", "MainPID", "--value") not in ("", "0")):
             raise DiagnosticError("The identified service did not release the state directory.")
+    else:
+        quiesce_stopped_service(settings, home, resuming, log, pending_written=True)
     if authority_live(home):
         raise DiagnosticError("The state directory is still in use. The installation was preserved.")
     if account_linger(run) != linger:
@@ -448,6 +466,7 @@ def remove(account, root, installer, purge, log):
         dropins = run(*systemctl, "show", unit_name, "-p", "DropInPaths", "--value")
         if active_state not in ("inactive", "failed") or fragment or dropins:
             raise DiagnosticError("The effective unit or its drop-ins require manual reconciliation")
+        quiesce_stopped_service(settings, home, resuming, log)
     log.done("The supervisor, component inventory and selected data were checked.")
     lock = root / "deployment.lock"
     if resuming and removal_complete(
@@ -502,7 +521,7 @@ def remove(account, root, installer, purge, log):
             sync(root)
         if os.path.lexists(retiring):
             check_tree(retiring, transaction["releaseIdentity"], installer)
-            shutil.rmtree(retiring)
+            delete_managed_tree(retiring, transaction["releaseIdentity"], allow_shared_write=True)
             sync(root)
         retained = removed_installation(settings, activation_receipt, RELEASE_REFERENCE)
         if not purge:

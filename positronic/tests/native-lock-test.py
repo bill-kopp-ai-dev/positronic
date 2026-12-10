@@ -12,6 +12,7 @@ import unittest
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+from positronic_native_diagnostics import DiagnosticError
 from positronic_native_lock import activation_permit, lifecycle_lock, owner_is_dead
 
 
@@ -82,6 +83,18 @@ class NativeLockTest(unittest.TestCase):
                     self.assertEqual(owner_is_dead(path), expected)
             path.write_text("{")
             self.assertFalse(owner_is_dead(path))
+
+    def test_symlink_lock_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "other"
+            target.write_text("x")
+            lock = root / "installation.lock"
+            lock.symlink_to(target)
+            with self.assertRaises(DiagnosticError):
+                with lifecycle_lock(lock):
+                    pass
+            self.assertEqual(target.read_text(), "x")
 
 
 if __name__ == "__main__":

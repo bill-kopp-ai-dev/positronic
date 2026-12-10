@@ -17,6 +17,17 @@ class DiagnosticError(ValueError):
     """An application-authored message safe for the terminal and private log."""
 
 
+def public_failure(error):
+    """Return a terminal line that does not include an exception payload.
+
+    ``DiagnosticError`` text is written for the operator. OS, database and
+    subprocess messages can contain paths or session data.
+    """
+    if isinstance(error, DiagnosticError):
+        return f"Positronic native: {error}"
+    return "Positronic native: a system or network operation failed."
+
+
 def restrict_windows_directory(directory):
     """Replace a directory DACL with the account and SYSTEM, without elevation.
 
@@ -121,15 +132,25 @@ ALREADY_REMOVED = "Nothing further. The deployment is already removed."
 ALREADY_REMOVED_SERVICE = "The service is already unregistered. Preserved data stays in place."
 
 
-def install_service(*, starts, login, linger=None):
-    """Service effect shared by guided and flag-driven installation."""
+def install_service(*, starts, login, linger=None, preserve_startup=False):
+    """Service effect shared by guided and flag-driven installation.
+
+    ``preserve_startup`` reports an existing policy that this run will not
+    change. Callers that know the resulting policy pass it in ``login`` and
+    ``linger`` instead.
+    """
     parts = [
         "The service must already be stopped.",
         "The service will start after installation." if starts else "Service start is deferred.",
-        "Login startup will be enabled." if login else "Login startup is disabled.",
     ]
-    if linger is not None:
-        parts.append("Lingering will be enabled." if linger else "Lingering is disabled.")
+    if preserve_startup:
+        parts.append(
+            "Login startup and lingering stay as recorded." if linger is not None
+            else "Login startup stays as recorded.")
+    else:
+        parts.append("Login startup will be enabled." if login else "Login startup is disabled.")
+        if linger is not None:
+            parts.append("Lingering will be enabled." if linger else "Lingering is disabled.")
     return " ".join(parts)
 
 

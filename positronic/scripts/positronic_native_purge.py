@@ -11,6 +11,7 @@ MCP servers that are still activated, and MCP executions that are still
 present, are reconciled through `positronic mcp server` before their state
 is deleted. That interface does not remove Docker images or shared data.
 """
+import errno
 import json
 import os
 from pathlib import Path
@@ -178,9 +179,9 @@ def apply_purge(plan):
         _recheck_root(root, identity, mounts)
     for path, root, identity in owned:
         _unlink_within(root, identity, path, delete=False)
-    for path, _identity in plan.directories:
+    for path, identity in plan.directories:
         if os.path.lexists(path):
-            _remove_tree(path)
+            delete_managed_tree(path, identity)
             if path.parent.exists():
                 sync_directory(path.parent)
     for path, root, identity in owned:
@@ -572,21 +573,158 @@ def _recheck_file(path):
         raise DiagnosticError(ownership_message(path))
 
 
-def _remove_tree(path):
+def delete_managed_tree(path, identity, *, allow_shared_write=False):
+    """Delete one managed directory without following a link planted inside it.
+
+    ``identity`` is the ``[device, inode]`` of the directory that was checked.
+    A symlink, another filesystem, a hard link, or an owner that cannot be
+    confirmed stops the walk. Purge leaves group-writable and world-writable
+    entries in place. Release removal sets ``allow_shared_write`` because those
+    files are already part of the tree being retired; the walk still does not
+    follow a symlink substituted for one of them.
+
+    Windows keeps the read-only retry. The sharing-lock race is not
+    reproducible on this host.
+    """
+    path = Path(path)
+    if path == Path(path.anchor):
+        raise DiagnosticError(unsafe_message(path))
+    if os.name == "nt":
+        _remove_tree_windows(path)
+        return
+    if (not isinstance(identity, (list, tuple)) or len(identity) != 2 or
+            isinstance(identity[0], bool) or isinstance(identity[1], bool) or
+            not isinstance(identity[0], int) or not isinstance(identity[1], int)):
+        raise DiagnosticError(replaced_message(path))
+    expected = [identity[0], identity[1]]
     try:
-        if os.name == "nt":
-            def retry(function, target, _error):
-                try:
-                    os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
-                except OSError:
-                    pass
-                function(target)
-            if sys.version_info >= (3, 12):
-                shutil.rmtree(path, onexc=retry)
-            else:
-                shutil.rmtree(path, onerror=lambda function, target, _error: retry(function, target, _error))
+        directory = os.open(path, _DIR_FLAGS)
+    except OSError:
+        raise DiagnosticError(unsafe_message(path)) from None
+    try:
+        info = os.fstat(directory)
+        if [info.st_dev, info.st_ino] != expected or not stat.S_ISDIR(info.st_mode):
+            raise DiagnosticError(replaced_message(path))
+        _require_owner(info, path, allow_shared_write)
+        _delete_children(directory, info.st_dev, path, allow_shared_write)
+    finally:
+        os.close(directory)
+    _rmdir_matching(path, expected, allow_shared_write)
+
+
+def _require_owner(info, path, allow_shared_write):
+    if info.st_uid != os.getuid() or (not allow_shared_write and info.st_mode & 0o022):
+        raise DiagnosticError(ownership_message(path))
+
+
+def _grant_owner_access(directory, path, allow_shared_write):
+    info = os.fstat(directory)
+    _require_owner(info, path, allow_shared_write)
+    needed = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR
+    if (info.st_mode & needed) != needed:
+        try:
+            os.fchmod(directory, info.st_mode | needed)
+        except OSError:
+            raise DiagnosticError(ownership_message(path)) from None
+
+
+def _delete_children(directory, device, path, allow_shared_write):
+    _grant_owner_access(directory, path, allow_shared_write)
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        raise DiagnosticError(f"Cannot delete managed data: {path}") from None
+    for name in names:
+        if name in (".", "..") or "/" in name or "\0" in name:
+            raise DiagnosticError(unsafe_message(path))
+        child = path / name
+        try:
+            info = os.lstat(name, dir_fd=directory)
+        except OSError:
+            raise DiagnosticError(unsafe_message(child)) from None
+        if _redirected(info) or info.st_dev != device:
+            raise DiagnosticError(unsafe_message(child))
+        if stat.S_ISDIR(info.st_mode):
+            _require_owner(info, child, allow_shared_write)
+            try:
+                nested = os.open(name, _DIR_FLAGS, dir_fd=directory)
+            except OSError:
+                raise DiagnosticError(unsafe_message(child)) from None
+            try:
+                opened = os.fstat(nested)
+                if (not stat.S_ISDIR(opened.st_mode) or opened.st_dev != device or
+                        opened.st_ino != info.st_ino):
+                    raise DiagnosticError(unsafe_message(child))
+                _require_owner(opened, child, allow_shared_write)
+                _delete_children(nested, device, child, allow_shared_write)
+            finally:
+                os.close(nested)
+            _remove_name(directory, name, child, allow_shared_write, directory_entry=True)
+        elif stat.S_ISREG(info.st_mode):
+            if os.name != "nt" and info.st_nlink != 1:
+                raise DiagnosticError(unsafe_message(child))
+            _require_owner(info, child, allow_shared_write)
+            _remove_name(directory, name, child, allow_shared_write, directory_entry=False)
         else:
-            shutil.rmtree(path)
+            raise DiagnosticError(unsafe_message(child))
+
+
+def _remove_name(directory, name, path, allow_shared_write, *, directory_entry):
+    operation = os.rmdir if directory_entry else os.unlink
+    try:
+        operation(name, dir_fd=directory)
+        return
+    except OSError as error:
+        if error.errno not in (errno.EACCES, errno.EPERM):
+            raise DiagnosticError(f"Cannot delete managed data: {path}") from None
+    _grant_owner_access(directory, path.parent, allow_shared_write)
+    try:
+        operation(name, dir_fd=directory)
+    except OSError:
+        raise DiagnosticError(f"Cannot delete managed data: {path}") from None
+
+
+def _rmdir_matching(path, identity, allow_shared_write):
+    parent = path.parent
+    try:
+        parent_fd = os.open(parent, _DIR_FLAGS)
+    except OSError:
+        raise DiagnosticError(unsafe_message(path)) from None
+    try:
+        try:
+            confirm = os.open(path.name, _DIR_FLAGS, dir_fd=parent_fd)
+        except OSError:
+            raise DiagnosticError(unsafe_message(path)) from None
+        try:
+            info = os.fstat(confirm)
+            if [info.st_dev, info.st_ino] != identity or not stat.S_ISDIR(info.st_mode):
+                raise DiagnosticError(replaced_message(path))
+            _require_owner(info, path, allow_shared_write)
+            try:
+                remaining = [name for name in os.listdir(confirm) if name not in (".", "..")]
+            except OSError:
+                raise DiagnosticError(f"Cannot delete managed data: {path}") from None
+            if remaining:
+                raise DiagnosticError(f"Cannot delete managed data: {path}")
+        finally:
+            os.close(confirm)
+        _remove_name(parent_fd, path.name, path, allow_shared_write, directory_entry=True)
+    finally:
+        os.close(parent_fd)
+
+
+def _remove_tree_windows(path):
+    try:
+        def retry(function, target, _error):
+            try:
+                os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass
+            function(target)
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=retry)
+        else:
+            shutil.rmtree(path, onerror=lambda function, target, _error: retry(function, target, _error))
     except OSError:
         raise DiagnosticError(f"Cannot delete managed data: {path}") from None
 

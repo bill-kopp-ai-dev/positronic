@@ -18,26 +18,36 @@ UNCONFIRMED = "Sessions, pending inputs and jobs could not be confirmed."
 TERMINAL_JOBS = {"completed", "cancelled", "error"}
 
 
-def require_quiescent(home, database, projects, port, password_file, tls_cert=None):
-    """Raise when the live authority still owns work or that fact cannot be read.
+def require_quiescent(home, database, projects, port=None, password_file=None, tls_cert=None, *, http=True):
+    """Raise when the identified installation still owns work or that fact cannot be read.
 
     Durable session rows that are already settled stay in the database. This
-    check only blocks removal while a drain, pending input, delegation, schedule
-    run, or shell job is still open on the identified installation.
+    check blocks removal while a drain, pending input, delegation, schedule
+    run, or shell job is still open. ``http=False`` is the stopped-server
+    path: the session database, the schedule database and receipt files are
+    still read, and no loopback request is made.
     """
     home = Path(home)
     projects = Path(projects)
     inspect_jobs(home, projects)
     inspect_legacy(home)
-    inspect_durable(None if database is None else Path(database))
+    inspect_durable(None if database is None else Path(database), home)
+    if not http:
+        return
     password = read_password(Path(password_file))
     inspect_http(port, password, None if tls_cert is None else Path(tls_cert))
 
 
 def inspect_jobs(home, projects):
-    private = Path(home) / "runtime/tmp/opencode/shell-jobs"
+    home = Path(home)
+    projects = Path(projects)
+    private = home / "runtime/tmp/opencode/shell-jobs"
     shared = Path(tempfile.gettempdir()) / "opencode/shell-jobs"
-    if _jobs(private, Path(home), Path(projects), private=True) or _jobs(shared, Path(home), Path(projects), private=False):
+    # Fixed-shell schedules record receipts here, not under the session temp directory.
+    scheduled = home / "shell-jobs"
+    if (_jobs(private, home, projects, private=True) or
+            _jobs(shared, home, projects, private=False) or
+            _jobs(scheduled, home, projects, private=True)):
         raise DiagnosticError(OUTSTANDING)
 
 
@@ -62,28 +72,66 @@ def inspect_legacy(home):
             raise DiagnosticError(OUTSTANDING)
 
 
-def inspect_durable(database):
-    if database is None or not os.path.lexists(database):
-        return
-    if database.is_symlink() or not database.is_file():
-        raise DiagnosticError(UNCONFIRMED)
-    db = None
+def inspect_durable(database, home=None):
+    """Read session work and, when ``home`` is set, the schedule database.
+
+    ``schedule_runs`` lives in ``<home>/schedules/schedules.sqlite``. The session
+    database does not carry that table. A missing schedule file means there is
+    no schedule history. A running or uncertain row still blocks removal.
+    """
+    pending = delegations = 0
+    if database is not None and os.path.lexists(database):
+        pending, delegations = _session_work(Path(database))
+    runs = _schedule_work(Path(home)) if home is not None else 0
+    if pending or delegations or runs:
+        raise DiagnosticError(OUTSTANDING)
+
+
+def _session_work(database):
+    db = _open_database(database)
     try:
-        db = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)
         names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         pending = _count(db, names, "session_input",
                          "SELECT count(*) FROM session_input WHERE promoted_seq IS NULL AND disposition IS NULL")
         delegations = _count(db, names, "session_delegation",
                              "SELECT count(*) FROM session_delegation WHERE state != 'terminal'")
-        runs = _count(db, names, "schedule_runs",
-                      "SELECT count(*) FROM schedule_runs WHERE status = 'running'")
     except sqlite3.Error:
         raise DiagnosticError(UNCONFIRMED) from None
     finally:
-        if db is not None:
-            db.close()
-    if pending or delegations or runs:
-        raise DiagnosticError(OUTSTANDING)
+        db.close()
+    return pending, delegations
+
+
+def _schedule_work(home):
+    database = Path(home) / "schedules" / "schedules.sqlite"
+    if not os.path.lexists(database):
+        return 0
+    info = database.lstat()
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise DiagnosticError(UNCONFIRMED)
+    try:
+        if not database.resolve().is_relative_to(Path(home).resolve()):
+            raise DiagnosticError(UNCONFIRMED)
+    except (OSError, ValueError):
+        raise DiagnosticError(UNCONFIRMED) from None
+    db = _open_database(database)
+    try:
+        names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        return _count(db, names, "schedule_runs",
+                      "SELECT count(*) FROM schedule_runs WHERE status IN ('running', 'uncertain')")
+    except sqlite3.Error:
+        raise DiagnosticError(UNCONFIRMED) from None
+    finally:
+        db.close()
+
+
+def _open_database(database):
+    if database.is_symlink() or not database.is_file():
+        raise DiagnosticError(UNCONFIRMED)
+    try:
+        return sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)
+    except sqlite3.Error:
+        raise DiagnosticError(UNCONFIRMED) from None
 
 
 def inspect_http(port, password, tls_cert):

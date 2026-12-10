@@ -10,6 +10,7 @@ import platform
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -33,6 +34,51 @@ REQUIREMENTS = {
 }
 
 
+def worktree_differs(root):
+    """Return whether the checkout bytes differ from HEAD.
+
+    ``git status --porcelain`` stays empty when core.autocrlf rewrites a file
+    or when a skip-worktree or assume-unchanged path is edited. The release
+    copies those worktree bytes, so the blob hash has to match as well.
+    """
+    if subprocess.check_output(["git", "status", "--porcelain=v1", "--untracked-files=all"], cwd=root):
+        return True
+    algorithm = subprocess.check_output(["git", "rev-parse", "--show-object-format"], cwd=root, text=True).strip()
+    if algorithm not in hashlib.algorithms_available:
+        return True
+    filemode = subprocess.check_output(
+        ["git", "config", "--get", "--default", "true", "core.filemode"], cwd=root, text=True).strip() != "false"
+    listed = subprocess.check_output(["git", "ls-files", "-z", "--stage"], cwd=root)
+    for entry in listed.split(b"\0"):
+        if not entry:
+            continue
+        meta, relative = entry.split(b"\t", 1)
+        mode, blob, stage = meta.split()
+        if stage != b"0":
+            return True
+        path = root / os.fsdecode(relative)
+        try:
+            info = path.lstat()
+        except OSError:
+            return True
+        if mode == b"120000":
+            if not stat.S_ISLNK(info.st_mode):
+                return True
+            payload = os.fsencode(os.readlink(path))
+        elif mode in (b"100644", b"100755"):
+            if not stat.S_ISREG(info.st_mode):
+                return True
+            if filemode and bool(info.st_mode & 0o111) != (mode == b"100755"):
+                return True
+            payload = path.read_bytes()
+        else:
+            return True
+        header = f"blob {len(payload)}\0".encode()
+        if hashlib.new(algorithm, header + payload).hexdigest() != blob.decode():
+            return True
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bun", type=Path, required=True)
@@ -50,7 +96,7 @@ def main():
             raise SystemExit("The Linux build requires AVX2")
     if args.version is not None and not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.version):
         raise SystemExit("Use an explicit version in major.minor.patch form")
-    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT))
+    dirty = worktree_differs(ROOT)
     if dirty and (not args.allow_dirty or args.version is not None):
         raise SystemExit("Commit changes before building a qualification release")
     bun = args.bun.resolve(strict=True)
@@ -106,7 +152,7 @@ def main():
     else:
         for name in ("positronic-native-portable.py", "positronic_native_package.py", "positronic_native_lock.py"):
             shutil.copy2(ROOT / "positronic/scripts" / name, release / name)
-    if not dirty and (subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
+    if not dirty and (worktree_differs(ROOT)
                       or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):
         raise SystemExit("Source changed during build")
     record = {"schema": 1, "channel": "positronic-oci", "architecture": target,

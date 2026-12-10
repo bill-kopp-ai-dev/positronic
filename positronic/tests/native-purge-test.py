@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -21,7 +22,8 @@ from positronic_native_diagnostics import DiagnosticError
 from positronic_native_inventory import directory_entry, file_entry, make_inventory, scope_lines
 import positronic_native_purge as purge
 from positronic_native_purge import (
-    IRREVERSIBLE, PRESERVE_SHARED, TERMINAL, apply_purge, confirm_purge, plan_purge, reconcile_mcp,
+    IRREVERSIBLE, PRESERVE_SHARED, TERMINAL, apply_purge, confirm_purge, delete_managed_tree, plan_purge,
+    reconcile_mcp,
 )
 
 
@@ -31,6 +33,17 @@ def load_script(name):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def settle_database(path):
+    path.unlink(missing_ok=True)
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute("CREATE TABLE session (id INTEGER)")
+        connection.commit()
+    finally:
+        connection.close()
+    path.chmod(0o600)
 
 
 def digest(path):
@@ -56,6 +69,15 @@ class Log:
 
     def done(self, message):
         self.emit("OK", message)
+
+    def identify(self, version):
+        self.emit("INFO", f"Operation version: {version}")
+
+    def compare_versions(self, installed, requested):
+        self.emit("INFO", f"Installed version: {installed}. Requested version: {requested}.")
+
+    def account_effect(self, state, projects, preserved, removed, service, *, profile=None, port=None):
+        self.emit("INFO", f"State: {state}. Projects parent: {projects}. Preserved: {preserved}.")
 
 
 class Terminal:
@@ -558,6 +580,9 @@ class LinuxPurgeRemovalTest(unittest.TestCase):
             order = []
             self.uninstall.confirm_purge = lambda log, *, resuming: order.append("confirm") or True
             log = Log()
+            settle_database(paths["database"])
+            paths["wal"].write_bytes(b"wal")
+            paths["wal"].chmod(0o600)
             self.uninstall.remove(account, paths["root"], self.installer(self.supervisor(order)), True, log)
             messages = [message for _status, message in log.events]
             self.assertLess(order.index("confirm"), order.index("show"))
@@ -585,6 +610,9 @@ class LinuxPurgeRemovalTest(unittest.TestCase):
             removed = account / ".config/positronic/native-removed.json"
             self.write_record(removed, body)
             self.uninstall.confirm_purge = lambda log, *, resuming: True
+            settle_database(paths["database"])
+            paths["wal"].write_bytes(b"wal")
+            paths["wal"].chmod(0o600)
             self.uninstall.remove(account, paths["root"], self.installer(self.supervisor([])), True, Log())
             self.assertFalse(paths["database"].exists())
             self.assertFalse(paths["backup"].exists())
@@ -680,8 +708,7 @@ class PortablePurgeRemovalTest(unittest.TestCase):
         projects.mkdir(mode=0o700, exist_ok=True)
         release.mkdir(parents=True, mode=0o700)
         database = home / "opencode.db"
-        database.write_bytes(b"db")
-        database.chmod(0o600)
+        settle_database(database)
         config = home / "opencode.jsonc"
         config.write_text("{}\n")
         config.chmod(0o600)
@@ -711,12 +738,13 @@ class PortablePurgeRemovalTest(unittest.TestCase):
             account = Path(directory) / "account"
             account.mkdir(mode=0o700)
             root, _home, database, _config, password, _proof, removed = self.removed_installation(account)
+            original_database = database.read_bytes()
             calls = []
             self.portable.confirm_purge = lambda log, *, resuming: False
             self.portable.Supervisor.running = lambda _self: calls.append("running") or False
             self.portable.uninstall(root, account, root / "native.json", removed, True, Log())
             self.assertEqual(calls, [])
-            self.assertEqual(database.read_bytes(), b"db")
+            self.assertEqual(database.read_bytes(), original_database)
             self.assertEqual(password.read_text(), "secret\n")
             self.assertTrue(removed.is_file())
 
@@ -728,6 +756,7 @@ class PortablePurgeRemovalTest(unittest.TestCase):
             self.portable.confirm_purge = lambda log, *, resuming: True
             self.portable.Supervisor.running = lambda _self: False
             log = Log()
+            settle_database(database)
             self.portable.uninstall(root, account, root / "native.json", removed, True, log)
             messages = [message for _status, message in log.events]
             self.assertIn(IRREVERSIBLE, messages)
@@ -750,6 +779,7 @@ class PortablePurgeRemovalTest(unittest.TestCase):
                 account, projects=account)
             self.portable.confirm_purge = lambda log, *, resuming: True
             self.portable.Supervisor.running = lambda _self: False
+            settle_database(database)
             self.portable.uninstall(root, account, root / "native.json", removed, True, Log())
             self.assertFalse(database.exists())
             self.assertFalse(config.exists())
@@ -798,6 +828,80 @@ class WindowsReadonlyUnlinkTest(unittest.TestCase):
             with patch.object(Path, "unlink", unlink):
                 purge._unlink_within_windows(root, identity, target, Path("object"), True)
             self.assertFalse(target.exists())
+
+
+class ManagedTreeDeletionTest(unittest.TestCase):
+    def test_readonly_tree_is_removed_and_a_symlink_is_not_followed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "managed"
+            nested = root / "nested"
+            nested.mkdir(parents=True)
+            archived = nested / "object"
+            archived.write_bytes(b"blob")
+            archived.chmod(0o444)
+            nested.chmod(0o555)
+            outside = base / "outside"
+            outside.mkdir()
+            victim = outside / "keep.txt"
+            victim.write_text("keep\n")
+            victim.chmod(0o600)
+            link = root / "escape"
+            link.symlink_to(outside, target_is_directory=True)
+            identity = [root.lstat().st_dev, root.lstat().st_ino]
+            with self.assertRaises(DiagnosticError) as raised:
+                delete_managed_tree(root, identity)
+            self.assertIn("Unsafe link or redirect", str(raised.exception))
+            self.assertEqual(victim.read_text(), "keep\n")
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(list(outside.iterdir()), [victim])
+            link.unlink()
+            delete_managed_tree(root, identity)
+            self.assertFalse(root.exists())
+            self.assertEqual(victim.read_text(), "keep\n")
+
+    def test_group_writable_file_stays_unless_release_removal_allows_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "managed"
+            root.mkdir(mode=0o700)
+            shared = root / "shared"
+            shared.write_text("temp\n")
+            shared.chmod(0o666)
+            outside = Path(directory) / "outside"
+            outside.mkdir(mode=0o700)
+            victim = outside / "keep.txt"
+            victim.write_text("keep\n")
+            identity = [root.lstat().st_dev, root.lstat().st_ino]
+            with self.assertRaises(DiagnosticError) as raised:
+                delete_managed_tree(root, identity)
+            self.assertIn("Ownership cannot be confirmed", str(raised.exception))
+            self.assertEqual(shared.read_text(), "temp\n")
+            link = root / "escape"
+            link.symlink_to(victim)
+            with self.assertRaises(DiagnosticError) as raised:
+                delete_managed_tree(root, identity, allow_shared_write=True)
+            self.assertIn("Unsafe link or redirect", str(raised.exception))
+            self.assertEqual(victim.read_text(), "keep\n")
+            link.unlink()
+            delete_managed_tree(root, identity, allow_shared_write=True)
+            self.assertFalse(root.exists())
+            self.assertEqual(victim.read_text(), "keep\n")
+
+    def test_replaced_directory_and_filesystem_root_stay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "managed"
+            root.mkdir(mode=0o700)
+            marker = root / "marker"
+            marker.write_text("stay\n")
+            identity = [root.lstat().st_dev, root.lstat().st_ino]
+            with self.assertRaises(DiagnosticError) as raised:
+                delete_managed_tree(root, [identity[0], identity[1] + 1])
+            self.assertIn("Managed directory was replaced", str(raised.exception))
+            self.assertEqual(marker.read_text(), "stay\n")
+            with self.assertRaises(DiagnosticError):
+                delete_managed_tree(Path(root.anchor), identity)
+            self.assertTrue(root.is_dir())
+            self.assertEqual(marker.read_text(), "stay\n")
 
 
 class PurgeImportTest(unittest.TestCase):
