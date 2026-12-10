@@ -18,6 +18,7 @@ import re
 import shutil
 import stat
 import sys
+import time
 
 from positronic_native_activation import sync_directory
 from positronic_native_diagnostics import DiagnosticError
@@ -526,10 +527,29 @@ def _unlink_within_windows(root, identity, path, relative, delete):
         raise DiagnosticError(unsafe_message(target))
     if not delete:
         return
-    try:
-        target.unlink()
-    except OSError:
-        raise DiagnosticError(f"Cannot delete managed data: {target}") from None
+    _unlink_windows_file(target)
+
+
+def _unlink_windows_file(target):
+    """Delete one managed file, including a read-only Git object.
+
+    Git writes snapshot objects without the write bit. Windows refuses
+    ``unlink`` until that bit is cleared, and a scanner can still hold the
+    file for a moment afterwards.
+    """
+    deadline = time.monotonic() + 15
+    while True:
+        try:
+            os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+        except OSError:
+            pass
+        try:
+            target.unlink()
+            return
+        except OSError as error:
+            if getattr(error, "winerror", None) not in (5, 32, 33) or time.monotonic() >= deadline:
+                raise DiagnosticError(f"Cannot delete managed data: {target}") from None
+            time.sleep(0.25)
 
 
 def _file_problem(info, device):

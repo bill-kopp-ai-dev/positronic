@@ -178,6 +178,9 @@ def exercise(version, commit, *, already_running, before_reopen=None):
 
             with terminal([*launch, "--dir", first], env=env) as client:
                 client.expect(b"Ask anything")
+                # The prompt box is ready before the footer has the project model.
+                # Submitting then is rejected and the fixture reply never arrives.
+                client.expect(b"Fixture", seconds=45)
                 client.write("Reply with a short confirmation.")
                 time.sleep(0.3)
                 client.write("\r")

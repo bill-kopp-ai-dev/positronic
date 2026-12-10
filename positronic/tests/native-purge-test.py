@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from positronic_native_activation import removed_installation
 from positronic_native_choices import state_path
 from positronic_native_diagnostics import DiagnosticError
 from positronic_native_inventory import directory_entry, file_entry, make_inventory, scope_lines
+import positronic_native_purge as purge
 from positronic_native_purge import (
     IRREVERSIBLE, PRESERVE_SHARED, TERMINAL, apply_purge, confirm_purge, plan_purge, reconcile_mcp,
 )
@@ -773,6 +775,29 @@ class PortablePurgeRemovalTest(unittest.TestCase):
             self.assertIn("regular file", str(raised.exception))
             self.assertTrue(launcher.is_file())
             self.assertFalse(any("No active" in message for _status, message in log.events))
+
+
+class WindowsReadonlyUnlinkTest(unittest.TestCase):
+    def test_readonly_git_object_is_deleted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            root.chmod(0o700)
+            target = root / "object"
+            target.write_bytes(b"blob")
+            target.chmod(0o444)
+            identity = [root.lstat().st_dev, root.lstat().st_ino]
+            original = Path.unlink
+
+            def unlink(self, missing_ok=False):
+                if not self.stat().st_mode & stat.S_IWRITE:
+                    error = PermissionError(13, "Access is denied")
+                    error.winerror = 5
+                    raise error
+                return original(self, missing_ok=missing_ok)
+
+            with patch.object(Path, "unlink", unlink):
+                purge._unlink_within_windows(root, identity, target, Path("object"), True)
+            self.assertFalse(target.exists())
 
 
 class PurgeImportTest(unittest.TestCase):
