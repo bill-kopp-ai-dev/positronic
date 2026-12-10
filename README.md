@@ -61,11 +61,21 @@ Scientific work scatters documents, data, scripts, protocols and decisions. Posi
   </tr>
 </table>
 
-<p align="center">
-  <img src="docs/assets/readme/fragmentado.webp" width="880" alt="Conceptual comparison of scattered research resources and the same resources linked by project context, ending in human review.">
-</p>
+```mermaid
+flowchart LR
+  subgraph scattered ["1 · Scattered"]
+    direction TB
+    apart["Documents, scripts, data,<br/>procedures and decisions"] ~~~ note1["No explicit link"] ~~~ review1["Human review stays apart"]
+  end
+  subgraph linked ["2 · Connected"]
+    direction TB
+    together["Documents, scripts, data,<br/>procedures and decisions"] --> context["Project context<br/>Related data and methods"]
+    context --> review2["Human review<br/>Interpret and decide"]
+  end
+  scattered -.->|"same resources"| linked
+```
 
-> Conceptual drawing. It proposes a way to coordinate work; it is not a capture of the application.
+> Conceptual diagram. The same research resources appear twice: once with no explicit link, then joined by project context and closed by human review. Coordination does not remove validation. This is not a capture of the application, and it is not proof that an integration is available.
 
 - **Projects and identity.** A registry and navigator select the project for a session. Global instructions and a project capsule carry context and policy.
 - **Journal, memory and Dream.** The journal records notes. Global memory stores and retrieves evidence. Dream is opt-in consolidation of authorized sources.
@@ -93,45 +103,148 @@ Type `/` to discover the commands available in the current context. [Start your 
 
 ## How the work is shaped
 
-The team defines the context. Modules help organize the execution. Scientists validate. The drawing is the conceptual architecture, in Portuguese, which is the first editorial language of the product. The [architecture guide](docs/concepts/architecture.md) describes the running system.
+The team defines the context. Modules help organize the execution. Scientists validate. The diagram below is that conceptual architecture. The [architecture guide](docs/concepts/architecture.md) describes the running system.
 
-<p align="center">
-  <img src="docs/assets/readme/arquitetura.webp" width="880" alt="Conceptual architecture: a team sets bounds, apps, skills and memory contribute to a documented output, and the team reviews the decision.">
-</p>
+```mermaid
+flowchart LR
+  teamIn["Team<br/>Sets goals and bounds"] --> apps
+  teamIn --> skills
+  teamIn --> memory
+  subgraph project ["Project · bounded context"]
+    direction TB
+    apps["Positronic apps<br/>Composable modules"]
+    skills["Workflow skills<br/>Sequence, checks, review gate"]
+    memory["Memory<br/>Journal and knowledge graph"]
+  end
+  apps --> output
+  skills --> output
+  memory --> output
+  output["Documented output<br/>Sources, parameters and results"] --> teamOut["Team<br/>Reviews and decides"]
+```
 
-> Conceptual representation. The components illustrate an architecture view; they do not prove published features.
+> Conceptual diagram. The components illustrate an architecture view; they do not prove published features. Human interpretation in the final review is not automated.
 
-A skill follows an explicit path: proposal, human review, a planned check, human approval, then conditional use. The gates in the drawing describe the intended governance.
+A skill follows an explicit path: proposal, human review, a planned check, human approval, then conditional use. The gates in the diagram describe the intended governance.
 
-<p align="center">
-  <img src="docs/assets/readme/skills.webp" width="880" alt="Conceptual skill path from proposal through human review, a planned test, human approval and conditional use.">
-</p>
+```mermaid
+flowchart LR
+  proposal["1 · Proposal<br/>Proposed method"] --> review["2 · Review<br/>Human gate"]
+  review --> test["3 · Test<br/>Planned check"]
+  test --> approval["4 · Approval<br/>Human gate"]
+  approval --> use["5 · Use<br/>Conditional use"]
+```
 
-> Conceptual drawing of the intended governance of a skill. It is not a capture of the application.
+> Conceptual diagram of the intended governance of a skill. Steps 2 and 4 are human gates. The arrows are the intended sequence, and the path has no completion state. It does not show a finished test, approval, or run.
 
 A result worth keeping can be traced from source, through tool and method, to parameters, a documented output and a human reading. The effective record depends on the workflow and on the deployment.
 
-<p align="center">
-  <img src="docs/assets/readme/rigor.webp" width="880" alt="Conceptual traceability flow from source and method to parameters, a documented output and human review.">
-</p>
+```mermaid
+flowchart LR
+  source["1 · Source<br/>Identified origin"] --> method["2 · Tool and method<br/>Defined procedure"]
+  method --> params["3 · Parameters and versions<br/>Documented conditions"]
+  params --> documented["4 · Documented output<br/>Verifiable record"]
+  documented --> reading["5 · Human review<br/>Interpretation and decision"]
+```
 
-> Conceptual drawing of traceability. The effective record depends on the workflow and on the deployment.
+> Conceptual diagram of traceability. Each step keeps context for the next, and human review closes the chain. The effective record depends on the workflow and on the deployment. The diagram does not show an audit, a certification, a real result, or automatic approval.
 
 ## Install
 
-Release **0.1.1** installs on Linux x86-64 with glibc and AVX2, on macOS Apple Silicon, and on Windows x64. Managed MCP servers run in Docker; a native installation can run without Docker when it has no Docker MCP dependency and no pending Docker ownership.
+Release **0.1.1** installs on Linux x86-64 with glibc and AVX2, on macOS Apple Silicon, and on Windows x64. The tag [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) is immutable and points at commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Commits after that one sit outside this release.
 
-The tag [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) is immutable and points at commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Commits after that one sit outside this release. Download the installer from that tag, check its SHA-256, and then run it: the script prints the target, version, commit and archive hash, checks the archive, and starts the packaged installer. `sh ./positronic-install --describe` on Linux or macOS, and `.\install.ps1 -Describe` on Windows, prints that identity and stops before the download.
+Do this in two steps. First install the host tools below. Then download the installer, check its SHA-256, and run it. The installer does not install Git, ripgrep, or Python. It stops when one of them is missing. The same list is in the [requirements](docs/getting-started/requirements.md).
 
-| System | Required to install 0.1.1 | Note |
+### 1. Install the host tools
+
+| System | Put these on the machine | The installer also requires |
 | --- | --- | --- |
-| Linux x86-64, glibc and AVX2 | A systemd user manager, Python 3.11.4 or newer, OpenSSL 3 (`libcrypto.so.3`), Git and ripgrep. | The installer's first check asks for Python 3.11 or newer; extracting the tar then needs 3.11.4. |
-| macOS Apple Silicon | Python 3.11 or newer, Git and ripgrep. | Extraction uses `pkgutil`; optional login start uses `launchctl`. The package is unsigned and unnotarized. |
-| Windows x64 | Python 3.11 or newer available as `py -3`, Git, ripgrep and PowerShell. | Extraction expands a zip; optional logon start uses Task Scheduler. The executable is unsigned. |
+| Linux x86-64 | `/usr/bin/python3` 3.11.4 or newer, `git`, `rg`, `openssl`, and `libcrypto.so.3` | glibc, an AVX2 CPU, and a systemd user session. Run as your own user. |
+| macOS Apple Silicon | `python3` 3.11 or newer, `git`, and `rg` | macOS 15 or newer, from a graphical login. `pkgutil` and `launchctl` are already there. |
+| Windows x64 | `py -3` at Python 3.11 or newer, `git`, and `rg` | Windows build 22000 or newer. PowerShell and a running Task Scheduler service are already there. |
 
-A new installation uses the `standalone` profile, loopback port 4096, and the account home as the parent of `Projects/`. Press Enter to accept each default. Start at login is a separate choice; on Linux, leaving the service running outside the login session, lingering, is a separate choice. The `standalone` profile does not start Docker and cannot be used with configured Docker MCP servers. Using a model needs an account and credentials for a supported provider. Read the [requirements](docs/getting-started/requirements.md) before installing.
+#### Linux
 
-### Linux x86-64
+These commands install the host tools. They do not install Positronic. `curl` is only for the download in the next step. `systemctl` and `loginctl` come with systemd.
+
+Ubuntu 24.04, and other Debian-family systems whose `/usr/bin/python3` is already 3.11.4 or newer:
+
+```sh
+sudo apt-get update
+sudo apt-get install python3 git ripgrep openssl curl
+```
+
+Fedora, when `python3` is already 3.11.4 or newer:
+
+```sh
+sudo dnf install python3 git ripgrep openssl curl
+```
+
+Arch Linux. The `openssl` package currently provides the `openssl` command as OpenSSL 4, and `openssl-3` provides `libcrypto.so.3`. Install both.
+
+```sh
+sudo pacman -S --needed python git ripgrep openssl openssl-3 curl
+```
+
+Ubuntu 22.04 ships Python 3.10. Debian 12 ships Python 3.11.2. On those systems the distro `python3` package is too old to extract the release archive. Use a system whose `/usr/bin/python3` is 3.11.4 or newer.
+
+Open a normal login session, then check:
+
+```sh
+/usr/bin/python3 --version
+command -v git rg systemctl loginctl openssl
+/usr/bin/python3 -I -c 'import ctypes; ctypes.CDLL("libcrypto.so.3"); print("libcrypto.so.3 ok")'
+loginctl show-user "$UID" -p Linger --value
+systemctl --user --version
+```
+
+`/usr/bin/python3 --version` must report 3.11.4 or newer. The libcrypto check must print `libcrypto.so.3 ok`. `loginctl` and `systemctl --user` must run. The installer refuses to run as root, on a CPU without AVX2, or on a system whose C library is not glibc.
+
+#### macOS Apple Silicon
+
+`pkgutil` and `launchctl` are part of macOS. Install Git, ripgrep, and Python:
+
+```sh
+brew install git ripgrep python
+```
+
+When `brew` is missing, install Homebrew from [brew.sh](https://brew.sh) and run the command again. Open a new terminal when the checks below do not see the new tools.
+
+```sh
+python3 --version
+command -v git rg pkgutil launchctl
+sw_vers
+```
+
+`python3 --version` must report 3.11 or newer, and `sw_vers` must report macOS 15 or newer. Run the installer from a terminal in a graphical login session. The installer accepts Apple Silicon and refuses another Mac architecture. The package is unsigned and unnotarized.
+
+#### Windows x64
+
+PowerShell and Task Scheduler are part of Windows. Install Git, ripgrep, and Python 3.13, which includes the `py` launcher:
+
+```powershell
+winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements
+winget install --id BurntSushi.ripgrep.MSVC -e --accept-package-agreements --accept-source-agreements
+winget install --id Python.Python.3.13 -e --accept-package-agreements --accept-source-agreements
+```
+
+Close the terminal and open a new one so the new commands are on `PATH`. Keep the Python launcher enabled. Then check:
+
+```powershell
+py -3 --version
+git --version
+rg --version
+(Get-Service Schedule).Status
+```
+
+`py -3 --version` must report 3.11 or newer. The Schedule service must be `Running`. The installer refuses Windows 10. The executable is unsigned, and local PowerShell policy can block the script.
+
+### 2. Install Positronic
+
+Download the installer from the tag, check its SHA-256, and then run it. The script prints the target, version, commit and archive hash, checks the archive, and starts the packaged installer. `sh ./positronic-install --describe` on Linux or macOS, and `.\install.ps1 -Describe` on Windows, prints that identity and stops before the download.
+
+A new installation uses the `standalone` profile, loopback port 4096, and the account home as the parent of `Projects/`. Press Enter to accept each default. Start at login is a separate choice. On Linux, lingering, which leaves the service running outside the login session, is a separate choice. Managed MCP servers run in Docker. The `standalone` profile does not start Docker and cannot be used with configured Docker MCP servers. Using a model needs an account and credentials for a supported provider.
+
+#### Linux x86-64
 
 ```sh
 curl -fsSL --output positronic-install \
@@ -142,7 +255,7 @@ sh ./positronic-install
 
 The archive in this release is `positronic-0.1.1-linux-x86_64.tar.gz`, SHA-256 `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`.
 
-### macOS Apple Silicon
+#### macOS Apple Silicon
 
 ```sh
 curl -fsSL --output positronic-install \
@@ -151,9 +264,9 @@ printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a45
 sh ./positronic-install
 ```
 
-The archive is `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`. The package is unsigned and unnotarized. The installer accepts Apple Silicon and refuses another Mac architecture.
+The archive is `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`.
 
-### Windows x64
+#### Windows x64
 
 ```powershell
 Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install.ps1 -OutFile install.ps1
@@ -162,7 +275,7 @@ if ($hash -ne '4AF242654E8ADC23815711B15A3F025A7516D04E2919D5B235B40DA28258F1B8'
 powershell -NoProfile -File .\install.ps1
 ```
 
-The archive is `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`. The executable is unsigned. Local PowerShell policy can block the script.
+The archive is `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`.
 
 ### What has been exercised on 0.1.1
 
@@ -246,7 +359,7 @@ Maintained by Bill Kopp for Positronic Bean Labs.
 
 <br>
 
-The banner, the icons and the wide cards are brand and concept art from the Positronic visual system. The terminal and the Journal Navigator are captures of the interface in development. The conceptual cards identify themselves as conceptual, describe an intended shape for the work, and are written in Portuguese, the first editorial language of the product.
+The banner and the icons are brand art from the Positronic visual system. The terminal and the Journal Navigator are captures of the interface in development. The diagrams on this page describe an intended shape for the work. They are conceptual, and they are not captures of the application.
 
 The behaviour of an installation is the behaviour of that build, that configuration and those permissions. The [architecture guide](docs/concepts/architecture.md), the [capability reference](docs/reference/capabilities/README.md) and the [release notes](docs/reference/release/0.1.1.md) are where a contract or a limit is stated.
 

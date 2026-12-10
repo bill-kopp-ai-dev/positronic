@@ -121,19 +121,101 @@ Un resultado que vale la pena guardar puede seguirse desde la fuente, pasando po
 
 ## Instalar
 
-La versión **0.1.1** se instala en Linux x86-64 con glibc y AVX2, en macOS Apple Silicon y en Windows x64. Los servidores MCP gestionados corren en Docker; una instalación nativa puede funcionar sin Docker cuando no hay dependencia de MCP en Docker ni un estado pendiente de propiedad Docker.
+La versión **0.1.1** se instala en Linux x86-64 con glibc y AVX2, en macOS Apple Silicon y en Windows x64. La etiqueta [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) es inmutable y apunta al commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Los commits posteriores quedan fuera de esta versión.
 
-La etiqueta [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) es inmutable y apunta al commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Los commits posteriores quedan fuera de esta versión. Descarga el instalador de esa etiqueta, comprueba el SHA-256 y solo entonces ejecútalo: el script muestra el objetivo, la versión, el commit y el hash del archivo, comprueba el archivo y arranca el instalador empaquetado. `sh ./positronic-install --describe` en Linux o macOS, y `.\install.ps1 -Describe` en Windows, muestra esa identidad y se detiene antes de la descarga.
+Hazlo en dos pasos. Primero instala las herramientas del sistema de abajo. Después descarga el instalador, comprueba el SHA-256 y ejecútalo. El instalador no instala Git, ripgrep ni Python. Se detiene cuando falta uno de ellos. La misma lista está en los [requisitos](docs/getting-started/requirements.md).
 
-| Sistema | Necesario para instalar la 0.1.1 | Observación |
+### 1. Instalar las herramientas del sistema
+
+| Sistema | Pon esto en la máquina | El instalador también exige |
 | --- | --- | --- |
-| Linux x86-64, glibc y AVX2 | Un gestor de usuario de systemd, Python 3.11.4 o posterior, OpenSSL 3 (`libcrypto.so.3`), Git y ripgrep. | La primera comprobación del script pide Python 3.11 o posterior; la extracción del tar exige después 3.11.4. |
-| macOS Apple Silicon | Python 3.11 o posterior, Git y ripgrep. | La extracción usa `pkgutil`; el inicio al iniciar sesión, opcional, usa `launchctl`. El paquete sigue sin firma y sin notarización. |
-| Windows x64 | Python 3.11 o posterior disponible como `py -3`, Git, ripgrep y PowerShell. | La extracción expande un zip; el inicio de sesión, opcional, usa el Programador de tareas. El ejecutable sigue sin firma. |
+| Linux x86-64 | `/usr/bin/python3` 3.11.4 o posterior, `git`, `rg`, `openssl` y `libcrypto.so.3` | glibc, una CPU con AVX2 y una sesión de usuario de systemd. Ejecútalo con tu propio usuario. |
+| macOS Apple Silicon | `python3` 3.11 o posterior, `git` y `rg` | macOS 15 o posterior, desde un inicio de sesión gráfico. `pkgutil` y `launchctl` ya están. |
+| Windows x64 | `py -3` con Python 3.11 o posterior, `git` y `rg` | Windows con build 22000 o posterior. PowerShell y el servicio del Programador de tareas en ejecución ya están. |
 
-Una instalación nueva usa el perfil `standalone`, el puerto de loopback 4096 y la carpeta de la cuenta como padre de `Projects/`. Enter acepta cada valor predeterminado. El inicio al iniciar sesión es una elección aparte; en Linux, mantener el servicio fuera de la sesión, lingering, también es una elección aparte. El perfil `standalone` no arranca Docker y no puede usarse con servidores MCP en Docker configurados. Usar un modelo exige una cuenta y credenciales de un proveedor compatible. Lee los [requisitos](docs/getting-started/requirements.md) antes de instalar.
+#### Linux
 
-### Linux x86-64
+Estos comandos instalan las herramientas del sistema. No instalan Positronic. `curl` solo sirve para la descarga del paso siguiente. `systemctl` y `loginctl` vienen con systemd.
+
+Ubuntu 24.04, y otros sistemas de la familia Debian cuyo `/usr/bin/python3` ya sea 3.11.4 o posterior:
+
+```sh
+sudo apt-get update
+sudo apt-get install python3 git ripgrep openssl curl
+```
+
+Fedora, cuando `python3` ya es 3.11.4 o posterior:
+
+```sh
+sudo dnf install python3 git ripgrep openssl curl
+```
+
+Arch Linux. El paquete `openssl` proporciona hoy el comando `openssl` como OpenSSL 4, y `openssl-3` proporciona `libcrypto.so.3`. Instala los dos.
+
+```sh
+sudo pacman -S --needed python git ripgrep openssl openssl-3 curl
+```
+
+Ubuntu 22.04 trae Python 3.10. Debian 12 trae Python 3.11.2. En esos sistemas el paquete `python3` de la distribución es demasiado antiguo para extraer el archivo de la versión. Usa un sistema cuyo `/usr/bin/python3` sea 3.11.4 o posterior.
+
+Abre una sesión de inicio normal y comprueba:
+
+```sh
+/usr/bin/python3 --version
+command -v git rg systemctl loginctl openssl
+/usr/bin/python3 -I -c 'import ctypes; ctypes.CDLL("libcrypto.so.3"); print("libcrypto.so.3 ok")'
+loginctl show-user "$UID" -p Linger --value
+systemctl --user --version
+```
+
+`/usr/bin/python3 --version` debe mostrar 3.11.4 o posterior. La comprobación de libcrypto debe imprimir `libcrypto.so.3 ok`. `loginctl` y `systemctl --user` deben ejecutarse. El instalador rechaza ejecutarse como root, en una CPU sin AVX2 o en un sistema cuya biblioteca C no sea glibc.
+
+#### macOS Apple Silicon
+
+`pkgutil` y `launchctl` forman parte de macOS. Instala Git, ripgrep y Python:
+
+```sh
+brew install git ripgrep python
+```
+
+Cuando falte `brew`, instala Homebrew desde [brew.sh](https://brew.sh) y vuelve a ejecutar el comando. Abre un terminal nuevo cuando las comprobaciones de abajo no vean las herramientas nuevas.
+
+```sh
+python3 --version
+command -v git rg pkgutil launchctl
+sw_vers
+```
+
+`python3 --version` debe mostrar 3.11 o posterior, y `sw_vers` debe mostrar macOS 15 o posterior. Ejecuta el instalador desde un terminal de una sesión gráfica. El instalador acepta Apple Silicon y rechaza otra arquitectura de Mac. El paquete sigue sin firma de Developer ID y sin notarización.
+
+#### Windows x64
+
+PowerShell y el Programador de tareas forman parte de Windows. Instala Git, ripgrep y Python 3.13, que incluye el lanzador `py`:
+
+```powershell
+winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements
+winget install --id BurntSushi.ripgrep.MSVC -e --accept-package-agreements --accept-source-agreements
+winget install --id Python.Python.3.13 -e --accept-package-agreements --accept-source-agreements
+```
+
+Cierra el terminal y abre otro para que los comandos nuevos entren en `PATH`. Mantén habilitado el lanzador de Python. Después comprueba:
+
+```powershell
+py -3 --version
+git --version
+rg --version
+(Get-Service Schedule).Status
+```
+
+`py -3 --version` debe mostrar 3.11 o posterior. El servicio Schedule debe estar `Running`. El instalador rechaza Windows 10. El ejecutable sigue sin firma Authenticode, y la política local de PowerShell puede bloquear el script.
+
+### 2. Instalar Positronic
+
+Descarga el instalador de esa etiqueta, comprueba el SHA-256 y solo entonces ejecútalo. El script muestra el objetivo, la versión, el commit y el hash del archivo, comprueba el archivo y arranca el instalador empaquetado. `sh ./positronic-install --describe` en Linux o macOS, y `.\install.ps1 -Describe` en Windows, muestra esa identidad y se detiene antes de la descarga.
+
+Una instalación nueva usa el perfil `standalone`, el puerto de loopback 4096 y la carpeta de la cuenta como padre de `Projects/`. Enter acepta cada valor predeterminado. El inicio al iniciar sesión es una elección aparte. En Linux, lingering, que mantiene el servicio fuera de la sesión, también es una elección aparte. Los servidores MCP gestionados corren en Docker. El perfil `standalone` no arranca Docker y no puede usarse con servidores MCP en Docker configurados. Usar un modelo exige una cuenta y credenciales de un proveedor compatible.
+
+#### Linux x86-64
 
 ```sh
 curl -fsSL --output positronic-install \
@@ -144,7 +226,7 @@ sh ./positronic-install
 
 El archivo de esta versión es `positronic-0.1.1-linux-x86_64.tar.gz`, SHA-256 `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`.
 
-### macOS Apple Silicon
+#### macOS Apple Silicon
 
 ```sh
 curl -fsSL --output positronic-install \
@@ -153,9 +235,9 @@ printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a45
 sh ./positronic-install
 ```
 
-El archivo es `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`. El paquete sigue sin firma de Developer ID y sin notarización. El instalador acepta Apple Silicon y rechaza otra arquitectura de Mac.
+El archivo es `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`.
 
-### Windows x64
+#### Windows x64
 
 ```powershell
 Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install.ps1 -OutFile install.ps1
@@ -164,7 +246,7 @@ if ($hash -ne '4AF242654E8ADC23815711B15A3F025A7516D04E2919D5B235B40DA28258F1B8'
 powershell -NoProfile -File .\install.ps1
 ```
 
-El archivo es `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`. El ejecutable sigue sin firma Authenticode. La política local de PowerShell puede bloquear el script.
+El archivo es `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`.
 
 ### Lo que ya se ha ejercitado en la 0.1.1
 
