@@ -18,7 +18,10 @@ from positronic_native_activation import (
     ACTIVATION_NEXT, ACTIVATION_REMAINS, observe_activation, read_activation, release_active_activation,
     removed_installation,
 )
-from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
+from positronic_native_diagnostics import (
+    ALREADY_REMOVED, ALREADY_REMOVED_SERVICE, PRESERVED_REMOVAL,
+    DiagnosticError, DiagnosticParser, Diagnostics, removal_messages,
+)
 from positronic_native_inventory import PRESERVE, account_owner, confirm_entry, require_inventory, scope_lines
 from positronic_native_lock import lifecycle_lock, owner_is_dead
 from positronic_native_purge import (
@@ -331,6 +334,10 @@ def remove(account, root, installer, purge, log):
             retained = json.loads(file_path(removed, private=True).read_text())
             if not isinstance(retained, dict):
                 raise DiagnosticError("The removed installation record is inconsistent.")
+            log.identify(retained.get("version"))
+            log.account_effect(
+                retained.get("home", "none recorded"), retained.get("projects", "none recorded"),
+                PRESERVED_REMOVAL, ALREADY_REMOVED, ALREADY_REMOVED_SERVICE)
             try:
                 release_active_activation(root / "deployment.lock", retained.get("activation"))
             except DiagnosticError:
@@ -341,6 +348,7 @@ def remove(account, root, installer, purge, log):
                      "Use the verified installer to reinstall, or download and verify the removed release's "
                      "uninstall script and rerun it with --purge to delete managed data.")
             return
+        log.identify("none recorded")
         raise DiagnosticError("No native deployment record. Follow the manual removal guide.")
     if resuming:
         log.state = "A previous removal may have applied some changes."
@@ -355,6 +363,7 @@ def remove(account, root, installer, purge, log):
     else:
         record = config if active_record else removed
         if not os.path.lexists(record):
+            log.identify("none recorded")
             log.done("No retained deployment data is registered.")
             return
         settings = json.loads(file_path(record, private=True).read_text())
@@ -392,14 +401,9 @@ def remove(account, root, installer, purge, log):
             (home.exists() and (home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077)) or
             (not home.exists() and not (resuming and purge))):
         raise DiagnosticError("Recorded state directory identity is unsafe")
-    log.emit("INFO", f"Installed version: {settings.get('version', 'unknown')}. "
-             f"State: {home}. Projects parent: {settings['projects']}.")
-    log.emit("INFO", "Open work is reconciled and the identified service is stopped before its registration, "
-             "launchers and active release are removed. "
-             + ("Managed database, history, configuration, state and backups are deleted only after confirmation. "
-                "Projects, external configuration, credentials, Docker, Percival and shared MCP resources are preserved."
-                if purge else
-                "State, history, configuration, backups and projects are preserved."))
+    preserved, removed_text, service = removal_messages(purge)
+    log.identify(settings.get("version"))
+    log.account_effect(home, settings["projects"], preserved, removed_text, service)
     activation_receipt = None
     if remove_components:
         try:

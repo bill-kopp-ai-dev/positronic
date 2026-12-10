@@ -730,7 +730,7 @@ Os commits já em `main` respondem às falhas anteriores a essa última. `746f0e
 
 ### Mensagens e logs no terminal
 
-- [ ] Usar o mesmo padrão de mensagens nas três operações e nos modos
+- [x] Usar o mesmo padrão de mensagens nas três operações e nos modos
   guiado e com flags. Na abertura, identificar a operação, a plataforma e
   a versão aplicável. No upgrade, mostrar a versão instalada e a versão
   solicitada. Antes de alterar a conta, mostrar os caminhos de estado e
@@ -799,14 +799,30 @@ a privacidade dos logs em macOS e Windows continuam pendentes de
 ensaio nos respectivos alvos. O pacote remontado serviu como fixture
 local e o rascunho versionado conserva seus assets anteriores.
 
-Exemplos de mensagens para os ensaios, com valores ilustrativos.
+O padrão comum vive em `positronic_native_diagnostics.py`. A abertura do
+bootstrap traz operação, plataforma e versão do asset. O instalador e o
+desinstalador repetem a identificação quando a versão aplicável fica
+conhecida e, no upgrade, quando a operação passa a ser `Upgrade`. Antes
+de publicar a release, parar o serviço ou apagar dados, os três fluxos
+e os dois modos emitem `State`, `Projects parent`, `Preserved`, `Removed`
+e `Service`. Os rótulos são `[Install|Upgrade|Uninstall] [etapa] STATUS`, com `OK`,
+`WARNING` e `ERROR`, sem cor e sem depender de terminal interativo.
+`native-messages-test.py` cobre esse contrato neste host. macOS e Windows
+não foram executados para este item.
+
+Exemplos do texto emitido, com valores ilustrativos.
 
 ```text
-[Instalação] Pacote 1.1.0 verificado. Preparando a instalação em ~/.positronic-new.
-[Instalação] Versão 1.1.0 ativa. Execute positronic e use /connect para configurar o provedor.
-[Upgrade] Versão instalada 1.0.0. Versão solicitada 1.1.0. O serviço será reiniciado e o histórico será preservado.
-[Recuperação] A versão 1.1.0 não atingiu prontidão. A versão 1.0.0 foi restaurada e está pronta. Reabra a TUI.
-[Desinstalação] Serviço, launcher e binários removidos. Histórico e configuração preservados em ~/.positronic-new.
+[Install] [Preflight] START Install on linux-x86_64. Applicable version: 0.1.1.
+[Upgrade] [Preflight] INFO Operation: Upgrade. Platform: linux-x86_64. Applicable version: 0.1.1.
+[Upgrade] [Preflight] INFO Installed version: 0.1.0. Requested version: 0.1.1.
+[Upgrade] [Preflight] INFO State: ~/.positronic-new. Projects parent: ~/.
+[Upgrade] [Preflight] INFO Preserved: Existing state, history, configuration, backups, and projects.
+[Upgrade] [Preflight] INFO Removed: No managed account data. The release is staged until the deployment is published.
+[Upgrade] [Preflight] INFO Service: The service must already be stopped. The service will start after installation. Login startup is disabled. Lingering is disabled.
+[Uninstall] [Removal] OK Registration removed.
+[Uninstall] [Removal] WARNING Resuming a recorded removal.
+[Uninstall] [Removal] ERROR The state directory is still in use.
 ```
 
 ### Fase 3 — Implementar o instalador guiado

@@ -99,14 +99,68 @@ class DiagnosticParser(argparse.ArgumentParser):
         self.exit(2, "[Preflight] ERROR Invalid options. No deployment changes were applied. Use --help.\n")
 
 
+def display_version(value):
+    """Return a version token safe to print, or a fixed label."""
+    if value in (None, "", "none recorded"):
+        return "none recorded"
+    if isinstance(value, str) and re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,63}", value):
+        return value
+    return "unknown"
+
+
+PRESERVED_INSTALL = "Existing state, history, configuration, backups, and projects."
+REMOVED_INSTALL = "No managed account data. The release is staged until the deployment is published."
+PRESERVED_REMOVAL = "State, history, configuration, backups, and projects."
+REMOVED_COMPONENTS = "The supervisor registration, launchers, and active release."
+PRESERVED_PURGE = "Projects, external configuration, credentials, Docker, Percival, and shared MCP resources."
+REMOVED_PURGE = (
+    "The supervisor registration, launchers, active release, and, after confirmation, "
+    "the managed database, history, configuration, state, and backups."
+)
+ALREADY_REMOVED = "Nothing further. The deployment is already removed."
+ALREADY_REMOVED_SERVICE = "The service is already unregistered. Preserved data stays in place."
+
+
+def install_service(*, starts, login, linger=None):
+    """Service effect shared by guided and flag-driven installation."""
+    parts = [
+        "The service must already be stopped.",
+        "The service will start after installation." if starts else "Service start is deferred.",
+        "Login startup will be enabled." if login else "Login startup is disabled.",
+    ]
+    if linger is not None:
+        parts.append("Lingering will be enabled." if linger else "Lingering is disabled.")
+    return " ".join(parts)
+
+
+def removal_messages(purge):
+    """Preservation, removal, and service effect shared by both uninstallers."""
+    service = (
+        "Open work is reconciled and the identified service is stopped before its registration, "
+        "launchers and active release are removed."
+    )
+    if purge:
+        return PRESERVED_PURGE, REMOVED_PURGE, service + " Managed data is deleted only after confirmation."
+    return PRESERVED_REMOVAL, REMOVED_COMPONENTS, service
+
+
 class Diagnostics:
-    def __init__(self, operation, target, *, persist=True):
+    def __init__(self, operation, target, *, version=None, persist=True):
         self.operation = operation
+        self.target = target
         self.stage = "Preflight"
         self.state = "No deployment changes were applied."
         self.next_action = "Correct the reported issue and rerun the same command."
         self.log = None
-        self.emit("START", f"{operation} on {target}.")
+        self.applicable = None
+        self.identified_operation = None
+        opening = f"{operation} on {target}."
+        if version is not None:
+            self.applicable = display_version(version)
+            self.identified_operation = operation
+            opening = f"{operation} on {target}. Applicable version: {self.applicable}."
+        self.opening = opening
+        self.emit("START", opening)
         if persist:
             try:
                 account = Path.home()
@@ -124,7 +178,7 @@ class Diagnostics:
                 with os.fdopen(
                     os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8"
                 ) as stream:
-                    stream.write(f"[{operation}] [Preflight] START {operation} on {target}.\n")
+                    stream.write(f"[{operation}] [Preflight] START {opening}\n")
                 self.log = path
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 self.emit("WARNING", "Private diagnostic log unavailable. Diagnostics continue on stderr.")
@@ -144,6 +198,34 @@ class Diagnostics:
                 self.log = None
                 print(f"[{self.operation}] WARNING Private diagnostic log unavailable. "
                       "Diagnostics continue on stderr.", file=sys.stderr, flush=True)
+
+    def identify(self, version):
+        """Name the operation, platform, and applicable version once they are known."""
+        shown = display_version(version)
+        if self.applicable == shown and self.identified_operation == self.operation:
+            return
+        self.applicable = shown
+        self.identified_operation = self.operation
+        self.emit("INFO", f"Operation: {self.operation}. Platform: {self.target}. Applicable version: {shown}.")
+
+    def compare_versions(self, installed, requested):
+        """Show both versions when an existing installation is being replaced."""
+        self.emit(
+            "INFO",
+            f"Installed version: {display_version(installed)}. Requested version: {display_version(requested)}.",
+        )
+
+    def account_effect(self, state, projects, preserved, removed, service, *, profile=None, port=None):
+        """Describe the account before the operation changes it."""
+        extra = ""
+        if profile:
+            extra += f" Profile: {profile}."
+        if port is not None:
+            extra += f" Loopback port: {port}."
+        self.emit("INFO", f"State: {state}. Projects parent: {projects}.{extra}")
+        self.emit("INFO", f"Preserved: {preserved}")
+        self.emit("INFO", f"Removed: {removed}")
+        self.emit("INFO", f"Service: {service}")
 
     def begin(self, stage, message):
         self.stage = stage

@@ -25,7 +25,10 @@ import urllib.request
 sys.dont_write_bytecode = True
 
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
-from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics, restrict_windows_directory
+from positronic_native_diagnostics import (
+    ALREADY_REMOVED, ALREADY_REMOVED_SERVICE, PRESERVED_INSTALL, PRESERVED_REMOVAL, REMOVED_INSTALL,
+    DiagnosticError, DiagnosticParser, Diagnostics, install_service, removal_messages, restrict_windows_directory,
+)
 from positronic_native_activation import (
     ACTIVATION_NEXT, ACTIVATION_REMAINS, activation, observe_activation, read_activation,
     release_active_activation, removed_installation, sync_directory,
@@ -858,14 +861,14 @@ def install(root, account, active, removed, args, verified, log):
     login = previous["login"] if previous else args.login
     supervisor = Supervisor(root, account, login)
     was_active = record_present(active)
+    if previous and previous["version"] != args.version:
+        log.operation = "Upgrade"
+    log.identify(args.version)
     if previous:
-        log.operation = "Upgrade" if previous["version"] != args.version else "Install"
-    log.emit("INFO", f"Installed version: {previous['version'] if previous else 'none recorded'}. "
-             f"Requested version: {args.version}. State: {home}. "
-             f"Projects parent: {projects}.")
-    log.emit("INFO", "Existing state and projects are preserved. The service must already be stopped. "
-             + ("Service start is deferred." if args.defer_start else "The service will start after installation.")
-             + (" Login startup is enabled." if login else " Login startup is disabled."))
+        log.compare_versions(previous["version"], args.version)
+    log.account_effect(
+        home, projects, PRESERVED_INSTALL, REMOVED_INSTALL,
+        install_service(starts=not args.defer_start, login=bool(login)))
     log.next_action = f"Reconcile sessions and jobs and run the installed launcher with stop ({launcher(root)}), then retry."
     if previous:
         if Path(previous["home"]) != home or identity(home) != previous["homeIdentity"]:
@@ -1162,6 +1165,10 @@ def uninstall(root, account, active, removed, purge, log):
         retained = read(removed)
         if not isinstance(retained, dict):
             raise DiagnosticError("The removed installation record is inconsistent.")
+        log.identify(retained.get("version"))
+        log.account_effect(
+            retained.get("home", "none recorded"), retained.get("projects", "none recorded"),
+            PRESERVED_REMOVAL, ALREADY_REMOVED, ALREADY_REMOVED_SERVICE)
         try:
             release_active_activation(root / "deployment.lock", retained.get("activation"))
         except DiagnosticError:
@@ -1176,6 +1183,7 @@ def uninstall(root, account, active, removed, purge, log):
     elif record_present(removed):
         settings = read(removed)
     else:
+        log.identify("none recorded")
         log.done("No active Positronic installation is registered. "
                  "Use the verified installer to reinstall or the verified uninstaller with --purge to delete any registered retained data.")
         return
@@ -1214,13 +1222,9 @@ def uninstall(root, account, active, removed, purge, log):
             release_identity = pending_record["releaseIdentity"]
         else:
             raise DiagnosticError("Installed release is missing")
-    log.emit("INFO", f"Installed version: {settings['version']}. State: {home}. Projects parent: {projects}.")
-    log.emit("INFO", "Open work is reconciled and the identified service is stopped before its registration, "
-             "launcher and active release are removed. "
-             + ("Managed database, history, configuration, state and backups are deleted only after confirmation. "
-                "Projects, external configuration, credentials, Docker, Percival and shared MCP resources are preserved."
-                if purge else
-                "State, history, configuration, backups and projects are preserved."))
+    preserved, removed_text, service = removal_messages(purge)
+    log.identify(settings["version"])
+    log.account_effect(home, projects, preserved, removed_text, service)
     activation_receipt = None
     if removing_components:
         try:
@@ -1383,6 +1387,7 @@ def main(log):
         else:
             root.mkdir(mode=0o700, exist_ok=True)
     if not os.path.lexists(root) and args.action == "uninstall":
+        log.identify("none recorded")
         log.done("No Positronic installation is registered.")
         return
     identity(root)

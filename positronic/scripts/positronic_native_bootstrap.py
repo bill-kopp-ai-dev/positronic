@@ -38,7 +38,8 @@ def bootstrap(release_identity, packages, operation="install"):
 
     target = {("linux", "x86_64"): "linux-x86_64", ("darwin", "arm64"): "macos-arm64",
               ("win32", "amd64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
-    log = Diagnostics(operation.capitalize(), target or sys.platform, persist=not args.describe)
+    log = Diagnostics(operation.capitalize(), target or sys.platform,
+                      version=release_identity["version"], persist=not args.describe)
     try:
         return run_bootstrap(args, options, operation, release_identity, packages, target, log)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError,

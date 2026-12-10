@@ -21,7 +21,9 @@ import subprocess
 
 sys.dont_write_bytecode = True
 
-from positronic_native_diagnostics import DiagnosticError, DiagnosticParser, Diagnostics
+from positronic_native_diagnostics import (
+    PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, Diagnostics, install_service,
+)
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_docker import require_no_mcp_state, resolve_engine
 from positronic_native_inventory import account_owner, directory_entry, file_entry, make_inventory
@@ -212,13 +214,12 @@ def placement_credentials(stage, config, previous):
 def install(args, account, root, log):
     from positronic_native_package import verify
 
-    if (account / ".config/positronic/native.json").exists() or args.upgrade:
-        log.operation = "Upgrade"
     log.begin("Integrity", "Checking the release inventory.")
     source = args.release.absolute()
     record, package = verify(source, architecture="linux-x86_64")
     if args.inventory_sha256 and args.inventory_sha256 != package:
         raise DiagnosticError("Verified archive inventory differs from the extracted release")
+    log.identify(record["version"])
     log.done(f"Positronic {record['version']} verified for linux-x86_64.")
     log.begin("Preflight", "Checking paths, service state and host requirements.")
     log.next_action = "On an existing installation, reconcile sessions and jobs and run systemctl --user stop " + UNIT + " before retrying."
@@ -331,12 +332,15 @@ def install(args, account, root, log):
         raise DiagnosticError("Existing deployment credential is missing")
 
     log.done("Paths, service and host requirements checked.")
-    log.emit("INFO", f"Installed version: {previous.get('version', 'none recorded')}. "
-             f"Requested version: {record['version']}. State: {home}. Projects parent: {projects}.")
-    log.emit("INFO", "Existing state and projects are preserved. The service must already be stopped. "
-             + ("The service will start after installation." if args.start or args.enable else "Service start is deferred.")
-             + (" Login startup will be enabled." if args.enable else "")
-             + (" Linger will be enabled." if args.linger else ""))
+    if previous:
+        installed = previous.get("version")
+        if installed not in (None, record["version"]):
+            log.operation = "Upgrade"
+            log.identify(record["version"])
+        log.compare_versions(installed, record["version"])
+    log.account_effect(
+        home, projects, PRESERVED_INSTALL, REMOVED_INSTALL,
+        install_service(starts=bool(args.start or args.enable), login=bool(args.enable), linger=bool(args.linger)))
     log.begin("Staging", "Validating the executable and configuration in an isolated directory.")
     log.state = "Staging files or directories may remain. The active deployment has not been switched."
     log.next_action = "Correct the staging or validation failure and rerun the verified installer."

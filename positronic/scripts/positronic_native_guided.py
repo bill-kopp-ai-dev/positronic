@@ -12,7 +12,9 @@ import subprocess
 import sys
 
 from positronic_native_choices import empty_state, projects_path, record_bytes, recorded_deployment, record_token, state_path
-from positronic_native_diagnostics import DiagnosticError, DiagnosticParser
+from positronic_native_diagnostics import (
+    PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, install_service,
+)
 from positronic_native_docker import require_no_mcp_state, resolve_engine
 
 UNIT = "positronic-broker-native.service"
@@ -128,7 +130,10 @@ def preflight(target, version, commit, package, options, log):
     previous, token = read_record(record) if record else (None, "new")
     if previous is not None:
         installed = previous.get("version")
-        log.emit("INFO", f"Installed or retained version: {installed if isinstance(installed, str) and re.fullmatch(r'[0-9a-z.-]+', installed) else 'unknown'}. Requested version: {version}.")
+        if isinstance(installed, str) and re.fullmatch(r"\d+\.\d+\.\d+", installed) and installed != version:
+            log.operation = "Upgrade"
+        log.identify(version)
+        log.compare_versions(installed, version)
         if not isinstance(installed, str) or not re.fullmatch(r"\d+\.\d+\.\d+", installed):
             raise DiagnosticError("Use the documented manual upgrade or recovery procedure for this installation")
         if installed != version:
@@ -143,7 +148,6 @@ def preflight(target, version, commit, package, options, log):
                 previous.get("package") not in (None, package["inventorySha256"]) or
                 previous.get("archiveSha256") not in (None, package["sha256"])):
             raise DiagnosticError("This version has a different installed build. Use the matching release or the recovery guide")
-        log.emit("INFO", "Reexecution will reuse the recorded state, projects, profile and startup policy.")
         if ((args.home and Path(args.home).expanduser().absolute() != Path(previous["home"])) or
                 (args.projects and Path(args.projects).expanduser().resolve() != Path(previous["projects"])) or
                 (args.profile and args.profile != previous.get("profile", "docker" if linux else "standalone")) or
@@ -220,8 +224,12 @@ def preflight(target, version, commit, package, options, log):
 
     else:
         result.extend(flag for enabled, flag in ((login, "--login"), (not start, "--defer-start")) if enabled)
-    log.emit("INFO", f"State: {home}. Projects parent: {projects}. Profile: {profile}. Loopback port: {port}.")
-    log.emit("INFO", ("The server will start after installation." if start else "Service start is deferred.")
-             + (" Login startup will be enabled." if login else "")
-             + (" Lingering will be enabled." if linger else ""))
+    if previous is None:
+        log.identify(version)
+    log.account_effect(
+        home, projects, PRESERVED_INSTALL, REMOVED_INSTALL,
+        install_service(starts=start, login=bool(login), linger=linger if linux else None),
+        profile=profile, port=port)
+    if previous is not None:
+        log.emit("INFO", "Reexecution will reuse the recorded state, projects, profile and startup policy.")
     return result
