@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -167,6 +169,57 @@ def removal_messages(purge):
 
 def installation_paths(state, projects):
     return f"State: {state}. Projects directory: {Path(projects) / 'Projects'}."
+
+
+def posix_launcher_guidance(log, launcher, *, ssh=False):
+    shell = Path(os.environ.get("SHELL", "")).name
+    fish = shell == "fish"
+    lookup = ("type -a positronic" if fish else "which positronic" if shell in ("csh", "tcsh", "nu")
+              else "command -V positronic")
+    resolved = shutil.which("positronic", path=os.environ.get("PATH", os.defpath) or os.curdir)
+    if resolved and os.path.realpath(resolved) == os.path.realpath(launcher):
+        if ssh:
+            log.emit("INFO", f"The current PATH finds the installed launcher. In a new SSH login, verify with {lookup}")
+        return
+
+    if resolved:
+        log.emit("WARNING", f"The current PATH finds {Path(resolved).absolute()} before the installed launcher.")
+    else:
+        log.emit("WARNING", "The installed launcher is missing from the current PATH.")
+    log.emit("INFO", f"Check with {lookup} in your terminal. Remove or rename a conflicting alias or function, "
+             "or put the launcher directory before a conflicting executable in PATH.")
+
+    # Fish single quotes also interpret backslashes. POSIX quoting is different.
+    def quote(value):
+        return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'" if fish else shlex.quote(str(value))
+
+    next_login = "a new SSH login" if ssh else "a new login terminal"
+    if os.pathsep not in str(launcher.parent):
+        directory = quote(launcher.parent)
+        if fish:
+            log.emit("INFO", f"For this terminal, run set -gx PATH {directory} $PATH")
+            log.emit("INFO", "For future Fish sessions, put the directory first with fish_add_path --move " + directory)
+        elif shell in ("bash", "zsh", "sh", "dash", "ksh"):
+            log.emit("INFO", f'For this terminal, run export PATH={directory}:"$PATH"')
+            profile = {"bash": "the first Bash login file that exists (~/.bash_profile, ~/.bash_login, ~/.profile)",
+                       "zsh": "${ZDOTDIR:-$HOME}/.zprofile"}.get(shell, "~/.profile")
+            log.emit("INFO", f"For future logins, add or reorder the directory in {profile} if needed, "
+                     f"then open {next_login}.")
+        else:
+            log.emit("INFO", f"Put {directory} first in your account shell's PATH and open {next_login}.")
+    else:
+        log.emit("INFO", "The launcher directory contains the PATH separator. Use its absolute path.")
+    fallback = quote(launcher)
+    log.emit("INFO", f"Absolute fallback for opening the TUI is {fallback}")
+    return fallback
+
+
+def tui_commands(log, *, first, start=None):
+    if start:
+        log.emit("INFO", f"Start the service with {start}")
+    log.emit("INFO", "Open the TUI with positronic.")
+    if first:
+        log.emit("INFO", "After the TUI opens, use /connect to configure your provider.")
 
 
 class Diagnostics:

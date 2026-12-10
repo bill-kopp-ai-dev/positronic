@@ -255,6 +255,17 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
             run(launcher, "--version") != build["version"]):
         raise ValueError("Installed launcher and deployment differ from the verified build")
 
+    # Exercise the documented PATH correction in the target's terminal shell.
+    shell_env = dict(environment, PATH=str(launcher.parent) + os.pathsep + environment["PATH"])
+    if windows:
+        probe = ["pwsh", "-NoProfile", "-NonInteractive", "-Command",
+                 "(Get-Command positronic -ErrorAction Stop).Path; positronic --version"]
+    else:
+        probe = ["/bin/zsh", "-f", "-c", "command -v positronic && positronic --version"]
+    resolved, version = subprocess.check_output(probe, env=shell_env, text=True, timeout=30).splitlines()
+    if not Path(resolved).samefile(launcher) or version != build["version"]:
+        raise ValueError("The bare positronic command did not resolve to the installed release")
+
     spec = importlib.util.spec_from_file_location("native_portable", installed / "positronic-native-portable.py")
     portable = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(portable)

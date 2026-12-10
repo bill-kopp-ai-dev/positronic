@@ -62,13 +62,13 @@ pendentes.
 
 ## 2. Fazer o comando `positronic` funcionar
 
-- [ ] Padronizar a abertura da TUI com `positronic`, conforme a convenção
+- [x] Padronizar a abertura da TUI com `positronic`, conforme a convenção
   dos agentes. No Linux, verificar a resolução do launcher instalado em
   `~/.local/bin`. Distinguir o PATH da sessão atual do PATH de uma nova
   sessão SSH. Para macOS, validar no shell suportado. Para Windows,
   validar a resolução de `positronic.cmd` como `positronic` no
   PowerShell.
-- [ ] Se o diretório do launcher estiver fora do PATH, orientar a correção
+- [x] Se o diretório do launcher estiver fora do PATH, orientar a correção
   no escopo da conta para o shell ou sistema detectado e indicar se é
   preciso abrir uma nova sessão. Explicar como identificar e resolver um
   comando homônimo que sombreie o launcher. Exibir o caminho absoluto
@@ -76,10 +76,29 @@ pendentes.
   persistente provido pelo instalador deve ser idempotente, preservar
   configurações e entradas preexistentes e ter remoção limitada ao que o
   Positronic controla.
-- [ ] Usar `positronic` no resumo e nos guias de instalação e primeira
+- [x] Usar `positronic` no resumo e nos guias de instalação e primeira
   sessão correspondentes ao artefato que entregar a mudança. Dar a
   instrução de partida do serviço quando ela estiver adiada. Após a
   primeira abertura, apresentar `/connect` para configurar o provedor.
+
+Em 2026-12-10, Bill autorizou a etapa 2 e o commit. O instalador verifica
+a resolução com o PATH herdado e orienta o ajuste na sessão atual e na
+conta. A configuração persistente fica a cargo do usuário. A orientação
+inclui a consulta de aliases e funções no shell que os definiu.
+
+O checkout passou 43 testes de mensagens, bootstrap, retomada, registro
+removido e quiescência. Os testes de mensagens exercitaram a correção no
+shell atual, a resolução num novo login Bash, um homônimo encontrado
+antes do launcher e a sequência de partida adiada, abertura e `/connect`.
+O ensaio Linux confirmou `positronic --version` e abriu a TUI pelo comando
+`positronic` em um login Bash. A fixture usou um supervisor descartável,
+o binário v0.1.1 em cache e os scripts atuais. O ensaio empacotado portátil
+ganhou consultas ao Zsh e ao PowerShell para conferir o launcher e a versão.
+A qualificação de uma candidata via SSH e a execução em macOS e Windows
+seguem pendentes.
+
+[Comando de abertura](../../../docs/getting-started/installation.md#open-positronic) ·
+[Primeira sessão](../../../docs/getting-started/first-session.md)
 
 ## 3. Tornar a saída do instalador legível
 

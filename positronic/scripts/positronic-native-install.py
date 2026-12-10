@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 
 from positronic_native_diagnostics import (
     PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, Diagnostics, install_service, installation_paths,
+    posix_launcher_guidance, tui_commands,
 )
 from positronic_native_choices import check_record, new_state_path, projects_path
 from positronic_native_docker import require_no_mcp_state, resolve_engine
@@ -558,13 +559,10 @@ def install(args, account, root, log):
         sync_directory(root)
         sync_directory(removed_path.parent)
     log.begin("Summary", f"Installation result. {installation_paths(home, projects)}")
-    if args.start or args.enable:
-        log.done(f"Version {record['version']} is active. Open the TUI with {launcher}."
-                 + (" Use /connect to configure your provider." if not previous else ""))
-    else:
-        log.done(f"Version {record['version']} is prepared. Run systemctl --user start {UNIT}, "
-                 f"then open the TUI with {launcher}."
-                 + (" Use /connect to configure your provider." if not previous else ""))
+    started_now = args.start or args.enable
+    log.done(f"Version {record['version']} is {'active' if started_now else 'prepared'}.")
+    posix_launcher_guidance(log, launcher, ssh=True)
+    tui_commands(log, first=not previous, start=None if started_now else f"systemctl --user start {UNIT}")
     print(json.dumps(dict(release=str(destination), package=package, sha256=record["sha256"],
                           backup=str(backup), unit=str(unit), database=str(database)), indent=2))
 

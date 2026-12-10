@@ -1,6 +1,6 @@
 # Start your first session
 
-These steps assume the native service has been installed and started as described in [Installation](installation.md).
+Install and start the native service before opening the TUI. If you deferred startup or your shell finds a different `positronic`, follow the instructions for your platform. [Open Positronic](installation.md#open-positronic)
 
 1. Run `positronic` to open the TUI connected to the configured server.
 2. Enter `/connect` and follow the provider's authentication flow. Keep credentials private and review the provider's terms and costs.

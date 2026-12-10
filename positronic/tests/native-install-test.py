@@ -187,6 +187,9 @@ def test(release, fixture, supervision=False, without_docker=False):
             return None
         assert result.returncode == 0, result.stderr
         assert "[Summary] OK Version " in logged
+        assert "Open the TUI with positronic." in logged
+        if "--start" not in options and "--enable" not in options:
+            assert f"Start the service with systemctl --user start {UNIT}" in logged
         return json.loads(result.stdout)
 
     def stop():
@@ -211,6 +214,14 @@ def test(release, fixture, supervision=False, without_docker=False):
         assert not receipt.exists()
         first = invoke(release, "--journal-okf")
         assert not receipt.exists()
+        login_env = dict(env, SHELL="/bin/bash")
+        profile = account / ".bash_profile"
+        profile.write_text('if [ -d "$HOME/.local/bin" ]; then export PATH="$HOME/.local/bin:$PATH"; fi\n')
+        bash = shutil.which("bash", path=env["PATH"])
+        login_command = [bash, "-lc", 'command -v positronic && exec positronic --version']
+        assert subprocess.check_output(login_command, env=login_env, text=True).splitlines() == [
+            str(launcher), json.loads((release / "build.json").read_text())["version"],
+        ]
         subprocess.run([tools / "systemctl", "--user", "start", UNIT], env=env, check=True, timeout=105)
         assert_activation(release)
         subprocess.run([tools / "systemctl", "--user", "enable", UNIT], env=env, check=True)
@@ -261,7 +272,8 @@ def test(release, fixture, supervision=False, without_docker=False):
             job_command.unlink(missing_ok=True)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
-        tui = subprocess.Popen([launcher], stdin=slave, stdout=slave, stderr=slave, env=env, cwd=account)
+        tui = subprocess.Popen([bash, "-lc", "exec positronic"], stdin=slave, stdout=slave, stderr=slave,
+                               env=login_env, cwd=account)
         os.close(slave)
         try:
             transcript = bytearray()

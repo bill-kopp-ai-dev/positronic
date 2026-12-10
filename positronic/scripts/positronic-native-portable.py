@@ -28,7 +28,7 @@ from positronic_native_choices import check_record, empty_state, projects_path, 
 from positronic_native_diagnostics import (
     ALREADY_REMOVED, ALREADY_REMOVED_SERVICE, PRESERVED_INSTALL, PRESERVED_REMOVAL, REMOVED_INSTALL,
     DiagnosticError, DiagnosticParser, Diagnostics, install_service, installation_paths, public_failure, removal_messages,
-    restrict_windows_directory,
+    posix_launcher_guidance, restrict_windows_directory, tui_commands,
 )
 from positronic_native_activation import (
     ACTIVATION_NEXT, ACTIVATION_REMAINS, activation, observe_activation, read_activation,
@@ -50,8 +50,8 @@ LABEL = "com.positronicbean.positronic.native"
 TARGET = "windows-x64" if WINDOWS else "macos-arm64"
 
 
-def command(*args, check=True, **options):
-    result = subprocess.run(args, capture_output=True, timeout=90, **options)
+def command(*args, check=True, timeout=90, **options):
+    result = subprocess.run(args, capture_output=True, timeout=timeout, **options)
     if result.returncode and check:
         raise DiagnosticError(f"{Path(args[0]).name} failed with status {result.returncode}")
     return result
@@ -184,13 +184,13 @@ def windows_sid():
     return sid
 
 
-def powershell(script):
+def powershell(script, *, timeout=90):
     prefix = "$ErrorActionPreference = 'Stop'; "
     encoded = base64.b64encode((prefix + script).encode("utf-16-le")).decode()
     system = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0"
     env = dict(os.environ, PSModulePath=str(system / "Modules"))
     result = command(str(system / "powershell.exe"), "-NoLogo", "-NoProfile", "-NonInteractive",
-                     "-EncodedCommand", encoded, env=env, check=False)
+                     "-EncodedCommand", encoded, env=env, check=False, timeout=timeout)
     if result.returncode:
         detail = " ".join(result.stderr.decode(errors="replace").split())[:400]
         raise DiagnosticError("Windows account or Task Scheduler operation failed"
@@ -1105,12 +1105,49 @@ def install(root, account, active, removed, args, verified, log):
 def install_summary(root, settings, deferred, first, log):
     log.begin("Summary", f"Installation result. {installation_paths(settings['home'], settings['projects'])}")
     path = launcher(root)
-    start_command = f'& "{path}" start' if WINDOWS else f'"{path}" start'
-    tui_command = f'& "{path}"' if WINDOWS else f'"{path}"'
-    result = (f"Version {settings['version']} is prepared. Start it with {start_command}." if deferred
-              else f"Version {settings['version']} is active.")
-    log.done(f"{result} Open the TUI with {tui_command}."
-             + (" Use /connect to configure your provider." if first else ""))
+    log.done(f"Version {settings['version']} is {'prepared' if deferred else 'active'}.")
+    if WINDOWS:
+        fallback = windows_launcher_guidance(log, path)
+    else:
+        fallback = posix_launcher_guidance(log, path)
+    if deferred and fallback:
+        log.emit("INFO", f"To start the service with the absolute path, run {fallback} start")
+    tui_commands(log, first=first, start="positronic start" if deferred else None)
+
+
+def windows_launcher_guidance(log, path):
+    # A child can check application resolution in the inherited environment.
+    # Aliases and functions defined in the invoking PowerShell stay in that shell.
+    try:
+        resolved = powershell(
+            "$PSModuleAutoLoadingPreference = 'None'; "
+            "$app = Get-Command -Name positronic -ErrorAction SilentlyContinue; "
+            "if ($app.Path) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "
+            "[Console]::WriteLine($app.Path) }", timeout=10).decode("utf-8")
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        log.emit("WARNING", "Could not check command resolution in PowerShell with the current environment.")
+    else:
+        if resolved and os.path.normcase(os.path.realpath(resolved)) == os.path.normcase(os.path.realpath(path)):
+            return
+        if resolved:
+            log.emit("WARNING", f"PowerShell finds {resolved} before the installed launcher with the current PATH.")
+        else:
+            log.emit("WARNING", "PowerShell cannot find the installed launcher with the current PATH and PATHEXT.")
+    log.emit("INFO", "Check with Get-Command positronic -All in your PowerShell session. Remove or rename a "
+             "conflicting alias or function, or put the launcher directory before a conflicting executable in Path.")
+    if os.pathsep not in str(path.parent):
+        directory = ps_literal(path.parent)
+        log.emit("INFO", f"For this PowerShell session, run $env:Path = {directory} + ';' + $env:Path")
+        log.emit("INFO", f"For future sessions, add or reorder {directory} in your user Path in Environment Variables, "
+                 "then close and reopen your terminal application.")
+        log.emit("INFO", "If the conflict is in the system Path, prepend the launcher directory in your PowerShell profile.")
+    else:
+        log.emit("INFO", "The launcher directory contains the Path separator. Use its absolute path.")
+    if ".CMD" not in os.environ.get("PATHEXT", "").upper().split(os.pathsep):
+        log.emit("INFO", "Use a PATHEXT containing .CMD and keep the existing executable extensions.")
+    fallback = f"& {ps_literal(path)}"
+    log.emit("INFO", f"Absolute fallback for opening the TUI is {fallback}")
+    return fallback
 
 
 def stop_identified_supervisor(supervisor, settings, home, log, resuming, *, stop=True, pending_written=False):

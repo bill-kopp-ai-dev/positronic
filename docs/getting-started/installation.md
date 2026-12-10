@@ -160,7 +160,27 @@ Use `--defer-start` to prepare the release and start it later, `--enable` for Li
 
 For a registered installation, reexecution of the same release reuses its recorded paths, profile, port and startup policy. This includes installations with state in `~/.positronic-new` and reinstallations that retain their data. Reconcile sessions, pending inputs and jobs and stop the existing server before reexecuting. Use the [Linux manual upgrade procedure](#upgrade-an-existing-linux-installation) or the [macOS and Windows](#macos-and-windows) procedure for a newer package. Guided upgrade from one published package to a newer one awaits a recorded qualification. To return to a prior version, follow the applicable recovery procedure with the preserved release and backup.
 
-If system policy blocks the script or executable, use the platform guidance in the [macOS and Windows](#macos-and-windows) section and follow your account administrator’s policy. After the server starts, open the installed launcher and use `/connect` in the first session to configure the provider.
+If system policy blocks the script or executable, use the platform guidance in the [macOS and Windows](#macos-and-windows) section and follow your account administrator’s policy. Once the service is running, run `positronic` and use `/connect` in the TUI to configure the provider. [Open Positronic](#open-positronic)
+
+## Open Positronic
+
+The updated installer checks command lookup with the PATH inherited from the current terminal. The `v0.1.1` installer prints the absolute launcher path. The steps below apply to either installer. Run the lookup in your own shell so it also accounts for aliases and functions defined there.
+
+| System | Check command lookup | Expected launcher | Start a deferred service |
+| --- | --- | --- | --- |
+| Linux | `command -V positronic` | `~/.local/bin/positronic` | `systemctl --user start positronic-broker-native.service` |
+| macOS (Zsh) | `command -V positronic` | `~/.positronic-native/positronic` | `positronic start` |
+| Windows (PowerShell) | `Get-Command positronic -All` | `%USERPROFILE%\.positronic-native\positronic.cmd` | `positronic start` |
+
+If another command appears first, check aliases, functions and executables with `type -a positronic` in Bash, Zsh or Fish, or `Get-Command positronic -All` in PowerShell. Rename or remove the conflicting alias or function from your shell configuration, or put the Positronic directory ahead of the conflicting executable in PATH. Keep the other PATH entries.
+
+**Linux.** A new SSH login runs its login startup files again. Those files may already add `~/.local/bin` when the directory exists, even if the SSH session where you installed Positronic lacks it. Open a new SSH login and repeat the lookup. If the directory is still missing, add it to your account’s login startup file. Bash reads the first existing file among `~/.bash_profile`, `~/.bash_login`, and `~/.profile`. To update just the current Bash or POSIX shell, run `export PATH="$HOME/.local/bin:$PATH"`.
+
+**macOS.** Run `export PATH="$HOME/.positronic-native:$PATH"` in the current Zsh session. For future login terminals, add or reorder the directory in `~/.zprofile` (or `$ZDOTDIR/.zprofile` if you set `ZDOTDIR`), then open a new login terminal. For Fish on Linux or macOS, run `fish_add_path --move` with the launcher directory to put it first for the current and future sessions.
+
+**Windows.** Run `$env:Path = "$env:USERPROFILE\.positronic-native;$env:Path"` in the current PowerShell session. For future sessions, edit your **user** `Path` in Environment Variables and add the launcher directory if it is missing. Close and reopen your terminal application before checking again. If a system `Path` entry still wins, put the launcher directory first in your PowerShell profile for future PowerShell sessions. When saving the prepend command in a profile, run it only if the launcher directory is not already first. If `PATHEXT` was customized, include `.CMD` and retain its other entries.
+
+If command lookup is still unavailable, open the TUI with the absolute launcher path. On Linux use `"$HOME/.local/bin/positronic"`. On macOS use `"$HOME/.positronic-native/positronic"`. In PowerShell use `& "$env:USERPROFILE\.positronic-native\positronic.cmd"`. On macOS and Windows, append `start` to the same command if you deferred the service. Once the TUI opens, enter `/connect` to configure the provider.
 
 ## Verify and extract an archive
 
@@ -204,7 +224,7 @@ systemctl --user status positronic-broker-native.service
 positronic
 ```
 
-If you deferred startup, run `systemctl --user start positronic-broker-native.service` first. The unit waits for an authenticated response from the configured loopback port and checks the server version and process that owns the state directory. Compare `positronic --version` with the build record, then open the TUI. See [First session](first-session.md) to configure a provider. If Docker MCPs are configured, check their readiness separately.
+If you deferred startup, run `systemctl --user start positronic-broker-native.service` first. The unit waits for an authenticated response from the configured loopback port and checks the server version and process that owns the state directory. Compare `positronic --version` with the build record, then open the TUI. If Docker MCPs are configured, check their readiness separately. [Command lookup](#open-positronic) · [First session](first-session.md)
 
 The local `native.json` records the prepared release. After the expected server passes authenticated readiness, `~/.local/share/positronic/native/deployment.lock` records the last healthy archive activation, including version, commit, operating system, architecture, and archive SHA-256. Preparing another release or failing to activate it leaves the last healthy record in place.
 
@@ -272,20 +292,18 @@ Use the version, commit, archive hash, and inventory hash from the verified reco
 "$RELEASE/positronic-native-install" \
   --version "$VERSION" --commit "$COMMIT" \
   --archive-sha256 "$ARCHIVE_SHA256" --inventory-sha256 "$INVENTORY_SHA256"
-"$HOME/.positronic-native/positronic" --version
-"$HOME/.positronic-native/positronic"
 ```
 
 ```powershell
 & "$Release\positronic-native-install.ps1" -Version $Version -Commit $Commit `
   -ArchiveSha256 $ArchiveSha256 -InventorySha256 $InventorySha256
-& "$env:USERPROFILE\.positronic-native\positronic.cmd" --version
-& "$env:USERPROFILE\.positronic-native\positronic.cmd"
 ```
 
 A new installation uses the standalone profile under `.positronic-native` in your user profile. It uses `~/Projects` for projects unless you specify a different parent directory. The server listens on loopback port 4096 by default. On a fresh install, use `--port` on macOS or `-Port` on Windows if that port is occupied.
 
-Use `--login` on macOS or `-Login` on Windows to opt in to start at login. With `--defer-start` or `-DeferStart`, you can compare the installed launcher's `--version` with the build record while the server is stopped. Run the launcher with `start` to activate it. The command waits for authenticated readiness from the registered supervisor's server before recording the activation. Open the launcher and use `/connect` to configure your model provider.
+Check that your shell resolves the installed launcher, then compare `positronic --version` with the build record. [Open Positronic](#open-positronic)
+
+Use `--login` on macOS or `-Login` on Windows to opt in to start at login. With `--defer-start` or `-DeferStart`, run `positronic start` before opening the TUI. The command waits for authenticated readiness from the registered supervisor's server before recording the activation. Run `positronic` and use `/connect` to configure your model provider.
 
 Under `~/.positronic-native`, `native.json` records the prepared release and `deployment.lock` records the last healthy archive activation. A deferred or failed activation preserves the existing lock. If an installation was interrupted while a healthy candidate was running, run the installed launcher with `reconcile-activation`. The command checks the supervisor and health again before completing the activation record. If it fails, compare `install-pending.json` with the installed launcher and the LaunchAgent or scheduled task. Stop the candidate and confirm it released the state directory before restoring the previous registration and, if needed, its recorded SQLite backup. Clear the marker only after the registration, launcher, and data agree. Resume an interrupted removal with the verified uninstaller and the original purge option.
 

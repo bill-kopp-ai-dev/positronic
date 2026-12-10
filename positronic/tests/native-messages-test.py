@@ -2,16 +2,21 @@
 """Shared terminal messages for install, upgrade, and uninstall."""
 
 from io import StringIO
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from positronic_native_diagnostics import (  # noqa: E402
     PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, Diagnostics, install_service, public_failure,
-    removal_messages,
+    posix_launcher_guidance, removal_messages, tui_commands,
 )
 
 
@@ -61,6 +66,63 @@ class NativeMessagesTest(unittest.TestCase):
         self.assertNotIn("Lingering", portable)
         enabled = install_service(starts=False, login=True, linger=True)
         self.assertIn("Login startup will be enabled. Lingering will be enabled.", enabled)
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "requires Bash")
+    def test_shell_path_can_change_at_the_next_login(self):
+        with tempfile.TemporaryDirectory(prefix="native launcher ") as directory:
+            account = Path(directory)
+            launcher = account / ".local/bin/positronic"
+            launcher.parent.mkdir(parents=True)
+            launcher.write_text("#!/bin/sh\necho installed-launcher\n")
+            launcher.chmod(0o700)
+            profile = account / ".bash_profile"
+            contents = 'if [ -d "$HOME/.local/bin" ]; then export PATH="$HOME/.local/bin:$PATH"; fi\n'
+            profile.write_text(contents)
+            with patch.dict(os.environ, HOME=str(account), SHELL="/bin/bash", PATH=os.defpath):
+                log = self.capture(None, lambda _: posix_launcher_guidance(
+                    Diagnostics("Install", "linux-x86_64", persist=False), launcher, ssh=True))
+                self.assertIn("missing from the current PATH", log)
+                self.assertIn("a new SSH login", log)
+                self.assertIn(str(launcher), log)
+                correction = next(line.partition("For this terminal, run ")[2] for line in log.splitlines()
+                                  if "For this terminal, run " in line)
+                self.assertEqual(subprocess.check_output(["/bin/sh", "-c", correction + "\npositronic"],
+                                                         text=True).strip(), "installed-launcher")
+                bash = shutil.which("bash")
+                self.assertEqual(subprocess.check_output([bash, "-lc", "positronic"], text=True).strip(),
+                                 "installed-launcher")
+            self.assertEqual(profile.read_text(), contents)
+
+    @unittest.skipUnless(os.name == "posix", "requires executable files on PATH")
+    def test_shadow_and_installed_launcher_are_distinguished(self):
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = Path(directory) / "installed/positronic"
+            shadow = Path(directory) / "shadow/positronic"
+            for executable in (launcher, shadow):
+                executable.parent.mkdir()
+                executable.touch(mode=0o700)
+
+            def report(_):
+                posix_launcher_guidance(Diagnostics("Install", "linux-x86_64", persist=False), launcher, ssh=True)
+
+            with patch.dict(os.environ, SHELL="/bin/bash", PATH=f"{shadow.parent}:{launcher.parent}"):
+                log = self.capture(None, report)
+                self.assertIn(f"finds {shadow} before the installed launcher", log)
+                self.assertIn("command -V positronic", log)
+                self.assertIn(f'export PATH={launcher.parent}:"$PATH"', log)
+            with patch.dict(os.environ, SHELL="/bin/bash", PATH=f"{launcher.parent}:{shadow.parent}"):
+                log = self.capture(None, report)
+                self.assertIn("The current PATH finds the installed launcher. In a new SSH login", log)
+                self.assertNotIn("Absolute fallback", log)
+
+    def test_deferred_start_precedes_the_tui_and_provider_setup(self):
+        def report(_):
+            tui_commands(Diagnostics("Install", "macos-arm64", persist=False),
+                         first=True, start="positronic start")
+
+        log = self.capture(None, report)
+        self.assertLess(log.index("Start the service with positronic start"), log.index("Open the TUI with positronic."))
+        self.assertLess(log.index("Open the TUI with positronic."), log.index("use /connect"))
 
     def test_reexecution_uses_the_live_linux_policy_and_the_extractor_floor(self):
         root = Path(__file__).resolve().parents[1] / "scripts"
