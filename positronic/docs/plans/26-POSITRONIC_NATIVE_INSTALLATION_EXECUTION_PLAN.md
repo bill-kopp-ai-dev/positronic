@@ -713,6 +713,20 @@ selecionado. Após a qualificação, a promoção ainda deve ser seguida
 do download por URL versionada em ambiente limpo e da conferência de
 origem, imutabilidade, tag, commit e hashes dos bytes públicos.
 
+**Tentativas de matriz para publicar `v0.1.1` em 2026-12-09 e 2026-12-10.** Nenhuma execução ficou verde por completo. O rascunho `473687743`, no commit `c1696c46357279100422d52539222bf30fd564bb`, não foi apagado nem promovido. `native-publish.yml` não foi disparado. A URL pública de `v0.1.1` continua em HTTP 404. A Fase 6 não começou. Os três checkboxes de publicação desta fase permanecem abertos. Gatekeeper, SmartScreen, `Zone.Identifier`, a sessão interativa do Windows 11 e o ciclo real de logout e login também permanecem abertos: `macos-15` e `windows-2025` não os substituem.
+
+| Execução | Commit | Resultado |
+| --- | --- | --- |
+| [48430541243](https://github.com/p-bean-labs/positronic/actions/runs/48430541243) | `71894c9c4a7` | Falhou. No Windows, a importação de `positronic_native_purge.py` quebrou porque `os.O_DIRECTORY` não existe. No macOS, `launchctl bootout` voltou antes de o processo sair do diretório de estado (`The identified service did not release the state directory`). |
+| [48431495930](https://github.com/p-bean-labs/positronic/actions/runs/48431495930) | `746f0e9971b` | Falhou. No Windows, a operação do Task Scheduler saiu com status 1 e o stderr foi descartado, depois de `Login startup is enabled`. No macOS, o purge confirmado saiu 0 e deixou banco e configuração. |
+| [48432613167](https://github.com/p-bean-labs/positronic/actions/runs/48432613167) | `cce1aea12cc` | Falhou no macOS e no Windows com `Managed database or configuration remains after confirmed purge`. O arquivo Linux passou. O manifesto e o `verify-download` não rodaram. Esses bytes não são publicáveis. |
+| [48435415648](https://github.com/p-bean-labs/positronic/actions/runs/48435415648) | `c1e94f2925a` | Falhou. O smoke de ciclo de vida imprimiu sucesso no macOS e no Windows, inclusive o purge. O passo seguinte, na mesma conta, recusou `native-removed.json`, que o purge confirmado conserva junto com a credencial. O manifesto e o `verify-download` não rodaram. |
+| [48436544588](https://github.com/p-bean-labs/positronic/actions/runs/48436544588) | `e5aa3201a3f` | Falhou só no `verify-download` de `windows-x64` no runner `windows-2025`, job `148784102703`. Os três arquivos, o manifesto, o `verify-download` Linux e o `verify-download` macOS passaram. A publicação não ocorreu. |
+
+Na execução `48436544588`, o caminho guiado do Windows chegou à prontidão (`Installed readiness smoke passed`). A sessão instalada terminou e a desinstalação seguinte, que preserva dados, falhou com `State directory is still in use`. O estado era `C:\Users\runneradmin\.positronic-guided-smoke`. A tarefa era `com.positronicbean.positronic.native` com o SID da conta do runner. O pacote Windows tem SHA-256 `0be5833de434c128b48de9a9ba6112197e0cec2a4e73499d0f145b5f19f41b71` e inventário `8a4e99913c2be9712307a65d62d2bbe1fe7a83fc5d888842c1f996e048d89612`. Essa frase é a de `positronic-native-portable.py` depois que `stop_identified_supervisor` retorna e `unregister` termina: a tarefa já não está em execução e o registro foi retirado, mas `authority_released` voltou falso. A causa dessa reaquisição do lock não foi corrigida. O job de arquivo do Windows, que não percorre o instalador guiado, passou na mesma execução.
+
+Os commits já em `main` respondem às falhas anteriores a essa última. `746f0e9971` permite importar o purge no Windows e espera o processo sair depois do `bootout` no macOS. `cce1aea12c` trata tarefa ausente como ausente e inclui o stderr na falha. `c1e94f2925` deixa de proteger o estado gerenciado quando o diretório pai dos projetos é a própria conta. `e5aa3201a3` só altera o smoke: depois das asserções, apaga a árvore descartável `~/.positronic-native`, para o ensaio de instalação registrada da mesma conta não ver o registro que o purge conserva. Neste host, `native-purge-test.py` passou com 18 testes depois de `c1e94f2925`.
+
 ### Mensagens e logs no terminal
 
 - [ ] Usar o mesmo padrão de mensagens nas três operações e nos modos
@@ -1403,6 +1417,12 @@ A extração do arquivo Linux usa `filter="data"`. Esse argumento existe no Pyth
 
 Ficaram sem nova execução `native-package-smoke.py`, `native-install-test.py`, `native-registered-install.py` e o ensaio `native-removal-rehearsal.py`. macOS e Windows não foram executados. A frase de tarefa inexistente do `Get-ScheduledTask` não foi observada num Windows real; se o texto do erro divergir, o primeiro registro falha fechado. O rollback não passou pelo `except` de `install()` nem por um LaunchAgent ou Task Scheduler real. Fora do Linux, um bind mount no mesmo dispositivo continua sem a leitura de `/proc/self/mountinfo`. No Windows, a conferência por `lstat` ainda deixa uma janela entre a inspeção de cada componente e o unlink. O checkbox de ensaio por alvo permanece aberto.
 
+**Correções seguintes e ensaio empacotado, ainda sem fechar o checkbox.** O commit `c1e94f2925aad380d02ed55fc735b8ba8fb095ad` faz o purge apagar banco e configuração quando o diretório pai dos projetos é a própria conta. Um diretório `Projects` ou uma credencial dentro do HOME continuam protegidos. Neste host, `python3 -W error::ResourceWarning positronic/tests/native-purge-test.py` passou com 18 testes. O commit `e5aa3201a3f020209191dfefef6533290375cb16` não altera o produto. Depois das asserções, o smoke remove só a árvore descartável `~/.positronic-native`, porque o purge confirmado conserva `native-removed.json` e a credencial, e o ensaio de instalação registrada da mesma conta recusa esse registro.
+
+O ensaio [native-removal-rehearsal.py](../../tests/native-removal-rehearsal.py) ganhou `--as-packed`. Nesse modo o script não sobrescreve os scripts do arquivo. Ele confere que os bytes empacotados coincidem com o checkout, que `build.json` não está sujo e que o inventário confere, e usa o SHA-256 do arquivo original. Neste host, esse modo passou sobre o tar Linux da execução `48432613167`, commit `cce1aea12cc3509f2a9fe0dfefd616ccc8110dc5`, SHA-256 `d370316e749f73b8fcbc6b242679c8a4c3055b00ec163b9b6d479749896ef4fd`, inventário `d49ddcbd3b81b13888ae71775257ecaea7ad236d6f4cc3219aeaa8b8cf698d65`, 40 arquivos. `native-install-test.py --without-docker` nesse extrato também passou. Esse arquivo é anterior a `c1e94f2925` e a `e5aa3201a3`. Não prova o arquivo completo das correções atuais. Falta repetir `--as-packed` no arquivo Linux de uma matriz em que os três alvos, o manifesto e os três `verify-download` passem. macOS e Windows ainda não repetiram esse ensaio. A imagem Windows 11 em `.cache` não foi usada.
+
+A desinstalação guiada do Windows na execução `48436544588` continua falha, como registrado na Fase 2. Enquanto `authority_released` for falso depois da retirada da tarefa, a remoção continua recusando o diretório de estado. Essa verificação não foi afrouxada. O checkbox abaixo continua aberto.
+
 - [x] Registrar separadamente os componentes instalados e os dados
   gerenciados, com caminhos e propriedade verificáveis, a versão e a
   identidade do serviço ou da tarefa. Usar esse inventário para
@@ -1587,6 +1607,16 @@ host, com Python 3.14.10, passou. O ensaio por alvo, o smoke de pacote,
 a fixture de instalação e a execução em macOS e Windows continuam
 pendentes. A extração do tar Linux exige Python 3.11.4 ou superior.
 [Evidência na Fase 5](#desinstalação)
+
+**Pausa da publicação de `v0.1.1` em 2026-12-10.** As matrizes
+`48430541243`, `48431495930`, `48432613167`, `48435415648` e
+`48436544588` falharam. A última deixou verdes os três arquivos, o
+manifesto e o `verify-download` de Linux e macOS, e falhou no
+`verify-download` guiado do Windows com `State directory is still in use`.
+O rascunho `473687743` não foi promovido. A Fase 6 não começou. Os
+checkboxes interativos da Fase 4, o ensaio por alvo da Fase 5 e a
+publicação da Fase 2 seguem abertos.
+[Evidência na Fase 2](#fase-2--montar-o-workflow-e-verificar-a-release)
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,

@@ -201,13 +201,26 @@ def engine_snapshot():
     return tuple(recorded)
 
 
-def prepare(archive, output):
+def prepare(archive, output, *, as_packed=False):
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True, mode=0o700)
     with tarfile.open(archive, "r:gz") as source:
         source.extractall(output, filter="data")
     release = output / "release"
+    if as_packed:
+        for name in OVERLAY:
+            packed = release / name
+            source_bytes = (ROOT / "scripts" / name).read_bytes()
+            check(packed.is_file() and packed.read_bytes() == source_bytes,
+                  f"Packed {name} differs from this checkout")
+        record = json.loads((release / "build.json").read_text())
+        check(record.get("dirty") is False, "Packed release is dirty")
+        check(record.get("files") == inventory(release), "Packed inventory differs from build.json")
+        _record, package = verify(release, architecture="linux-x86_64")
+        with archive.open("rb") as stream:
+            archive_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        return release, package, archive_hash, len(record["files"])
     for name in OVERLAY:
         shutil.copy2(ROOT / "scripts" / name, release / name)
     record = json.loads((release / "build.json").read_text())
@@ -504,11 +517,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--as-packed", action="store_true",
+                        help="use a pack --require-complete archive without overlaying checkout scripts")
     args = parser.parse_args()
     os.umask(0o077)
     before_user = user_records()
     before_engine = engine_snapshot()
-    release, package, archive_hash, count = prepare(args.archive.resolve(strict=True), args.output.resolve())
+    release, package, archive_hash, count = prepare(
+        args.archive.resolve(strict=True), args.output.resolve(), as_packed=args.as_packed)
     with tempfile.TemporaryDirectory(prefix="positronic-removal-rehearsal-") as temporary:
         fixture = Path(temporary)
         rehearse_standalone(release, fixture, package, archive_hash)
