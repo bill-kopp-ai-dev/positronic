@@ -11,6 +11,7 @@ import platform
 import plistlib
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -370,6 +371,19 @@ entry(namespace["Diagnostics"]("Install", namespace["TARGET"], persist=False))
         raise ValueError("Confirmed purge removed the projects directory")
     if not os.path.samestat(lifecycle_identity, lifecycle.stat()):
         raise ValueError("Removal or reinstall replaced the account lifecycle lock")
+    # Confirmed purge keeps the credential and native-removed.json. The same
+    # disposable account then runs the registered-install test, which requires
+    # no installation record. Remove only the tree this smoke created.
+    def retry(function, target, _error):
+        try:
+            os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+        except OSError:
+            pass
+        function(target)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(root, onexc=retry)
+    else:
+        shutil.rmtree(root, onerror=lambda function, target, _error: retry(function, target, _error))
     print("Installed lifecycle smoke passed (prepare, start, stop, reexecute, uninstall, reinstall and purge).")
 
 
