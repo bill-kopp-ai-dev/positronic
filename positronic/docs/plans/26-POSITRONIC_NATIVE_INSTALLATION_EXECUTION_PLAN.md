@@ -351,7 +351,7 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
   procedência e o SHA-256 de cada arquivo final antes da extração.
   Conferir versão, commit, alvo e inventário extraído antes de executar
   os componentes do pacote ou alterar a conta.
-- [ ] Publicar `install` e `install.ps1` como assets da release
+- [x] Publicar `install` e `install.ps1` como assets da release
   versionada, cada um com seu SHA-256. Fixar no bootstrap o vínculo com a
   versão, o commit e a identidade dos pacotes que ele pode instalar, a
   partir do registro de release verificado. Definir a evidência que vincula
@@ -360,14 +360,15 @@ três alvos. [CI do push](https://github.com/p-bean-labs/positronic/actions/runs
   dos pacotes e então calcular os hashes dos próprios scripts. O script
   apresenta os dados do pacote antes do download. A geração e a verificação
   estão implementadas. Os dois assets foram anexados e verificados no
-  rascunho de `v0.1.1`. A publicação aguarda a promoção conforme o item abaixo.
-- [ ] Publicar `uninstall` e `uninstall.ps1` como assets da mesma release
+  rascunho de `v0.1.1`. A release pública imutável `v0.1.1` os publica.
+- [x] Publicar `uninstall` e `uninstall.ps1` como assets da mesma release
   com SHA-256 próprio. Ensaiar a cópia incluída no pacote e a execução do
   asset versionado verificado, inclusive após a desinstalação que preserva
   dados. A remoção usa o registro local da instalação. Ambos os assets
-  foram anexados e verificados no rascunho de `v0.1.1`. A publicação
-  aguarda a promoção conforme o item abaixo.
-- [ ] Publicar a versão selecionada por Bill no repositório confirmado após
+  foram anexados e verificados no rascunho de `v0.1.1`. A release pública
+  imutável `v0.1.1` os publica. O asset `uninstall` foi executado depois
+  de uma remoção que preserva dados.
+- [x] Publicar a versão selecionada por Bill no repositório confirmado após
   os ensaios das fases 3 a 5 para os alvos da release.
   Verificar de um ambiente limpo o download da URL de versão, a origem,
   a tag e os hashes. Exercitar hashes incorretos para os
@@ -1617,6 +1618,31 @@ O rascunho `473687743` não foi promovido. A Fase 6 não começou. Os
 checkboxes interativos da Fase 4, o ensaio por alvo da Fase 5 e a
 publicação da Fase 2 seguem abertos.
 [Evidência na Fase 2](#fase-2--montar-o-workflow-e-verificar-a-release)
+
+**Publicação de `v0.1.1` em 2026-12-10.** A matriz
+[48446088965](https://github.com/p-bean-labs/positronic/actions/runs/48446088965),
+commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`, passou nos três
+arquivos, no manifesto e nos três `verify-download`. Neste host,
+`native-removal-rehearsal.py --as-packed` passou sobre o tar Linux dessa
+execução: 40 arquivos, inventário
+`7e559fe0645ad0672ff0851c69102054ed92d769f801d2be36c272218787a03e`,
+SHA-256 `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`.
+O Docker Engine do host não mudou. O rascunho `473687743` foi apagado
+depois dessa matriz. A publicação
+[48449365053](https://github.com/p-bean-labs/positronic/actions/runs/48449365053)
+criou a release imutável `v0.1.1` no mesmo commit. Num diretório limpo, o
+download da URL versionada passou em `verify-public`. Cópias adulteradas
+de `install` e `uninstall` foram recusadas por `verify-public` antes da
+execução. O pacote com um byte alterado foi recusado com
+`Package SHA-256 differs from the pinned release` antes da extração.
+Com `HOME` descartável e `systemctl` simulado, o `install` público
+preparou a versão sem iniciar o serviço. O `uninstall` público removeu a
+unit, os launchers e a release ativa, manteve o banco e o projeto, e a
+segunda execução reconheceu o registro de remoção. A conta real e o
+servidor na porta 4096 não foram alterados. O ensaio empacotado de macOS
+e Windows, Gatekeeper, SmartScreen, `Zone.Identifier`, a sessão do
+Windows 11 e o ciclo real de logout e login continuam abertos. A Fase 6
+não começou.
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,
