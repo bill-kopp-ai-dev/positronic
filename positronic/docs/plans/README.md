@@ -13,6 +13,12 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 A numeração expressa precedência recomendada quando há dependência; trabalho independente pode avançar. O escopo e as dependências efetivas estão em cada plano. A existência de uma build ou instalador não prova qualificação geral ou estado de um deployment.
 
+## Tarefas recorrentes
+
+| Tarefa | Quando executar |
+| --- | --- |
+| [Publicar uma release nativa](recurring-tasks/PUBLICAR_RELEASE_NATIVA.md) | A cada versão pública depois do Plano 26. Repete a matriz no commit escolhido, a qualificação por alvo, a publicação imutável e a documentação. O instalador permanece o do Plano 26. |
+
 ## Planos da avaliação OpenCode
 
 O relatório de 25 de novembro registra a avaliação que deu origem aos Planos 15–20. A coluna de número anterior permite localizar as decisões da avaliação. O quadro distingue o que os produtores entregaram no checkout e as verificações que ainda condicionam a integração com a TUI. [Avaliação de 25 de novembro](../reports/POSITRONIC_OPENCODE_FEATURE_EVALUATION_2026-11-25.md)

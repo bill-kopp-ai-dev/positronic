@@ -14,7 +14,7 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-Positronic es un agente persistente para Linux, hecho para equipos de investigación y desarrollo. Reúne proyectos, herramientas autorizadas, procedimientos reutilizables y el registro del trabajo. La decisión científica sigue en manos de quien conduce la investigación.
+Positronic es un agente persistente para equipos de investigación y desarrollo. Reúne proyectos, herramientas autorizadas, procedimientos reutilizables y el registro del trabajo. La decisión científica sigue en manos de quien conduce la investigación.
 
 La interfaz de terminal se conecta a la instancia configurada de `opencode serve`. Ese servidor es la autoridad de las sesiones y de los servicios Positronic. La pantalla de abajo es una captura de desarrollo, lista para recibir una solicitud.
 
@@ -54,7 +54,7 @@ Documentos, datos, scripts, protocolos y decisiones de un laboratorio suelen viv
 
 ## Qué contiene este repositorio
 
-La guía de build e instalación nativa está dirigida a Linux x86-64. Los servidores MCP gestionados corren en Docker. Una instalación nativa puede funcionar sin Docker cuando no hay dependencia de MCP en Docker ni un estado pendiente de propiedad Docker. La disponibilidad de cada función depende de la versión instalada, de la configuración y de los permisos.
+La versión 0.1.1 se instala en Linux x86-64 con glibc y AVX2, en macOS Apple Silicon y en Windows x64. [Instalar](#instalar) registra la evidencia de cada sistema. Los servidores MCP gestionados corren en Docker. Una instalación nativa puede funcionar sin Docker cuando no hay dependencia de MCP en Docker ni un estado pendiente de propiedad Docker. La disponibilidad de cada función depende de la versión instalada, de la configuración y de los permisos.
 
 - **Proyectos e identidad.** Un registro y un navegador eligen el proyecto de la sesión. Las instrucciones globales y la cápsula del proyecto llevan el contexto y la política.
 - **Journal, memoria y Dream.** El journal registra notas. La memoria global guarda y recupera evidencia. Dream es la consolidación opcional de fuentes autorizadas.
@@ -121,8 +121,66 @@ La distribución pública es gratuita, bajo la [licencia MIT](LICENSE). Los prov
 
 Lee el [modelo de operación y confianza](docs/concepts/security-and-trust.md) antes de exponer el servidor o de conceder acceso.
 
+## Instalar
+
+La versión **0.1.1** está publicada en [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1). La etiqueta es inmutable y apunta al commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Los commits posteriores quedan fuera de esta versión.
+
+Descarga el instalador de esa etiqueta, comprueba el SHA-256 y solo entonces ejecútalo. El script muestra el objetivo, la versión, el commit y el hash del archivo, comprueba el archivo y entonces arranca el instalador empaquetado. `sh ./positronic-install --describe` en Linux o macOS, y `.\install.ps1 -Describe` en Windows, muestra esa identidad y se detiene antes de la descarga.
+
+En Linux, extraer el archivo exige Python 3.11.4 o posterior, además de Git, ripgrep, glibc, AVX2 y OpenSSL 3 (`libcrypto.so.3`). En macOS y Windows el mínimo es Python 3.11 o posterior, con Git y ripgrep. La primera comprobación del script pide Python 3.11 o posterior. En Linux, la extracción exige después 3.11.4.
+
+Una instalación nueva usa el perfil `standalone`, el puerto de loopback 4096 y la carpeta de la cuenta como padre de `Projects/`. Enter acepta cada valor predeterminado. El inicio al iniciar sesión es una elección aparte. En Linux, mantener el servicio fuera de la sesión, lingering, también es una elección aparte. El perfil `standalone` no arranca Docker.
+
+La eliminación conserva la carpeta del agente, la base de datos, el historial, la configuración, las copias de seguridad y los proyectos. Borrar ese estado conservado usa el archivo `uninstall` de la misma etiqueta y exige la palabra `PURGE` en el prompt.
+
+### Linux x86-64
+
+```sh
+curl -fsSL --output positronic-install \
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
+printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | sha256sum -c -
+sh ./positronic-install
+```
+
+El archivo de esta versión es `positronic-0.1.1-linux-x86_64.tar.gz`, SHA-256 `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`.
+
+### macOS Apple Silicon
+
+```sh
+curl -fsSL --output positronic-install \
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
+printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | shasum -a 256 -c -
+sh ./positronic-install
+```
+
+El archivo es `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`. El paquete sigue sin firma de Developer ID y sin notarización. El instalador acepta Apple Silicon y rechaza otra arquitectura de Mac.
+
+### Windows x64
+
+```powershell
+Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install.ps1 -OutFile install.ps1
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath .\install.ps1).Hash
+if ($hash -ne '4AF242654E8ADC23815711B15A3F025A7516D04E2919D5B235B40DA28258F1B8') { throw 'SHA-256 mismatch' }
+powershell -NoProfile -File .\install.ps1
+```
+
+El archivo es `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`. El ejecutable sigue sin firma Authenticode. La política local de PowerShell puede bloquear el script.
+
+### Evidencia de la 0.1.1
+
+La cualificación interactiva de estos archivos publicados sigue abierta en los tres sistemas. La tabla separa la evidencia automatizada de este commit de las pruebas que aún piden a una persona en la máquina.
+
+| Sistema | Ejercitado en el commit `1c9188cd` | Abierto |
+| --- | --- | --- |
+| Linux x86-64, glibc y AVX2 | La matriz de la versión, en Ubuntu 24.04, construyó este archivo y comprobó la identidad: versión, commit, inventario, bibliotecas incluidas y la versión del ejecutable. El verify-download de Linux comprobó la atestación, los hashes y el instalador con `--verify-only`. Ese job no recorrió el ciclo instalado. La eliminación empaquetada de este tar pasó en un host Linux. La descarga pública coincidió con la etiqueta. | Una sesión guiada en estos bytes, con arranque diferido, inicio al iniciar sesión y un primer turno en el terminal. Esa sesión existe para el commit `a7cab5a4ba`, en una máquina virtual Ubuntu 24.04.5. |
+| macOS Apple Silicon | La misma matriz, en un runner macOS 15 arm64, recorrió el instalador guiado, la comprobación de disponibilidad, la sesión instalada, la parada, la reinstalación, la eliminación y el purge. | Gatekeeper, una descarga desde el navegador y el LaunchAgent después de cerrar la sesión y volver a entrar. |
+| Windows x64 | La misma matriz, en un runner Windows Server 2025, recorrió ese ciclo guiado y registró el rechazo con `ExecutionPolicy Restricted`. | Una sesión interactiva en Windows 11: SmartScreen, la marca del navegador `Zone.Identifier` y la tarea de inicio de sesión después de volver a entrar. |
+
+El build desde el código y el procedimiento manual del archivo están en la [guía de instalación](docs/getting-started/installation.md). Lee los [requisitos](docs/getting-started/requirements.md) antes de instalar.
+
 ## Empezar
 
+- [Instalar la versión 0.1.1](#instalar)
 - [Requisitos](docs/getting-started/requirements.md)
 - [Build e instalación desde el código](docs/getting-started/installation.md)
 - [Primera sesión](docs/getting-started/first-session.md)
@@ -137,7 +195,7 @@ Lee el [modelo de operación y confianza](docs/concepts/security-and-trust.md) a
 - [Comandos de la TUI](docs/reference/slash-commands.md), [CLI](docs/reference/cli.md) y [APIs HTTP](docs/reference/api.md)
 - [Recuperación OCI heredada](docs/legacy/docker-p6-recovery.md)
 
-La **0.1.1** es el primer objetivo de lanzamiento público. Las notas describen los cambios preparados, el estado de la cualificación y la relación con OpenCode. El fork conserva un commit fijo de OpenCode y aplica backports selectivos. OpenCode v2.4.1 fue la referencia de la evaluación de refactorización de noviembre. La publicación del artefacto final 0.1.1 sigue pendiente. [Notas de la versión](docs/reference/realease/0.1.1.md)
+La **0.1.1** es la versión publicada, commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. La [sección de instalación](#instalar) registra qué sistemas ejercitaron estos archivos. Las notas describen los cambios preparados para esta versión y la relación con OpenCode. El fork conserva un commit fijo de OpenCode y aplica backports selectivos. OpenCode v2.4.1 fue la referencia de la evaluación de refactorización de noviembre. [Notas de la versión](docs/reference/realease/0.1.1.md)
 
 ## Desarrollo
 

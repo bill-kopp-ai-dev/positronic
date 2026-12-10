@@ -12,7 +12,7 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-Positronic is a persistent Linux agent for research and development teams. It keeps projects, authorized tools, reusable procedures and the record of the work in one place. The people doing the science keep the decision.
+Positronic is a persistent agent for research and development teams. It keeps projects, authorized tools, reusable procedures and the record of the work in one place. The people doing the science keep the decision.
 
 The terminal connects to the configured `opencode serve` instance. That server owns sessions and the Positronic services. The interface below is a development capture of that terminal, ready for a request.
 
@@ -52,7 +52,7 @@ Scientific work scatters documents, data, scripts, protocols and decisions. Posi
 
 ## What this checkout contains
 
-The native build and installation guide targets Linux x86-64. Managed MCP servers run in Docker. A native installation can run without Docker when it has no Docker MCP dependency and no pending Docker ownership. Whether a feature is available depends on the installed build, its configuration and its permissions.
+Release 0.1.1 installs on Linux x86-64 with glibc and AVX2, on macOS Apple Silicon, and on Windows x64. [Install](#install) records the evidence for each system. Managed MCP servers run in Docker. A native installation can run without Docker when it has no Docker MCP dependency and no pending Docker ownership. Whether a feature is available depends on the installed build, its configuration and its permissions.
 
 - **Projects and identity.** A registry and navigator select the project for a session. Global instructions and a project capsule carry context and policy.
 - **Journal, memory and Dream.** The journal records notes. Global memory stores and retrieves evidence. Dream is opt-in consolidation of authorized sources.
@@ -119,8 +119,66 @@ The public distribution is free under the [MIT license](LICENSE). Model provider
 
 Read the [operator and trust model](docs/concepts/security-and-trust.md) before exposing the server or granting access.
 
+## Install
+
+Release **0.1.1** is published at [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1). The tag is immutable and points at commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Commits after that one sit outside this release.
+
+Download the installer from that tag, check its SHA-256, and then run it. The script prints the target, version, commit and archive hash, checks the archive, and then starts the packaged installer. `sh ./positronic-install --describe` on Linux or macOS, and `.\install.ps1 -Describe` on Windows, prints that identity and stops before the download.
+
+Linux needs Python 3.11.4 or newer to extract the archive, plus Git, ripgrep, glibc, AVX2 and OpenSSL 3 (`libcrypto.so.3`). macOS and Windows need Python 3.11 or newer, Git and ripgrep. The script's first check asks for Python 3.11 or newer. On Linux, extraction then requires 3.11.4.
+
+A new installation uses the `standalone` profile, loopback port 4096, and the account home as the parent of `Projects/`. Press Enter to accept each default. Start at login is a separate choice. On Linux, leaving the service running outside the login session, lingering, is a separate choice. The `standalone` profile does not start Docker.
+
+Removal keeps the agent home, the database, history, configuration, backups and projects. Deleting that preserved state uses the `uninstall` asset from the same tag and requires the word `PURGE` at the prompt.
+
+### Linux x86-64
+
+```sh
+curl -fsSL --output positronic-install \
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
+printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | sha256sum -c -
+sh ./positronic-install
+```
+
+The archive in this release is `positronic-0.1.1-linux-x86_64.tar.gz`, SHA-256 `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`.
+
+### macOS Apple Silicon
+
+```sh
+curl -fsSL --output positronic-install \
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
+printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | shasum -a 256 -c -
+sh ./positronic-install
+```
+
+The archive is `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`. The package is unsigned and unnotarized. The installer accepts Apple Silicon and refuses another Mac architecture.
+
+### Windows x64
+
+```powershell
+Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install.ps1 -OutFile install.ps1
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath .\install.ps1).Hash
+if ($hash -ne '4AF242654E8ADC23815711B15A3F025A7516D04E2919D5B235B40DA28258F1B8') { throw 'SHA-256 mismatch' }
+powershell -NoProfile -File .\install.ps1
+```
+
+The archive is `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`. The executable is unsigned. Local PowerShell policy can block the script.
+
+### Evidence for 0.1.1
+
+The interactive qualification of these published files is open on all three systems. The table separates the automated evidence for this commit from the checks that still need a person at the machine.
+
+| System | Exercised on commit `1c9188cd` | Still open |
+| --- | --- | --- |
+| Linux x86-64, glibc and AVX2 | The release matrix on Ubuntu 24.04 built this archive and checked its identity: version, commit, inventory, bundled libraries and the executable version. Linux verify-download checked the attestation, the hashes and the installer with `--verify-only`. It did not run the installed lifecycle. A packed removal of this tar passed on a Linux host. The public download matched the tag. | A guided session on these bytes, with deferred start, start at login and a first terminal turn. That session exists for commit `a7cab5a4ba` on an Ubuntu 24.04.5 virtual machine. |
+| macOS Apple Silicon | The same matrix, on a macOS 15 arm64 runner, ran the guided installer, the readiness check, the installed-session check, stop, reinstall, removal and purge. | Gatekeeper, a browser download, and the LaunchAgent after logout and login. |
+| Windows x64 | The same matrix, on a Windows Server 2025 runner, ran that guided cycle and recorded the refusal under `ExecutionPolicy Restricted`. | An interactive Windows 11 session: SmartScreen, the browser mark `Zone.Identifier`, and the logon task after sign-in. |
+
+The source build and the manual archive procedure are in the [installation guide](docs/getting-started/installation.md). Read the [requirements](docs/getting-started/requirements.md) before installing.
+
 ## Get started
 
+- [Install release 0.1.1](#install)
 - [Requirements](docs/getting-started/requirements.md)
 - [Build and install from source](docs/getting-started/installation.md)
 - [Start your first session](docs/getting-started/first-session.md)
@@ -135,7 +193,7 @@ Read the [operator and trust model](docs/concepts/security-and-trust.md) before 
 - [TUI slash commands](docs/reference/slash-commands.md), [CLI](docs/reference/cli.md) and [HTTP APIs](docs/reference/api.md)
 - [Legacy OCI recovery](docs/legacy/docker-p6-recovery.md)
 
-**0.1.1** is the first public release target. The release notes describe the prepared changes, the qualification status and the relationship to OpenCode. The fork keeps a pinned OpenCode commit and applies selective backports. OpenCode v2.4.1 was the reference for the November refactor evaluation. Publication of the final 0.1.1 artifact is still pending. [Release notes](docs/reference/realease/0.1.1.md)
+**0.1.1** is the published release, commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. The [install section](#install) records which systems have exercised these files. The notes describe the changes prepared for this version and the relationship to OpenCode. The fork keeps a pinned OpenCode commit and applies selective backports. OpenCode v2.4.1 was the reference for the November refactor evaluation. [Release notes](docs/reference/realease/0.1.1.md)
 
 ## Development
 

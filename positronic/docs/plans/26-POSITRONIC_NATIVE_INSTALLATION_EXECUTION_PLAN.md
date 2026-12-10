@@ -8,6 +8,7 @@ e instala ou atualiza para uma versão explícita pelo terminal. O pacote e
 os scripts de instalação e desinstalação são assets da mesma release no
 GitHub Releases.
 [Plano 01 da IaC](../../../../positronic-bean-IaC/docs/plans/01-positronic-instalacao-maquina-usuario.md) ·
+[Plano da página](../../../../pblabs-landing-pages/docs/plans/positronic-publicar-comando.md) ·
 [Decisão de distribuição nativa](../../../../positronic-bean-IaC/docs/decisions/2026-11-24-positronic-native-distribution.md) ·
 [Decisão de 06/12/2026](../../../../positronic-bean-IaC/docs/decisions/2026-12-06-user-machine-install-and-percival-docker-installer.md) ·
 [ADR 0057](../decisions/0057-native-agent-runtime.md)
@@ -28,10 +29,12 @@ autorização da IaC. O perfil `standalone` pode ser entregue independentemente.
 [ADR 0057](../decisions/0057-native-agent-runtime.md) ·
 [Primeira sessão](../../../docs/getting-started/first-session.md)
 
-As fases 0 a 5 são executadas em `alternative-positronic`. A fase 6 trata
-da página do agente no checkout indicado naquela seção. O Plano 01 da IaC
-define a entrega entre projetos. Este plano registra a implementação e
-as evidências de qualificação do produto.
+As fases 0 a 5 são executadas em `alternative-positronic`. A publicação do
+comando na página do agente é o
+[plano da landing](../../../../pblabs-landing-pages/docs/plans/positronic-publicar-comando.md),
+executado naquele repositório. O Plano 01 da IaC define a entrega entre
+projetos. Este plano registra a implementação e as evidências de
+qualificação do produto.
 
 ### Distribuição pública sem credenciais de assinatura de plataforma
 
@@ -94,7 +97,12 @@ fase 2 com o download público. Linux pode
 chegar à página primeiro. Cada release reúne os alvos publicados a partir
 do mesmo commit. Uma ampliação da matriz publicada usa uma nova versão e
 preserva os assets das versões anteriores. O fechamento abrange os três
-alvos e o diálogo correspondente.
+alvos e o diálogo correspondente. A repetição desse ciclo para cada
+versão seguinte está na
+[tarefa recorrente de publicação](recurring-tasks/PUBLICAR_RELEASE_NATIVA.md).
+Este plano conserva o contrato e a evidência da implementação. A tarefa
+recorrente escolhe o commit, repete a matriz, a qualificação, a publicação
+imutável e a documentação. Ela não reimplementa o instalador.
 
 ### Fase 0 — Fixar a baseline e a fonte de distribuição
 
@@ -714,7 +722,7 @@ selecionado. Após a qualificação, a promoção ainda deve ser seguida
 do download por URL versionada em ambiente limpo e da conferência de
 origem, imutabilidade, tag, commit e hashes dos bytes públicos.
 
-**Tentativas de matriz anteriores à publicação de `v0.1.1`.** Até a execução `48436544588`, nenhuma matriz tinha ficado verde por completo. O rascunho `473687743`, no commit `c1696c46357279100422d52539222bf30fd564bb`, ainda estava no GitHub. `native-publish.yml` ainda não tinha publicado a release. A URL pública de `v0.1.1` respondia HTTP 404. A Fase 6 não tinha começado. Gatekeeper, SmartScreen, `Zone.Identifier`, a sessão interativa do Windows 11 e o ciclo real de logout e login permaneciam abertos: `macos-15` e `windows-2025` não os substituem.
+**Tentativas de matriz anteriores à publicação de `v0.1.1`.** Até a execução `48436544588`, nenhuma matriz tinha ficado verde por completo. O rascunho `473687743`, no commit `c1696c46357279100422d52539222bf30fd564bb`, ainda estava no GitHub. `native-publish.yml` ainda não tinha publicado a release. A URL pública de `v0.1.1` respondia HTTP 404. A publicação do comando na página não tinha começado. Gatekeeper, SmartScreen, `Zone.Identifier`, a sessão interativa do Windows 11 e o ciclo real de logout e login permaneciam abertos: `macos-15` e `windows-2025` não os substituem.
 
 | Execução | Commit | Resultado |
 | --- | --- | --- |
@@ -728,7 +736,7 @@ Na execução `48436544588`, o caminho guiado do Windows chegou à prontidão (`
 
 Os commits já em `main` respondem às falhas anteriores a essa última. `746f0e9971` permite importar o purge no Windows e espera o processo sair depois do `bootout` no macOS. `cce1aea12c` trata tarefa ausente como ausente e inclui o stderr na falha. `c1e94f2925` deixa de proteger o estado gerenciado quando o diretório pai dos projetos é a própria conta. `e5aa3201a3` só altera o smoke: depois das asserções, apaga a árvore descartável `~/.positronic-native`, para o ensaio de instalação registrada da mesma conta não ver o registro que o purge conserva. Neste host, `native-purge-test.py` passou com 18 testes depois de `c1e94f2925`.
 
-**Publicação de `v0.1.1` em 2026-12-10.** A matriz [48446088965](https://github.com/p-bean-labs/positronic/actions/runs/48446088965), commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`, passou nos três arquivos, no manifesto e nos três `verify-download`. A publicação [48449365053](https://github.com/p-bean-labs/positronic/actions/runs/48449365053) criou a release imutável no mesmo commit. O rascunho `473687743` foi apagado. O parágrafo e a tabela acima registram as tentativas anteriores a essa matriz. A Fase 6 não começou. Gatekeeper, SmartScreen, `Zone.Identifier`, a sessão interativa do Windows 11 e o ciclo real de logout e login continuam abertos. O registro completo está no [registro de execução](#registro-de-execução).
+**Publicação de `v0.1.1` em 2026-12-10.** A matriz [48446088965](https://github.com/p-bean-labs/positronic/actions/runs/48446088965), commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`, passou nos três arquivos, no manifesto e nos três `verify-download`. A publicação [48449365053](https://github.com/p-bean-labs/positronic/actions/runs/48449365053) criou a release imutável no mesmo commit. O rascunho `473687743` foi apagado. O parágrafo e a tabela acima registram as tentativas anteriores a essa matriz. A publicação do comando na página não começou. Gatekeeper, SmartScreen, `Zone.Identifier`, a sessão interativa do Windows 11 e o ciclo real de logout e login continuam abertos. O registro completo está no [registro de execução](#registro-de-execução).
 
 ### Mensagens e logs no terminal
 
@@ -1442,7 +1450,7 @@ O ensaio [native-removal-rehearsal.py](../../tests/native-removal-rehearsal.py) 
 
 A desinstalação guiada do Windows na execução `48436544588` falhou, como registrado na Fase 2. Naquele ponto, `authority_released` voltou falso depois da retirada da tarefa e a remoção recusou o diretório de estado. Essa verificação não foi afrouxada. A matriz publicada `48446088965` passou no `verify-download` do Windows. O checkbox abaixo continua aberto.
 
-**Revisão de código em 2026-12-10.** A revisão do código das fases 0 a 5, posterior ao commit `19a781b7ea`, corrigiu a saúde da autoridade, a restauração do banco, a liberação do supervisor no upgrade, o lock da conta, a quiescência com o serviço já parado, o diário de ativação e a comparação da árvore de release com os blobs do HEAD. A release publicada `v0.1.1` permanece imutável no commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Estes ajustes ficam fora dessa release. Os checkboxes de implementação abaixo permanecem marcados. O ensaio por alvo, a Fase 6 e os sete critérios de conclusão do plano continuam abertos.
+**Revisão de código em 2026-12-10.** A revisão do código das fases 0 a 5, posterior ao commit `19a781b7ea`, corrigiu a saúde da autoridade, a restauração do banco, a liberação do supervisor no upgrade, o lock da conta, a quiescência com o serviço já parado, o diário de ativação e a comparação da árvore de release com os blobs do HEAD. A release publicada `v0.1.1` permanece imutável no commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Estes ajustes ficam fora dessa release. Os checkboxes de implementação abaixo permanecem marcados. O ensaio por alvo, a publicação do comando na página e os sete critérios de conclusão do plano continuam abertos.
 
 A saúde portátil abre uma conexão `http.client` com `127.0.0.1`, confere o peer, lê no máximo 1_000_001 bytes e exige status 200. Um cabeçalho `Location` não dispara outro pedido. A restauração do banco, no Linux e no caminho portátil, reserva o banco e os sidecars, publica o arquivo novo e só então apaga o que ficou reservado. Uma falha antes da publicação devolve esses arquivos. Backup em symlink, hard link, reparse point ou de outro uid é recusado, e o banco vivo permanece. No upgrade portátil, o unregister espera o supervisor antigo sair de execução e liberar o estado antes de remover o plist. O lock confere o inode depois de abrir o arquivo e depois de adquirir o flock. Um lock que é symlink é recusado. No Windows, `owner_is_dead` devolve falso, porque `os.kill(pid, 0)` nesse sistema envia `CTRL_C_EVENT`. A evidência de processo morto permanece na leitura de `/proc` no Linux.
 
@@ -1450,7 +1458,7 @@ A quiescência lê `schedules/schedules.sqlite` no HOME e conta linhas com statu
 
 O diário de ativação do Linux grava `UnitFileState` e `Linger` lidos depois do `daemon-reload` e da política aplicada. O valor vazio de antes de a unit existir não entra nesse diário. O instalador não desativa uma unit que já estava habilitada. A reexecução não envia `--enable` nem `--linger`. A mensagem de efeito descreve a política de arranque que a conta já tem. O preflight guiado no Linux exige `/usr/bin/python3` 3.11.4 ou superior antes do download. A extração do tar continua a usar `filter="data"` e o mesmo piso. O [guia de instalação](../../../docs/getting-started/installation.md) e os [requisitos](../../../docs/getting-started/requirements.md) continuam a dizer Python 3.11 ou superior. O payload macOS, extraído por `pkgutil`, e o zip Windows não usam esse argumento. A exclusão de árvore gerenciada no POSIX percorre o diretório pelo descritor aberto com `O_NOFOLLOW`. O purge continua a recusar escrita compartilhada. A remoção da release e o rollback de uma instalação nova usam essa exclusão com escrita compartilhada só nesse caminho. Sem arquivo de diagnóstico, a entrada portátil usa a falha pública do contrato de mensagens. Interrupção pelo teclado sai com código 130. O build de qualificação trata a árvore como suja quando `git status` lista alterações, quando alguma entrada do índice está em stage diferente de zero, ou quando os bytes do worktree divergem do blob do HEAD. Isso inclui `skip-worktree` e `assume-unchanged`. Com `core.filemode=false`, o bit de execução não entra na comparação. `--allow-dirty` sem `--version` continua a produzir uma versão não instalável com prefixo `dirty.`. `--version` com árvore suja continua a recusar a release de qualificação.
 
-**Repetição Linux em 2026-12-10.** Neste host, com Python 3.14.10, `python3 -W error::ResourceWarning -m unittest` executou `native-quiesce-test.py`, `native-resume-test.py`, `native-purge-test.py`, `native-messages-test.py`, `native-lock-test.py`, `native-build-tree-test.py`, `native-inventory-test.py`, `native-removed-record-test.py`, `native-bootstrap-console-test.py` e `native-port-probe-test.py`. Os 68 testes passaram. Ficaram sem nova execução `native-package-smoke.py`, `native-install-test.py`, `native-registered-install.py` e o ensaio `native-removal-rehearsal.py`. macOS e Windows não foram executados. A imagem Windows 11 em `.cache` não foi usada. O checkbox de ensaio por alvo permanece aberto. A Fase 6 não começou.
+**Repetição Linux em 2026-12-10.** Neste host, com Python 3.14.10, `python3 -W error::ResourceWarning -m unittest` executou `native-quiesce-test.py`, `native-resume-test.py`, `native-purge-test.py`, `native-messages-test.py`, `native-lock-test.py`, `native-build-tree-test.py`, `native-inventory-test.py`, `native-removed-record-test.py`, `native-bootstrap-console-test.py` e `native-port-probe-test.py`. Os 68 testes passaram. Ficaram sem nova execução `native-package-smoke.py`, `native-install-test.py`, `native-registered-install.py` e o ensaio `native-removal-rehearsal.py`. macOS e Windows não foram executados. A imagem Windows 11 em `.cache` não foi usada. O checkbox de ensaio por alvo permanece aberto. A publicação do comando na página não começou.
 
 - [x] Registrar separadamente os componentes instalados e os dados
   gerenciados, com caminhos e propriedade verificáveis, a versão e a
@@ -1509,42 +1517,19 @@ sucesso da ativação. A desinstalação remove apenas os componentes
 gerenciados, permite reinstalar com os dados preservados e condiciona a
 exclusão de dados à identificação dos caminhos e à confirmação explícita.
 
-### Fase 6 — Publicar o comando na página do agente
+### Publicação do comando na página
 
-Executar no projeto da página em
-`/home/bill/Projects/pblabs-landing-pages/positronic`. Esta fase depende do
-pacote e do instalador publicados e verificados para o alvo, da conclusão
-das fases 3 a 5 nesse alvo e da autorização de Bill para substituir o
-aviso de pré-lançamento.
+Esta entrega saiu deste plano em 2026-12-10. A execução está no
+[plano da página](../../../../pblabs-landing-pages/docs/plans/positronic-publicar-comando.md),
+no repositório `pblabs-landing-pages`. O trabalho não começou. O diálogo
+continua o aviso de pré-lançamento.
+
+Esse plano depende do pacote e do instalador publicados e verificados para
+o alvo, da conclusão das fases 3 a 5 nesse alvo e da autorização de Bill
+para substituir o aviso. A primeira promoção pode incluir apenas Linux.
+macOS e Windows recebem comando depois da qualificação registrada aqui. A
+trilha da release qualificada permanece neste registro.
 [Etapa 6 do Plano 01](../../../../positronic-bean-IaC/docs/plans/01-positronic-instalacao-maquina-usuario.md#6-publicar-o-comando-na-página)
-
-- [ ] Atualizar `src/components/sections/DownloadDialog.astro` para abrir
-  pelo botão Download de `/ptbr`. Cada aba publicada mostra o alvo,
-  a versão, o commit, o SHA-256 do pacote, o SHA-256 do script e
-  o comando selecionável com controle de cópia. A sugestão por user
-  agent só destaca uma aba. O instalador decide se a máquina é elegível.
-- [ ] Usar no comando a URL versionada do asset. Em Linux e macOS,
-  baixar `install` e conferir o hash com a ferramenta do sistema antes
-  de chamar o shell. Em Windows, aplicar `Get-FileHash` ao
-  `install.ps1` antes de executar em PowerShell. Alvo pendente aparece
-  identificado e sem comando. Nenhuma aba acompanha uma tag móvel.
-- [ ] Alinhar `content/positronic/ptbr.md` e a FAQ em
-  `src/data/positronic/faq.ts` ao que a página já oferece. Enquanto
-  valer o pré-lançamento, apresentar o estado de pré-lançamento.
-  Na promoção da release, orientar a abrir o diálogo, copiar e executar
-  o comando no terminal. Explicar como atualizar com o comando de uma
-  versão superior e apontar para as instruções de desinstalação e de
-  verificação do script versionado. Para macOS e Windows, explicar
-  quais avisos ou bloqueios a qualificação reproduziu. Conservar a validade das instruções
-  copiadas anteriormente para suas respectivas versões.
-- [ ] Em `/ptbr`, percorrer as abas com teclado, copiar o comando de cada
-  alvo publicado e verificar que ele baixa e valida o script daquela
-  release. Conferir na página o vínculo entre versão, commit, os dois
-  hashes e os assets realmente publicados.
-
-**Critério de conclusão.** O diálogo oferece o comando apenas para alvos
-qualificados, e a pessoa consegue transferi-lo da página para o terminal
-usando teclado. A primeira promoção pode incluir apenas Linux.
 
 ## Critérios de conclusão do plano
 
@@ -1569,8 +1554,10 @@ usando teclado. A primeira promoção pode incluir apenas Linux.
   adiada, recusa, cancelamento, falha parcial e recuperação nos fluxos
   aplicáveis. Verificar a privacidade dos logs, a ausência de segredos
   nas mensagens e a leitura do JSON existente em modo com flags.
-- [ ] `/ptbr` mostra os comandos versionados correspondentes à matriz
-  publicada, com a trilha da release qualificada registrada neste plano.
+- [ ] A página `/ptbr` mostra os comandos versionados da release qualificada.
+  A execução e o aceite estão no
+  [plano da página](../../../../pblabs-landing-pages/docs/plans/positronic-publicar-comando.md).
+  Este plano conserva a trilha da release que essa página consome.
 
 ## Registro de execução
 
@@ -1642,7 +1629,7 @@ pendentes. A extração do tar Linux exige Python 3.11.4 ou superior.
 `48436544588` falharam. A última deixou verdes os três arquivos, o
 manifesto e o `verify-download` de Linux e macOS, e falhou no
 `verify-download` guiado do Windows com `State directory is still in use`.
-O rascunho `473687743` não foi promovido. A Fase 6 não começou. Os
+O rascunho `473687743` não foi promovido. A publicação do comando na página não começou. Os
 checkboxes interativos da Fase 4, o ensaio por alvo da Fase 5 e a
 publicação da Fase 2 seguem abertos.
 [Evidência na Fase 2](#fase-2--montar-o-workflow-e-verificar-a-release)
@@ -1669,8 +1656,8 @@ unit, os launchers e a release ativa, manteve o banco e o projeto, e a
 segunda execução reconheceu o registro de remoção. A conta real e o
 servidor na porta 4096 não foram alterados. O ensaio empacotado de macOS
 e Windows, Gatekeeper, SmartScreen, `Zone.Identifier`, a sessão do
-Windows 11 e o ciclo real de logout e login continuam abertos. A Fase 6
-não começou.
+Windows 11 e o ciclo real de logout e login continuam abertos. A publicação
+do comando na página não começou.
 
 **Revisão de código da instalação nativa em 2026-12-10.** A revisão
 posterior ao commit `19a781b7ea` corrige a saúde portátil, a restauração
@@ -1680,10 +1667,19 @@ blobs do HEAD. Neste host, com Python 3.14.10, 68 testes unitários
 passaram. A release publicada `v0.1.1` permanece no commit
 `1c9188cdbf16a866d991eff0de95ebc681261a0d`. O ensaio empacotado, a fixture
 de instalação, a instalação registrada, macOS e Windows continuam sem
-nova execução. A Fase 6 não começou. Os checkboxes interativos da Fase 4,
-o ensaio por alvo da Fase 5 e os critérios de conclusão do plano seguem
-abertos.
+nova execução. A publicação do comando na página não começou. Os checkboxes
+interativos da Fase 4, o ensaio por alvo da Fase 5 e os critérios de
+conclusão do plano seguem abertos.
 [Evidência na Fase 5](#desinstalação)
+
+**Transferência da publicação do comando em 2026-12-10.** A seção que
+publicava o comando na página do agente saiu deste plano. A execução está
+no [plano da página](../../../../pblabs-landing-pages/docs/plans/positronic-publicar-comando.md).
+O diálogo continua o aviso de pré-lançamento. As tarefas dessa página não
+foram executadas. A release `v0.1.1` permanece no commit
+`1c9188cdbf16a866d991eff0de95ebc681261a0d`. Os checkboxes interativos da
+Fase 4, o ensaio por alvo da Fase 5 e os critérios de conclusão deste plano
+seguem abertos.
 
 Registrar cada resultado na fase correspondente, com revisão, versão,
 plataforma, perfil, candidatos de origem e destino quando houver upgrade,
