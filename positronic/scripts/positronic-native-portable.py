@@ -285,39 +285,79 @@ class Supervisor:
                 self.check_loaded(loaded.stdout)
             command("/bin/launchctl", "kickstart", self.name)
 
-    def stop(self):
+    def stop(self, home=None):
         if WINDOWS:
-            if not self.running():
-                return
-            instance = self.root / "server-instance.json"
-            wait_for(lambda: record_present(instance) or not self.running(),
-                     "The task has no registered server instance")
-            if record_present(instance):
-                request = self.root / "stop-request.json"
-                record(request, read(instance))
-                wait_for(lambda: not self.running(), "The task did not finish stopping its server")
-                request.unlink(missing_ok=True)
-        else:
-            loaded = command("/bin/launchctl", "print", self.name, check=False)
-            if not loaded.returncode:
-                self.check_loaded(loaded.stdout)
-                command("/bin/launchctl", "bootout", self.name)
+            self._stop_windows(home)
+            return
+        loaded = command("/bin/launchctl", "print", self.name, check=False)
+        if not loaded.returncode:
+            self.check_loaded(loaded.stdout)
+            command("/bin/launchctl", "bootout", self.name)
 
-    def unregister(self, expected, missing_ok=False):
+    def _stop_windows(self, home):
+        """Stop the logon task. With ``home``, also wait until its lock is free.
+
+        Task Scheduler reports Ready as soon as the task action exits. Another
+        process can rewrite ``serve.lock`` after that, while ``unregister``
+        still sees a task that is not Running and would return without waiting.
+        """
+        deadline = time.monotonic() + 30
+        request = self.root / "stop-request.json"
+        requested = False
+        while True:
+            running = self.running()
+            released = home is None or authority_released(home)
+            if running:
+                instance = self.root / "server-instance.json"
+                if not record_present(instance):
+                    if time.monotonic() >= deadline:
+                        raise DiagnosticError("The task has no registered server instance")
+                else:
+                    receipt = read(instance)
+                    if not record_present(request) or read(request) != receipt:
+                        record(request, receipt)
+                    requested = True
+            elif released:
+                if requested:
+                    request.unlink(missing_ok=True)
+                    if self.running() or (home is not None and not authority_released(home)):
+                        requested = False
+                        time.sleep(0.2)
+                        continue
+                return
+            if time.monotonic() >= deadline:
+                if running or home is None:
+                    raise DiagnosticError("The task did not finish stopping its server")
+                raise DiagnosticError("The identified service did not release the state directory.")
+            time.sleep(0.2)
+
+    def unregister(self, expected, missing_ok=False, home=None):
         actual = self.registered()
         if actual is None and missing_ok:
             if self.running():
                 raise DiagnosticError("Supervisor is still running without its registered entry")
+            if WINDOWS and home is not None:
+                wait_for(lambda: authority_released(home),
+                         "The identified service did not release the state directory.")
             return
         if not expected or actual != expected:
             raise DiagnosticError("Supervisor entry changed. Reconcile it before continuing.")
-        self.stop()
         if WINDOWS:
-            powershell(self.query + "Unregister-ScheduledTask -InputObject $task -Confirm:$false")
+            # Disable before the quiet window. A logon task can leave Running,
+            # start again, and rewrite the state lock before it is removed.
+            # The digest was already compared; the disabled XML is not rechecked.
+            powershell(self.query + "if ($task) { Disable-ScheduledTask -InputObject $task | Out-Null }")
+            self._stop_windows(home)
+            if home is not None and (self.running() or not authority_released(home)):
+                self._stop_windows(home)
+            powershell(self.query + "if ($task) { Unregister-ScheduledTask -InputObject $task -Confirm:$false }")
         else:
+            self.stop()
             self.plist.unlink()
         if self.registered() or self.running():
             raise DiagnosticError("Supervisor entry is still present after removal")
+        if home is not None and not authority_released(home):
+            raise DiagnosticError("State directory is still in use")
 
 
 def port_available(port):
@@ -978,8 +1018,10 @@ def stop_identified_supervisor(supervisor, settings, home, log, resuming, *, sto
         raise
     if not stop:
         return
-    supervisor.stop()
+    supervisor.stop(home)
     # launchctl bootout returns before the process leaves the state directory.
+    # On Windows, stop(home) also waits through a task that leaves Running and
+    # is replaced by a process that rewrites the state lock.
     wait_for(lambda: not supervisor.running() and authority_released(home),
              "The identified service did not release the state directory.")
 
@@ -1251,7 +1293,7 @@ def uninstall(root, account, active, removed, purge, log):
             raise
         # A logon or launchd entry can start again while confirmation is open.
         stop_identified_supervisor(supervisor, settings, home, log, resuming, pending_written=True)
-        supervisor.unregister(settings["supervisor"], missing_ok=resuming)
+        supervisor.unregister(settings["supervisor"], missing_ok=resuming, home=home)
         if not authority_released(home):
             raise DiagnosticError("State directory is still in use")
         launcher(root).unlink(missing_ok=True)

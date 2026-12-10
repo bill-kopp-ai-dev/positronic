@@ -51,7 +51,7 @@ class FakeSupervisor:
     def running(self):
         return self._running
 
-    def stop(self):
+    def stop(self, home=None):
         self.stops += 1
         self._running = False
 
@@ -292,6 +292,120 @@ class QuiesceTest(unittest.TestCase):
         released = FakeSupervisor(False)
         portable.stop_identified_supervisor(released, settings, self.home, log, False)
         self.assertEqual(released.stops, 0)
+
+
+class WindowsLockReleaseTest(unittest.TestCase):
+    """The logon task can leave Running while another process rewrites the lock.
+
+    unregister used to call stop, see a task that was not Running, and remove
+    the task without waiting for that process. No Windows VM is required.
+    """
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name) / "root"
+        self.home = Path(self.temporary.name) / "home"
+        self.root.mkdir(mode=0o700)
+        self.home.mkdir(mode=0o700)
+        self.portable = load_portable()
+        self.original_windows = self.portable.WINDOWS
+        self.original_powershell = self.portable.powershell
+        self.original_authority = self.portable.authority_released
+        self.portable.WINDOWS = True
+
+    def tearDown(self):
+        self.portable.WINDOWS = self.original_windows
+        self.portable.powershell = self.original_powershell
+        self.portable.authority_released = self.original_authority
+        self.temporary.cleanup()
+
+    def supervisor(self):
+        supervisor = self.portable.Supervisor.__new__(self.portable.Supervisor)
+        supervisor.root = self.root
+        supervisor.query = "$task = 'present'; "
+        supervisor.registered = lambda: self.identity
+        return supervisor
+
+    def test_stop_waits_for_the_lock_when_the_task_is_not_running(self):
+        observations = {"authority": 0, "scripts": []}
+
+        def authority(_home):
+            observations["authority"] += 1
+            return observations["authority"] >= 2
+
+        def powershell(script):
+            if "Unregister-ScheduledTask" in script:
+                self.assertGreaterEqual(observations["authority"], 2)
+                self.assertTrue(authority(self.home))
+                self.identity = None
+            observations["scripts"].append(script)
+            return b""
+
+        self.identity = "expected"
+        self.portable.authority_released = authority
+        self.portable.powershell = powershell
+        supervisor = self.supervisor()
+        supervisor.running = lambda pid=None: False
+        supervisor.unregister("expected", home=self.home)
+        joined = "\n".join(observations["scripts"])
+        self.assertLess(joined.index("Disable-ScheduledTask"), joined.index("Unregister-ScheduledTask"))
+        self.assertIsNone(self.identity)
+
+    def test_stop_requests_again_when_the_task_restarts_and_rewrites_the_lock(self):
+        instance = self.root / "server-instance.json"
+        self.portable.record(instance, {"pid": 111, "token": "first"})
+        # 0: task running. 1: task left Running while the successor holds the lock.
+        # 2: the task is Running again. 3: stopped and the lock is free.
+        phase = {"n": 0}
+        requested = []
+        scripts = []
+
+        def running(pid=None):
+            return phase["n"] in (0, 2)
+
+        def authority(_home):
+            if phase["n"] == 1:
+                phase["n"] = 2
+                return False
+            return phase["n"] >= 3
+
+        def powershell(script):
+            if "Unregister-ScheduledTask" in script:
+                self.assertFalse((self.root / "stop-request.json").exists())
+                self.assertEqual(requested, [111, 222])
+                self.assertGreaterEqual(phase["n"], 3)
+                self.identity = None
+            scripts.append(script)
+            return b""
+
+        self.identity = "expected"
+        self.portable.authority_released = authority
+        self.portable.powershell = powershell
+        original_record = self.portable.record
+
+        def record(path, value):
+            original_record(path, value)
+            if path.name != "stop-request.json":
+                return
+            requested.append(value["pid"])
+            if value["pid"] == 111:
+                phase["n"] = 1
+                original_record(instance, {"pid": 222, "token": "second"})
+            elif value["pid"] == 222:
+                phase["n"] = 3
+
+        self.portable.record = record
+        try:
+            supervisor = self.supervisor()
+            supervisor.running = running
+            supervisor.unregister("expected", home=self.home)
+        finally:
+            self.portable.record = original_record
+        self.assertEqual(requested, [111, 222])
+        self.assertIn("Disable-ScheduledTask", scripts[0])
+        self.assertIn("Unregister-ScheduledTask", scripts[-1])
+        self.assertIsNone(self.identity)
+        self.assertFalse((self.root / "stop-request.json").exists())
 
 
 if __name__ == "__main__":
