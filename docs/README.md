@@ -12,7 +12,7 @@
 
 # Positronic public documentation
 
-This tree organizes documentation by task. [Architecture](concepts/architecture.md) describes the product and its status. It describes the checkout and its supported interfaces; availability and behavior depend on the installed release and its configuration. The figures on the [project README](../README.md) introduce the product. The pages below are the operational reference.
+Positronic is a persistent agent for research and development teams. This tree organizes documentation by task. [Architecture](concepts/architecture.md) describes the product and its status. It describes the checkout and its supported interfaces; availability and behavior depend on the installed release and its configuration. The figures on the [project README](../README.md) introduce the product. The pages below are the operational reference.
 
 ```text
 docs/
@@ -31,7 +31,7 @@ docs/
 │   ├── inventory.md       # interfaces and availability
 │   ├── api.md
 │   ├── cli.md
-│   ├── realease/         # public release notes
+│   ├── release/          # public release notes
 │   ├── slash-commands.md
 │   ├── slash-commands/    # individual commands
 │   └── capabilities/
@@ -66,7 +66,7 @@ docs/
 
 ## Reference
 
-- [Release notes](reference/realease/README.md)
+- [Release notes](reference/release/README.md)
 - [Slash commands](reference/slash-commands.md)
 - [Interface inventory](reference/inventory.md)
 - [CLI](reference/cli.md)

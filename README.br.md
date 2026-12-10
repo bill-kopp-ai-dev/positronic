@@ -1,5 +1,12 @@
 <p align="center">
-  <img src="docs/assets/readme/banner.webp" width="880" alt="Positronic. More science. Less busywork. Connected scientific intelligence.">
+  <img src="docs/assets/readme/banner.webp" width="880" alt="Marca Positronic. Scientific R&D operating system. More science. Less busywork. Connected scientific intelligence.">
+</p>
+
+<h1 align="center">Positronic</h1>
+
+<p align="center">
+  <strong>Um agente persistente para equipes de pesquisa e desenvolvimento.</strong><br>
+  Projetos, ferramentas autorizadas, procedimentos reutilizáveis e o registro do trabalho ficam no mesmo lugar, e a decisão científica continua com quem conduz a pesquisa.
 </p>
 
 <p align="center">
@@ -14,15 +21,25 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-Positronic é um agente persistente para equipes de pesquisa e desenvolvimento. Ele reúne projetos, ferramentas autorizadas, procedimentos reutilizáveis e o registro do trabalho. A decisão científica continua com quem conduz a pesquisa.
+<p align="center">
+  <a href="https://github.com/p-bean-labs/positronic/actions/workflows/check.yml"><img src="https://github.com/p-bean-labs/positronic/actions/workflows/check.yml/badge.svg" alt="estado do workflow check"></a>
+  <a href="https://github.com/p-bean-labs/positronic/releases/latest"><img src="https://img.shields.io/github/v/release/p-bean-labs/positronic?label=release" alt="Release mais recente"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/p-bean-labs/positronic" alt="licença MIT"></a>
+</p>
 
-A interface de terminal se conecta ao `opencode serve` configurado. Esse servidor é a autoridade das sessões e dos serviços Positronic. A tela abaixo é uma captura de desenvolvimento, pronta para receber um pedido.
+<p align="center">
+  <strong>Release 0.1.1</strong> · Linux x86-64 · macOS Apple Silicon · Windows x64 · <a href="#instalar">Instalar</a> · <a href="docs/README.md">Documentação</a>
+</p>
+
+> **Escopo.** Esta página descreve o produto e a release publicada. O que uma instalação faz depende da versão instalada, da configuração e das permissões; o [guia de arquitetura](docs/concepts/architecture.md) e a [referência de capacidades](docs/reference/capabilities/README.md) são onde um contrato é declarado. A release **0.1.1** é a instalação publicada, e [Instalar](#instalar) registra o que já foi e o que ainda não foi exercitado nesses arquivos.
+
+A interface de terminal se conecta à instância configurada do `opencode serve`, o servidor que é a autoridade das sessões e dos serviços Positronic. A tela abaixo é uma captura de desenvolvimento desse terminal, pronta para receber um pedido.
 
 <p align="center">
   <img src="docs/assets/readme/launcher.webp" width="880" alt="Terminal do Positronic com o campo de pedido vazio.">
 </p>
 
-## Feito para o trabalho deixar de se espalhar
+## O que o Positronic faz
 
 Documentos, dados, scripts, protocolos e decisões de um laboratório costumam viver separados. O Positronic é a camada operacional que os coloca no contexto de um projeto, com uma pessoa nos dois extremos: a equipe define os limites e a equipe revisa o resultado.
 
@@ -50,11 +67,7 @@ Documentos, dados, scripts, protocolos e decisões de um laboratório costumam v
   <img src="docs/assets/readme/fragmentado.webp" width="880" alt="Desenho conceitual: recursos de P&D dispersos ao lado dos mesmos recursos ligados pelo contexto do projeto, com revisão humana.">
 </p>
 
-<p align="center"><sub>Desenho conceitual. É uma proposta de coordenação. Não é uma captura da aplicação.</sub></p>
-
-## O que este repositório contém
-
-A release 0.1.1 instala em Linux x86-64 com glibc e AVX2, em macOS Apple Silicon e em Windows x64. [Instalar](#instalar) registra a evidência de cada sistema. Servidores MCP gerenciados rodam em Docker. Uma instalação nativa pode operar sem Docker quando não há dependência de MCP em Docker nem estado pendente de propriedade Docker. A disponibilidade de cada recurso depende da versão instalada, da configuração e das permissões.
+> Desenho conceitual. É uma proposta de coordenação do trabalho; não é uma captura da aplicação.
 
 - **Projetos e identidade.** Um registro e um navegador escolhem o projeto da sessão. Instruções globais e a cápsula do projeto carregam contexto e política.
 - **Journal, memória e Dream.** O journal registra notas. A memória global guarda e recupera evidência. Dream é a consolidação opcional de fontes autorizadas.
@@ -66,9 +79,19 @@ A release 0.1.1 instala em Linux x86-64 com glibc e AVX2, em macOS Apple Silicon
   <img src="docs/assets/readme/journal.webp" width="880" alt="Journal Navigator com a lista de notas e o conteúdo da nota selecionada.">
 </p>
 
-<p align="center"><sub>Journal Navigator em uma versão de desenvolvimento. O que uma instalação retém depende da configuração. A tela não estabelece auditoria externa.</sub></p>
+> Journal Navigator em uma versão de desenvolvimento. O que uma instalação retém depende da configuração; a tela não estabelece auditoria externa.
 
 A documentação de referência está em inglês. [Projetos](docs/reference/capabilities/projects/README.md) · [Journal, memória e Dream](docs/reference/capabilities/memory/README.md) · [Objetivos, agendamentos e heartbeat](docs/reference/capabilities/automation/README.md) · [Skills](docs/reference/capabilities/skills/README.md) · [Runtime e MCP](docs/reference/capabilities/runtime/README.md)
+
+## Uma sessão, de ponta a ponta
+
+1. Execute `positronic` para abrir o terminal conectado ao servidor configurado.
+2. Digite `/connect` e siga o fluxo de autenticação do provedor. Mantenha as credenciais privadas e revise os termos e os custos do provedor.
+3. Digite `/models` e escolha um modelo disponível.
+4. Comece com um pedido pequeno, como pedir ao agente que explique o que ele pode acessar. Revise as ações propostas ou concluídas e as permissões efetivas.
+5. Use `/projects-navigator` para escolher um projeto registrado, ou `/project-create` para criar um com o agente.
+
+Digite `/` para descobrir os comandos disponíveis no contexto atual. [Primeira sessão](docs/getting-started/first-session.md) traz os mesmos passos com as observações que importam em uma máquina real.
 
 ## A forma do trabalho
 
@@ -78,11 +101,15 @@ A equipe define o contexto. Os módulos ajudam a organizar a execução. Cientis
   <img src="docs/assets/readme/arquitetura.webp" width="880" alt="Arquitetura conceitual: a equipe define limites, apps, skills e memória contribuem para uma saída documentada, e a equipe revisa a decisão.">
 </p>
 
-Uma skill segue um caminho explícito. Proposta, revisão humana, verificação prevista, aprovação humana e uso condicionado. Os gates do desenho descrevem a governança pretendida.
+> Representação conceitual. Os componentes ilustram uma visão de arquitetura; não provam funcionalidades já publicadas.
+
+Uma skill segue um caminho explícito: proposta, revisão humana, verificação prevista, aprovação humana e uso condicionado. Os gates do desenho descrevem a governança pretendida.
 
 <p align="center">
   <img src="docs/assets/readme/skills.webp" width="880" alt="Caminho conceitual de uma skill, da proposta à revisão humana, ao teste previsto, à aprovação humana e ao uso condicionado.">
 </p>
+
+> Desenho conceitual da governança pretendida de uma skill. Não é uma captura da aplicação.
 
 Um resultado que vale guardar pode ser seguido da fonte, passando pela ferramenta e pelo método, até os parâmetros, a saída documentada e a leitura humana. O registro efetivo depende do fluxo e da implantação.
 
@@ -90,48 +117,21 @@ Um resultado que vale guardar pode ser seguido da fonte, passando pela ferrament
   <img src="docs/assets/readme/rigor.webp" width="880" alt="Fluxo conceitual de rastreabilidade, da fonte e do método aos parâmetros, à saída documentada e à revisão humana.">
 </p>
 
-## Em várias áreas da ciência
-
-O mesmo agente pode ser dirigido a trabalhos científicos diferentes. Estas marcas são exemplos. Não formam um catálogo publicado de aplicativos.
-
-<table>
-  <tr>
-    <td width="25%" align="center">
-      <img src="docs/assets/readme/icon-literature.png" width="84" alt="Dois documentos ligados por um nó."><br><br>
-      <strong>Literatura</strong>
-    </td>
-    <td width="25%" align="center">
-      <img src="docs/assets/readme/icon-data.png" width="84" alt="Um campo de dados com uma tendência."><br><br>
-      <strong>Dados</strong>
-    </td>
-    <td width="25%" align="center">
-      <img src="docs/assets/readme/icon-planning.png" width="84" alt="Uma grade de planejamento."><br><br>
-      <strong>Experimentos</strong>
-    </td>
-    <td width="25%" align="center">
-      <img src="docs/assets/readme/icon-modeling.png" width="84" alt="Um modelo ligado a um registro."><br><br>
-      <strong>Modelagem</strong>
-    </td>
-  </tr>
-</table>
-
-## Nas máquinas da equipe
-
-A distribuição pública é gratuita, sob a [licença MIT](LICENSE). Provedores de modelo, infraestrutura e serviços opcionais podem ter custo próprio. O lugar em que os arquivos ficam e o lugar em que o modelo os processa são escolhas separadas. Um modelo local ou privado, quando configurado, mantém o conteúdo científico fora de um provedor externo. Um provedor remoto recebe o que precisa para executar.
-
-Leia o [modelo de operação e confiança](docs/concepts/security-and-trust.md) antes de expor o servidor ou conceder acesso.
+> Desenho conceitual de rastreabilidade. O registro efetivo depende do fluxo e da implantação.
 
 ## Instalar
 
-A release **0.1.1** está publicada em [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1). A tag é imutável e aponta para o commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Commits posteriores ficam fora desta release.
+A release **0.1.1** instala em Linux x86-64 com glibc e AVX2, em macOS Apple Silicon e em Windows x64. Servidores MCP gerenciados rodam em Docker; uma instalação nativa pode operar sem Docker quando não há dependência de MCP em Docker nem estado pendente de propriedade Docker.
 
-Baixe o instalador dessa tag, confira o SHA-256 e só então execute. O script mostra o alvo, a versão, o commit e o hash do arquivo, confere o arquivo e então inicia o instalador empacotado. `sh ./positronic-install --describe` no Linux ou no macOS, e `.\install.ps1 -Describe` no Windows, mostra essa identidade e para antes do download.
+A tag [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) é imutável e aponta para o commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Commits posteriores ficam fora desta release. Baixe o instalador dessa tag, confira o SHA-256 e só então execute: o script mostra o alvo, a versão, o commit e o hash do arquivo, confere o arquivo e inicia o instalador empacotado. `sh ./positronic-install --describe` no Linux ou no macOS, e `.\install.ps1 -Describe` no Windows, mostra essa identidade e para antes do download.
 
-No Linux, extrair o arquivo exige Python 3.11.4 ou mais novo, além de Git, ripgrep, glibc, AVX2 e OpenSSL 3 (`libcrypto.so.3`). No macOS e no Windows, o mínimo é Python 3.11 ou mais novo, com Git e ripgrep. A primeira checagem do script pede Python 3.11 ou mais novo. No Linux, a extração em seguida exige 3.11.4.
+| Sistema | Necessário para instalar a 0.1.1 | Observação |
+| --- | --- | --- |
+| Linux x86-64, glibc e AVX2 | Um gerenciador de usuário do systemd, Python 3.11.4 ou mais novo, OpenSSL 3 (`libcrypto.so.3`), Git e ripgrep. | A primeira checagem do script pede Python 3.11 ou mais novo; a extração do tar exige 3.11.4. |
+| macOS Apple Silicon | Python 3.11 ou mais novo, Git e ripgrep. | A extração usa `pkgutil`; o início no login, opcional, usa `launchctl`. O pacote segue sem assinatura e sem notarização. |
+| Windows x64 | Python 3.11 ou mais novo disponível como `py -3`, Git, ripgrep e PowerShell. | A extração expande um zip; o início no logon, opcional, usa o Agendador de Tarefas. O executável segue sem assinatura. |
 
-Uma instalação nova usa o perfil `standalone`, a porta de loopback 4096 e a pasta da conta como pai de `Projects/`. Enter aceita cada padrão. O início no login é uma escolha à parte. No Linux, manter o serviço fora da sessão de login, o lingering, também é uma escolha à parte. O perfil `standalone` não sobe o Docker.
-
-A remoção conserva a pasta do agente, o banco, o histórico, a configuração, os backups e os projetos. Apagar esse estado conservado usa o arquivo `uninstall` da mesma tag e exige a palavra `PURGE` no prompt.
+Uma instalação nova usa o perfil `standalone`, a porta de loopback 4096 e a pasta da conta como pai de `Projects/`. Enter aceita cada padrão. O início no login é uma escolha à parte; no Linux, manter o serviço fora da sessão de login, o lingering, também é uma escolha à parte. O perfil `standalone` não sobe o Docker e não pode ser usado com servidores MCP em Docker configurados. Usar um modelo exige conta e credenciais de um provedor suportado. Leia os [requisitos](docs/getting-started/requirements.md) antes de instalar.
 
 ### Linux x86-64
 
@@ -166,50 +166,90 @@ powershell -NoProfile -File .\install.ps1
 
 O arquivo é `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`. O executável segue sem assinatura Authenticode. A política local do PowerShell pode bloquear o script.
 
-### Evidência da 0.1.1
+### O que já foi exercitado na 0.1.1
 
-A qualificação interativa destes arquivos publicados continua aberta nos três sistemas. A tabela separa a evidência automatizada deste commit das provas que ainda pedem uma pessoa na máquina.
+A qualificação interativa destes arquivos publicados continua aberta nos três sistemas. A tabela completa, incluindo a sessão Linux que existe para o commit `a7cab5a4ba` numa máquina virtual Ubuntu 24.04.5, está em [Evidência da 0.1.1](docs/getting-started/installation.md#evidence-for-011).
 
 | Sistema | Exercitado no commit `1c9188cd` | Em aberto |
 | --- | --- | --- |
-| Linux x86-64, glibc e AVX2 | A matriz da release, no Ubuntu 24.04, construiu este arquivo e conferiu a identidade: versão, commit, inventário, bibliotecas embutidas e a versão do executável. O verify-download do Linux conferiu a atestação, os hashes e o instalador com `--verify-only`. Esse job não percorreu o ciclo instalado. A remoção empacotada deste tar passou num host Linux. O download público coincidiu com a tag. | Uma sessão guiada nestes bytes, com partida adiada, início no login e um primeiro turno no terminal. Essa sessão existe para o commit `a7cab5a4ba`, numa máquina virtual Ubuntu 24.04.5. |
+| Linux x86-64, glibc e AVX2 | A matriz da release, no Ubuntu 24.04, construiu o arquivo e conferiu a identidade; o verify-download conferiu a atestação, os hashes e o instalador com `--verify-only`; a remoção empacotada deste tar passou num host Linux. | Uma sessão guiada nestes bytes: partida adiada, início no login e um primeiro turno no terminal. |
 | macOS Apple Silicon | A mesma matriz, num runner macOS 15 arm64, percorreu o instalador guiado, a prontidão, a sessão instalada, a parada, a reinstalação, a remoção e o purge. | Gatekeeper, um download pelo navegador e o LaunchAgent depois de sair da conta e entrar de novo. |
 | Windows x64 | A mesma matriz, num runner Windows Server 2025, percorreu esse ciclo guiado e registrou a recusa com `ExecutionPolicy Restricted`. | Uma sessão interativa no Windows 11: SmartScreen, a marca de navegador `Zone.Identifier` e a tarefa de logon depois de entrar de novo. |
 
-O build a partir do código e o procedimento manual do arquivo estão no [guia de instalação](docs/getting-started/installation.md). Leia os [requisitos](docs/getting-started/requirements.md) antes de instalar.
+### Verificar, remover e atualizar
 
-## Começar
+**Verificar.** Os digests acima cobrem o instalador e o arquivo. Os arquivos publicados também carregam uma atestação de build do GitHub, que você pode conferir depois de baixar um arquivo:
 
-- [Instalar a release 0.1.1](#instalar)
-- [Requisitos](docs/getting-started/requirements.md)
-- [Build e instalação a partir do código](docs/getting-started/installation.md)
-- [Primeira sessão](docs/getting-started/first-session.md)
-- [Configurar o agente](docs/guides/configuration.md)
-- [Segurança e confiança](docs/concepts/security-and-trust.md)
+```sh
+gh attestation verify positronic-0.1.1-linux-x86_64.tar.gz --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.1-macos-arm64.pkg --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.1-windows-x64.zip --repo p-bean-labs/positronic
+```
 
-## Documentação e versão
+O [procedimento de verificação](docs/getting-started/installation.md#verify-versioned-release-assets) confere o manifesto, a atestação e o arquivo antes de executar qualquer coisa.
+
+**Remover.** A remoção conserva a pasta do agente, o banco, o histórico, a configuração, os backups e os projetos. Para uma instalação cujo registro inclui `installationInventory`, execute o desinstalador empacotado a partir de uma cópia verificada da release instalada:
+
+```sh
+"$RELEASE/uninstall"
+```
+
+```powershell
+& "$Release\uninstall.ps1"
+```
+
+Para apagar também o estado conservado, acrescente `--purge` ou `-Purge` e digite `PURGE` no prompt. O [procedimento de remoção](docs/getting-started/installation.md#remove-an-existing-linux-installation) descreve o que é conservado, o que é apagado e quando o desinstalador deixa a instalação intacta.
+
+**Atualizar.** O upgrade guiado de um pacote publicado para outro mais novo ainda aguarda uma qualificação registrada. Até lá, siga o [procedimento de upgrade do Linux](docs/getting-started/installation.md#upgrade-an-existing-linux-installation) ou o [procedimento de macOS e Windows](docs/getting-started/installation.md#macos-and-windows): verifique o pacote mais novo, guarde o anterior para recuperação, reconcilie sessões, entradas pendentes e jobs, e pare o serviço antes de trocar.
+
+## Custo, dados e confiança
+
+A distribuição pública é gratuita, sob a [licença MIT](LICENSE). Provedores de modelo, infraestrutura e serviços opcionais podem ter custo próprio. O lugar em que os arquivos ficam e o lugar em que o modelo os processa são escolhas separadas: um modelo local ou privado, quando configurado, mantém o conteúdo científico fora de um provedor externo, e um provedor remoto recebe o que precisa para executar.
+
+O Positronic não inclui analytics de uso nem crash reporting. O runtime faz uma única requisição periódica por conta própria: cerca de uma vez por hora ele atualiza seu catálogo de modelos em `models.opencode.ai`, sem enviar conteúdo além de um User-Agent que identifica a versão e o cliente. Defina `OPENCODE_DISABLE_MODELS_FETCH=1` no ambiente do servidor para desligar. Provedores de modelo e servidores MCP são contatados quando você os configura ou usa, e um exportador OpenTelemetry permanece desligado até que você defina `OTEL_EXPORTER_OTLP_ENDPOINT`.
+
+Leia o [modelo de operação e confiança](docs/concepts/security-and-trust.md) antes de expor o servidor ou conceder acesso.
+
+## Relação com o OpenCode
+
+O Positronic é construído sobre um fork do [OpenCode](https://github.com/anomalyco/opencode) mantido seletivamente. O fork mantém um commit fixo do upstream e aplica backports auditados; `opencode serve` é o servidor ao qual o terminal se conecta.
+
+| Referência | Papel |
+| --- | --- |
+| Positronic **0.1.1** | Versão pública do próprio Positronic, no commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. |
+| Commit do OpenCode `3dd1b3053979971d8eb03ef37b29de07b892d95c` | Base de código fixada no [catálogo de patches](positronic/upstream/patches.json). |
+| OpenCode **v2.4.1** | Release de referência da avaliação de refatoração de 25 de novembro. |
+
+As duas linhas de versão são independentes e não implicam paridade de recursos. As [notas da versão](docs/reference/release/0.1.1.md#relationship-to-opencode) trazem a tabela completa e os limites da avaliação.
+
+## Documentação
 
 - [Documentação pública](docs/README.md)
-- [Inventário de interfaces](docs/reference/inventory.md)
-- [Capacidades por domínio](docs/reference/capabilities/README.md)
+- [Requisitos](docs/getting-started/requirements.md) e [guia de instalação](docs/getting-started/installation.md)
+- [Primeira sessão](docs/getting-started/first-session.md) e [configuração](docs/guides/configuration.md)
+- [Arquitetura](docs/concepts/architecture.md) e [modelo de operação e confiança](docs/concepts/security-and-trust.md)
+- [Inventário de interfaces](docs/reference/inventory.md) e [capacidades por domínio](docs/reference/capabilities/README.md)
 - [Comandos da TUI](docs/reference/slash-commands.md), [CLI](docs/reference/cli.md) e [APIs HTTP](docs/reference/api.md)
+- [Notas de versão](docs/reference/release/README.md), incluindo a [0.1.1](docs/reference/release/0.1.1.md)
 - [Recuperação OCI legada](docs/legacy/docker-p6-recovery.md)
-
-A **0.1.1** é a release publicada, commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. A [seção de instalação](#instalar) registra quais sistemas exercitaram estes arquivos. As notas descrevem as mudanças preparadas para esta versão e a relação com o OpenCode. O fork mantém um commit fixo do OpenCode e aplica backports seletivos. O OpenCode v2.4.1 foi a referência da avaliação de refatoração de novembro. [Notas da versão](docs/reference/realease/0.1.1.md)
 
 ## Desenvolvimento
 
 O monorepo guarda a aplicação e os workspaces em `packages/`. O suporte de build e runtime fica em `positronic/`, os registros de desenvolvimento em `positronic/docs/` e a proveniência do upstream em `positronic/upstream/`. Use Bun **1.4.2** no trabalho sobre este checkout.
 
-[Contribuição](CONTRIBUTING.md) · [Instruções para agentes](AGENTS.md) · [Guia de testes](TEST-GUIDE.md)
+[Contribuição](CONTRIBUTING.md) · [Instruções para agentes](positronic/AGENTS.md) · [Guia de testes](TEST-GUIDE.md)
+
+`CONTRIBUTING.md` e `TEST-GUIDE.md` estão em português; a documentação pública sob `docs/` está em inglês.
+
+Mantido por Bill Kopp para a Positronic Bean Labs.
 
 <details>
-<summary>Como ler as figuras</summary>
+<summary>Como ler as figuras e as afirmações</summary>
 
 <br>
 
-O banner, os ícones e os cartões largos são arte de marca e desenhos conceituais do sistema visual do Positronic. O terminal e o Journal Navigator são capturas da interface em desenvolvimento.
+O banner, os ícones e os cartões largos são arte de marca e desenhos conceituais do sistema visual do Positronic. O terminal e o Journal Navigator são capturas da interface em desenvolvimento. Os cartões conceituais se identificam como conceituais, descrevem uma forma pretendida para o trabalho e estão em português, o primeiro idioma editorial do produto.
 
-Os cartões conceituais se identificam como conceituais. Eles descrevem uma forma pretendida para o trabalho. O comportamento de uma instalação é o comportamento daquela versão, daquela configuração e daquelas permissões. O [guia de arquitetura](docs/concepts/architecture.md) e a [referência de capacidades](docs/reference/capabilities/README.md) são o lugar para conferir um contrato.
+O comportamento de uma instalação é o comportamento daquela versão, daquela configuração e daquelas permissões. O [guia de arquitetura](docs/concepts/architecture.md), a [referência de capacidades](docs/reference/capabilities/README.md) e as [notas da versão](docs/reference/release/0.1.1.md) são onde um contrato ou um limite é declarado.
 
 </details>

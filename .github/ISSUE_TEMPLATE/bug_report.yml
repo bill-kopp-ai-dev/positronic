@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in an installed release or in the checkout does not behave as documented.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a suspected vulnerability in a public issue. Read [SECURITY.md](../SECURITY.md) first.
+
+        Do not paste credentials, tokens, private configuration or project data.
+  - type: input
+    id: version
+    attributes:
+      label: Release version and commit
+      description: Output of `positronic --version`, or the checkout commit when you run from source.
+      placeholder: "0.1.1, commit 1c9188cd"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment
+      options:
+        - Native release on Linux (systemd user service)
+        - Native release on macOS (LaunchAgent)
+        - Native release on Windows (scheduled task)
+        - OCI or Docker deployment
+        - Editable checkout
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: "Ubuntu 24.04.5 x86-64, macOS 15 arm64, Windows 11 x64"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what the agent or the interface did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: mcp
+    attributes:
+      label: MCP and Docker state
+      description: Whether managed MCP servers are configured and whether the Docker profile is in use. Write "none" when it does not apply.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output
+      description: Commands and output that show the problem, with credentials and private paths removed.
+      render: shell
+    validations:
+      required: false

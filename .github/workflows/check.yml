@@ -27,6 +27,8 @@ jobs:
         run: bun run check:arch
       - name: Check capability documentation
         run: bun run docs:capabilities:check
+      - name: Check release identity in the public READMEs
+        run: python3 positronic/scripts/positronic-docs-release-sync.py
       - name: Typecheck runtime and SDK consumers
         run: bun run typecheck
       - name: Boundary regressions

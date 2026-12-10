@@ -2,7 +2,7 @@
 
 This inventory describes the checkout. Registration, permission, configuration, backend readiness and installed release are separate conditions. A service contract is not itself a model-facing tool or a promise that every interface exposes it. Use a running server's discovery and the local command's `--help` to check the selected installation.
 
-[Public release notes](realease/README.md) record changes and OpenCode provenance.
+[Public release notes](release/README.md) record changes and OpenCode provenance.
 
 ## Agent tools
 

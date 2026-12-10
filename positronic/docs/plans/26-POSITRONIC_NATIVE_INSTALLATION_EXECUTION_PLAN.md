@@ -170,7 +170,7 @@ O canal selecionado é o [GitHub Releases de `p-bean-labs/positronic`](https://g
 A API confirmou que o repositório é público, com `main` como branch padrão,
 e que ainda não há release publicada nem a ref `refs/tags/v0.1.1`.
 Fica reservado o formato `v<versão>` para a tag de confiança. `v0.1.1` é o
-alvo inicial, conforme as [notas de release](../../../docs/reference/realease/0.1.1.md).
+alvo inicial, conforme as [notas de release](../../../docs/reference/release/0.1.1.md).
 A seleção da versão e do commit exato para publicação ocorre na fase 2
 após a homologação. O workflow de confiança será
 `.github/workflows/native-release.yml` no repositório canônico. A CI atual

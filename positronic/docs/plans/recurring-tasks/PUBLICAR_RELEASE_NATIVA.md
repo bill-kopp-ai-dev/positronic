@@ -52,7 +52,7 @@ seleção desta tarefa.
   `WARNING` e `ERROR`, sem cor.
 - `positronic/docs` está no `.gitignore`. Um plano já rastreado entra no
   stage pelo caminho do arquivo. Um arquivo novo sob esse diretório entra
-  com `git add -f`. As notas em `docs/reference/realease/` ficam fora
+  com `git add -f`. As notas em `docs/reference/release/` ficam fora
   desse ignore.
 
 ## Baseline da 0.1.1
@@ -232,8 +232,8 @@ guia, os requisitos e as notas da versão contam a mesma evidência.
 | `README.es.md` | Seção `## Instalar`, âncora `#instalar`. |
 | `docs/getting-started/installation.md` | Comandos, tabela de assets, tabela de evidência e a frase que aponta os arquivos macOS e Windows para a tag nova. |
 | `docs/getting-started/requirements.md` | Tabela do que a instalação exige e do que continua aberto nestes bytes. |
-| `docs/reference/realease/<versão>.md` | Notas novas. As notas da versão anterior permanecem o registro daquela tag. |
-| `docs/reference/realease/README.md` | Linha do índice. |
+| `docs/reference/release/<versão>.md` | Notas novas. As notas da versão anterior permanecem o registro daquela tag. |
+| `docs/reference/release/README.md` | Linha do índice. |
 
 A tabela de evidência tem duas colunas de fato: o que esta execução
 exerceu neste commit, e o que continua aberto. Nomear o runner e o
@@ -292,3 +292,42 @@ por que não se aplicam.
 
 Nenhuma versão foi publicada por esta tarefa. A 0.1.1 permanece a
 baseline da seção acima, produzida pelo Plano 26 em 2026-12-10.
+
+**Revisão da documentação pública da 0.1.1 em 2026-12-10.** Os três READMEs
+foram reescritos com a mesma estrutura: posição do produto, linha de fatos da
+release, escopo, sessão de ponta a ponta, instalação com os digests
+publicados, verificação por atestação, remoção e upgrade, custo e dados,
+relação com o OpenCode e desenvolvimento. As três traduções contam a mesma
+evidência e as mesmas afirmações verificáveis. O diretório
+`docs/reference/realease/` passou a `docs/reference/release/`, com as
+referências do repositório atualizadas. O check
+`positronic/scripts/positronic-docs-release-sync.py` compara versão, commit
+e digests publicados com os três READMEs e roda no workflow `check`; falha
+quando um digest, a tag ou o commit divergem.
+
+Digests conferidos na API da release `v0.1.1`: `install`
+`73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b`,
+`install.ps1` `4af242654e8adc23815711b15a3f025a7516d04e2919d5b235b40da28258f1b8`,
+`native-release.json` `bef51f886b1e9bfaec9bfdeb7faa235431b52f7a6844cdf6a0e0b25902fa323e`,
+`uninstall` `1e9e5b9d6c65143665c8ee519235579e83e23a1ab12c38417e6f37df2e2297bf`,
+`uninstall.ps1` `3e8160417d75a05d7e482d94c3a320d32a86422fd30a77592bc887af3781ff7b`,
+`positronic-0.1.1-linux-x86_64.tar.gz`
+`2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`,
+`positronic-0.1.1-macos-arm64.pkg`
+`9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5` e
+`positronic-0.1.1-windows-x64.zip`
+`6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`.
+A atestação existe para os arquivos compactados e para
+`native-release.json`; `gh attestation verify native-release.json --repo
+p-bean-labs/positronic` saiu com código 0 neste host. Os scripts de ciclo de
+vida não são atestados. A cópia local do tar Linux baixada nesta revisão
+estava truncada (67.039.356 de 96.404.195 bytes) e por isso não prova o
+digest publicado; o digest vem da API da release.
+
+Limites: o workflow `check` já falhava em `main` antes desta revisão
+(`check:arch` e os shards de regressão), e o badge do README reflete esse
+estado. `positronic-fork.py verify` também já falhava antes, e o catálogo
+não foi regenerado: a decisão é do owner. As figuras arquiteturais geradas
+para EN e ES foram descartadas por erros de texto e não são referenciadas;
+`docs/assets/readme/arquitetura.webp` continua em uso. Nada foi commitado
+nem publicado.
