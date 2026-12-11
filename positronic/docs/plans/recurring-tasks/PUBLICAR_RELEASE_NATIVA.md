@@ -56,10 +56,10 @@ seleção desta tarefa.
   com `git add -f`. As notas em `docs/reference/release/` ficam fora
   desse ignore.
 
-## Baseline da 0.1.1
+## Baseline histórica da 0.1.1
 
 A [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1)
-é a release anterior. Tag imutável, commit
+foi a release anterior à 0.1.2. Tag imutável, commit
 `1c9188cdbf16a866d991eff0de95ebc681261a0d`, matriz
 [48446088965](https://github.com/p-bean-labs/positronic/actions/runs/48446088965),
 publicação
@@ -91,7 +91,9 @@ rascunho e de tentativa falha também não entram na documentação.
 
 ## Quando executar
 
-Bill escolhe a versão `X.Y.Z` e o commit completo em `main`. A versão
+Consultar o registro abaixo e a API para identificar a última release publicada;
+a baseline histórica de 0.1.1 não determina a release anterior da próxima
+execução. Bill escolhe a versão `X.Y.Z` e o commit completo em `main`. A versão
 ainda não tem tag publicada. O artefato da matriz vive 7 dias. A
 publicação usa o artifact id dessa execução, sem recompilar.
 
@@ -152,16 +154,39 @@ manifesto atestado.
 
 ### 4. Qualificar o que a versão anuncia
 
+Separar a publicação da qualificação de cada percurso. Antes da promoção,
+executar as provas disponíveis com os bytes da matriz e identificar os
+percursos ainda abertos. A publicação autorizada pode ocorrer com esses
+limites explícitos; não descrevê-los como qualificados. Depois da promoção,
+conferir os assets públicos e realizar as provas que dependem da URL pública.
+Uma falha ou ausência de prova deve ficar registrada com seu ambiente e não
+impede os demais percursos independentes.
+
+Preparar a conta ou VM descartável, systemd de usuário e conectividade antes
+do ciclo Linux. Estimar o tempo de download pelo tamanho do asset e pela taxa
+observada; ajustar o prazo total do harness ao ambiente, especialmente sob
+emulação, sem confundi-lo com o timeout de inatividade do instalador. Registrar
+qual prazo expirou e a última evidência observada, sem atribuir causa não
+comprovada. Quando necessário, executar em etapas independentes a instalação,
+a prontidão do serviço e o primeiro turno da TUI, preservando seus resultados.
+
+Se o download direto do pacote não terminar, o bootstrap da release pode ser
+exercitado com `--archive` e o pacote da matriz atestada, desde que seu
+SHA-256 coincida com o digest do asset publicado. Registrar origem e digest.
+Essa alternativa qualifica somente o percurso efetivamente executado; o
+download direto do pacote permanece aberto até ser concluído pela URL pública.
+Não substituir a verificação do script público ou dos digests dos assets.
+
 Repetir uma prova quando o delta ou os bytes novos a atingem. Reusar
 evidência antiga só quando artefato, configuração e ambiente coincidem.
 Prova de outro commit não fecha o checkbox destes bytes.
 
 - [ ] Linux, se a remoção empacotada for anunciada: repetir
   `native-removal-rehearsal.py --as-packed` no tar desta matriz.
-- [ ] Linux, se a sessão guiada for anunciada: conta descartável, arquivo
-  conferido por SHA-256, partida imediata, partida adiada, início no
-  login quando essa opção for anunciada, e um primeiro turno da TUI no
-  perfil `standalone`.
+- [ ] Linux, para cada percurso anunciado: conta descartável, arquivo
+  conferido por SHA-256, partida imediata, partida adiada e início no
+  login quando essa opção for anunciada. Registrar separadamente o primeiro
+  turno da TUI no perfil `standalone` e o download direto do pacote público.
 - [ ] macOS Apple Silicon, quando houver máquina: download pelo navegador
   com a marca preservada, Gatekeeper na política padrão, instalação
   guiada e manual, partida imediata e adiada, e LaunchAgent depois de
@@ -280,7 +305,11 @@ por que não se aplicam.
 - Publicação: run `<id>`, rascunho sim ou não, tag resolvida para o mesmo commit.
 - Python neste commit: piso do bootstrap e piso da extração Linux.
 - Jobs, lidos no log: arquivo Linux, arquivo macOS, arquivo Windows, verify-download de cada alvo.
-- Provas fora da matriz: comando, ambiente, SHA-256 do arquivo usado, resultado.
+- Provas fora da matriz: comando, ambiente, origem e SHA-256 do arquivo,
+  resultado por percurso e limites; separar download público, instalação,
+  prontidão do serviço e primeiro turno da TUI.
+- Timeouts ou interrupções: etapa, prazo do harness ou do instalador,
+  última evidência observada e causa apenas quando comprovada.
 - Upgrade desde a release anterior: registro ou "sem qualificação".
 - Docker por alvo: registro ou "sem qualificação".
 - Digests públicos: os oito nomes e SHA-256 conferidos na API.
@@ -388,8 +417,10 @@ nem publicado.
   24.04.5 com systemd de usuário, sob QEMU TCG. O bootstrap `install`,
   baixado da URL pública, passou a conferência do SHA-256
   `d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9`.
-  A primeira tentativa de download do tar na VM registrou o limite de
-  inatividade de rede de 60 segundos antes de publicar mudanças. Para
+  A primeira tentativa de download do tar na VM foi interrompida pelo
+  prazo total do harness enquanto o download estava em andamento; não há
+  evidência de que o limite de inatividade de 60 segundos do instalador
+  tenha sido atingido. Para
   completar a qualificação do instalador, foi usado `--archive` com o tar
   do artifact atestado; seu digest `0c00073ea6b1a257047ff946c7fc3eea386eb2c6520dc48d657138997359ebc8`
   é idêntico ao asset publicado. A interface completou a partida imediata,
