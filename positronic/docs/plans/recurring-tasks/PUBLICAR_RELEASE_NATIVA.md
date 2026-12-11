@@ -442,5 +442,9 @@ Digests públicos conferidos na API e iguais ao manifesto atestado:
 - Upgrade da `0.1.1`: sem qualificação. Docker em macOS e Windows: sem
   qualificação. Gatekeeper/notarização e Authenticode: permanecem conforme
   os limites da baseline.
-- A documentação pública e esta ficha serão commitadas em um único commit
-  convencional depois do check de sincronização.
+- A documentação pública e a ficha principal entraram no commit
+  `c707bcc26` (`docs(release): publish native 0.1.2 qualification`). Esta
+  atualização registra esse ID para fechar a ficha.
+- [x] Execução da promoção e atualização documental encerradas. Permanece
+  aberta apenas a qualificação Linux explicitada acima; não bloqueia o
+  teste e a instalação guiada já concluídos nem altera os bytes imutáveis.
