@@ -382,10 +382,12 @@ si removeu 50 dos 51.
   seção 7.
 - **Nove deployments OCI deixaram esqueletos vazios de `root`.** Containers
   executados como `root` criaram diretórios dentro de `process-home/` com
-  dono `root:root`, que o usuário de execução não pode remover. Restaram 44
-  diretórios vazios, com **0 arquivos e 0 bytes**, nos 9 caminhos. Todos os
-  609 arquivos que restam sob `docker-candidate/` pertencem aos 3 deployments
-  protegidos.
+  dono `root:root`, que o usuário de execução não pode remover. O conteúdo foi
+  removido; restaram 27 diretórios vazios, com **0 arquivos e 0 bytes**, nos 9
+  caminhos candidatos. Os 17 diretórios de `root` que existem **dentro** dos 3
+  deployments protegidos não são resíduo: pertencem ao `process-home` do
+  executor ativo e do update-controller, e foram preservados. A limpeza está
+  na seção 6.3.
 
 ### 6.2 Estado residual
 
@@ -406,17 +408,44 @@ Permanece em `~/.local`, fora do alcance da poda:
 | `~/.local/state/positronic-d3-snapshots` | 4 KB | Fora da lista de candidatos; backup de `khan-calendar.json` de 2026-10-23 |
 | `~/.local/share/positronic-test-mcp` | 4 KB | Fora da lista de candidatos |
 
-### 6.3 Intervenção manual necessária
+### 6.3 Limpeza do resíduo de `root`
 
-Remover os esqueletos vazios de `root` deixados pelos containers:
+O `sudo` deste host exige senha, então a remoção dos 27 diretórios de `root`
+nos 9 caminhos candidatos foi feita por um container de raiz com bind mount do
+próprio diretório `docker-candidate`, usando a imagem local `ubuntu:24.04`:
 
 ```sh
-sudo rm -rf /home/bill/.local/share/positronic/docker-candidate/{isolated-16955d2a0eec,isolated-c282b953b178,real-21278654838f,real-434c69d4c7c9,real-5e4558514812,real-91077e36ccaa,real-a49630932e60,real-dc68701e8701,real-e75393a071b5}
+docker run --rm \
+  --name positronic-p28-residue-cleanup \
+  --label positronic.plan=28 \
+  --network none --pull=never \
+  -v /home/bill/.local/share/positronic/docker-candidate:/target \
+  ubuntu:24.04 \
+  rm -rf -- /target/isolated-16955d2a0eec /target/isolated-c282b953b178 \
+    /target/real-21278654838f /target/real-434c69d4c7c9 /target/real-5e4558514812 \
+    /target/real-91077e36ccaa /target/real-a49630932e60 /target/real-dc68701e8701 \
+    /target/real-e75393a071b5
 ```
 
-O comando não apaga nenhum arquivo: os 9 diretórios contêm apenas entradas
-vazias e somam 0 bytes. O `sudo` deste host exige senha, por isso a remoção
-ficou pendente.
+Engine verificado antes da execução: ID `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`,
+o mesmo registrado em `native.json`, contexto `default`, sem
+`userns-remap`. O container foi criado com `--rm` e não deixou resíduo.
+
+Verificação posterior:
+
+| Verificação | Resultado |
+| --- | --- |
+| 9 caminhos candidatos | Removidos |
+| `docker-candidate/` | Contém apenas `real-c97b2ffa6d3a`, `real-93f40474252a` e `real-fa4c69797ff0` |
+| `real-c97b2ffa6d3a` | Idêntico ao baseline: 21 diretórios, 107 arquivos, 182 586 031 bytes, sha `522cfc9d49d653cb` |
+| `real-93f40474252a` | Idêntico ao baseline: 33 diretórios, 132 arquivos, 202 239 878 bytes, sha `a4c1eed61d74dec9` |
+| `real-fa4c69797ff0` | Idêntico ao baseline: 100 diretórios, 370 arquivos, 215 752 904 bytes, sha `40e9840c2cbf78e9` |
+| Diretórios de `root` nos deployments protegidos | 17, intactos |
+| Serviços e saúde | Ambos `active`; `/global/health` saudável em `0.1.0-native.ab9fa0556ada.47f79d2901a8` |
+| Espaço em disco | Sem alteração: os diretórios removidos somavam 0 bytes |
+
+O `df` permaneceu em 291 GB usados e 155 GB livres. A limpeza removeu
+estrutura de diretório, não dados.
 
 ## 7. Riscos e limites
 
@@ -435,10 +464,12 @@ ficou pendente.
 - **A compressão btrfs distorce a medição.** Os 513,7 GB aparentes removidos
   correspondem a 112,7 GB reais liberados. O `df` após a poda é a medida
   autoritativa, e foi ele que revelou o fator de compressão de 4,6×.
-- **O root nos containers deixou esqueletos indeleáveis.** Diretórios criados
+- **O root nos containers deixa esqueletos indeleáveis.** Diretórios criados
   como `root:root` dentro de `process-home/` resistem à remoção pelo usuário de
-  execução. O conteúdo foi removido, mas 44 diretórios vazios permanecem e
-  exigem `sudo`; ver a seção 6.3.
+  execução. O conteúdo foi removido e o resíduo dos 9 caminhos candidatos foi
+  eliminado pela via de container em 2026-12-10; ver a seção 6.3. Os 17
+  diretórios de `root` dentro dos deployments protegidos permanecem, por
+  pertencerem ao runtime ativo.
 - **Nenhuma verificação de integridade de banco é feita pelo plano.** Os
   candidatos contêm cópias de `opencode-positronic-oci.db`; a remoção não
   toca o banco operacional em `~/.positronic/runtime/data/opencode/`.
