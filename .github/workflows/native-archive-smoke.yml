@@ -38,9 +38,15 @@ jobs:
     env:
       CANDIDATE_VERSION: ${{ inputs.version || '0.1.1' }}
       NATIVE_TARGET: ${{ matrix.target }}
-      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_COUNT: "${{ matrix.target == 'windows-x64' && '3' || '1' }}"
       GIT_CONFIG_KEY_0: core.autocrlf
       GIT_CONFIG_VALUE_0: "false"
+      # Use Git's portable checkout representation on Windows even when the
+      # runner account is allowed to create symbolic links.
+      GIT_CONFIG_KEY_1: core.symlinks
+      GIT_CONFIG_VALUE_1: "false"
+      GIT_CONFIG_KEY_2: core.filemode
+      GIT_CONFIG_VALUE_2: "false"
     steps:
       - uses: actions/checkout@v4
         with:

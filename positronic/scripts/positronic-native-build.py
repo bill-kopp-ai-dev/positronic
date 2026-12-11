@@ -34,18 +34,19 @@ REQUIREMENTS = {
 }
 
 
-def worktree_differs(root):
-    """Return whether the checkout bytes differ from HEAD.
+def worktree_difference(root):
+    """Describe the first difference between the checkout and HEAD.
 
     ``git status --porcelain`` stays empty when core.autocrlf rewrites a file
     or when a skip-worktree or assume-unchanged path is edited. The release
     copies those worktree bytes, so the blob hash has to match as well.
     """
-    if subprocess.check_output(["git", "status", "--porcelain=v1", "--untracked-files=all"], cwd=root):
-        return True
+    status = subprocess.check_output(["git", "status", "--porcelain=v1", "--untracked-files=all"], cwd=root)
+    if status:
+        return f"Git status reports {os.fsdecode(status.splitlines()[0])!r}"
     algorithm = subprocess.check_output(["git", "rev-parse", "--show-object-format"], cwd=root, text=True).strip()
     if algorithm not in hashlib.algorithms_available:
-        return True
+        return f"Unsupported Git object hash {algorithm!r}"
     filemode = subprocess.check_output(
         ["git", "config", "--get", "--default", "true", "core.filemode"], cwd=root, text=True).strip() != "false"
     symlinks = subprocess.check_output(
@@ -57,13 +58,14 @@ def worktree_differs(root):
             continue
         meta, relative = entry.split(b"\t", 1)
         mode, blob, stage = meta.split()
+        name = os.fsdecode(relative)
         if stage != b"0":
-            return True
-        path = root / os.fsdecode(relative)
+            return f"Unmerged index entry {name!r}"
+        path = root / name
         try:
             info = path.lstat()
         except OSError:
-            return True
+            return f"Cannot stat tracked path {name!r}"
         if mode == b"120000":
             if stat.S_ISLNK(info.st_mode):
                 payload = os.fsencode(os.readlink(path))
@@ -71,19 +73,19 @@ def worktree_differs(root):
                 # Git stores the literal target as a regular file when symlinks are disabled.
                 payload = path.read_bytes()
             else:
-                return True
+                return f"Expected a symbolic link at {name!r}"
         elif mode in (b"100644", b"100755"):
             if not stat.S_ISREG(info.st_mode):
-                return True
+                return f"Expected a regular file at {name!r}"
             if filemode and bool(info.st_mode & 0o111) != (mode == b"100755"):
-                return True
+                return f"Execute bits differ at {name!r}"
             payload = path.read_bytes()
         else:
-            return True
+            return f"Unsupported index mode {mode.decode()!r} at {name!r}"
         header = f"blob {len(payload)}\0".encode()
         if hashlib.new(algorithm, header + payload).hexdigest() != blob.decode():
-            return True
-    return False
+            return f"Checkout bytes differ from the Git blob at {name!r}"
+    return None
 
 
 def main():
@@ -103,9 +105,10 @@ def main():
             raise SystemExit("The Linux build requires AVX2")
     if args.version is not None and not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.version):
         raise SystemExit("Use an explicit version in major.minor.patch form")
-    dirty = worktree_differs(ROOT)
+    difference = worktree_difference(ROOT)
+    dirty = difference is not None
     if dirty and (not args.allow_dirty or args.version is not None):
-        raise SystemExit("Commit changes before building a qualification release")
+        raise SystemExit(f"Commit changes before building a qualification release. {difference}")
     bun = args.bun.resolve(strict=True)
     if subprocess.check_output([bun, "--version"], text=True).strip() != BUN_VERSION:
         raise SystemExit(f"Bun {BUN_VERSION} required")
@@ -159,9 +162,12 @@ def main():
     else:
         for name in ("positronic-native-portable.py", "positronic_native_package.py", "positronic_native_lock.py"):
             shutil.copy2(ROOT / "positronic/scripts" / name, release / name)
-    if not dirty and (worktree_differs(ROOT)
-                      or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):
-        raise SystemExit("Source changed during build")
+    if not dirty:
+        difference = worktree_difference(ROOT)
+        if difference is not None:
+            raise SystemExit(f"Source changed during build. {difference}")
+        if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit:
+            raise SystemExit("Source changed during build. HEAD moved")
     record = {"schema": 1, "channel": "positronic-oci", "architecture": target,
               **({"nativePlacement": "loopback-tls"} if target == "linux-x86_64" else {}),
               "requirements": REQUIREMENTS[target],

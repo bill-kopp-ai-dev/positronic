@@ -46,26 +46,26 @@ class BuildTreeTest(unittest.TestCase):
         self.temporary.cleanup()
 
     def test_clean_checkout_matches_head(self):
-        self.assertFalse(self.build.worktree_differs(self.root))
+        self.assertIsNone(self.build.worktree_difference(self.root))
 
     def test_skip_worktree_edit_is_dirty(self):
         git(self.root, "update-index", "--skip-worktree", "note.txt")
         (self.root / "note.txt").write_text("changed\n")
         self.assertEqual(git(self.root, "status", "--porcelain").stdout, "")
-        self.assertTrue(self.build.worktree_differs(self.root))
+        self.assertIn("'note.txt'", self.build.worktree_difference(self.root))
 
     def test_assume_unchanged_edit_is_dirty(self):
         git(self.root, "update-index", "--assume-unchanged", "note.txt")
         (self.root / "note.txt").write_text("changed\n")
         self.assertEqual(git(self.root, "status", "--porcelain").stdout, "")
-        self.assertTrue(self.build.worktree_differs(self.root))
+        self.assertIn("'note.txt'", self.build.worktree_difference(self.root))
 
     def test_skip_worktree_symlink_edit_is_dirty(self):
         git(self.root, "update-index", "--skip-worktree", "alias")
         (self.root / "alias").unlink()
         (self.root / "alias").symlink_to("other")
         self.assertEqual(git(self.root, "status", "--porcelain").stdout, "")
-        self.assertTrue(self.build.worktree_differs(self.root))
+        self.assertIn("'alias'", self.build.worktree_difference(self.root))
 
     def test_git_symlink_surrogate_must_match_blob(self):
         checkout = self.root / "without-symlinks"
@@ -73,12 +73,12 @@ class BuildTreeTest(unittest.TestCase):
         alias = checkout / "alias"
         self.assertFalse(alias.is_symlink())
         self.assertEqual(alias.read_bytes(), b"note.txt")
-        self.assertFalse(self.build.worktree_differs(checkout))
+        self.assertIsNone(self.build.worktree_difference(checkout))
 
         git(checkout, "update-index", "--skip-worktree", "alias")
         alias.write_bytes(b"other")
         self.assertEqual(git(checkout, "status", "--porcelain").stdout, "")
-        self.assertTrue(self.build.worktree_differs(checkout))
+        self.assertIn("'alias'", self.build.worktree_difference(checkout))
 
 
 if __name__ == "__main__":
