@@ -31,7 +31,10 @@ class InstallationPaths(unittest.TestCase):
     def setUp(self):
         self.account = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.dict(os.environ, HOME=str(self.account), USERPROFILE=str(self.account)))
-        self.enterContext(patch.object(positronic_native_guided, "host_preflight", return_value="inactive"))
+        self.host = self.enterContext(patch.object(
+            positronic_native_guided, "host_preflight", return_value=("inactive", "no")))
+        if os.name == "posix":
+            self.enterContext(patch.object(os, "geteuid", return_value=1000))
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port = str(probe.getsockname()[1])
@@ -53,6 +56,51 @@ class InstallationPaths(unittest.TestCase):
         self.assertIn(f"[{destination}]", console)
         self.assertIn(f"Projects directory: {destination}.", console)
         self.assertIn(f"Projects directory: {destination}.", output)
+        self.assertIn("starts with the user manager and starts now", console)
+        self.assertIn("keep the user manager running outside logins", console)
+        self.assertIn("Start the service now", console)
+
+    @unittest.skipUnless(os.name == "posix", "Linux account behavior")
+    def test_already_lingering_does_not_ask_for_it_again(self):
+        self.host.return_value = ("inactive", "yes")
+        args, console = self.preflight([], f"\n\n\n{self.port}\nyes\n")
+        self.assertIn("Enable automatic startup", console)
+        self.assertNotIn("Enable lingering", console)
+        self.assertNotIn("Start the service now", console)
+        self.assertIn("--enable", args.values())
+        self.assertIn("Lingering will be enabled", console)
+
+    @unittest.skipUnless(os.name == "posix", "Linux account behavior")
+    def test_root_has_an_actionable_refusal_before_host_checks(self):
+        with patch.object(os, "geteuid", return_value=0), redirect_stderr(io.StringIO()) as output:
+            log = Diagnostics("Install", "linux-x86_64", persist=False, compact=True, show_opening=False)
+            with self.assertRaises(DiagnosticError) as refusal:
+                self.preflight(["--defer-start"])
+            self.assertEqual(log.fail(refusal.exception), 1)
+        self.host.assert_not_called()
+        self.assertIn("Sign in with your regular account", output.getvalue())
+        self.assertIn("without sudo", output.getvalue())
+        self.assertIn("No deployment changes were applied", output.getvalue())
+
+    def test_download_progress_is_written_before_opening_the_url(self):
+        target = "linux-x86_64"
+        args = types.SimpleNamespace(describe=False, verify_only=False, archive=None)
+        with redirect_stderr(io.StringIO()) as output:
+            log = Diagnostics("Install", target, persist=False, compact=True, show_opening=False)
+
+            def fail_download(_url, *, timeout):
+                self.assertEqual(timeout, 60)
+                self.assertIn("Download: Downloading Positronic.", output.getvalue())
+                self.assertNotIn(self.package["sha256"], output.getvalue())
+                raise TimeoutError
+
+            with patch.object(positronic_native_bootstrap, "urlopen", side_effect=fail_download):
+                with self.assertRaises(TimeoutError) as refusal:
+                    positronic_native_bootstrap.run_bootstrap(
+                        args, ["--", "--port", self.port], "install", self.release, {target: self.package}, target, log)
+                self.assertEqual(log.fail(refusal.exception), 1)
+        self.assertIn("supply a verified local copy with --archive", output.getvalue())
+        self.assertIn("No deployment changes were applied", output.getvalue())
 
     @unittest.skipUnless(os.name == "posix", "POSIX fresh state can be an existing private directory")
     def test_guided_retries_and_flags_take_the_parent(self):
@@ -118,7 +166,7 @@ class InstallationPaths(unittest.TestCase):
                                           home=str(home), projects=str(parent), port=int(self.port),
                                           profile="standalone")))
         record.chmod(0o600)
-        with patch.object(positronic_native_guided, "query", side_effect=["disabled", "no"] * 2):
+        with patch.object(positronic_native_guided, "query", return_value="disabled"):
             for name in ("native.json", "native-removed.json"):
                 with self.subTest(record=name):
                     args, console = self.preflight(["--defer-start"])

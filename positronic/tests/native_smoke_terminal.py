@@ -54,7 +54,7 @@ class Terminal:
 
 
 @contextmanager
-def terminal(command, *, env=None):
+def terminal(command, *, env=None, stdout=None):
     if os.name == "nt":
         from winpty import PtyProcess
 
@@ -80,7 +80,8 @@ def terminal(command, *, env=None):
     try:
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 140, 0, 0))
-            process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, env=env)
+            process = subprocess.Popen(command, stdin=slave, stdout=slave if stdout is None else stdout,
+                                       stderr=slave, env=env)
         finally:
             os.close(slave)
         try:

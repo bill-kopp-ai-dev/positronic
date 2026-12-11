@@ -22,7 +22,7 @@ import subprocess
 sys.dont_write_bytecode = True
 
 from positronic_native_diagnostics import (
-    PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, Diagnostics, install_service, installation_paths,
+    PRESERVED_INSTALL, REMOVED_INSTALL, ROOT_INSTALL, DiagnosticError, DiagnosticParser, Diagnostics, install_service,
     posix_launcher_guidance, tui_commands,
 )
 from positronic_native_choices import check_record, new_state_path, projects_path
@@ -97,8 +97,8 @@ def authority(home):
         raise DiagnosticError("Stop the existing HOME authority before install; owner is live or unverifiable")
 
 
-def run(*argv, env=None, cwd=None, input=None):
-    result = subprocess.run(argv, env=env, cwd=cwd, input=input, capture_output=True, timeout=180)
+def run(*argv, env=None, cwd=None, input=None, timeout=180):
+    result = subprocess.run(argv, env=env, cwd=cwd, input=input, capture_output=True, timeout=timeout)
     if result.returncode:
         # Commands may load configuration with secrets. Report only the operation.
         operation = argv[2] if list(argv[:2]) == SYSTEMCTL else Path(argv[0]).name
@@ -215,14 +215,17 @@ def placement_credentials(stage, config, previous):
 def install(args, account, root, log):
     from positronic_native_package import verify
 
-    log.begin("Integrity", "Checking the release inventory.")
+    log.begin("Integrity", "Checking the release inventory.", visible=args.bootstrap_mode is None)
     source = args.release.absolute()
     record, package = verify(source, architecture="linux-x86_64")
+    log.emit("INFO", f"Commit: {record['commit']}. Executable SHA-256: {record['sha256']}. "
+             f"Inventory SHA-256: {package}.", visible=False)
     if args.inventory_sha256 and args.inventory_sha256 != package:
         raise DiagnosticError("Verified archive inventory differs from the extracted release")
     log.identify(record["version"])
     log.done(f"Positronic {record['version']} verified for linux-x86_64.")
-    log.begin("Preflight", "Checking paths, service state and host requirements.")
+    log.begin("Preflight", "Checking the deployment and user service.",
+              visible=args.bootstrap_mode is None)
     log.next_action = "On an existing installation, reconcile sessions and jobs and run systemctl --user stop " + UNIT + " before retrying."
     home = args.home.absolute()
     if (home.resolve(strict=True) != home or not home.is_dir() or
@@ -343,14 +346,14 @@ def install(args, account, root, log):
         log.compare_versions(installed, record["version"])
     # Enable and linger are one-way here: an already-enabled unit or an
     # existing linger policy is left in place when the flag is absent.
-    login_on = bool(args.enable or (previous and boot == "enabled"))
-    linger_on = bool(args.linger or (previous and linger == "yes"))
-    startup_known = (not previous) or (boot in ("", "disabled", "enabled") and linger in ("yes", "no"))
+    login_on = args.enable or boot == "enabled"
+    linger_on = args.linger or linger == "yes"
     log.account_effect(
         home, projects, PRESERVED_INSTALL, REMOVED_INSTALL,
         install_service(
             starts=bool(args.start or args.enable), login=login_on, linger=linger_on,
-            preserve_startup=bool(previous) and not startup_known))
+            preserve_startup=boot not in ("", "disabled", "enabled")),
+        visible=args.bootstrap_mode is None)
     log.begin("Staging", "Validating the executable and configuration in an isolated directory.")
     log.state = "Staging files or directories may remain. The active deployment has not been switched."
     log.next_action = "Correct the staging or validation failure and rerun the verified installer."
@@ -424,7 +427,7 @@ def install(args, account, root, log):
         staged_files = stage / "files"
         staged_files.mkdir()
         log.done("Executable and configuration validated.")
-        log.begin("Backup", "Backing up the deployment records and any existing database.")
+        log.begin("Backup", "Backing up deployment records and any existing database.")
         backup = Path(tempfile.mkdtemp(prefix="native-", dir=backup_root))
         settings["managedBackups"] = dict(previous.get("managedBackups", {}))
         settings["managedBackups"][str(backup)] = directory_identity(backup)
@@ -464,7 +467,8 @@ def install(args, account, root, log):
         activation_pending = backup / "activation.json"
         atomic_file(pending, (str(backup) + "\n").encode(), 0o600)
         log.state = "The deployment may be partially applied."
-        log.next_action = f"Inspect {pending}, the user unit and backup {backup} before retrying."
+        log.emit("INFO", f"Installation journal: {pending}. Deployment backup: {backup}.", visible=False)
+        log.next_action = "Use the diagnostic log and the installation guide to reconcile the user unit and backup before retrying."
         try:
             authority(home)
             if not upgrading:
@@ -485,12 +489,12 @@ def install(args, account, root, log):
             run(*SYSTEMCTL, "daemon-reload")
             log.done("User service and launchers published.")
             if args.enable and boot != "enabled":
-                log.begin("Startup policy", "Enabling the user service at login.")
+                log.begin("Startup policy", "Enabling automatic startup with the user manager.")
                 enabled = True
                 run(*SYSTEMCTL, "enable", UNIT)
                 log.done("Login startup enabled.")
             if args.linger and linger == "no":
-                log.begin("Startup policy", "Enabling service operation without a login session.")
+                log.begin("Startup policy", "Keeping the user manager running outside login sessions.")
                 linger_changed = True
                 run("loginctl", "enable-linger", user)
                 log.done("Linger enabled.")
@@ -507,12 +511,14 @@ def install(args, account, root, log):
                         configurationSha256=hashlib.sha256(files[config_path][0].encode()).hexdigest(),
                         boot=recorded_boot, linger=recorded_linger,
                     )).encode(), 0o600)
-                log.begin("Service", f"Starting {UNIT} (command timeout 180s).")
+                log.begin("Service", f"Starting {UNIT} (command timeout 180s).",
+                          compact_message="Starting the user service.")
                 started = True
                 with activation_permit(root / ".install.lock"):
                     run(*SYSTEMCTL, "start", UNIT)
                 log.done("Service start accepted.")
-                log.begin("Readiness", "Checking the local service health and version (command timeout 180s).")
+                log.begin("Readiness", "Checking the local service health and version (command timeout 180s).",
+                          compact_message="Checking service health and version.")
                 health = json.loads(run("/usr/bin/python3", destination / "positronic-serve-native.py", config_path, "health"))
                 if str(health["pid"]) != run(*SYSTEMCTL, "show", UNIT, "-p", "MainPID", "--value"):
                     raise DiagnosticError("Healthy authority does not match the native unit")
@@ -547,7 +553,7 @@ def install(args, account, root, log):
             log.done("Recovery completed. Previous deployment files and database restored where applicable.")
             log.stage = failed_stage
             log.state = "Recovery completed. The service is stopped. The staged release or seeded files may remain."
-            log.next_action = f"Check systemctl --user status {UNIT} and correct the failure before retrying."
+            log.next_action = f"Check journalctl --user -u {UNIT} -n 50 and correct the failure before retrying."
             raise
         # Publication is the commit point. If it is interrupted, keep the journal
         # so reconciliation can check the running candidate before retrying.
@@ -558,13 +564,29 @@ def install(args, account, root, log):
         removed_path.unlink(missing_ok=True)
         sync_directory(root)
         sync_directory(removed_path.parent)
-    log.begin("Summary", f"Installation result. {installation_paths(home, projects)}")
+        if not (started and archive):
+            # Presentation must not turn a completed deployment into a rollback.
+            recorded_boot = read_policy(log, *SYSTEMCTL, "show", UNIT, "-p", "UnitFileState", "--value")
+            recorded_linger = read_policy(log, "loginctl", "show-user", user, "-p", "Linger", "--value")
+        log.emit("INFO", f"Effective unit file state: {recorded_boot}. Effective linger: {recorded_linger}.",
+                 visible=False)
     started_now = args.start or args.enable
-    log.done(f"Version {record['version']} is {'active' if started_now else 'prepared'}.")
+    if args.bootstrap_mode != "guided" or not sys.stdout.isatty():
+        print(json.dumps(dict(release=str(destination), package=package, sha256=record["sha256"],
+                              backup=str(backup), unit=str(unit), database=str(database)), indent=2), flush=True)
     posix_launcher_guidance(log, launcher, ssh=True)
+    log.install_result(record["version"], home, projects, running=bool(started_now),
+                       login={"enabled": True, "disabled": False}.get(recorded_boot),
+                       linger={"yes": True, "no": False}.get(recorded_linger))
     tui_commands(log, first=not previous, start=None if started_now else f"systemctl --user start {UNIT}")
-    print(json.dumps(dict(release=str(destination), package=package, sha256=record["sha256"],
-                          backup=str(backup), unit=str(unit), database=str(database)), indent=2))
+
+
+def read_policy(log, *command):
+    try:
+        return run(*command, timeout=10)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        log.emit("WARNING", f"Could not read the effective policy from {command[0]}.", visible=False)
+        return None
 
 
 def record_installation_inventory(settings, files, launcher, cli, unit, release, release_identity, home, managed_home):
@@ -683,10 +705,15 @@ def main(log):
     parser.add_argument("--policy-authority-key", type=Path)
     parser.add_argument("--journal-okf", action="store_true", help="preserve an already-authorized Journal opt-in")
     parser.add_argument("--guided-record", help=argparse.SUPPRESS)
+    parser.add_argument("--bootstrap-mode", choices=("guided", "explicit"), help=argparse.SUPPRESS)
+    parser.add_argument("--bootstrap-log", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--start", action="store_true")
     parser.add_argument("--enable", action="store_true", help="start and enable boot")
     parser.add_argument("--linger", action="store_true", help="explicitly enable boot without login")
     args = parser.parse_args()
+    log.bootstrap_log = args.bootstrap_log
+    if os.geteuid() == 0:
+        raise DiagnosticError(ROOT_INSTALL)
     if args.archive_sha256 is not None or args.inventory_sha256 is not None:
         if not all(value and re.fullmatch(r"[a-fA-F0-9]{64}", value)
                    for value in (args.archive_sha256, args.inventory_sha256)):
@@ -706,23 +733,28 @@ def main(log):
                                           path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o022):
                 raise DiagnosticError(f"Unsafe deployment directory: {path}")
     root = account / ".local/share/positronic/native"
+    if not root.exists():
+        log.state = "Setup directories may remain. No service switch was attempted."
     root.mkdir(parents=True, exist_ok=True)
     with lifecycle_lock(root / ".install.lock"):
         if os.path.lexists(root / ".uninstall-pending"):
+            log.state = "The earlier removal requires reconciliation."
             raise DiagnosticError("Previous uninstall interrupted; resume it with the verified uninstall script")
         pending = root / ".install-pending"
         if os.path.lexists(pending):
-            backup = file_path(pending, private=True).read_text().strip()
             log.state = "An earlier installation requires reconciliation."
             log.next_action = (f"If the candidate is running, try {account / '.local/bin/positronic'} "
-                               f"reconcile-activation. Otherwise inspect {pending} and the user unit before retrying.")
-            raise DiagnosticError(f"Previous install interrupted; reconcile deployment against {backup}")
+                               "reconcile-activation. Otherwise use the diagnostic log and installation guide to restore the previous deployment.")
+            backup = file_path(pending, private=True).read_text().strip()
+            log.emit("INFO", f"Installation journal: {pending}. Deployment backup: {backup}.", visible=False)
+            raise DiagnosticError("Previous install interrupted")
         signal.signal(signal.SIGTERM, interrupt)
         if args.guided_record is not None:
             check_record(account / ".config/positronic", args.guided_record)
         if args.guided_record == "new":
             args.home = new_state_path(account, args.home)
             args.projects = projects_path(args.projects, args.home, root)
+            log.state = "Setup or state directories may remain. No service switch was attempted."
             args.home.mkdir(mode=0o700, exist_ok=True)
         install(args, account, root, log)
 
@@ -733,7 +765,8 @@ def interrupt(_signal, _frame):
 
 if __name__ == "__main__":
     log = Diagnostics("Upgrade" if "--upgrade" in sys.argv else "Install", "linux-x86_64",
-                      persist=not any(flag in sys.argv for flag in ("-h", "--help")))
+                      persist=not any(flag in sys.argv for flag in ("-h", "--help")),
+                      compact=True, show_opening=False)
     try:
         main(log)
     except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError, KeyboardInterrupt) as error:

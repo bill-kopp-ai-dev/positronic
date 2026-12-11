@@ -26,8 +26,8 @@ sys.dont_write_bytecode = True
 
 from positronic_native_choices import check_record, empty_state, projects_path, state_path
 from positronic_native_diagnostics import (
-    ALREADY_REMOVED, ALREADY_REMOVED_SERVICE, PRESERVED_INSTALL, PRESERVED_REMOVAL, REMOVED_INSTALL,
-    DiagnosticError, DiagnosticParser, Diagnostics, install_service, installation_paths, public_failure, removal_messages,
+    ALREADY_REMOVED, ALREADY_REMOVED_SERVICE, PRESERVED_INSTALL, PRESERVED_REMOVAL, REMOVED_INSTALL, ROOT_INSTALL,
+    DiagnosticError, DiagnosticParser, Diagnostics, install_service, public_failure, removal_messages,
     posix_launcher_guidance, restrict_windows_directory, tui_commands,
 )
 from positronic_native_activation import (
@@ -585,7 +585,7 @@ def run_windows_server(root, invocation, settings, account, env, delegated):
 
 def start(root, supervisor, settings, log=None):
     if log:
-        log.begin("Service", "Checking the registered supervisor and starting the service if needed.")
+        log.begin("Service", "Starting the registered service.")
     if supervisor.registered() != settings["supervisor"]:
         raise DiagnosticError("Supervisor entry differs from the installed record")
     if not health(settings, supervisor):
@@ -596,7 +596,8 @@ def start(root, supervisor, settings, log=None):
                 supervisor.start()
             if log:
                 log.done("The supervisor accepted the start.")
-                log.begin("Readiness", "Waiting up to 30s for the registered service and expected version.")
+                log.begin("Readiness", "Waiting up to 30s for the registered service and expected version.",
+                          compact_message="Checking service health and version.")
             wait_for(lambda: health(settings, supervisor), "The registered supervisor did not own a ready server")
     if log:
         log.done("Service is ready.")
@@ -988,7 +989,7 @@ def install(root, account, active, removed, args, verified, log):
         log.compare_versions(previous["version"], args.version)
     log.account_effect(
         home, projects, PRESERVED_INSTALL, REMOVED_INSTALL,
-        install_service(starts=not args.defer_start, login=bool(login)))
+        install_service(starts=not args.defer_start, login=bool(login)), visible=args.bootstrap_mode is None)
     log.next_action = f"Reconcile sessions and jobs and run the installed launcher with stop ({launcher(root)}), then retry."
     if previous:
         if Path(previous["home"]) != home or identity(home) != previous["homeIdentity"]:
@@ -1063,7 +1064,8 @@ def install(root, account, active, removed, args, verified, log):
                    databaseBackup=str(backup) if backup else None)
     record(pending, journal)
     log.state = "The supervisor, launcher or database may require reconciliation."
-    log.next_action = f"Inspect {pending} and the registered supervisor before retrying. Preserve database backups."
+    log.emit("INFO", f"Installation journal: {pending}. Database backup: {backup}.", visible=False)
+    log.next_action = "Use the diagnostic log and the installation guide to reconcile the supervisor before retrying."
     try:
         if not previous:
             atomic(home / "opencode.jsonc", (destination / "opencode.jsonc").read_bytes())
@@ -1093,7 +1095,7 @@ def install(root, account, active, removed, args, verified, log):
         log.done("Recovery completed. Previous registration and available database state restored.")
         log.stage = failed_stage
         log.state = "Recovery completed. The service is stopped. Staged release files may remain."
-        log.next_action = f"Correct the reported issue before retrying. To start a restored deployment, run {launcher(root)} with start."
+        log.next_action = "Correct the reported issue before retrying. Run positronic start to start a restored deployment."
         raise
     if not args.defer_start:
         log.next_action = f"Run {launcher(root)} with reconcile-activation while the verified service is running."
@@ -1103,15 +1105,16 @@ def install(root, account, active, removed, args, verified, log):
 
 
 def install_summary(root, settings, deferred, first, log):
-    log.begin("Summary", f"Installation result. {installation_paths(settings['home'], settings['projects'])}")
     path = launcher(root)
-    log.done(f"Version {settings['version']} is {'prepared' if deferred else 'active'}.")
     if WINDOWS:
+        log.begin("Launcher", "Checking the positronic command in PowerShell.")
         fallback = windows_launcher_guidance(log, path)
     else:
         fallback = posix_launcher_guidance(log, path)
     if deferred and fallback:
         log.emit("INFO", f"To start the service with the absolute path, run {fallback} start")
+    log.install_result(settings["version"], settings["home"], settings["projects"],
+                       running=not deferred, login=settings["login"])
     tui_commands(log, first=first, start="positronic start" if deferred else None)
 
 
@@ -1523,6 +1526,8 @@ def main(log):
     setup.add_argument("--archive-sha256", required=True)
     setup.add_argument("--inventory-sha256", required=True)
     setup.add_argument("--guided-record", help=argparse.SUPPRESS)
+    setup.add_argument("--bootstrap-mode", choices=("guided", "explicit"), help=argparse.SUPPRESS)
+    setup.add_argument("--bootstrap-log", type=Path, help=argparse.SUPPRESS)
     setup.add_argument("--home", type=Path)
     setup.add_argument("--projects", type=Path, help="directory containing Projects")
     setup.add_argument("--port", type=int, default=4096)
@@ -1535,6 +1540,8 @@ def main(log):
     observer.add_argument("pid", type=int)
     args = (argparse.Namespace(action="launch", arguments=sys.argv[2:])
             if sys.argv[1:2] == ["launch"] else parser.parse_args())
+    if args.action == "install":
+        log.bootstrap_log = args.bootstrap_log
     if sys.version_info < (3, 11):
         raise DiagnosticError("Python 3.11 or newer is required")
     if not ((WINDOWS and platform.machine().lower() == "amd64") or
@@ -1543,11 +1550,14 @@ def main(log):
     os.umask(0o077)
     account = Path.home().resolve(strict=True)
     if not WINDOWS and os.geteuid() == 0:
-        raise DiagnosticError("Run with your own account, without sudo")
+        raise DiagnosticError(ROOT_INSTALL if args.action == "install" else "Run with your own account, without sudo")
     root = account / ".positronic-native"
     if args.action == "install":
-        log.begin("Integrity", "Checking the requested release and host requirements.")
+        log.begin("Integrity", "Checking the requested release and host requirements.",
+                  visible=args.bootstrap_mode is None)
         verified = verify_source(args)
+        log.emit("INFO", f"Commit: {verified[1]['commit']}. Executable SHA-256: {verified[1]['sha256']}. "
+                 f"Inventory SHA-256: {verified[2]}.", visible=False)
         log.done(f"Positronic {args.version}: release inventory, prerequisites and target verified.")
     if args.action == "install" and not os.path.lexists(root):
         log.state = f"The setup directory at {root} may have been created. No service switch was attempted."
@@ -1616,7 +1626,8 @@ def main(log):
             else:
                 if log:
                     log.state = "A previous installation requires reconciliation."
-                    log.next_action = f"Inspect {root / 'install-pending.json'} and the supervisor before retrying."
+                    log.emit("INFO", f"Installation journal: {pending}.", visible=False)
+                    log.next_action = "Use the diagnostic log and installation guide to check the supervisor before retrying."
                 raise DiagnosticError("An installation was interrupted. If the candidate is running, use reconcile-activation.")
         if args.action == "uninstall":
             return uninstall(root, account, active, removed, args.purge, log)
@@ -1665,7 +1676,8 @@ def main(log):
 
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else ""
-    log = (Diagnostics(action.capitalize(), TARGET, persist=not any(flag in sys.argv for flag in ("-h", "--help")))
+    log = (Diagnostics(action.capitalize(), TARGET, persist=not any(flag in sys.argv for flag in ("-h", "--help")),
+                       compact=action == "install", show_opening=action != "install")
            if action in ("install", "uninstall") else None)
     try:
         main(log)

@@ -102,7 +102,7 @@ seguem pendentes.
 
 ## 3. Tornar a saída do instalador legível
 
-- [ ] Usar perguntas curtas que expliquem as escolhas. No Linux,
+- [x] Usar perguntas curtas que expliquem as escolhas. No Linux,
   distinguir iniciar agora, habilitar a unidade para iniciar com o
   gerenciador de usuário e manter o gerenciador ativo fora do login
   com lingering. Mostrar as consequências após sair do SSH e após
@@ -110,24 +110,24 @@ seguem pendentes.
   Habilitar a unidade com lingering desativado pode exigir que o usuário
   volte a entrar na conta após o reboot. Manter os padrões de perfil,
   porta e ativação já suportados.
-- [ ] Apresentar o fluxo do bootstrap e do instalador do pacote como uma
+- [x] Apresentar o fluxo do bootstrap e do instalador do pacote como uma
   única sequência. Mostrar a etapa atual antes de esperas, como download,
   partida do serviço e verificação de saúde. Usar rótulos curtos e
   legíveis, com cor e símbolos opcionais, respeitando `NO_COLOR` e
   usando texto simples em terminais limitados ou saídas redirecionadas.
-- [ ] Encerrar uma vez, com a versão, o estado do serviço, as opções
+- [x] Encerrar uma vez, com a versão, o estado do serviço, as opções
   efetivas de inicialização e o próximo comando. Mostrar «running and
   healthy» somente quando a prontidão tiver sido confirmada. Distinguir
   uma instalação preparada com partida adiada. Referenciar os logs
   privados de forma discreta no sucesso e junto à ação corretiva em
   caso de falha.
-- [ ] Manter hashes, commit, inventário e detalhes de recuperação no
+- [x] Manter hashes, commit, inventário e detalhes de recuperação no
   diagnóstico privado, com a proteção e a filtragem atuais. Preservar
   o JSON em stdout, os códigos de saída e os contratos de automação
   existentes. No uso guiado em terminal, evitar que o JSON ou uma
   mensagem redundante do bootstrap apareçam depois do resumo. Verificar
   também o caso em que stderr é interativo e stdout é capturado.
-- [ ] Dar aos erros uma causa e uma ação concreta. Para a conta root,
+- [x] Dar aos erros uma causa e uma ação concreta. Para a conta root,
   orientar a entrar com a conta comum e executar sem `sudo`. Informar
   «nenhuma alteração aplicada» apenas em recusa anterior à implantação.
   Diferenciar recuperação concluída de reconciliação pendente.
@@ -138,8 +138,10 @@ Exemplo do encerramento esperado no cenário da VPS.
 Positronic 0.1.1 is ready
 
   Service                 Running and healthy
-  After SSH disconnect    Keeps running
   Automatic startup       Disabled
+  Lingering               Enabled
+  After SSH disconnect    Keeps running
+  After reboot            Start manually
 
 Open Positronic
   positronic
@@ -151,6 +153,49 @@ Use /connect to configure your provider.
 [Diagnóstico](../../scripts/positronic_native_diagnostics.py) ·
 [Instalador Linux](../../scripts/positronic-native-install.py) ·
 [Instalador macOS e Windows](../../scripts/positronic-native-portable.py)
+
+Em 2026-12-10, Bill autorizou a etapa 3. O fluxo normal mostra o progresso
+em stderr e um resumo após confirmar a prontidão ou concluir a instalação
+com partida adiada. As opções explícitas de diagnóstico continuam exibindo
+a identidade do pacote. No Linux, a mensagem após o reboot usa o estado da
+unidade e o lingering observados. A instalação guiada omite o JSON com
+stdout interativo e conserva os mesmos campos quando stdout é capturado.
+
+Passaram 74 testes de console, mensagens, retomada, quiescência, registro
+removido, purge e inventário no checkout. Uma fixture Linux com o
+executável v0.1.1 em cache e os scripts atuais gerou e executou o bootstrap
+em PTY e com stderr interativo e stdout capturado. O ensaio confirmou
+progresso antes das esperas, resumo único, JSON, prontidão, partida adiada
+e permissões e filtragem dos logs. Com um supervisor descartável, a fixture
+também exercitou a abertura da TUI, a recuperação e a reconciliação. O teste
+de recusa de root usou um UID simulado. A candidata via SSH e os terminais
+nativos macOS e Windows seguem pendentes.
+
+## Candidata Linux para ensaio
+
+Em 2026-12-10, Bill pediu que a versão com as três etapas ficasse
+disponível para teste. A candidata local `0.1.2` foi construída em
+Ubuntu 24.04 x86-64 com glibc 2.39 e Bun 1.4.2 a partir de um
+checkout limpo e isolado no commit `e07ed6346819a7257d91ada59b3224c61094fce2`.
+O commit foi preservado em `source.bundle`, ao lado do registro de build.
+
+Os arquivos estão em `dist/positronic-plan27/e07ed634/`. Transfira
+`positronic-0.1.2-plan27-linux-x86_64-test.tar` e seu `.sha256` para o
+host de ensaio. O SHA-256 do bundle é
+`9f053e7208302576c3f0f29b82bc8877dc0ec588077f3d203f5d501e5c8872ff`.
+O bundle contém o bootstrap, o arquivo da candidata, os hashes e as
+instruções para uma conta de teste sem instalação registrada. Use
+`sh ./install --archive ./positronic-0.1.2-linux-x86_64.tar.gz` após
+extrair o bundle e conferir seus hashes.
+
+O executável extraído reportou `0.1.2` em Ubuntu 24.04, e os dois
+bootstraps verificaram os hashes e o inventário do pacote. O instalador
+e o tar entregues passaram em PTY Linux com supervisor descartável,
+inclusive com stderr interativo e stdout capturado. A fixture também
+confirmou a abertura da TUI, partida adiada, reconciliação, upgrade,
+rollback e remoção. Os 74 testes de regressão passaram no checkout
+isolado. O ensaio por SSH numa conta com o gerenciador systemd real e
+os ensaios nativos em macOS e Windows seguem pendentes.
 
 ## Verificação e critérios de conclusão
 
@@ -164,7 +209,7 @@ Use /connect to configure your provider.
   personalizada, a recusa de estado padrão ocupado e a reexecução usando
   os caminhos registrados, inclusive `~/.positronic-new`. Confirmar que
   a resolução dos projetos acrescenta `Projects` uma única vez.
-- [ ] Comparar a saída em PTY com a de automação. Verificar a presença de
+- [x] Comparar a saída em PTY com a de automação. Verificar a presença de
   progresso antes das esperas, um único resumo nos casos ativo e adiado,
   a distinção entre as políticas de inicialização, a recusa como root e
   os resultados de falha após alteração. Conferir que stdout capturado

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from positronic_native_diagnostics import (  # noqa: E402
     PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, Diagnostics, install_service, public_failure,
-    posix_launcher_guidance, removal_messages, tui_commands,
+    linux_startup_rows, posix_launcher_guidance, removal_messages, tui_commands,
 )
 
 
@@ -117,18 +117,16 @@ class NativeMessagesTest(unittest.TestCase):
 
     def test_deferred_start_precedes_the_tui_and_provider_setup(self):
         def report(_):
-            tui_commands(Diagnostics("Install", "macos-arm64", persist=False),
+            tui_commands(Diagnostics("Install", "macos-arm64", persist=False, compact=True, show_opening=False),
                          first=True, start="positronic start")
 
         log = self.capture(None, report)
-        self.assertLess(log.index("Start the service with positronic start"), log.index("Open the TUI with positronic."))
-        self.assertLess(log.index("Open the TUI with positronic."), log.index("use /connect"))
+        self.assertLess(log.index("  positronic start"), log.index("Open Positronic"))
+        self.assertLess(log.index("Open Positronic"), log.index("Use /connect"))
 
     def test_reexecution_uses_the_live_linux_policy_and_the_extractor_floor(self):
         root = Path(__file__).resolve().parents[1] / "scripts"
         installer = (root / "positronic-native-install.py").read_text()
-        self.assertIn('args.enable or (previous and boot == "enabled")', installer)
-        self.assertIn('args.linger or (previous and linger == "yes")', installer)
         self.assertIn("boot=recorded_boot, linger=recorded_linger", installer)
         self.assertNotIn('boot="enabled" if args.enable else boot', installer)
         guided = (root / "positronic_native_guided.py").read_text()
@@ -139,6 +137,35 @@ class NativeMessagesTest(unittest.TestCase):
         portable = (root / "positronic-native-portable.py").read_text()
         self.assertIn("OpenProcess.argtypes", portable)
         self.assertIn("c_uint32", portable)
+
+    def test_combined_linux_startup_policies(self):
+        for login, linger, ssh, reboot in (
+            (False, False, "May stop after your last login ends", "Start manually"),
+            (False, True, "Keeps running", "Start manually"),
+            (True, False, "May stop after your last login ends",
+             "Starts when the user manager starts, usually at next login"),
+            (True, True, "Keeps running", "Starts at boot"),
+        ):
+            with self.subTest(login=login, linger=linger):
+                rows = dict(linux_startup_rows(running=True, login=login, linger=linger))
+                self.assertEqual(rows["After SSH disconnect"], ssh)
+                self.assertEqual(rows["After reboot"], reboot)
+        deferred = dict(linux_startup_rows(running=False, login=False, linger=True))
+        self.assertEqual(deferred["After SSH disconnect"], "Keeps running once started")
+
+    def test_portable_summary_for_deferred_install(self):
+        def report(_):
+            log = Diagnostics("Install", "windows-x64", persist=False, compact=True, show_opening=False)
+            log.install_result("0.1.1", "/state", "/projects", running=False, login=True)
+            tui_commands(log, first=True, start="positronic start")
+
+        output = self.capture(None, report)
+        self.assertIn("Positronic 0.1.1 is prepared", output)
+        self.assertRegex(output, r"Service +Start deferred")
+        self.assertRegex(output, r"Automatic startup +Enabled")
+        self.assertNotIn("After SSH disconnect", output)
+        self.assertNotIn("Running and healthy", output)
+        self.assertTrue(output.endswith("Open Positronic\n  positronic\nUse /connect to configure your provider.\n"))
 
     def test_launcher_failure_keeps_authored_text_and_hides_os_errors(self):
         self.assertEqual(public_failure(DiagnosticError("Server port is still in use")),

@@ -19,6 +19,9 @@ class DiagnosticError(ValueError):
     """An application-authored message safe for the terminal and private log."""
 
 
+ROOT_INSTALL = "Installing as root is unsupported. Sign in with your regular account and run the installer without sudo."
+
+
 def public_failure(error):
     """Return a terminal line that does not include an exception payload.
 
@@ -156,6 +159,34 @@ def install_service(*, starts, login, linger=None, preserve_startup=False):
     return " ".join(parts)
 
 
+def linux_startup_rows(*, running, login, linger):
+    if linger is None:
+        after_ssh = "Check the account's lingering policy with loginctl"
+    elif running:
+        after_ssh = "Keeps running" if linger else "May stop after your last login ends"
+    else:
+        after_ssh = "Keeps running once started" if linger else "Once started, may stop after your last login ends"
+    if login is None or (login and linger is None):
+        after_reboot = "Check the user unit and lingering policy"
+    elif not login:
+        after_reboot = "Start manually"
+    elif linger:
+        after_reboot = "Starts at boot"
+    else:
+        after_reboot = "Starts when the user manager starts, usually at next login"
+    return (
+        ("Lingering", startup_label(linger)),
+        ("After SSH disconnect", after_ssh),
+        ("After reboot", after_reboot),
+    )
+
+
+def startup_label(enabled):
+    if enabled is None:
+        return "Check effective policy"
+    return "Enabled" if enabled else "Disabled"
+
+
 def removal_messages(purge):
     """Preservation, removal, and service effect shared by both uninstallers."""
     service = (
@@ -216,20 +247,27 @@ def posix_launcher_guidance(log, launcher, *, ssh=False):
 
 def tui_commands(log, *, first, start=None):
     if start:
-        log.emit("INFO", f"Start the service with {start}")
-    log.emit("INFO", "Open the TUI with positronic.")
+        log.emit("INFO", "Start the service")
+        log.emit("INFO", f"  {start}")
+        log.emit("INFO", "")
+    log.emit("INFO", "Open Positronic")
+    log.emit("INFO", "  positronic")
     if first:
-        log.emit("INFO", "After the TUI opens, use /connect to configure your provider.")
+        log.emit("INFO", "Use /connect to configure your provider.")
 
 
 class Diagnostics:
-    def __init__(self, operation, target, *, version=None, persist=True):
+    def __init__(self, operation, target, *, version=None, persist=True, compact=False, show_opening=True):
         self.operation = operation
         self.target = target
         self.stage = "Preflight"
         self.state = "No deployment changes were applied."
         self.next_action = "Correct the reported issue and rerun the same command."
         self.log = None
+        self.bootstrap_log = None
+        self.compact = compact
+        self.styled = (compact and os.name != "nt" and sys.stderr.isatty()
+                       and os.environ.get("TERM", "") not in ("", "dumb") and "NO_COLOR" not in os.environ)
         self.applicable = None
         self.identified_operation = None
         opening = f"{operation} on {target}."
@@ -237,8 +275,7 @@ class Diagnostics:
             self.applicable = display_version(version)
             self.identified_operation = operation
             opening = f"{operation} on {target}. Applicable version: {self.applicable}."
-        self.opening = opening
-        self.emit("START", opening)
+        self.emit("START", opening, visible=show_opening)
         if persist:
             try:
                 account = Path.home()
@@ -259,23 +296,36 @@ class Diagnostics:
                     stream.write(f"[{operation}] [Preflight] START {opening}\n")
                 self.log = path
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
-                self.emit("WARNING", "Private diagnostic log unavailable. Diagnostics continue on stderr.")
-            if self.log:
+                self.emit("WARNING", "Private diagnostic log unavailable.")
+            if self.log and not compact:
                 self.emit("INFO", f"Private diagnostic log: {self.log}. It remains after data removal.")
 
-    def emit(self, status, message):
+    def emit(self, status, message, *, visible=True, display=None):
         # Escape control characters in paths and other recorded metadata.
-        message = re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda match: ascii(match[0])[1:-1], message)
+        def escape(value):
+            return re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda match: ascii(match[0])[1:-1], value)
+
+        message = escape(message)
         line = f"[{self.operation}] [{self.stage}] {status} {message}"
-        print(line, file=sys.stderr, flush=True)
+        if visible:
+            if self.compact:
+                line_text = message if display is None else escape(display)
+                label = {"START": self.stage, "WARNING": "Warning", "ERROR": self.stage + " failed",
+                         "CANCELLED": "Cancelled"}.get(status)
+                if label:
+                    if self.styled:
+                        label = f"\x1b[1m{label}\x1b[0m"
+                    line_text = f"{label}: {line_text}"
+                print(line_text, file=sys.stderr, flush=True)
+            else:
+                print(line, file=sys.stderr, flush=True)
         if self.log:
             try:
                 with self.log.open("a", encoding="utf-8") as stream:
                     stream.write(line + "\n")
             except OSError:
                 self.log = None
-                print(f"[{self.operation}] WARNING Private diagnostic log unavailable. "
-                      "Diagnostics continue on stderr.", file=sys.stderr, flush=True)
+                self.emit("WARNING", "Private diagnostic log unavailable.")
 
     def identify(self, version):
         """Name the operation, platform, and applicable version once they are known."""
@@ -284,7 +334,8 @@ class Diagnostics:
             return
         self.applicable = shown
         self.identified_operation = self.operation
-        self.emit("INFO", f"Operation: {self.operation}. Platform: {self.target}. Applicable version: {shown}.")
+        self.emit("INFO", f"Operation: {self.operation}. Platform: {self.target}. Applicable version: {shown}.",
+                  visible=not self.compact)
 
     def compare_versions(self, installed, requested):
         """Show both versions when an existing installation is being replaced."""
@@ -293,28 +344,53 @@ class Diagnostics:
             f"Installed version: {display_version(installed)}. Requested version: {display_version(requested)}.",
         )
 
-    def account_effect(self, state, projects, preserved, removed, service, *, profile=None, port=None):
+    def account_effect(self, state, projects, preserved, removed, service, *, profile=None, port=None,
+                       visible=True):
         """Describe the account before the operation changes it."""
         extra = ""
         if profile:
             extra += f" Profile: {profile}."
         if port is not None:
             extra += f" Loopback port: {port}."
-        self.emit("INFO", installation_paths(state, projects) + extra)
-        self.emit("INFO", f"Preserved: {preserved}")
-        self.emit("INFO", f"Removed: {removed}")
-        self.emit("INFO", f"Service: {service}")
+        self.emit("INFO", installation_paths(state, projects) + extra, visible=visible)
+        self.emit("INFO", f"Preserved: {preserved}", visible=visible and not self.compact)
+        self.emit("INFO", f"Removed: {removed}", visible=visible and not self.compact)
+        self.emit("INFO", f"Service: {service}", visible=visible and not self.compact)
 
-    def begin(self, stage, message):
+    def begin(self, stage, message, *, visible=True, compact_message=None):
         self.stage = stage
-        self.emit("START", message)
+        self.emit("START", message, visible=visible, display=compact_message)
 
     def done(self, message):
-        self.emit("OK", message)
+        self.emit("OK", message, visible=not self.compact)
+
+    def log_paths(self):
+        for label, path in (("Bootstrap log", self.bootstrap_log), ("Private diagnostic log", self.log)):
+            if path:
+                self.emit("INFO", f"{label}: {path}")
+
+    def install_result(self, version, state, projects, *, running, login, linger=None):
+        self.stage = "Summary"
+        self.emit("INFO", "")
+        self.emit("INFO", f"Positronic {display_version(version)} is {'ready' if running else 'prepared'}")
+        rows = [
+            ("Service", "Running and healthy" if running else "Start deferred"),
+            ("Automatic startup", startup_label(login)),
+        ]
+        if self.target == "linux-x86_64":
+            rows.extend(linux_startup_rows(running=running, login=login, linger=linger))
+        rows.extend((("State", state), ("Projects directory", Path(projects) / "Projects")))
+        for label, value in rows:
+            self.emit("INFO", f"  {label:22} {value}")
+        self.emit("INFO", "")
+        self.log_paths()
+        self.emit("INFO", "")
 
     def fail(self, error):
         if isinstance(error, KeyboardInterrupt):
             self.emit("CANCELLED", f"Operation interrupted. {self.state} {self.next_action}")
+            if self.compact:
+                self.log_paths()
             return 130
         # Never render subprocess exceptions, OS filenames, parser input, or database
         # error strings. They can contain arguments, credentials or session contents.
@@ -335,5 +411,9 @@ class Diagnostics:
             cause = str(error)
         else:
             cause = f"A required record or operation is invalid ({type(error).__name__})."
+        if self.compact and not cause.endswith((".", "!", "?")):
+            cause += "."
         self.emit("ERROR", f"{cause} {self.state} {self.next_action}")
+        if self.compact:
+            self.log_paths()
         return 1

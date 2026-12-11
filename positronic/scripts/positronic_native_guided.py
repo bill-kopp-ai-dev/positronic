@@ -13,7 +13,7 @@ import sys
 
 from positronic_native_choices import new_state_path, projects_path, record_bytes, recorded_deployment, record_token
 from positronic_native_diagnostics import (
-    PRESERVED_INSTALL, REMOVED_INSTALL, DiagnosticError, DiagnosticParser, install_service,
+    PRESERVED_INSTALL, REMOVED_INSTALL, ROOT_INSTALL, DiagnosticError, DiagnosticParser, install_service,
 )
 from positronic_native_docker import require_no_mcp_state, resolve_engine
 
@@ -30,11 +30,9 @@ def query(command, instruction):
 def host_preflight(target):
     linux = target == "linux-x86_64"
     windows = target == "windows-x64"
-    if not windows and os.geteuid() == 0:
-        raise DiagnosticError("Run from your own account without sudo")
     if linux and (platform.libc_ver()[0] != "glibc" or
                   "avx2" not in Path("/proc/cpuinfo").read_text().split()):
-        raise DiagnosticError("The Linux release requires glibc and an AVX2-capable CPU")
+        raise DiagnosticError("The Linux release requires glibc and AVX2. Use a supported Linux host")
     if target == "macos-arm64" and int(platform.mac_ver()[0].split(".")[0]) < 15:
         raise DiagnosticError("Upgrade to macOS 15 or newer")
     if windows and sys.getwindowsversion().build < 22000:
@@ -55,10 +53,11 @@ def host_preflight(target):
         # Python 3.11.0–3.11.3 rejects. macOS and Windows do not use that argument.
         query(["/usr/bin/python3", "-I", "-c", "import sys; sys.exit(sys.version_info < (3, 11, 4))"],
               "Install system Python 3.11.4 or newer at /usr/bin/python3")
-        query(["loginctl", "show-user", str(os.getuid()), "-p", "Linger", "--value"],
-              "Open a login session with systemd-logind before running the installer")
-        return query(["systemctl", "--user", "show", UNIT, "-p", "ActiveState", "--value"],
-                     "Open a login session with a working systemd user manager")
+        linger = query(["loginctl", "show-user", str(os.getuid()), "-p", "Linger", "--value"],
+                       "Open a login session with systemd-logind before running the installer")
+        service = query(["systemctl", "--user", "show", UNIT, "-p", "ActiveState", "--value"],
+                        "Open a login session with a working systemd user manager")
+        return service, linger
     if windows:
         query(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                "if ((Get-Service -Name Schedule).Status -ne 'Running') { exit 1 }"],
@@ -66,7 +65,7 @@ def host_preflight(target):
     else:
         query(["launchctl", "print", f"gui/{os.getuid()}"],
               "Open a terminal from a macOS graphical login session")
-    return None
+    return None, None
 
 
 def read_record(path):
@@ -106,6 +105,8 @@ def choose_path(label, default, validate, *, guided, flag):
 
 def preflight(target, version, commit, package, options, log):
     linux = target == "linux-x86_64"
+    if os.name != "nt" and target != "windows-x64" and os.geteuid() == 0:
+        raise DiagnosticError(ROOT_INSTALL)
     guided = not options
     if guided and not (sys.stdin.isatty() and sys.stderr.isatty()):
         hint = ("Pass flags after --, for example -- --profile standalone --start."
@@ -138,6 +139,7 @@ def preflight(target, version, commit, package, options, log):
     config = account / ".config/positronic" if linux else root
     pending = (".install-pending", ".uninstall-pending") if linux else ("install-pending.json", "uninstall-pending.json")
     if any(os.path.lexists(root / name) for name in pending):
+        log.state = "A previous operation still requires reconciliation."
         raise DiagnosticError("A lifecycle operation is pending. Follow the recovery instructions in the installation guide")
     record = recorded_deployment(config)
     previous, token = read_record(record) if record else (None, "new")
@@ -173,7 +175,7 @@ def preflight(target, version, commit, package, options, log):
             account / ".config/systemd/user" / UNIT)):
         raise DiagnosticError("An unregistered Positronic launcher or unit exists. Identify the deployment and follow the installation guide")
 
-    service = host_preflight(target)
+    service, linger_state = host_preflight(target)
     if linux and service not in ("inactive", "failed"):
         raise DiagnosticError(f"Reconcile sessions, inputs and jobs, then run systemctl --user stop {UNIT}")
     log.done("Host prerequisites and account records checked.")
@@ -205,11 +207,14 @@ def preflight(target, version, commit, package, options, log):
         raise DiagnosticError("Choose an unprivileged loopback port between 1024 and 65535")
     port = int(port)
     start = not args.defer_start and (guided or not linux or args.start or args.enable)
-    login = (yes_no("Start at login (also starts the unit now)" if linux else "Start at login", False)
+    login = (yes_no("Enable automatic startup (starts with the user manager and starts now)"
+                    if linux else "Start automatically at sign-in", False)
              if guided and not previous else args.enable if linux else args.login)
-    linger = linux and (yes_no("Enable lingering outside login sessions", False) if guided and not previous else args.linger)
+    linger = linux and (
+        yes_no("Enable lingering (keep the user manager running outside logins)", False)
+        if guided and not previous and linger_state != "yes" else args.linger)
     if guided:
-        start = (linux and login) or yes_no("Start the server now", True)
+        start = (linux and login) or yes_no("Start the service now", True)
     if args.defer_start and linux and (args.enable or args.start):
         raise DiagnosticError("Choose either deferred start or --start/--enable")
     with socket.socket() as probe:
@@ -242,15 +247,13 @@ def preflight(target, version, commit, package, options, log):
     if previous is None:
         log.identify(version)
     service_login = bool(login)
-    service_linger = linger if linux else None
+    service_linger = (linger or linger_state == "yes") if linux else None
     preserve_startup = False
     if previous is not None and linux:
         # Reexecution does not pass --enable or --linger. Those flags would
         # describe a new policy and would also skip the start prompt.
         boot = query(["systemctl", "--user", "show", UNIT, "-p", "UnitFileState", "--value"],
                      "Open a login session with a working systemd user manager")
-        linger_state = query(["loginctl", "show-user", str(os.getuid()), "-p", "Linger", "--value"],
-                             "Open a login session with systemd-logind before running the installer")
         if boot in ("", "disabled", "enabled") and linger_state in ("yes", "no"):
             service_login = boot == "enabled"
             service_linger = linger_state == "yes"
@@ -268,5 +271,5 @@ def preflight(target, version, commit, package, options, log):
             starts=start, login=service_login, linger=service_linger, preserve_startup=preserve_startup),
         profile=profile, port=port)
     if previous is not None:
-        log.emit("INFO", "Reexecution will reuse the recorded state, projects, profile and startup policy.")
+        log.emit("INFO", "Reusing the recorded installation settings.")
     return result

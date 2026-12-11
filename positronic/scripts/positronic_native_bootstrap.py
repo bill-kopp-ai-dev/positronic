@@ -38,8 +38,10 @@ def bootstrap(release_identity, packages, operation="install"):
 
     target = {("linux", "x86_64"): "linux-x86_64", ("darwin", "arm64"): "macos-arm64",
               ("win32", "amd64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
+    compact = not (removing or args.describe or args.verify_only)
     log = Diagnostics(operation.capitalize(), target or sys.platform,
-                      version=release_identity["version"], persist=not args.describe)
+                      version=release_identity["version"], persist=not args.describe,
+                      compact=compact, show_opening=not compact)
     try:
         return run_bootstrap(args, options, operation, release_identity, packages, target, log)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError,
@@ -61,11 +63,12 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
     url = f"https://github.com/{repository}/releases/download/{tag}/{package['name']}"
     log.done(f"Positronic {version} ({tag}). Repository: {repository}. Commit: {commit}.")
     log.emit("INFO", f"Package: {package['name']}. SHA-256: {package['sha256']}. "
-             f"Inventory SHA-256: {package['inventorySha256']}. URL: {url}.")
+             f"Inventory SHA-256: {package['inventorySha256']}. URL: {url}.", visible=not log.compact)
     if args.describe:
         return
     if not removing and not args.verify_only:
-        log.begin("Preflight", "Checking prerequisites and selecting installation settings.")
+        mode = "explicit" if options else "guided"
+        log.begin("Preflight", f"Checking the host for Positronic {version} ({target}).")
         options = preflight(target, version, commit, package, options[1:], log)
 
     # Windows TEMP can use an 8.3 alias. The installer requires canonical paths.
@@ -73,8 +76,10 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
     with tempfile.TemporaryDirectory(prefix="positronic-install-", dir=temp_root) as work:
         # Verify and extract the same privately staged bytes, including for a local archive.
         archive = Path(work) / package["name"]
-        log.begin("Download", "Staging the local archive." if args.archive else
-                  f"Downloading {package['name']} (60s network inactivity timeout).")
+        log.begin("Archive" if args.archive and log.compact else "Download",
+                  "Staging the local archive." if args.archive else
+                  f"Downloading {package['name']} (60s network inactivity timeout).",
+                  compact_message="Reading the local package." if args.archive else "Downloading Positronic.")
         archive_flag = "-Archive" if target == "windows-x64" else "--archive"
         log.next_action = f"Check network access or supply a verified local copy with {archive_flag}, then retry."
         if args.archive:
@@ -83,7 +88,8 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
             with urlopen(url, timeout=60) as response, archive.open("wb") as output:
                 shutil.copyfileobj(response, output)
         log.done("Archive staged.")
-        log.begin("Integrity", "Checking archive SHA-256 before extracting and verifying the inventory.")
+        log.begin("Integrity", "Checking archive SHA-256 before extracting and verifying the inventory.",
+                  compact_message="Verifying and extracting the package.")
         log.next_action = "Obtain a fresh archive for the displayed version and verify its SHA-256 before retrying."
         if digest(archive) != package["sha256"]:
             raise DiagnosticError("Package SHA-256 differs from the pinned release")
@@ -97,7 +103,7 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
 
         # Keep the packaged installer's sibling imports and ignore Python environment overrides.
         python = [sys.executable, "-E", "-s", "-B"]
-        log.begin("Installer", "Starting the verified packaged operation. See its diagnostics for the deployment result.")
+        log.begin("Installer", "Starting the verified packaged operation.", visible=not log.compact)
         log.state = "The deployment result could not be confirmed."
         log.next_action = "Check the local deployment record and supervisor before retrying."
         if removing:
@@ -112,11 +118,23 @@ def run_bootstrap(args, options, operation, release_identity, packages, target, 
             command = [payload / "positronic-native-portable.py", "install"]
             arguments = [*options, "--release", payload, "--version", version, "--commit", commit,
                          "--archive-sha256", package["sha256"], "--inventory-sha256", inventory_sha256]
+        if not removing:
+            arguments.extend(("--bootstrap-mode", mode))
+            if log.log:
+                arguments.extend(("--bootstrap-log", log.log))
         # Windows ConPTY delivers the confirmation line to this process. A
         # subprocess grandchild sees the console but cannot read that line.
         status = launch_packaged(python, command, arguments,
                                  console=removing and args.purge and os.name == "nt")
-        if status == 0:
+        if log.compact:
+            log.emit("OK" if status == 0 else "ERROR", f"Packaged installer exited with status {status}.",
+                     visible=False)
+            # Normal installer exits already include their own result or refusal.
+            if status not in (0, 1, 2, 130):
+                level = "CANCELLED" if status == -2 else "ERROR"
+                log.emit(level, f"Installer exited with status {status}. {log.state} {log.next_action}")
+                log.log_paths()
+        elif status == 0:
             log.done("Packaged operation finished. See its summary for the deployment result.")
         elif status == 130 or status == -2:
             log.emit("CANCELLED", "Packaged operation interrupted. See its diagnostics before retrying.")

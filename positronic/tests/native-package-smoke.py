@@ -233,14 +233,17 @@ def exercise_installed_lifecycle(release, args, checksum, inventory, *, bootstra
                 raise ValueError("An installation appeared despite the script execution policy")
         state = Path.home().resolve() / ".positronic-guided-smoke"
         projects = release
-        terminal_responses(guided, [
+        output = terminal_responses(guided, [
             (b"Private state directory", str(state)),
             (b"Projects directory", str(projects / "Projects")),
             (b"Profile (standalone)", ""),
             (b"Loopback port", str(port)),
-            (b"Start at login", ""),
-            (b"Start the server now", ""),
-        ], environment)
+            (b"Start automatically at sign-in", ""),
+            (b"Start the service now", ""),
+        ], environment, final=b"Use /connect to configure your provider.")
+        if (output.count(f"Positronic {args.version} is ready".encode()) != 1
+                or b"Running and healthy" not in output or b"Packaged operation finished" in output):
+            raise ValueError("The guided installer did not show one ready summary")
     else:
         run(*install)
 
@@ -426,12 +429,15 @@ def verify_login_registration(windows):
         raise ValueError("The deferred LaunchAgent loaded before the first start")
 
 
-def terminal_responses(command, responses, environment=None):
+def terminal_responses(command, responses, environment=None, *, final=None):
     with terminal(command, env=environment) as client:
         for prompt, response in responses:
             client.expect(prompt)
             client.write(response + "\r")
+        if final:
+            client.expect(final, seconds=130)
         client.wait(seconds=130)
+        return bytes(client.output)
 
 
 def verify_executable(binary, target, release):

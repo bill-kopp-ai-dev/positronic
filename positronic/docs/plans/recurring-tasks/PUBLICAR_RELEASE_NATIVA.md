@@ -49,7 +49,8 @@ seleção desta tarefa.
 - As mensagens seguem
   [positronic_native_diagnostics.py](../../../scripts/positronic_native_diagnostics.py):
   rótulo `[Install|Upgrade|Uninstall] [etapa] STATUS`, com `OK`,
-  `WARNING` e `ERROR`, sem cor.
+  `WARNING` e `ERROR`. A apresentação compacta pode usar cor em um
+  terminal POSIX compatível, respeitando `NO_COLOR`.
 - `positronic/docs` está no `.gitignore`. Um plano já rastreado entra no
   stage pelo caminho do arquivo. Um arquivo novo sob esse diretório entra
   com `git add -f`. As notas em `docs/reference/release/` ficam fora

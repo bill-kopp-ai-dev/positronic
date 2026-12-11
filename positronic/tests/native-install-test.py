@@ -4,6 +4,7 @@ import argparse
 import base64
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "scripts"))
 from positronic_native_package import inventory, verify
+from native_smoke_terminal import terminal
 
 UNIT = "positronic-broker-native.service"
 SUPERVISOR = """#!/usr/bin/python3
@@ -45,6 +47,13 @@ if command == "show":
     elif "DropInPaths" in sys.argv:
         print(" ".join(str(path) for path in unit.with_suffix(".service.d").glob("*.conf")))
     elif "MainPID" in sys.argv:
+        if os.environ.get("TEST_INSTALL_CONSOLE"):
+            for _ in range(300):
+                if (account / "readiness-released").exists():
+                    break
+                time.sleep(.05)
+            else:
+                sys.exit(1)
         if failure.exists() and failure.read_text() == "commit":
             failure.unlink()
             os.kill(os.getppid(), signal.SIGKILL)
@@ -60,6 +69,13 @@ elif command == "daemon-reload":
         print("fixture-private-subprocess-output", file=sys.stderr)
         sys.exit(1)
 elif command == "start":
+    if os.environ.get("TEST_INSTALL_CONSOLE"):
+        for _ in range(300):
+            if (account / "start-released").exists():
+                break
+            time.sleep(.05)
+        else:
+            sys.exit(1)
     unit = (account / ".config/systemd/user/positronic-broker-native.service").read_text()
     args = [shlex.split(line.split("=", 1)[1]) for line in unit.splitlines()
             if line.startswith(("ExecStart=", "ExecStartPost="))]
@@ -112,6 +128,91 @@ def loaded_library(pid, name, symbol):
     return name in mappings or any(symbol in (data := path.read_bytes()) or needle in data for path in paths)
 
 
+def diagnostic_logs(output, account):
+    paths = re.findall(r"(?:Bootstrap log|Private diagnostic log): (.+?)(?:\. It remains after data removal\.)?$",
+                       output, re.MULTILINE)
+    logs = []
+    for value in paths:
+        path = Path(value)
+        assert path.parent.parent == account
+        assert path.parent.stat().st_mode & 0o777 == 0o700
+        assert path.stat().st_mode & 0o777 == 0o600
+        logs.append(path.read_text())
+    return logs
+
+
+def guided_output(release, archive, archive_sha, fixture, env, port):
+    build, package = verify(release)
+    scripts = ROOT / "scripts"
+    spec = importlib.util.spec_from_file_location("native_release", scripts / "positronic-native-release.py")
+    native_release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(native_release)
+    manifest = native_release.identity(build["version"], build["commit"])
+    manifest["assets"] = [dict(target=target, name=archive.name, sha256=archive_sha, inventorySha256=package)
+                          for target in native_release.SUFFIXES]
+    native_release.add_bootstraps(fixture, manifest)
+    account = fixture / "guided-account"
+    account.mkdir(mode=0o700)
+    env = dict(env, HOME=str(account), NO_COLOR="1", TEST_INSTALL_CONSOLE="1", TEST_LINGER="no")
+    command = [shutil.which("sh", path=env["PATH"]), fixture / "install", "--archive", archive]
+
+    def check_output(output, state, *, healthy):
+        assert output.count(f"Positronic {build['version']} is {state}") == 1, output
+        assert output.count("Open Positronic") == 1, output
+        assert "Packaged operation finished" not in output and "\x1b[" not in output, output
+        assert ("Running and healthy" in output) == healthy, output
+        assert "Starts when the user manager starts, usually at next login" in output, output
+        assert build["commit"] not in output and archive_sha not in output and package not in output, output
+        logs = diagnostic_logs(output, account)
+        assert len(logs) == 2 and archive_sha in logs[0] and package in logs[1], output
+
+    try:
+        with terminal(command, env=env) as console:
+            for marker, answer in (
+                (b"Private state directory", ""),
+                (b"Projects directory (must be named Projects)", ""),
+                (b"Profile (standalone or docker)", ""),
+                (b"Loopback port", str(port)),
+                (b"Enable automatic startup", "yes"),
+                (b"Enable lingering", "no"),
+            ):
+                console.expect(marker)
+                console.write(answer + "\n")
+            for marker in (b"Archive: Reading", b"Integrity: Verifying", b"Service: Starting the user service"):
+                console.expect(marker, seconds=60)
+            assert not (account / "pid").exists(), console.transcript()
+            (account / "start-released").touch()
+            console.expect(b"Readiness: Checking service health and version")
+            assert b"Running and healthy" not in console.output, console.transcript()
+            (account / "readiness-released").touch()
+            console.expect(b"Use /connect to configure your provider.")
+            console.wait()
+            while console.poll():
+                pass
+            output = console.output.decode().replace("\r", "")
+            check_output(output, "ready", healthy=True)
+            assert '"release":' not in output and output.rstrip().endswith("Use /connect to configure your provider.")
+    finally:
+        if (account / "pid").exists():
+            subprocess.run(["systemctl", "--user", "stop", UNIT], env=env, check=True)
+
+    env.pop("NO_COLOR")
+    env["TERM"] = "dumb"
+    with tempfile.TemporaryFile() as stdout, terminal(command, env=env, stdout=stdout) as console:
+        console.expect(b"Start the service now")
+        console.write("no\n")
+        console.expect(b"Open Positronic", seconds=60)
+        console.wait()
+        while console.poll():
+            pass
+        check_output(console.output.decode().replace("\r", ""), "prepared", healthy=False)
+        stdout.seek(0)
+        result = json.load(stdout)
+        assert set(result) == {"release", "package", "sha256", "backup", "unit", "database"}
+        assert result["package"] == package and result["sha256"] == build["sha256"]
+    print("PASS generated installer in a PTY and with stderr interactive and stdout captured", flush=True)
+
+
 def test(release, fixture, supervision=False, without_docker=False):
     os.umask(0o077)
     account = fixture / "account"
@@ -120,14 +221,15 @@ def test(release, fixture, supervision=False, without_docker=False):
     home.mkdir()
     tools = fixture / "tools"
     tools.mkdir()
-    for name, content in (("systemctl", SUPERVISOR), ("loginctl", "#!/bin/sh\necho \"$*\" >> \"$HOME/linger-calls\"\necho yes\n")):
+    loginctl = '#!/bin/sh\necho "$*" >> "$HOME/linger-calls"\necho "${TEST_LINGER:-yes}"\n'
+    for name, content in (("systemctl", SUPERVISOR), ("loginctl", loginctl)):
         (tools / name).write_text(content)
         (tools / name).chmod(0o700)
     database = home / "runtime/data/opencode/opencode-positronic-oci.db"
     env = dict(PATH=str(tools) + ":" + os.environ["PATH"], HOME=str(account), TEST_DB=str(database),
                OPENCODE_DISABLE_MODELS_FETCH="true", PYTHONDONTWRITEBYTECODE="1", TERM="xterm-256color")
     if without_docker:
-        for name in ("python3", "git", "rg", "openssl", "sh", "bash", "uname", "dirname"):
+        for name in ("python3", "git", "rg", "openssl", "sh", "bash", "uname", "dirname", "cat"):
             (tools / name).symlink_to(shutil.which(name))
         env.update(PATH=str(tools), DOCKER_HOST="unix://" + str(fixture / "absent-docker.sock"))
         assert shutil.which("docker", path=env["PATH"]) is None
@@ -150,6 +252,7 @@ def test(release, fixture, supervision=False, without_docker=False):
             archives[source] = hashlib.file_digest(stream, "sha256").hexdigest()
 
     archive_hash(release)
+    guided_output(release, fixture / (release.name + ".tar.gz"), archives[release], fixture, env, port)
 
     def assert_activation(source):
         build = json.loads((source / "build.json").read_text())
@@ -157,17 +260,6 @@ def test(release, fixture, supervision=False, without_docker=False):
             version=build["version"], commit=build["commit"], target="linux-x86_64",
             os="linux", architecture="x86_64", archiveSha256=archives[source],
         )
-
-    def diagnostics(result):
-        paths = re.findall(r"Private diagnostic log: (.+)\. It remains", result.stderr)
-        assert len(paths) == 1, result.stderr
-        path = Path(paths[0])
-        assert path.parent.parent == account
-        assert path.parent.stat().st_mode & 0o777 == 0o700
-        assert path.stat().st_mode & 0o777 == 0o600
-        logged = path.read_text()
-        assert "fixture-private-subprocess-output" not in result.stderr + logged
-        return logged
 
     def invoke(source, *options, fails=None, stage=None, killed=False, with_archive=True):
         archive_options = (["--archive-sha256", archives[source], "--inventory-sha256", verify(source)[1]]
@@ -179,17 +271,30 @@ def test(release, fixture, supervision=False, without_docker=False):
         if killed:
             assert result.returncode == -9, result.stderr
             return None
-        logged = diagnostics(result)
+        logs = diagnostic_logs(result.stderr, account)
+        assert len(logs) == 1, result.stderr
+        logged = logs[0]
+        assert "fixture-private-subprocess-output" not in result.stderr + logged
+        assert "\x1b" not in result.stderr
         if stage:
             assert stage in logged, logged
         if fails:
             assert result.returncode == 1 and fails in result.stderr, (result.returncode, result.stderr)
+            assert "Running and healthy" not in result.stderr and not result.stdout
+            if fails in ("start failed", "daemon-reload failed"):
+                assert "Recovery completed" in result.stderr and "journalctl --user -u" in result.stderr
+                assert "No deployment changes were applied" not in result.stderr
+            if fails == "Previous install interrupted":
+                assert "requires reconciliation" in result.stderr and "Recovery completed" not in result.stderr
             return None
         assert result.returncode == 0, result.stderr
-        assert "[Summary] OK Version " in logged
-        assert "Open the TUI with positronic." in logged
+        assert "[Summary] INFO Open Positronic" in logged
+        assert result.stderr.count("Open Positronic") == 1
         if "--start" not in options and "--enable" not in options:
-            assert f"Start the service with systemctl --user start {UNIT}" in logged
+            assert "Start deferred" in result.stderr and "Running and healthy" not in result.stderr
+            assert f"  systemctl --user start {UNIT}" in result.stderr
+        else:
+            assert "Running and healthy" in result.stderr
         return json.loads(result.stdout)
 
     def stop():
@@ -355,7 +460,10 @@ def test(release, fixture, supervision=False, without_docker=False):
     def uninstall(fails=None, *, pending=False, scope=None, timeout=30):
         result = subprocess.run([ROOT / "scripts/uninstall"], env=env, cwd=account,
                                 capture_output=True, text=True, timeout=timeout)
-        logged = diagnostics(result)
+        logs = diagnostic_logs(result.stderr, account)
+        assert len(logs) == 1, result.stderr
+        logged = logs[0]
+        assert "fixture-private-subprocess-output" not in result.stderr + logged
         if pending:
             assert "Removal may be partial" in logged and ".uninstall-pending" in logged
         if fails:
