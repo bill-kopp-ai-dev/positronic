@@ -48,6 +48,9 @@ def worktree_differs(root):
         return True
     filemode = subprocess.check_output(
         ["git", "config", "--get", "--default", "true", "core.filemode"], cwd=root, text=True).strip() != "false"
+    symlinks = subprocess.check_output(
+        ["git", "config", "--type=bool", "--get", "--default", "true", "core.symlinks"], cwd=root,
+        text=True).strip() != "false"
     listed = subprocess.check_output(["git", "ls-files", "-z", "--stage"], cwd=root)
     for entry in listed.split(b"\0"):
         if not entry:
@@ -62,9 +65,13 @@ def worktree_differs(root):
         except OSError:
             return True
         if mode == b"120000":
-            if not stat.S_ISLNK(info.st_mode):
+            if stat.S_ISLNK(info.st_mode):
+                payload = os.fsencode(os.readlink(path))
+            elif not symlinks and stat.S_ISREG(info.st_mode):
+                # Git stores the literal target as a regular file when symlinks are disabled.
+                payload = path.read_bytes()
+            else:
                 return True
-            payload = os.fsencode(os.readlink(path))
         elif mode in (b"100644", b"100755"):
             if not stat.S_ISREG(info.st_mode):
                 return True

@@ -9,10 +9,12 @@ import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
 
 
 def load_build():
-    path = Path(__file__).resolve().parents[1] / "scripts/positronic-native-build.py"
+    path = SCRIPTS / "positronic-native-build.py"
     spec = importlib.util.spec_from_file_location("positronic_native_build_tree", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -64,6 +66,19 @@ class BuildTreeTest(unittest.TestCase):
         (self.root / "alias").symlink_to("other")
         self.assertEqual(git(self.root, "status", "--porcelain").stdout, "")
         self.assertTrue(self.build.worktree_differs(self.root))
+
+    def test_git_symlink_surrogate_must_match_blob(self):
+        checkout = self.root / "without-symlinks"
+        git(self.root, "clone", "-q", "-c", "core.symlinks=false", ".", str(checkout))
+        alias = checkout / "alias"
+        self.assertFalse(alias.is_symlink())
+        self.assertEqual(alias.read_bytes(), b"note.txt")
+        self.assertFalse(self.build.worktree_differs(checkout))
+
+        git(checkout, "update-index", "--skip-worktree", "alias")
+        alias.write_bytes(b"other")
+        self.assertEqual(git(checkout, "status", "--porcelain").stdout, "")
+        self.assertTrue(self.build.worktree_differs(checkout))
 
 
 if __name__ == "__main__":
