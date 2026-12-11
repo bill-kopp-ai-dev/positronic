@@ -26,10 +26,10 @@
 </p>
 
 <p align="center">
-  <strong>Release 0.1.1</strong> · Linux x86-64 · macOS Apple Silicon · Windows x64 · <a href="#install">Install</a> · <a href="docs/README.md">Documentation</a>
+  <strong>Release 0.1.2</strong> · Linux x86-64 · macOS Apple Silicon · Windows x64 · <a href="#install">Install</a> · <a href="docs/README.md">Documentation</a>
 </p>
 
-> **Scope.** This page describes the product and the published release. What an installation does depends on its build, its configuration and its permissions; the [architecture guide](docs/concepts/architecture.md) and the [capability reference](docs/reference/capabilities/README.md) are where a contract is stated. Release **0.1.1** is the published install, and [Install](#install) records what has and has not been exercised on those files.
+> **Scope.** This page describes the product and the published release. What an installation does depends on its build, its configuration and its permissions; the [architecture guide](docs/concepts/architecture.md) and the [capability reference](docs/reference/capabilities/README.md) are where a contract is stated. Release **0.1.2** is the published install, and [Install](#install) records what has and has not been exercised on those files.
 
 The terminal connects to the configured `opencode serve` instance, the server that owns sessions and the Positronic services. The interface below is a development capture of that terminal, ready for a request.
 
@@ -150,7 +150,9 @@ flowchart LR
 
 ## Install
 
-Release **0.1.1** installs on Linux x86-64 with glibc and AVX2, on macOS Apple Silicon, and on Windows x64. The tag [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) is immutable and points at commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Commits after that one sit outside this release.
+Release **0.1.2** installs on Linux x86-64 with glibc and AVX2, on macOS Apple Silicon, and on Windows x64. The tag [v0.1.2](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.2) is immutable and points at commit `9aea7d8666a644b69797371e83bc3849ba156c61`. Commits after that one sit outside this release.
+
+The guided installer shows the effective projects path, reports progress during installation and ends with service status and instructions for opening `positronic`.
 
 Do this in two steps. First install the host tools below. Then download the installer, check its SHA-256, and run it. The installer does not install Git, ripgrep, or Python. It stops when one of them is missing. The same list is in the [requirements](docs/getting-started/requirements.md).
 
@@ -248,42 +250,45 @@ A new installation uses the `standalone` profile, loopback port 4096, and the ac
 
 ```sh
 curl -fsSL --output positronic-install \
-  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
-printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | sha256sum -c -
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install &&
+printf '%s  %s\n' d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9 positronic-install | sha256sum -c - &&
 sh ./positronic-install
 ```
 
-The archive in this release is `positronic-0.1.1-linux-x86_64.tar.gz`, SHA-256 `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`.
+The archive in this release is `positronic-0.1.2-linux-x86_64.tar.gz`, SHA-256 `0c00073ea6b1a257047ff946c7fc3eea386eb2c6520dc48d657138997359ebc8`.
 
 #### macOS Apple Silicon
 
 ```sh
 curl -fsSL --output positronic-install \
-  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
-printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | shasum -a 256 -c -
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install &&
+printf '%s  %s\n' d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9 positronic-install | shasum -a 256 -c - &&
 sh ./positronic-install
 ```
 
-The archive is `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`.
+The archive is `positronic-0.1.2-macos-arm64.pkg`, SHA-256 `ed93a0b73da086aca7c571af9fe843a0982cc229b69951ad8332911e15265d0f`.
 
 #### Windows x64
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install.ps1 -OutFile install.ps1
+Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install.ps1 -OutFile install.ps1
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath .\install.ps1).Hash
-if ($hash -ne '4AF242654E8ADC23815711B15A3F025A7516D04E2919D5B235B40DA28258F1B8') { throw 'SHA-256 mismatch' }
-powershell -NoProfile -File .\install.ps1
+if ($hash -ne '5D6F46108D4C2AB7C75BE7C4AC8C8DED3D3409056C395B05C74194EDD1D3D52D') {
+  throw 'SHA-256 mismatch'
+} else {
+  powershell -NoProfile -File .\install.ps1
+}
 ```
 
-The archive is `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`.
+The archive is `positronic-0.1.2-windows-x64.zip`, SHA-256 `444438a64e6d7f2af5df2ba35f17f1e6bc4df6efeab8d1d472791414746eec0e`.
 
-### What has been exercised on 0.1.1
+### What has been exercised on 0.1.2
 
-The interactive qualification of these published files is open on all three systems. The full table, including the Linux session that exists for commit `a7cab5a4ba` on an Ubuntu 24.04.5 virtual machine, is in [Evidence for 0.1.1](docs/getting-started/installation.md#evidence-for-011).
+The Linux guided install was exercised over SSH in an Ubuntu 24.04.5 VM. The macOS and Windows guided cycles ran on hosted runners. See [Evidence for 0.1.2](docs/getting-started/installation.md#evidence-for-012).
 
-| System | Exercised on commit `1c9188cd` | Still open |
+| System | Exercised on commit `9aea7d86` | Still open |
 | --- | --- | --- |
-| Linux x86-64, glibc and AVX2 | The release matrix on Ubuntu 24.04 built the archive and checked its identity; verify-download checked the attestation, the hashes and the installer with `--verify-only`; a packed removal of this tar passed on a Linux host. | A guided session on these bytes: deferred start, start at login and a first terminal turn. |
+| Linux x86-64, glibc and AVX2 | The Ubuntu 24.04 runner checked archive identity and verified the attestation and both scripts with `--verify-only`. On Ubuntu 24.04.5, SSH exercised the guided immediate install with the public bootstrap, a SHA-256-matched package, PATH guidance and a healthy user service. The package download directly inside the VM exceeded the network inactivity limit. A first TUI turn did not complete under QEMU TCG. The packed removal rehearsal passed on a Linux host. | First TUI turn in a native Linux environment, lingering across reboot, direct package download from the VM, and guided upgrade from 0.1.1. |
 | macOS Apple Silicon | The same matrix, on a macOS 15 arm64 runner, ran the guided installer, the readiness check, the installed session, stop, reinstall, removal and purge. | Gatekeeper, a browser download, and the LaunchAgent after logout and login. |
 | Windows x64 | The same matrix, on a Windows Server 2025 runner, ran that guided cycle and recorded the refusal under `ExecutionPolicy Restricted`. | An interactive Windows 11 session: SmartScreen, the browser mark `Zone.Identifier`, and the logon task after sign-in. |
 
@@ -292,9 +297,9 @@ The interactive qualification of these published files is open on all three syst
 **Verify.** The digests above cover the installer and the archive. The published files also carry a GitHub build attestation, which you can check yourself after downloading an archive:
 
 ```sh
-gh attestation verify positronic-0.1.1-linux-x86_64.tar.gz --repo p-bean-labs/positronic
-gh attestation verify positronic-0.1.1-macos-arm64.pkg --repo p-bean-labs/positronic
-gh attestation verify positronic-0.1.1-windows-x64.zip --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.2-linux-x86_64.tar.gz --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.2-macos-arm64.pkg --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.2-windows-x64.zip --repo p-bean-labs/positronic
 ```
 
 The [verification procedure](docs/getting-started/installation.md#verify-versioned-release-assets) checks the manifest, the attestation and the archive before anything runs.
@@ -327,11 +332,11 @@ Positronic is built on a selectively maintained fork of [OpenCode](https://githu
 
 | Reference | Role |
 | --- | --- |
-| Positronic **0.1.1** | Positronic's own public version, at commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. |
+| Positronic **0.1.2** | Positronic's own public version, at commit `9aea7d8666a644b69797371e83bc3849ba156c61`. |
 | OpenCode commit `3dd1b3053979971d8eb03ef37b29de07b892d95c` | Pinned source base in the [patch catalog](positronic/upstream/patches.json). |
 | OpenCode **v2.4.1** | Reference release for the November 25 refactor evaluation. |
 
-The two version lines are independent and do not imply feature parity. The [release notes](docs/reference/release/0.1.1.md#relationship-to-opencode) have the full table and the limits of the evaluation.
+The two version lines are independent and do not imply feature parity. The [release notes](docs/reference/release/0.1.2.md#relationship-to-opencode) have the full table and the limits of the evaluation.
 
 ## Documentation
 
@@ -341,7 +346,7 @@ The two version lines are independent and do not imply feature parity. The [rele
 - [Architecture](docs/concepts/architecture.md) and [operator and trust model](docs/concepts/security-and-trust.md)
 - [Interface inventory](docs/reference/inventory.md) and [capabilities by domain](docs/reference/capabilities/README.md)
 - [TUI slash commands](docs/reference/slash-commands.md), [CLI](docs/reference/cli.md) and [HTTP APIs](docs/reference/api.md)
-- [Release notes](docs/reference/release/README.md), including [0.1.1](docs/reference/release/0.1.1.md)
+- [Release notes](docs/reference/release/README.md), including [0.1.2](docs/reference/release/0.1.2.md)
 - [Legacy OCI recovery](docs/legacy/docker-p6-recovery.md)
 
 ## Development
@@ -361,6 +366,6 @@ Maintained by Bill Kopp for Positronic Bean Labs.
 
 The banner and the icons are brand art from the Positronic visual system. The terminal and the Journal Navigator are captures of the interface in development. The diagrams on this page describe an intended shape for the work. They are conceptual, and they are not captures of the application.
 
-The behaviour of an installation is the behaviour of that build, that configuration and those permissions. The [architecture guide](docs/concepts/architecture.md), the [capability reference](docs/reference/capabilities/README.md) and the [release notes](docs/reference/release/0.1.1.md) are where a contract or a limit is stated.
+The behaviour of an installation is the behaviour of that build, that configuration and those permissions. The [architecture guide](docs/concepts/architecture.md), the [capability reference](docs/reference/capabilities/README.md) and the [release notes](docs/reference/release/0.1.2.md) are where a contract or a limit is stated.
 
 </details>

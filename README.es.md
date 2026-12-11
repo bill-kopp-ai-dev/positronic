@@ -28,10 +28,10 @@
 </p>
 
 <p align="center">
-  <strong>Versión 0.1.1</strong> · Linux x86-64 · macOS Apple Silicon · Windows x64 · <a href="#instalar">Instalar</a> · <a href="docs/README.md">Documentación</a>
+  <strong>Versión 0.1.2</strong> · Linux x86-64 · macOS Apple Silicon · Windows x64 · <a href="#instalar">Instalar</a> · <a href="docs/README.md">Documentación</a>
 </p>
 
-> **Alcance.** Esta página describe el producto y la versión publicada. Lo que hace una instalación depende de la versión instalada, de la configuración y de los permisos; la [guía de arquitectura](docs/concepts/architecture.md) y la [referencia de capacidades](docs/reference/capabilities/README.md) son donde se declara un contrato. La versión **0.1.1** es la instalación publicada, e [Instalar](#instalar) registra lo que ya se ha ejercitado y lo que sigue abierto en esos archivos.
+> **Alcance.** Esta página describe el producto y la versión publicada. Lo que hace una instalación depende de la versión instalada, de la configuración y de los permisos; la [guía de arquitectura](docs/concepts/architecture.md) y la [referencia de capacidades](docs/reference/capabilities/README.md) son donde se declara un contrato. La versión **0.1.2** es la instalación publicada, e [Instalar](#instalar) registra lo que ya se ha ejercitado y lo que sigue abierto en esos archivos.
 
 La interfaz de terminal se conecta a la instancia configurada de `opencode serve`, el servidor que es la autoridad de las sesiones y de los servicios Positronic. La pantalla de abajo es una captura de desarrollo de ese terminal, lista para recibir una solicitud.
 
@@ -121,7 +121,9 @@ Un resultado que vale la pena guardar puede seguirse desde la fuente, pasando po
 
 ## Instalar
 
-La versión **0.1.1** se instala en Linux x86-64 con glibc y AVX2, en macOS Apple Silicon y en Windows x64. La etiqueta [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) es inmutable y apunta al commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Los commits posteriores quedan fuera de esta versión.
+La versión **0.1.2** se instala en Linux x86-64 con glibc y AVX2, en macOS Apple Silicon y en Windows x64. La etiqueta [v0.1.2](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.2) es inmutable y apunta al commit `9aea7d8666a644b69797371e83bc3849ba156c61`. Los commits posteriores quedan fuera de esta versión.
+
+El instalador guiado muestra el directorio efectivo de proyectos, indica el avance y termina con el estado del servicio y el comando para abrir `positronic`.
 
 Hazlo en dos pasos. Primero instala las herramientas del sistema de abajo. Después descarga el instalador, comprueba el SHA-256 y ejecútalo. El instalador no instala Git, ripgrep ni Python. Se detiene cuando falta uno de ellos. La misma lista está en los [requisitos](docs/getting-started/requirements.md).
 
@@ -219,42 +221,45 @@ Una instalación nueva usa el perfil `standalone`, el puerto de loopback 4096 y 
 
 ```sh
 curl -fsSL --output positronic-install \
-  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
-printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | sha256sum -c -
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install &&
+printf '%s  %s\n' d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9 positronic-install | sha256sum -c - &&
 sh ./positronic-install
 ```
 
-El archivo de esta versión es `positronic-0.1.1-linux-x86_64.tar.gz`, SHA-256 `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17`.
+El archivo de esta versión es `positronic-0.1.2-linux-x86_64.tar.gz`, SHA-256 `0c00073ea6b1a257047ff946c7fc3eea386eb2c6520dc48d657138997359ebc8`.
 
 #### macOS Apple Silicon
 
 ```sh
 curl -fsSL --output positronic-install \
-  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
-printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | shasum -a 256 -c -
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install &&
+printf '%s  %s\n' d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9 positronic-install | shasum -a 256 -c - &&
 sh ./positronic-install
 ```
 
-El archivo es `positronic-0.1.1-macos-arm64.pkg`, SHA-256 `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5`.
+El archivo es `positronic-0.1.2-macos-arm64.pkg`, SHA-256 `ed93a0b73da086aca7c571af9fe843a0982cc229b69951ad8332911e15265d0f`.
 
 #### Windows x64
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install.ps1 -OutFile install.ps1
+Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install.ps1 -OutFile install.ps1
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath .\install.ps1).Hash
-if ($hash -ne '4AF242654E8ADC23815711B15A3F025A7516D04E2919D5B235B40DA28258F1B8') { throw 'SHA-256 mismatch' }
-powershell -NoProfile -File .\install.ps1
+if ($hash -ne '5D6F46108D4C2AB7C75BE7C4AC8C8DED3D3409056C395B05C74194EDD1D3D52D') {
+  throw 'SHA-256 mismatch'
+} else {
+  powershell -NoProfile -File .\install.ps1
+}
 ```
 
-El archivo es `positronic-0.1.1-windows-x64.zip`, SHA-256 `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986`.
+El archivo es `positronic-0.1.2-windows-x64.zip`, SHA-256 `444438a64e6d7f2af5df2ba35f17f1e6bc4df6efeab8d1d472791414746eec0e`.
 
-### Lo que ya se ha ejercitado en la 0.1.1
+### Lo que ya se ha ejercitado en la 0.1.2
 
-La cualificación interactiva de estos archivos publicados sigue abierta en los tres sistemas. La tabla completa, incluida la sesión de Linux que existe para el commit `a7cab5a4ba` en una máquina virtual Ubuntu 24.04.5, está en [Evidencia de la 0.1.1](docs/getting-started/installation.md#evidence-for-011).
+La instalación guiada en Linux se probó por SSH en una máquina virtual Ubuntu 24.04.5. Los ciclos guiados de macOS y Windows se ejecutaron en runners de GitHub. Consulta [Evidencia de la 0.1.2](docs/getting-started/installation.md#evidence-for-012).
 
-| Sistema | Ejercitado en el commit `1c9188cd` | Abierto |
+| Sistema | Ejercitado en el commit `9aea7d86` | Abierto |
 | --- | --- | --- |
-| Linux x86-64, glibc y AVX2 | La matriz de la versión, en Ubuntu 24.04, construyó el archivo y comprobó su identidad; el verify-download comprobó la atestación, los hashes y el instalador con `--verify-only`; la eliminación empaquetada de este tar pasó en un host Linux. | Una sesión guiada en estos bytes: arranque diferido, inicio al iniciar sesión y un primer turno en el terminal. |
+| Linux x86-64, glibc y AVX2 | El runner Ubuntu 24.04 comprobó la identidad del paquete, la atestación y los dos scripts con `--verify-only`. Por SSH en Ubuntu 24.04.5, la instalación guiada se probó con el bootstrap público, un paquete cuyo SHA-256 coincide, indicaciones de PATH y un servicio de usuario saludable. La descarga directa del paquete dentro de la máquina virtual superó el límite de inactividad de red. El primer turno de TUI no terminó bajo QEMU TCG. La prueba de eliminación del paquete pasó en un host Linux. | Primer turno de TUI en un entorno Linux nativo, lingering después de reiniciar, descarga directa del paquete desde la máquina virtual y actualización guiada desde la 0.1.1. |
 | macOS Apple Silicon | La misma matriz, en un runner macOS 15 arm64, recorrió el instalador guiado, la comprobación de disponibilidad, la sesión instalada, la parada, la reinstalación, la eliminación y el purge. | Gatekeeper, una descarga desde el navegador y el LaunchAgent después de cerrar la sesión y volver a entrar. |
 | Windows x64 | La misma matriz, en un runner Windows Server 2025, recorrió ese ciclo guiado y registró el rechazo con `ExecutionPolicy Restricted`. | Una sesión interactiva en Windows 11: SmartScreen, la marca del navegador `Zone.Identifier` y la tarea de inicio de sesión después de volver a entrar. |
 
@@ -263,9 +268,9 @@ La cualificación interactiva de estos archivos publicados sigue abierta en los 
 **Verificar.** Los digests de arriba cubren el instalador y el archivo. Los archivos publicados también llevan una atestación de build de GitHub, que puedes comprobar tú mismo después de descargar un archivo:
 
 ```sh
-gh attestation verify positronic-0.1.1-linux-x86_64.tar.gz --repo p-bean-labs/positronic
-gh attestation verify positronic-0.1.1-macos-arm64.pkg --repo p-bean-labs/positronic
-gh attestation verify positronic-0.1.1-windows-x64.zip --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.2-linux-x86_64.tar.gz --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.2-macos-arm64.pkg --repo p-bean-labs/positronic
+gh attestation verify positronic-0.1.2-windows-x64.zip --repo p-bean-labs/positronic
 ```
 
 El [procedimiento de verificación](docs/getting-started/installation.md#verify-versioned-release-assets) comprueba el manifiesto, la atestación y el archivo antes de ejecutar nada.
@@ -298,11 +303,11 @@ Positronic está construido sobre un fork de [OpenCode](https://github.com/anoma
 
 | Referencia | Papel |
 | --- | --- |
-| Positronic **0.1.1** | Versión pública del propio Positronic, en el commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. |
+| Positronic **0.1.2** | Versión pública del propio Positronic, en el commit `9aea7d8666a644b69797371e83bc3849ba156c61`. |
 | Commit de OpenCode `3dd1b3053979971d8eb03ef37b29de07b892d95c` | Base de código fijada en el [catálogo de parches](positronic/upstream/patches.json). |
 | OpenCode **v2.4.1** | Versión de referencia de la evaluación de refactorización del 25 de noviembre. |
 
-Las dos líneas de versión son independientes y no implican paridad de funcionalidades. Las [notas de la versión](docs/reference/release/0.1.1.md#relationship-to-opencode) tienen la tabla completa y los límites de la evaluación.
+Las dos líneas de versión son independientes y no implican paridad de funcionalidades. Las [notas de la versión](docs/reference/release/0.1.2.md#relationship-to-opencode) tienen la tabla completa y los límites de la evaluación.
 
 ## Documentación
 
@@ -312,7 +317,7 @@ Las dos líneas de versión son independientes y no implican paridad de funciona
 - [Arquitectura](docs/concepts/architecture.md) y [modelo de operación y confianza](docs/concepts/security-and-trust.md)
 - [Inventario de interfaces](docs/reference/inventory.md) y [capacidades por dominio](docs/reference/capabilities/README.md)
 - [Comandos de la TUI](docs/reference/slash-commands.md), [CLI](docs/reference/cli.md) y [APIs HTTP](docs/reference/api.md)
-- [Notas de la versión](docs/reference/release/README.md), incluida la [0.1.1](docs/reference/release/0.1.1.md)
+- [Notas de la versión](docs/reference/release/README.md), incluida la [0.1.2](docs/reference/release/0.1.2.md)
 - [Recuperación OCI heredada](docs/legacy/docker-p6-recovery.md)
 
 ## Desarrollo
@@ -332,6 +337,6 @@ Mantenido por Bill Kopp para Positronic Bean Labs.
 
 El banner, los iconos y las tarjetas anchas son arte de marca y dibujos conceptuales del sistema visual de Positronic. El terminal y el Journal Navigator son capturas de la interfaz en desarrollo. Las tarjetas conceptuales se identifican como conceptuales, describen una forma prevista para el trabajo y están en portugués, el primer idioma editorial del producto.
 
-El comportamiento de una instalación es el de esa versión, esa configuración y esos permisos. La [guía de arquitectura](docs/concepts/architecture.md), la [referencia de capacidades](docs/reference/capabilities/README.md) y las [notas de la versión](docs/reference/release/0.1.1.md) son donde se declara un contrato o un límite.
+El comportamiento de una instalación es el de esa versión, esa configuración y esos permisos. La [guía de arquitectura](docs/concepts/architecture.md), la [referencia de capacidades](docs/reference/capabilities/README.md) y las [notas de la versión](docs/reference/release/0.1.2.md) son donde se declara un contrato o un límite.
 
 </details>

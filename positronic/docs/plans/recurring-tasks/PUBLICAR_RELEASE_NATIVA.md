@@ -291,8 +291,7 @@ por que não se aplicam.
 
 ## Registro de execução
 
-Nenhuma versão foi publicada por esta tarefa. A 0.1.1 permanece a
-baseline da seção acima, produzida pelo Plano 26 em 2026-12-10.
+A 0.1.1 é a baseline da seção acima, produzida pelo Plano 26 em 2026-12-10.
 
 **Revisão da documentação pública da 0.1.1 em 2026-12-10.** Os três READMEs
 foram reescritos com a mesma estrutura: posição do produto, linha de fatos da
@@ -332,3 +331,116 @@ não foi regenerado: a decisão é do owner. As figuras arquiteturais geradas
 para EN e ES foram descartadas por erros de texto e não são referenciadas;
 `docs/assets/readme/arquitetura.webp` continua em uso. Nada foi commitado
 nem publicado.
+
+### v0.1.2
+
+- [x] Seleção em 2026-12-10, horário de Brasília. Bill pediu a promoção da
+  `0.1.2` para testar a instalação pelo GitHub em Ubuntu. A versão inclui
+  as três etapas do [Plano 27](../27-POSITRONIC_INSTALLATION_UX_PLAN.md).
+  O commit selecionado é `9aea7d8666a644b69797371e83bc3849ba156c61`,
+  confirmado em `origin/main`. A tag estava livre e a `v0.1.1` imutável.
+- [x] Contrato lido nesse commit. O bootstrap exige Python 3.11. O tar
+  Linux requer 3.11.4 pelo filtro `data`, macOS usa `pkgutil --expand-full`
+  e Windows usa `zipfile`. O job Linux verifica a identidade e o download,
+  e o ciclo guiado Linux é exercitado fora da matriz. O padrão é
+  `standalone` e a remoção preserva estado até confirmação com `PURGE`.
+- [x] Corrigir a validação de arquivos de link no checkout do Windows.
+  As execuções `48684887787` e `48685605846` falharam antes do build
+  Windows. A matriz agora fixa `core.symlinks=false` e `core.filemode=false`
+  nesse alvo. A verificação exige que o arquivo de texto materializado
+  pelo Git contenha exatamente os bytes do alvo registrados no blob.
+  Passaram os cinco testes de checkout, inclusive a recusa de um arquivo
+  alterado com `skip-worktree`. Os artefatos das duas tentativas foram descartados
+  da publicação.
+- [x] Identidade do artefato selecionado. Matriz
+  [48685960299](https://github.com/p-bean-labs/positronic/actions/runs/48685960299),
+  tentativa 1, artefato
+  [16473708816](https://github.com/p-bean-labs/positronic/actions/runs/48685960299/artifacts/16473708816).
+  O manifesto de release foi verificado contra a atestação do workflow
+  canônico, `refs/heads/main` e o commit selecionado. O manifesto lista
+  três pacotes completos e quatro scripts de ciclo de vida.
+- [x] Matriz verde na mesma tentativa. Os três jobs de arquivo conferiram
+  versão, commit, inventário, bibliotecas e executável. macOS 15 arm64 e
+  Windows Server 2025 também rodaram os ciclos de instalação empacotada e
+  registrada. Os três `verify-download` verificaram a atestação, os hashes
+  e os dois scripts com o pacote correspondente. Nos dois alvos portáteis,
+  o ciclo guiado conferiu prontidão, resolução de `positronic`, primeiro turno,
+  reabertura da TUI, parada, reinstalação, remoção e purge. O Windows recusou
+  a execução na política `Restricted`.
+- [x] Integridade antes de instalar. Em conta descartável Ubuntu 24.04.5,
+  o SHA-256 do instalador adulterado falhou e `install --verify-only`
+  recusou um pacote adulterado antes de extrair ou registrar a instalação.
+- [x] Rascunho `477534611` criado pela execução
+  [48688007567](https://github.com/p-bean-labs/positronic/actions/runs/48688007567).
+  O job `verify`, de leitura, passou antes de `publish`. Os oito digests
+  do rascunho coincidiram com o manifesto atestado da matriz.
+- [x] Promoção pública pela execução
+  [48689543697](https://github.com/p-bean-labs/positronic/actions/runs/48689543697).
+  Os jobs `verify` e `publish` passaram. A release imutável `v0.1.2`
+  resolve para `9aea7d8666a644b69797371e83bc3849ba156c61`; a `v0.1.1`
+  continua com o mesmo ID, commit e digests.
+- [x] Download público. A API confirma que os oito digests da release
+  coincidem com o manifesto atestado. `install` e `native-release.json`
+  foram baixados da URL pública. `sh install --describe` saiu com código 0,
+  mostrou a tag, o commit, o pacote Linux, seu digest e a URL imutável, sem
+  baixar o pacote.
+- [x] Instalação guiada em conta nova `releasegithub`, numa VM Ubuntu
+  24.04.5 com systemd de usuário, sob QEMU TCG. O bootstrap `install`,
+  baixado da URL pública, passou a conferência do SHA-256
+  `d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9`.
+  A primeira tentativa de download do tar na VM registrou o limite de
+  inatividade de rede de 60 segundos antes de publicar mudanças. Para
+  completar a qualificação do instalador, foi usado `--archive` com o tar
+  do artifact atestado; seu digest `0c00073ea6b1a257047ff946c7fc3eea386eb2c6520dc48d657138997359ebc8`
+  é idêntico ao asset publicado. A interface completou a partida imediata,
+  orientação de PATH e resumo legível. `positronic --version` imprimiu
+  `0.1.2`; o unit ficou ativo e saudável segundo o instalador e o journal.
+  O serviço e os caminhos registrados foram conferidos. O primeiro turno
+  completo da TUI não foi qualificado: o harness expirou ao testar a
+  exclusividade do HOME sob TCG. Não inferir esse resultado da sessão
+  aprovada nos runners macOS e Windows.
+- [x] Remoção Linux com `native-removal-rehearsal.py --as-packed` no tar
+  de SHA-256 `0c00073ea6b1a257047ff946c7fc3eea386eb2c6520dc48d657138997359ebc8`.
+  Passaram preservação e reinstalação do histórico, recusa de alteração,
+  retomada concorrente e cancelamento e confirmação do purge. A fixture
+  Docker preservou o Engine e os recursos compartilhados. As consultas ao
+  Engine do host retornaram o mesmo inventário antes e depois.
+- [x] Documentação pública atualizada depois da promoção: três READMEs,
+  guia, requisitos e notas da `0.1.2` usam a mesma tag, commit e oito
+  digests da API. `positronic-docs-release-sync.py` passou. O registro do
+  trabalho e seus limites está nesta ficha; commits dos documentos e desta
+  ficha são anotados abaixo depois do commit.
+- [ ] Concluir um primeiro turno da TUI e o download direto do pacote
+  numa instalação Linux nativa com conectividade adequada. Estes são os
+  limites restantes para qualificar a sessão Linux e o caminho de rede
+  ponta a ponta. Lingering após reboot e upgrade guiado da `0.1.1`
+  também não foram qualificados.
+
+Digests públicos conferidos na API e iguais ao manifesto atestado:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `install` | `d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9` |
+| `install.ps1` | `5d6f46108d4c2ab7c75be7c4ac8c8ded3d3409056c395b05c74194edd1d3d52d` |
+| `uninstall` | `c79d45d16ecb627536c15fadd8bfcd9ed355c0219cfdc62c48652a5b6a6204c7` |
+| `uninstall.ps1` | `92294ada59f439ae32cd20172f97d40e3940986027831202b64390bc4985a319` |
+| `native-release.json` | `f4b9b399290c893e9193311763a9121dcbd6f0dba6fea898acec2dab7e4dc74b` |
+| `positronic-0.1.2-linux-x86_64.tar.gz` | `0c00073ea6b1a257047ff946c7fc3eea386eb2c6520dc48d657138997359ebc8` |
+| `positronic-0.1.2-macos-arm64.pkg` | `ed93a0b73da086aca7c571af9fe843a0982cc229b69951ad8332911e15265d0f` |
+| `positronic-0.1.2-windows-x64.zip` | `444438a64e6d7f2af5df2ba35f17f1e6bc4df6efeab8d1d472791414746eec0e` |
+
+- Versão, tag e matriz: `0.1.2`, `v0.1.2`, run `48685960299`, tentativa 1.
+- Artifact: `16473708816`, `native-release-rehearsal-1`, SHA-256 externo
+  `9458c4457eb83f553d647d3281d1007e039a9890a05edf08dd9004184d3832f8`.
+- Publicação: rascunho e promoção usam os mesmos bytes; promoção run
+  `48689543697`. O tag imutável aponta para o mesmo commit da matriz.
+- Piso Python: bootstrap 3.11; extração Linux 3.11.4 (`filter="data"`).
+- Jobs: arquivos Linux `ubuntu-24.04`, macOS `macos-15` arm64, Windows
+  `windows-2025`; verificação de download e atestação nos três alvos.
+  Ciclos guiados completos rodaram nos dois runners portáteis. A prova
+  adicional Ubuntu está detalhada acima.
+- Upgrade da `0.1.1`: sem qualificação. Docker em macOS e Windows: sem
+  qualificação. Gatekeeper/notarização e Authenticode: permanecem conforme
+  os limites da baseline.
+- A documentação pública e esta ficha serão commitadas em um único commit
+  convencional depois do check de sincronização.

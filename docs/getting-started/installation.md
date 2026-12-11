@@ -1,12 +1,12 @@
 # Install a native release
 
-Release **0.1.1** is the published install. The tag [v0.1.1](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.1) is immutable and points at commit `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Commits after that one sit outside this release. For a clean installation, use an account without a Positronic deployment. On Linux, a different state directory in the same account still shares its launcher and systemd unit. See [Requirements](requirements.md) before installing.
+Release **0.1.2** is the published install. The tag [v0.1.2](https://github.com/p-bean-labs/positronic/releases/tag/v0.1.2) is immutable and points at commit `9aea7d8666a644b69797371e83bc3849ba156c61`. Commits after that one sit outside this release. For a clean installation, use an account without a Positronic deployment. On Linux, a different state directory in the same account still shares its launcher and systemd unit. See [Requirements](requirements.md) before installing.
 
-The interactive qualification of these published files is open on all three systems. [Evidence for 0.1.1](#evidence-for-011) separates the automated record for this commit from the checks that still need a person at the machine. The [macOS and Windows](#macos-and-windows) section documents manual installation and removal on those systems.
+The Linux guided install was exercised over SSH in an Ubuntu 24.04.5 VM. The macOS and Windows guided cycles ran on hosted runners. See [Evidence for 0.1.2](#evidence-for-012). The [macOS and Windows](#macos-and-windows) section documents manual installation and removal on those systems.
 
-## Install release 0.1.1
+## Install release 0.1.2
 
-Download the installer from that tag, check its SHA-256, and then run it. The script prints the target, version, commit and archive hash, checks the archive, and then starts the packaged installer. `sh ./positronic-install --describe` on Linux or macOS, and `.\install.ps1 -Describe` on Windows, prints that identity and stops before the download.
+Download the installer from that tag, check its SHA-256, and then run it. The script checks the archive and starts the packaged installer. The guided flow reports progress and summarizes the service state and next command. `sh ./positronic-install --describe` on Linux or macOS, and `.\install.ps1 -Describe` on Windows, prints that identity and stops before the download.
 
 The script's first check asks for Python 3.11 or newer. On Linux, extraction then requires Python 3.11.4 or newer, because the installer extracts the tar with Python's data filter. macOS uses `pkgutil`. Windows expands a zip. Git and ripgrep stay on the machine. Linux also needs glibc, AVX2 and OpenSSL 3 (`libcrypto.so.3`).
 
@@ -18,8 +18,8 @@ Removal keeps the agent home, the database, history, configuration, backups and 
 
 ```sh
 curl -fsSL --output positronic-install \
-  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
-printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | sha256sum -c -
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install &&
+printf '%s  %s\n' d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9 positronic-install | sha256sum -c - &&
 sh ./positronic-install
 ```
 
@@ -27,8 +27,8 @@ sh ./positronic-install
 
 ```sh
 curl -fsSL --output positronic-install \
-  https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install
-printf '%s  %s\n' 73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b positronic-install | shasum -a 256 -c -
+  https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install &&
+printf '%s  %s\n' d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9 positronic-install | shasum -a 256 -c - &&
 sh ./positronic-install
 ```
 
@@ -37,10 +37,13 @@ The package is unsigned and unnotarized.
 ### Windows x64
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.1/install.ps1 -OutFile install.ps1
+Invoke-WebRequest -Uri https://github.com/p-bean-labs/positronic/releases/download/v0.1.2/install.ps1 -OutFile install.ps1
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath .\install.ps1).Hash
-if ($hash -ne '4AF242654E8ADC23815711B15A3F025A7516D04E2919D5B235B40DA28258F1B8') { throw 'SHA-256 mismatch' }
-powershell -NoProfile -File .\install.ps1
+if ($hash -ne '5D6F46108D4C2AB7C75BE7C4AC8C8DED3D3409056C395B05C74194EDD1D3D52D') {
+  throw 'SHA-256 mismatch'
+} else {
+  powershell -NoProfile -File .\install.ps1
+}
 ```
 
 The executable is unsigned. Local PowerShell policy can block the script.
@@ -49,20 +52,20 @@ The executable is unsigned. Local PowerShell policy can block the script.
 
 | Asset | SHA-256 |
 | --- | --- |
-| `install` | `73f91d56402e7932741a79d3fbf5e4d72ce1a1ad71c9fdd6db300c9d110a459b` |
-| `install.ps1` | `4af242654e8adc23815711b15a3f025a7516d04e2919d5b235b40da28258f1b8` |
-| `uninstall` | `1e9e5b9d6c65143665c8ee519235579e83e23a1ab12c38417e6f37df2e2297bf` |
-| `uninstall.ps1` | `3e8160417d75a05d7e482d94c3a320d32a86422fd30a77592bc887af3781ff7b` |
-| `native-release.json` | `bef51f886b1e9bfaec9bfdeb7faa235431b52f7a6844cdf6a0e0b25902fa323e` |
-| `positronic-0.1.1-linux-x86_64.tar.gz` | `2974ad5d8e49d9aed8e20fd75a2fb7779739b681bc83ad414f41f04034210a17` |
-| `positronic-0.1.1-macos-arm64.pkg` | `9e2568b873953266f139029e08129718377cdd2dad4cb4fcb2b43c1ea6180cf5` |
-| `positronic-0.1.1-windows-x64.zip` | `6f3b91db71b482ee75bae39c3b75b5e945098056fb945d83e300989ba7f82986` |
+| `install` | `d526510887fe73ce32cf7c94b0dd1cca3a3ba2d1678e51cce04465e826aeaca9` |
+| `install.ps1` | `5d6f46108d4c2ab7c75be7c4ac8c8ded3d3409056c395b05c74194edd1d3d52d` |
+| `uninstall` | `c79d45d16ecb627536c15fadd8bfcd9ed355c0219cfdc62c48652a5b6a6204c7` |
+| `uninstall.ps1` | `92294ada59f439ae32cd20172f97d40e3940986027831202b64390bc4985a319` |
+| `native-release.json` | `f4b9b399290c893e9193311763a9121dcbd6f0dba6fea898acec2dab7e4dc74b` |
+| `positronic-0.1.2-linux-x86_64.tar.gz` | `0c00073ea6b1a257047ff946c7fc3eea386eb2c6520dc48d657138997359ebc8` |
+| `positronic-0.1.2-macos-arm64.pkg` | `ed93a0b73da086aca7c571af9fe843a0982cc229b69951ad8332911e15265d0f` |
+| `positronic-0.1.2-windows-x64.zip` | `444438a64e6d7f2af5df2ba35f17f1e6bc4df6efeab8d1d472791414746eec0e` |
 
-### Evidence for 0.1.1
+### Evidence for 0.1.2
 
-| System | Exercised on commit `1c9188cd` | Still open |
+| System | Exercised on commit `9aea7d86` | Still open |
 | --- | --- | --- |
-| Linux x86-64, glibc and AVX2 | The release matrix on Ubuntu 24.04 built this archive and checked its identity: version, commit, inventory, bundled libraries and the executable version. Linux verify-download checked the attestation, the hashes and the installer with `--verify-only`. It did not run the installed lifecycle. A packed removal of this tar passed on a Linux host. The public download matched the tag. | A guided session on these bytes, with deferred start, start at login and a first terminal turn. That session exists for commit `a7cab5a4ba` on an Ubuntu 24.04.5 virtual machine. |
+| Linux x86-64, glibc and AVX2 | The Ubuntu 24.04 runner checked archive identity and verified the attestation and both scripts with `--verify-only`. On Ubuntu 24.04.5, SSH exercised the guided immediate install with the public bootstrap, a SHA-256-matched package, PATH guidance and a healthy user service. The package download directly inside the VM exceeded the network inactivity limit. A first TUI turn did not complete under QEMU TCG. The packed removal rehearsal passed on a Linux host. | First TUI turn in a native Linux environment, lingering across reboot, direct package download from the VM, and guided upgrade from 0.1.1. |
 | macOS Apple Silicon | The same matrix, on a macOS 15 arm64 runner, ran the guided installer, the readiness check, the installed-session check, stop, reinstall, removal and purge. | Gatekeeper, a browser download, and the LaunchAgent after logout and login. |
 | Windows x64 | The same matrix, on a Windows Server 2025 runner, ran that guided cycle and recorded the refusal under `ExecutionPolicy Restricted`. | An interactive Windows 11 session: SmartScreen, the browser mark `Zone.Identifier`, and the logon task after sign-in. |
 
@@ -70,7 +73,7 @@ Guided upgrade from one published package to a newer one awaits a recorded quali
 
 ## Build a release
 
-The commands below produce the release for the machine running the build. On Linux that is the x86-64 archive. The published macOS and Windows archives are the assets of tag `v0.1.1`.
+The commands below produce the release for the machine running the build. On Linux that is the x86-64 archive. The published macOS and Windows archives are the assets of tag `v0.1.2`.
 
 From a clean checkout, select the absolute path to Bun 1.4.2 and a new output directory outside the repository:
 
@@ -81,7 +84,7 @@ BUILD_DIR="/tmp/positronic-native-$(date -u +%Y%m%dT%H%M%SZ)"
 python3 positronic/scripts/positronic-native-build.py --bun "$BUN" --output "$BUILD_DIR"
 ```
 
-The build requires a clean checkout for a candidate. `--allow-dirty` produces development output that the installer and packager reject. With `--version 0.1.1`, a clean build reports that version through the executable and in `build.json`. Without `--version`, it reports a local version that includes the commit and source digest. Review `"$BUILD_DIR/release/build.json"` and `"$BUILD_DIR/build-record.json"` for the version, commit, platform, runtime requirements, and inventory.
+The build requires a clean checkout for a candidate. `--allow-dirty` produces development output that the installer and packager reject. With `--version 0.1.2`, a clean build reports that version through the executable and in `build.json`. Without `--version`, it reports a local version that includes the commit and source digest. Review `"$BUILD_DIR/release/build.json"` and `"$BUILD_DIR/build-record.json"` for the version, commit, platform, runtime requirements, and inventory.
 
 ## Prepare a distribution candidate
 
@@ -100,13 +103,13 @@ python3 positronic/scripts/positronic-native-package.py pack \
 | macOS Apple Silicon | `positronic-<version>-macos-arm64.pkg` | `positronic` | `libopentui.dylib`, `libfff_c.dylib` |
 | Windows x64 | `positronic-<version>-windows-x64.zip` | `positronic.exe` | `opentui.dll`, `fff_c.dll` |
 
-The executables embed the terminal and file-search libraries. All payloads include the example configuration, templates, licenses, and `build.json`. The Linux payload includes the Python installer and its modules, the server wrapper, systemd unit, seed helper, and MCP reconciler. Linux requires the host tools and OpenSSL listed in [Requirements](requirements.md). The macOS payload is packaged with `pkgbuild` on macOS, and uses `pkgutil` for extraction and `launchctl` for optional login start. The Windows payload uses PowerShell and the Task Scheduler for the optional logon task. Git and ripgrep remain host tools. Release 0.1.1 publishes the installers and removal commands for each target. [Evidence for 0.1.1](#evidence-for-011) records which checks used these published bytes. See [macOS and Windows](#macos-and-windows) for the manual procedure on those systems.
+The executables embed the terminal and file-search libraries. All payloads include the example configuration, templates, licenses, and `build.json`. The Linux payload includes the Python installer and its modules, the server wrapper, systemd unit, seed helper, and MCP reconciler. Linux requires the host tools and OpenSSL listed in [Requirements](requirements.md). The macOS payload is packaged with `pkgbuild` on macOS, and uses `pkgutil` for extraction and `launchctl` for optional login start. The Windows payload uses PowerShell and the Task Scheduler for the optional logon task. Git and ripgrep remain host tools. Release 0.1.2 publishes the installers and removal commands for each target. [Evidence for 0.1.2](#evidence-for-012) records which checks used these published bytes. See [macOS and Windows](#macos-and-windows) for the manual procedure on those systems.
 
 ## Verify versioned release assets
 
-Use this procedure for release 0.1.1 and for any later immutable tag. For 0.1.1, `VERSION` is `0.1.1` and `COMMIT` is `1c9188cdbf16a866d991eff0de95ebc681261a0d`. Start with the explicit version and full commit SHA. Use Git, an authenticated GitHub CLI with `gh attestation verify`, Python 3.11 or newer, and the verifier from a trusted Positronic checkout. Running the Linux installer requires Python 3.11.4 or newer.
+Use this procedure for release 0.1.2 and for any later immutable tag. For 0.1.2, `VERSION` is `0.1.2` and `COMMIT` is `9aea7d8666a644b69797371e83bc3849ba156c61`. Start with the explicit version and full commit SHA. Use Git, an authenticated GitHub CLI with `gh attestation verify`, Python 3.11 or newer, and the verifier from a trusted Positronic checkout. Running the Linux installer requires Python 3.11.4 or newer.
 
-In a fresh directory, download `native-release.json` and the asset you intend to use from the same tag. The guided entry is `install` on Linux and macOS or `install.ps1` on Windows. For manual installation, select the corresponding archive in the table above. The 0.1.1 digests are in [Release assets](#release-assets). All are available under `https://github.com/p-bean-labs/positronic/releases/download/v<version>/`.
+In a fresh directory, download `native-release.json` and the asset you intend to use from the same tag. The guided entry is `install` on Linux and macOS or `install.ps1` on Windows. For manual installation, select the corresponding archive in the table above. The 0.1.2 digests are in [Release assets](#release-assets). All are available under `https://github.com/p-bean-labs/positronic/releases/download/v<version>/`.
 
 ```sh
 gh release download "v$VERSION" --repo github.com/p-bean-labs/positronic \
@@ -144,11 +147,11 @@ sh ./install
 
 Press Enter to use each displayed default. A new installation uses the `standalone` profile, port `4096`, and `~/Projects` for projects. The prompt displays the full path under your account home. To customize it, enter a destination named `Projects`, such as `/data/Projects`. Its parent directory must already exist and be accessible.
 
-The default state directory is `~/.positronic` on Linux with the updated installer (`~/.positronic-new` in the `v0.1.1` installer) and `~/.positronic-native/state` on macOS and Windows. You can select a private state directory directly under your account home. If the default already contains data, is a link, or has incompatible permissions, select another path. Windows requires a new state path so the installer can set its private ACL.
+The default state directory is `~/.positronic` on Linux and `~/.positronic-native/state` on macOS and Windows. You can select a private state directory directly under your account home. If the default already contains data, is a link, or has incompatible permissions, select another path. Windows requires a new state path so the installer can set its private ACL.
 
 The default starts the service immediately. On Linux, automatic startup enables the unit to start with the systemd user manager and also starts it during installation. Lingering lets the user manager continue after the last login ends and start at boot. With automatic startup enabled and lingering disabled, the service normally starts at the next login after reboot. With automatic startup disabled, start the service manually after reboot, even if lingering is enabled. Without lingering, the service may stop after the last login ends. On macOS and Windows, automatic startup starts the service at sign-in. Docker on Linux requires a reachable Engine running Linux containers. Docker on macOS and Windows awaits qualification.
 
-The updated installer shows progress on stderr and ends with the service status and the next command. Package hashes, commit and recovery details are available in the private diagnostic logs listed with the result. A Linux guided session keeps JSON off the interactive terminal. Redirect stdout to capture the same JSON result used by the flag-driven installer while continuing to answer the prompts on the terminal.
+The installer shows progress on stderr and ends with the service status and the next command. Package hashes, commit and recovery details are available in the private diagnostic logs listed with the result. A Linux guided session keeps JSON off the interactive terminal. Redirect stdout to capture the same JSON result used by the flag-driven installer while continuing to answer the prompts on the terminal.
 
 Linux flags use the same preflight as the prompts. This command selects standalone on port 4096 and starts the server.
 
@@ -166,7 +169,7 @@ If system policy blocks the script or executable, use the platform guidance in t
 
 ## Open Positronic
 
-The updated installer checks command lookup with the PATH inherited from the current terminal. The `v0.1.1` installer prints the absolute launcher path. The steps below apply to either installer. Run the lookup in your own shell so it also accounts for aliases and functions defined there.
+The installer checks command lookup with the PATH inherited from the current terminal. Run the lookup in your own shell so it also accounts for aliases and functions defined there.
 
 | System | Check command lookup | Expected launcher | Start a deferred service |
 | --- | --- | --- | --- |
@@ -282,7 +285,7 @@ For a deployment that has no registered state identity, or when you cannot confi
 
 These commands install a verified archive on macOS Apple Silicon and Windows x64. Verify the package first using [Verify and extract an archive](#verify-and-extract-an-archive). You need Python 3.11 or newer, Git, and ripgrep. On Windows, make sure `py -3` uses a supported Python. Use your regular account.
 
-The release matrix for commit `1c9188cd` ran the guided installer, the readiness check, the installed-session check, stop, reinstall, removal and purge on a macOS 15 arm64 runner and on a Windows Server 2025 runner. The Windows run recorded the refusal under `ExecutionPolicy Restricted`. Gatekeeper, a browser download, a LaunchAgent after logout and login, and an interactive Windows 11 session remain open. See [Evidence for 0.1.1](#evidence-for-011).
+The release matrix for commit `9aea7d86` ran the guided installer, the readiness check, the installed-session check, stop, reinstall, removal and purge on a macOS 15 arm64 runner and on a Windows Server 2025 runner. The Windows run recorded the refusal under `ExecutionPolicy Restricted`. Gatekeeper, a browser download, a LaunchAgent after logout and login, and an interactive Windows 11 session remain open. See [Evidence for 0.1.2](#evidence-for-012).
 
 Verify the GitHub build attestation and SHA-256 hashes before running an installer. The macOS package is unsigned and unnotarized. The Windows executable is unsigned. Gatekeeper, SmartScreen, and local PowerShell policy can still affect execution. Use the existing system protections and respect restrictions set by your administrator.
 
