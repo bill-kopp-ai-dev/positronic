@@ -174,6 +174,16 @@ export const fromCatalogModel = (
         .model({ id: resolved.api.id }),
     )
   }
+  if (resolved.api.type === "aisdk" && resolved.api.package === "@ai-sdk/xai") {
+    return Effect.succeed(
+      withDefaults(resolved, OpenAIResponses.route)
+        .with({
+          auth: key === undefined ? Auth.none : Auth.bearer(key),
+          endpoint: { baseURL: resolved.api.url ?? "https://api.x.ai/v1" },
+        })
+        .model({ id: resolved.api.id }),
+    )
+  }
   if (resolved.api.type === "aisdk" && resolved.api.package === "@ai-sdk/openai-compatible" && resolved.api.url) {
     return Effect.succeed(
       withDefaults(resolved, OpenAICompatibleChat.route)

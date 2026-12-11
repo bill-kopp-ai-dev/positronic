@@ -32,7 +32,7 @@ export type MutableInfo = Omit<Types.DeepMutable<Info>, "api"> & {
 
 export function supportedChatApi(api: { type: string; package?: string; url?: string }) {
   return api.type === "aisdk" &&
-    (api.package === "@ai-sdk/openai" || api.package === "@ai-sdk/anthropic" ||
+    (api.package === "@ai-sdk/openai" || api.package === "@ai-sdk/anthropic" || api.package === "@ai-sdk/xai" ||
       (api.package === "@ai-sdk/openai-compatible" && api.url !== undefined))
 }
 
