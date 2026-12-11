@@ -215,7 +215,26 @@ rg --version
 
 Baixe o instalador dessa tag, confira o SHA-256 e só então execute. O script mostra o alvo, a versão, o commit e o hash do arquivo, confere o arquivo e inicia o instalador empacotado. `sh ./positronic-install --describe` no Linux ou no macOS, e `.\install.ps1 -Describe` no Windows, mostra essa identidade e para antes do download.
 
-Uma instalação nova usa o perfil `standalone`, a porta de loopback 4096 e a pasta da conta como pai de `Projects/`. Enter aceita cada padrão. O início no login é uma escolha à parte. No Linux, o lingering, que mantém o serviço fora da sessão de login, também é uma escolha à parte. Servidores MCP gerenciados rodam em Docker. O perfil `standalone` não sobe o Docker e não pode ser usado com servidores MCP em Docker configurados. Usar um modelo exige conta e credenciais de um provedor suportado.
+Uma instalação nova usa o perfil `standalone`, a porta de loopback 4096 e a pasta da conta como pai de `Projects/`. Enter aceita cada padrão. Servidores MCP gerenciados rodam em Docker. O perfil `standalone` não sobe o Docker e não pode ser usado com servidores MCP em Docker configurados. Usar um modelo exige conta e credenciais de um provedor suportado.
+
+**Opções do serviço no Linux.** As perguntas são independentes, exceto que habilitar o início automático também inicia o serviço agora:
+
+| Pergunta | Padrão | Efeito |
+| --- | --- | --- |
+| `Enable automatic startup` | `no` | Habilita o serviço para iniciar com o gerenciador de usuário e também o inicia agora. Sem lingering, após um reboot o gerenciador pode iniciar somente quando você entrar na conta. |
+| `Enable lingering` | `no` | Mantém o gerenciador de usuário disponível fora das sessões de login e permite sua partida no boot. O lingering sozinho não habilita o serviço Positronic. |
+| `Start the service now` | `yes` | Inicia o serviço sem habilitar o início automático. É perguntado quando o início automático não foi habilitado; responda `no` para adiar a partida. |
+
+Para iniciar no boot e manter o serviço disponível após desconectar o SSH, responda `yes` ao início automático e ao lingering. Aceitando todos os padrões, o serviço inicia agora, mas pode parar ao encerrar o último login e precisará ser iniciado manualmente após o reboot. Iniciar o serviço não configura um provedor nem inicia uma tarefa do agente; abra `positronic` e use `/connect` para configurar o provedor.
+
+Em uma instalação Linux existente, é possível habilitar essa política sem reinstalar (o serviço também inicia agora):
+
+```sh
+sudo loginctl enable-linger "$USER"
+systemctl --user enable --now positronic-broker-native.service
+```
+
+Confira com `loginctl show-user "$USER" -p Linger`, `systemctl --user is-enabled positronic-broker-native.service` e `systemctl --user status positronic-broker-native.service`. Para iniciar o serviço sem habilitar o início automático, use `systemctl --user start positronic-broker-native.service`.
 
 #### Linux x86-64
 
@@ -259,7 +278,7 @@ A instalação guiada no Linux foi exercitada via SSH numa VM Ubuntu 24.04.5. Os
 
 | Sistema | Exercitado no commit `9aea7d86` | Em aberto |
 | --- | --- | --- |
-| Linux x86-64, glibc e AVX2 | O runner Ubuntu 24.04 conferiu a identidade do pacote, a atestação e os dois scripts com `--verify-only`. Via SSH no Ubuntu 24.04.5, a instalação guiada foi exercitada com o bootstrap público, pacote de SHA-256 correspondente, orientação de PATH e serviço de usuário saudável. O download do pacote diretamente na VM excedeu o limite de inatividade da rede. O primeiro turno da TUI não concluiu sob QEMU TCG. O ensaio de remoção do pacote passou num host Linux. | Primeiro turno da TUI num ambiente Linux nativo, lingering após reinicialização, download direto do pacote na VM e upgrade guiado a partir da 0.1.1. |
+| Linux x86-64, glibc e AVX2 | O runner Ubuntu 24.04 conferiu a identidade do pacote, a atestação e os dois scripts com `--verify-only`. Via SSH no Ubuntu 24.04.5, a instalação guiada foi exercitada com o bootstrap público, pacote de SHA-256 correspondente, orientação de PATH e serviço de usuário saudável. O download na VM foi interrompido pelo prazo do harness enquanto estava em andamento; não foi demonstrado que o limite de inatividade do instalador tenha sido atingido. O primeiro turno da TUI não concluiu sob QEMU TCG. O ensaio de remoção do pacote passou num host Linux. | Primeiro turno da TUI num ambiente Linux nativo, lingering após reinicialização, download direto do pacote na VM e upgrade guiado a partir da 0.1.1. |
 | macOS Apple Silicon | A mesma matriz, num runner macOS 15 arm64, percorreu o instalador guiado, a prontidão, a sessão instalada, a parada, a reinstalação, a remoção e o purge. | Gatekeeper, um download pelo navegador e o LaunchAgent depois de sair da conta e entrar de novo. |
 | Windows x64 | A mesma matriz, num runner Windows Server 2025, percorreu esse ciclo guiado e registrou a recusa com `ExecutionPolicy Restricted`. | Uma sessão interativa no Windows 11: SmartScreen, a marca de navegador `Zone.Identifier` e a tarefa de logon depois de entrar de novo. |
 

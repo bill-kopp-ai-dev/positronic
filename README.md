@@ -244,7 +244,26 @@ rg --version
 
 Download the installer from the tag, check its SHA-256, and then run it. The script prints the target, version, commit and archive hash, checks the archive, and starts the packaged installer. `sh ./positronic-install --describe` on Linux or macOS, and `.\install.ps1 -Describe` on Windows, prints that identity and stops before the download.
 
-A new installation uses the `standalone` profile, loopback port 4096, and the account home as the parent of `Projects/`. Press Enter to accept each default. Start at login is a separate choice. On Linux, lingering, which leaves the service running outside the login session, is a separate choice. Managed MCP servers run in Docker. The `standalone` profile does not start Docker and cannot be used with configured Docker MCP servers. Using a model needs an account and credentials for a supported provider.
+A new installation uses the `standalone` profile, loopback port 4096, and the account home as the parent of `Projects/`. Press Enter to accept each default. Managed MCP servers run in Docker. The `standalone` profile does not start Docker and cannot be used with configured Docker MCP servers. Using a model needs an account and credentials for a supported provider.
+
+**Linux service choices.** The prompts are independent, except that enabling automatic startup also starts the service now:
+
+| Prompt | Default | Effect |
+| --- | --- | --- |
+| `Enable automatic startup` | `no` | Enables the service to start with the user manager and starts it now. Without lingering, after a reboot the user manager may start only when you log in. |
+| `Enable lingering` | `no` | Keeps the user manager available outside login sessions and allows it to start at boot. Lingering alone does not enable the Positronic service. |
+| `Start the service now` | `yes` | Starts the service without enabling automatic startup. Asked when automatic startup is not enabled; answer `no` to defer startup. |
+
+To start at boot and remain available after SSH disconnects, answer `yes` to both automatic startup and lingering. With all defaults, the service starts now, but may stop after the last login ends and must be started manually after reboot. Starting the service does not configure a provider or start an agent task; open `positronic` and use `/connect` for provider setup.
+
+For an existing Linux installation, enable this policy without reinstalling (this also starts the service now):
+
+```sh
+sudo loginctl enable-linger "$USER"
+systemctl --user enable --now positronic-broker-native.service
+```
+
+Check with `loginctl show-user "$USER" -p Linger`, `systemctl --user is-enabled positronic-broker-native.service` and `systemctl --user status positronic-broker-native.service`. To start the service without enabling automatic startup, use `systemctl --user start positronic-broker-native.service`.
 
 #### Linux x86-64
 
@@ -288,7 +307,7 @@ The Linux guided install was exercised over SSH in an Ubuntu 24.04.5 VM. The mac
 
 | System | Exercised on commit `9aea7d86` | Still open |
 | --- | --- | --- |
-| Linux x86-64, glibc and AVX2 | The Ubuntu 24.04 runner checked archive identity and verified the attestation and both scripts with `--verify-only`. On Ubuntu 24.04.5, SSH exercised the guided immediate install with the public bootstrap, a SHA-256-matched package, PATH guidance and a healthy user service. The package download directly inside the VM exceeded the network inactivity limit. A first TUI turn did not complete under QEMU TCG. The packed removal rehearsal passed on a Linux host. | First TUI turn in a native Linux environment, lingering across reboot, direct package download from the VM, and guided upgrade from 0.1.1. |
+| Linux x86-64, glibc and AVX2 | The Ubuntu 24.04 runner checked archive identity and verified the attestation and both scripts with `--verify-only`. On Ubuntu 24.04.5, SSH exercised the guided immediate install with the public bootstrap, a SHA-256-matched package, PATH guidance and a healthy user service. The VM download was interrupted by the test harness deadline while it was in progress; the installer inactivity timeout was not shown to have been reached. A first TUI turn did not complete under QEMU TCG. The packed removal rehearsal passed on a Linux host. | First TUI turn in a native Linux environment, lingering across reboot, direct package download from the VM, and guided upgrade from 0.1.1. |
 | macOS Apple Silicon | The same matrix, on a macOS 15 arm64 runner, ran the guided installer, the readiness check, the installed session, stop, reinstall, removal and purge. | Gatekeeper, a browser download, and the LaunchAgent after logout and login. |
 | Windows x64 | The same matrix, on a Windows Server 2025 runner, ran that guided cycle and recorded the refusal under `ExecutionPolicy Restricted`. | An interactive Windows 11 session: SmartScreen, the browser mark `Zone.Identifier`, and the logon task after sign-in. |
 
